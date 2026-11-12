@@ -1,0 +1,126 @@
+// Казуал Хаб: «Загадка дня» в Мнении (страница — opinion/riddle.js). Каждый день одна загадка на всех:
+// угадать игру, фильм, сериал или аниме по подсказкам. 6 попыток; после каждой неверной открывается следующая
+// подсказка. Ответ уходит на страницу только когда отгадал или кончились попытки. День — по Киеву.
+// Опыт за отгадку — правило riddle (functions/_lib/levels.js), один раз в день; достижение «Отгадчик» — по журналу.
+import { dayKey } from './levels.js';
+
+export const MAX_TRIES = 6;
+export const RIDDLE_TZ = 'Europe/Kiev';
+const LAUNCH = Date.UTC(2026, 10, 12); // загадка №1
+const TYPE = { game: 'Игра', movie: 'Фильм', series: 'Сериал', anime: 'Аниме' };
+
+// t — тип; a — ответ, как его показывают; en — английское название; y — год; g — жанр; by — кто сделал; d — описание без названия;
+// al — ещё варианты написания (сравнение без регистра, «ё» = «е», без знаков)
+export const POOL = []; // загадки — в зашифрованных ответах (functions/_lib/answers.js)
+
+// ---------- сравнение ответов ----------
+export const norm = (s) => String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/&/g, 'and').replace(/[^a-zа-я0-9]+/g, '');
+function lev1(a, b) { // расстояние не больше 1?
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++d > 1) return false;
+    if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+  }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+export function isRight(r, guess) {
+  const g = norm(guess);
+  if (!g) return false;
+  const all = [r.a, r.en, ...(r.al || [])].filter(Boolean).map(norm);
+  if (all.includes(g)) return true;
+  // опечатка прощается только в буквах: цифры (номер части) должны совпасть — «Ведьмак 2» не «Ведьмак 3»
+  const digits = (x) => x.replace(/[^0-9]/g, '');
+  return g.length >= 6 && all.some((x) => x.length >= 6 && digits(x) === digits(g) && lev1(g, x));
+}
+
+// ---------- загадка дня ----------
+// день по Киеву → номер загадки (№1 — 12 ноября 2026) → место в перемешанном с постоянным зерном списке
+function order() {
+  let s = 20261112 >>> 0;
+  const rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const a = POOL.map((_, i) => i);
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+const ORDER = order();
+export function riddleOf(day) {
+  const [y, m, d] = String(day).split('-').map(Number);
+  const idx = Math.round((Date.UTC(y, m - 1, d) - LAUNCH) / 864e5);
+  const k = ((idx % POOL.length) + POOL.length) % POOL.length;
+  return { n: idx + 1, r: POOL[ORDER[k]] };
+}
+export function hintsOf(r) {
+  const letters = norm(r.a);
+  return [`${TYPE[r.t] || 'Тайтл'}, ${r.y} год`, `Жанр: ${r.g}`, r.by, r.d, `Название начинается на «${r.a[0].toUpperCase()}», длина — ${letters.length} (буквы и цифры без пробелов)`];
+}
+export const NAMES = [...new Set(POOL.flatMap((r) => [r.a, r.en].filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'ru'));
+
+// ---------- база ----------
+let ready = null;
+async function ensure(env) {
+  if (ready === env.DB) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS riddle_tries (user_id TEXT NOT NULL, day TEXT NOT NULL, tries TEXT NOT NULL DEFAULT '[]', solved INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, day))").run();
+  ready = env.DB;
+}
+const parse = (s) => { try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+// сколько дней подряд отгадывал (до сегодня; если сегодня ещё нет — до вчера)
+export function streakOf(days, today) {
+  const set = new Set(days);
+  const back = (d, k) => new Date(Date.parse(d + 'T12:00:00Z') - k * 864e5).toISOString().slice(0, 10);
+  let k = set.has(today) ? 0 : 1, n = 0;
+  while (set.has(back(today, k))) { n++; k++; }
+  return n;
+}
+function viewOf(day, row, extra) {
+  const { n, r } = riddleOf(day);
+  const tries = row ? parse(row.tries) : [], solved = !!(row && row.solved), over = !solved && tries.length >= MAX_TRIES;
+  const all = hintsOf(r), wrong = tries.length - (solved ? 1 : 0);
+  const done = solved || over;
+  return { day, n, max: MAX_TRIES, tries, solved, over, hints: done ? all : all.slice(0, Math.min(all.length, 1 + wrong)), total: all.length, answer: done ? r.a + (r.en && r.en !== r.a ? ` (${r.en})` : '') : null, ...extra };
+}
+async function stateOf(env, me, now) {
+  await ensure(env);
+  const day = dayKey(now, RIDDLE_TZ);
+  const [row, past, friends] = await env.DB.batch([
+    env.DB.prepare('SELECT tries, solved FROM riddle_tries WHERE user_id = ? AND day = ?').bind(me.id, day),
+    env.DB.prepare('SELECT day FROM riddle_tries WHERE user_id = ? AND solved = 1 ORDER BY day DESC LIMIT 120').bind(me.id),
+    env.DB.prepare(`SELECT u.username AS name, t.tries AS tries, t.solved AS solved FROM friendships f
+      JOIN riddle_tries t ON t.user_id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END AND t.day = ?2
+      JOIN users u ON u.id = t.user_id WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' LIMIT 50`).bind(me.id, day),
+  ]);
+  const r = row.results && row.results[0];
+  const fr = (friends.results || []).map((x) => { const t = parse(x.tries); const s = !!x.solved; return { name: x.name, tries: t.length, solved: s, over: !s && t.length >= MAX_TRIES }; })
+    .filter((x) => x.solved || x.over).sort((a, b) => (b.solved - a.solved) || (a.tries - b.tries));
+  return viewOf(day, r, { streak: streakOf((past.results || []).map((x) => x.day), day), friends: fr });
+}
+
+export function makeRiddleRoutes(h) {
+  const { json, fail } = h;
+  return {
+    // сегодняшняя загадка: открытые подсказки, свои попытки, серия, кто из друзей уже отгадал
+    async 'GET /riddle'({ env, me }) { return json(await stateOf(env, me, Date.now())); },
+    // все названия — подсказки при вводе (ответ среди них, но какой — не видно)
+    async 'GET /riddle/names'() { return json({ names: NAMES }); },
+    // { g } — попытка
+    async 'POST /riddle/guess'({ env, request, me }) {
+      if (h.burst && h.burst('riddle:' + me.id, 20, 60e3)) return fail(429, 'Слишком часто. Подожди немного.');
+      const b = await h.readBody(request);
+      const g = String((b && b.g) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (!norm(g)) return fail(400, 'Напиши ответ.');
+      await ensure(env);
+      const now = Date.now(), day = dayKey(now, RIDDLE_TZ);
+      const cur = await env.DB.prepare('SELECT tries, solved FROM riddle_tries WHERE user_id = ? AND day = ?').bind(me.id, day).first();
+      const tries = cur ? parse(cur.tries) : [];
+      if ((cur && cur.solved) || tries.length >= MAX_TRIES) return json({ ...(await stateOf(env, me, now)), ok: !!(cur && cur.solved) });
+      if (tries.some((t) => norm(t) === norm(g))) return fail(400, 'Этот ответ уже был.');
+      const ok = isRight(riddleOf(day).r, g);
+      tries.push(g);
+      await env.DB.prepare('INSERT INTO riddle_tries (user_id, day, tries, solved, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id, day) DO UPDATE SET tries = excluded.tries, solved = excluded.solved, at = excluded.at')
+        .bind(me.id, day, JSON.stringify(tries), ok ? 1 : 0, now).run();
+      if (ok && h.lvGive) { try { await h.lvGive(env, request, me, me.id, [{ kind: 'riddle', ref: day }]); } catch (e) { console.error('riddle xp', e && e.message); } }
+      return json({ ...(await stateOf(env, me, now)), ok });
+    },
+  };
+}
