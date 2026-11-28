@@ -210,6 +210,8 @@ export async function ensureShop(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS shop_wear (user_id TEXT NOT NULL, slot TEXT NOT NULL, item TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, slot))'),
     // Васян ушёл навсегда (отношения упали до нуля, vasyan.js → POST /shop/vasyan/gone): у человека его больше нет нигде
     env.DB.prepare('CREATE TABLE IF NOT EXISTS vasyan_gone (user_id TEXT PRIMARY KEY, at INTEGER NOT NULL)'),
+    // отношения с Васяном 0–100: их считает vasyan.js в браузере и присылает сюда (POST /shop/vasyan/bond), админка показывает
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS vasyan_bond (user_id TEXT PRIMARY KEY, bond INTEGER NOT NULL, at INTEGER NOT NULL)'),
     // Васяна подарили другу (POST /shop/vasyan/give): у отдавшего он ушёл насовсем — вернуть его за рофланы нельзя
     env.DB.prepare('CREATE TABLE IF NOT EXISTS vasyan_given (user_id TEXT PRIMARY KEY, to_id TEXT NOT NULL, at INTEGER NOT NULL)'),
   ]);
@@ -525,13 +527,46 @@ export async function vasyanGive(env, uid, toId, now = Date.now(), admin = false
   return { ok: true, to: { id: to.id, username: to.username }, st: await shopState(env, uid, now) };
 }
 
+// первые десять аккаунтов сайта (как firstTen в levels-api.js): им положен Васян, даже если письмо ещё не создано
+// (оно создаётся, когда человек заходит на сайт, а кто не заходит — остаётся без письма)
+export async function isFirstTen(env, uid) {
+  const { results } = await env.DB.prepare('SELECT id FROM users ORDER BY created_at ASC, id ASC LIMIT 10').all();
+  return (results || []).some((r) => r.id === uid);
+}
+// ждёт ли человека Васян в «Почте» (письмо есть или ещё не создано у первой десятки)
+async function mailWaiting(env, uid, st) {
+  return !st.vasyan && !st.vasyanGiven && !st.vasyanGone && (!!st.vasyanMail || await isFirstTen(env, uid));
+}
 // админ забирает за человека письмо с Васяном (он не заходит на сайт): котик становится его, его можно передать дальше
 export async function vasyanClaimFor(env, uid, now = Date.now()) {
   const st = await shopState(env, uid, now);
-  if (!st.vasyanMail) return st.vasyan ? { ok: true, already: true, st } : { err: [409, 'У этого человека нет письма с Васяном.'] };
-  await env.DB.prepare('INSERT INTO gift_box (gift_id, user_id, read, claimed, at) VALUES (?1, ?2, 1, 1, ?3) ON CONFLICT(gift_id, user_id) DO UPDATE SET claimed = 1, read = 1').bind('vasyan:' + uid, uid, now).run();
+  if (st.vasyan) return { ok: true, already: true, st };
+  if (!(await mailWaiting(env, uid, st))) return { err: [409, 'У этого человека нет письма с Васяном.'] };
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at) VALUES (?, ?, 'vasyan', ?, ?, 0, ?)").bind('vasyan:' + uid, uid, 'Котик Васян — тебе',
+      'Ты в первой десятке людей на Казуал Хабе. В подарок — котик Васян: он будет гулять у тебя внизу экрана, его можно гладить и кормить из миски в левом углу.', now),
+    env.DB.prepare('INSERT INTO gift_box (gift_id, user_id, read, claimed, at) VALUES (?1, ?2, 1, 1, ?3) ON CONFLICT(gift_id, user_id) DO UPDATE SET claimed = 1, read = 1').bind('vasyan:' + uid, uid, now),
+  ]);
   return { ok: true, st: await shopState(env, uid, now) };
 }
+
+// отношения с Васяном: браузер хозяина присылает число, админка показывает его и ступень (названия — как BOND в vasyan.js)
+const BOND_NAMES = [[0, 'Сторонится'], [20, 'Привыкает'], [40, 'Доверяет'], [60, 'Любит'], [80, 'Обожает']];
+export async function vasyanBondSet(env, uid, bond, now = Date.now()) {
+  const v = Math.max(0, Math.min(100, Math.round(+bond)));
+  if (!Number.isFinite(v)) return { err: [400, 'Нужно число 0–100.'] };
+  await ensureShop(env);
+  await env.DB.prepare('INSERT INTO vasyan_bond (user_id, bond, at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET bond = ?2, at = ?3').bind(uid, v, now).run();
+  return { ok: true };
+}
+// всё про Васяна человека для админки: есть ли, где он, какие отношения
+export async function vasyanAdminView(env, uid, now = Date.now()) {
+  const st = await shopState(env, uid, now);
+  const b = await env.DB.prepare('SELECT bond, at FROM vasyan_bond WHERE user_id = ?').bind(uid).first();
+  const name = b ? BOND_NAMES.reduce((n, [min, t]) => (b.bond >= min ? t : n), BOND_NAMES[0][1]) : '';
+  return { has: !!st.vasyan, gone: !!st.vasyanGone && !st.vasyanGiven, given: !!st.vasyanGiven, mail: await mailWaiting(env, uid, st), bond: b ? +b.bond : null, bondName: name, bondAt: b ? +b.at : 0 };
+}
+
 // админ забирает Васяна у человека (без получателя): он уходит насовсем, как при подарке. Вернуть — передать ему же через vasyanGive
 export async function vasyanTake(env, uid, now = Date.now()) {
   const st = await shopState(env, uid, now);

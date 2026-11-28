@@ -638,8 +638,23 @@
   // рассыпанное и кучки мимо лотка пишет только та вкладка, которая их меняла (dirty): остальные оставляют в записи то,
   // что там лежит, — вкладка, пропустившая чужую запись (спала, закрывается), не сотрёт корм и кучки своей старой копией
   const dirty = { spill: false, poos: false };
+  // сервер узнаёт отношения с Васяном, чтобы админка могла их показать: при первом сохранении и не чаще раза в 5 минут,
+  // если число изменилось (POST /shop/vasyan/bond; не дошло — уйдёт со следующим сохранением)
+  let bondSent = { v: -1, at: 0 };
+  function sendBond() {
+    const v = Math.round(st.bond), now = Date.now();
+    if (v === bondSent.v || now - bondSent.at < 300e3) return;
+    try {
+      const u = JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null'), tk = u && (JSON.parse(localStorage.getItem('casualhub.tokens.v1') || 'null') || {})[u.id];
+      if (!tk || localStorage.getItem('casualhub.vasyan.own') !== '1') return;
+      bondSent = { v, at: now };
+      fetch('/api/shop/vasyan/bond', { method: 'POST', headers: { authorization: 'Bearer ' + tk, 'content-type': 'application/json' }, body: JSON.stringify({ bond: v }) })
+        .then((r) => { if (!r.ok) bondSent = { v: -1, at: now }; }).catch(() => { bondSent = { v: -1, at: now }; });
+    } catch (e) {}
+  }
   const save = () => {
     st.at = Date.now();
+    sendBond();
     const out = { ...st };
     if (!dirty.spill || !dirty.poos) {
       const cur = read();

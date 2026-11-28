@@ -592,6 +592,7 @@ test('Васян: подарок другу насовсем, письмо, на
 
 test('Васян: письмо не забрано — админ забирает его за человека, и котика можно передать', async () => {
   const { env, db } = await setup();
+  for (let i = 0; i < 10; i++) db.prepare('INSERT INTO users (id, username, uname, created_at) VALUES (?, ?, ?, 0)').run('o' + i, 'Старый' + i, 'old' + i); // первые десять — они, а не U и V
   db.prepare("INSERT INTO gifts (id, to_id, kind, title, body, xp, at) VALUES (?, ?, 'vasyan', 'Котик', '', 0, 1)").run('vasyan:' + U, U);
   let st = await S.shopState(env, U);
   assert.equal(st.vasyan, false);
@@ -619,4 +620,22 @@ test('Васян: админ забрал — прежнему хозяину п
   hasVasyan(db, V);
   assert.ok((await S.vasyanTake(env, V, 20)).ok);
   assert.equal(left().length, 2, 'при простом «забрать» — тоже письмо');
+});
+
+test('Васян: первая десятка без письма (не заходит на сайт) — админ выдаёт, отношения видны', async () => {
+  const { env, db } = await setup(); // U и V — первые два аккаунта
+  const v0 = await S.vasyanAdminView(env, U);
+  assert.equal(v0.has, false);
+  assert.equal(v0.mail, true, 'письма нет, но Васян положен');
+  assert.equal(v0.bond, null);
+  assert.ok((await S.vasyanClaimFor(env, U)).ok);
+  assert.equal((await S.vasyanAdminView(env, U)).has, true);
+  assert.equal(db.prepare("SELECT claimed FROM gift_box WHERE gift_id = ?").get('vasyan:' + U).claimed, 1);
+  assert.ok((await S.vasyanBondSet(env, U, 63.4, 100)).ok);
+  const v1 = await S.vasyanAdminView(env, U);
+  assert.equal(v1.bond, 63);
+  assert.equal(v1.bondName, 'Любит');
+  assert.equal(v1.bondAt, 100);
+  assert.equal((await S.vasyanBondSet(env, U, 500, 200)).ok, true);
+  assert.equal((await S.vasyanAdminView(env, U)).bond, 100, 'в пределах 0–100');
 });

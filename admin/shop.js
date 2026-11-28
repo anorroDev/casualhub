@@ -58,7 +58,9 @@
 .ash-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ash-chips span { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 12.5px; }
 .ash-err { color: var(--bad, #E5484D); font-size: 13px; margin: 0; }
-@media (max-width: 480px) { .ash-grant { grid-template-columns: 1fr; } }`;
+@media (max-width: 480px) { .ash-grant { grid-template-columns: 1fr; } }
+.ash-bar { height: 8px; border-radius: 4px; background: var(--panel-2, #20232b); overflow: hidden; margin: 6px 0 12px; } .ash-bar i { display: block; height: 100%; background: var(--accent, #3550E8); }
+.ash-vy { display: grid; gap: 8px; } .ash-vy .ash-act { display: flex; flex-wrap: wrap; gap: 8px; }`;
     document.head.appendChild(s);
   }
 
@@ -177,34 +179,9 @@
         <input class="adm-in" id="ashNote" maxlength="120" placeholder="За что (видно в журнале)">
         <div class="ash-act"><button type="submit" class="btn primary small" data-sign="1">Подарить</button><button type="submit" class="btn ghost small" data-sign="-1">Снять</button></div>
         <p class="ash-err" id="ashErr" role="alert" hidden></p></form>
-      <form class="ash-box ash-grant" id="ashVy"><h3 style="grid-column: 1 / -1">Васян: ${d.vasyan ? 'есть' : d.vasyanMail ? 'письмо в «Почте» не забрано' : d.vasyanGiven ? 'отдан' : d.vasyanGone ? 'ушёл сам' : 'нет'}</h3>
-        <input class="adm-in" id="ashVyTo" maxlength="40" placeholder="Кому передать (@юзернейм)" autocomplete="off" autocapitalize="none" spellcheck="false">
-        <div class="ash-act"><button type="submit" class="btn primary small" data-vy="give"${d.vasyan || d.vasyanGiven || d.vasyanMail ? '' : ' disabled'}>Передать</button><button type="submit" class="btn ghost small" data-vy="take"${d.vasyan || d.vasyanMail ? '' : ' disabled'}>Просто забрать</button>${d.vasyanMail ? '<button type="submit" class="btn small" data-vy="claim">Выдать ему</button>' : ''}</div>
-        <p class="ash-err" id="ashVyErr" role="alert" hidden></p></form>
       <div class="ash-box"><h3>Журнал</h3>${logHTML(d.log || [], false)}</div>`;
   }
   function wireGrant(body, d) {
-    const vy = body.querySelector('#ashVy');
-    let vyAct = 'give';
-    vy.querySelectorAll('[data-vy]').forEach((b) => b.addEventListener('click', () => { vyAct = b.dataset.vy; }));
-    vy.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const to = vy.querySelector('#ashVyTo').value.trim(), err = vy.querySelector('#ashVyErr');
-      err.hidden = true;
-      if (vyAct === 'give' && !to) { err.textContent = 'Напиши, кому передать'; err.hidden = false; return; }
-      if (vyAct !== 'claim' && !confirm(vyAct === 'give' ? `Забрать Васяна у @${d.user.handle} и передать @${to.replace(/^@+/, '')}?` : `Забрать Васяна у @${d.user.handle} насовсем?`)) return;
-      vy.querySelectorAll('button').forEach((b) => { b.disabled = true; });
-      try {
-        const r = await call('POST', '/admin/shop/vasyan', { from: d.user.id, to: vyAct === 'give' ? to : '', claim: vyAct === 'claim' });
-        if (!mineTab()) return;
-        body.innerHTML = userHTML(r);
-        wireGrant(body, r);
-      } catch (x) {
-        if (x.status === 404 && x.message === 'Нет такого адреса.') { lost(x); return; }
-        err.textContent = x.message; err.hidden = false;
-        vy.querySelectorAll('button').forEach((b) => { b.disabled = false; });
-      }
-    });
     const f = body.querySelector('#ashGrant');
     let sign = 1;
     f.querySelectorAll('[data-sign]').forEach((b) => b.addEventListener('click', () => { sign = +b.dataset.sign; }));
@@ -227,4 +204,64 @@
       }
     });
   }
+
+  // ---------- Васян человека (кнопка-котик в «Пользователях») ----------
+  // окно: где Васян и какие у него отношения (число присылает браузер хозяина, поэтому у тех, кто давно не заходил, его нет),
+  // и передача другому. Сервер — functions/_lib/shop-api.js (GET и POST /admin/vasyan)
+  function vyStatus(v) {
+    if (v.has) return 'Васян у него дома';
+    if (v.mail) return 'Васян ждёт в «Почте» — человек его не забрал';
+    if (v.given) return 'Васян отдан другому — вернуть нельзя';
+    if (v.gone) return 'Васян ушёл сам (отношения упали до нуля)';
+    return 'Васяна у него нет';
+  }
+  function vasyanDialog(u) {
+    const m = document.createElement('div');
+    m.className = 'adm-modal';
+    m.innerHTML = `<div class="adm-dlg" role="dialog" aria-modal="true" aria-labelledby="ashVyT">
+      <button type="button" class="adm-dlg-x" data-x aria-label="Закрыть">✕</button>
+      <span class="adm-dlg-ic" aria-hidden="true">🐈</span>
+      <h2 id="ashVyT">Васян</h2><p class="adm-dlg-who">${esc(u.name || '')} · @${esc(String(u.handle || '').replace(/^@/, ''))}</p>
+      <div id="ashVyBody"><p class="adm-dlg-text">Загружаю…</p></div></div>`;
+    document.body.appendChild(m);
+    document.body.classList.add('adm-lock-scroll');
+    const close = () => { document.removeEventListener('keydown', onKey, true); m.remove(); document.body.classList.remove('adm-lock-scroll'); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+    document.addEventListener('keydown', onKey, true);
+    m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-x]')) close(); });
+    const body = m.querySelector('#ashVyBody');
+    const draw = (v) => {
+      const bond = v.bond == null
+        ? '<p class="adm-dlg-text">Отношения: нет данных — человек давно не заходил, а число присылает его браузер.</p>'
+        : `<p class="adm-dlg-text">Отношения: <b>${nf(v.bond)}/100</b>, «${esc(v.bondName)}» <small>· на ${new Date(v.bondAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small></p>
+          <div class="ash-bar" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, v.bond))}%"></i></div>`;
+      const can = v.has || v.mail || v.given;
+      body.innerHTML = `<p class="adm-dlg-text"><b>${esc(vyStatus(v))}</b></p>${bond}
+        <form class="ash-vy" id="ashVy"><input class="adm-in" id="ashVyTo" maxlength="40" placeholder="Кому передать: @юзернейм" autocomplete="off" autocapitalize="none" spellcheck="false"${can ? '' : ' disabled'}>
+          <div class="ash-act"><button type="submit" class="btn primary small" data-vy="give"${can ? '' : ' disabled'}>Передать</button><button type="submit" class="btn ghost small" data-vy="take"${v.has || v.mail ? '' : ' disabled'}>Просто забрать</button>${v.mail ? '<button type="submit" class="btn small" data-vy="claim">Выдать ему</button>' : ''}</div>
+          <p class="adm-dlg-hint">Забирая, ты отправишь ему письмо, что Васян ушёл из-за плохого присмотра; тому, кому передаёшь, — что прошлый хозяин плохо с ним обращался.</p>
+          <p class="ash-err" id="ashVyErr" role="alert" hidden></p></form>`;
+      const f = body.querySelector('#ashVy');
+      let act = 'give';
+      f.querySelectorAll('[data-vy]').forEach((b) => b.addEventListener('click', () => { act = b.dataset.vy; }));
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const to = f.querySelector('#ashVyTo').value.trim(), err = f.querySelector('#ashVyErr');
+        err.hidden = true;
+        if (act === 'give' && !to) { err.textContent = 'Напиши, кому передать'; err.hidden = false; return; }
+        if (act !== 'claim' && !confirm(act === 'give' ? `Забрать Васяна у @${u.handle} и передать @${to.replace(/^@+/, '')}?` : `Забрать Васяна у @${u.handle} насовсем?`)) return;
+        f.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        try {
+          const r = await call('POST', '/admin/vasyan', { from: u.id, to: act === 'give' ? to : '', claim: act === 'claim' });
+          if (m.isConnected) draw(r.vasyan);
+        } catch (x) {
+          err.textContent = x.message; err.hidden = false;
+          f.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+        }
+      });
+    };
+    call('GET', '/admin/vasyan?user=' + encodeURIComponent(u.id)).then((r) => { if (m.isConnected) draw(r.vasyan); })
+      .catch((x) => { if (m.isConnected) body.innerHTML = `<p class="adm-err">${esc(x.message)}</p>`; });
+  }
+  window.CasualAdminVasyan = { open: vasyanDialog };
 })();

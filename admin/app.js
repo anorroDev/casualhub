@@ -329,7 +329,7 @@
     } catch (x) { if (!stale(my)) fail(x); }
   }
   const userRow = (u, i) => {
-    const edit = `<button type="button" class="btn ghost small" data-act="set-handle" data-h="${esc(u.handle)}" title="Сменить @юзернейм">@ Юзернейм</button><button type="button" class="btn ghost small" data-act="set-nick" title="Сменить ник">✎ Ник</button><button type="button" class="btn ghost small" data-act="set-mail" data-m="${esc(u.email)}" title="Сменить почту">✉ Почта</button>`;
+    const edit = `<button type="button" class="btn ghost small" data-act="set-handle" data-h="${esc(u.handle)}" title="Сменить @юзернейм">@ Юзернейм</button><button type="button" class="btn ghost small" data-act="set-nick" title="Сменить ник">✎ Ник</button><button type="button" class="btn ghost small" data-act="vasyan" title="Васян: отношения и передача" aria-label="Васян">🐈</button><button type="button" class="btn ghost small" data-act="set-mail" data-m="${esc(u.email)}" title="Сменить почту">✉ Почта</button>`;
     const hard = `<button type="button" class="btn ghost small" data-act="kick">Выкинуть с устройств</button><button type="button" class="btn small danger" data-act="delete" data-h="${esc(u.handle)}">🗑 Удалить</button><button type="button" class="btn small ${u.banned ? 'ghost' : 'danger'}" data-act="${u.banned ? 'unban' : 'ban'}">${u.banned ? 'Разбанить' : 'Забанить'}</button>`;
     const facts = [u.email, 'с ' + when(u.createdAt), 'был ' + when(u.lastSeen), 'оценок ' + u.ratings, 'входов ' + (u.sessions || 0)].filter(Boolean).map(esc).join(' · ');
     // безопасность аккаунта одним взглядом: почта подтверждена, двухфакторная защита
@@ -379,6 +379,7 @@
           hint: li.dataset.admin ? 'Осторожно: вход в админку привязан к @. После смены этот админ не откроет панель, пока не вернёт прежний @ в настройках профиля.' : 'По нему человека находят друзья и открывают его профиль: casualhub.pages.dev/u/…', button: 'Сохранить',
           submit: (v) => (v === b.dataset.h ? null : rename('handle', v)),
         });
+        if (act === 'vasyan') { if (window.CasualAdminVasyan) window.CasualAdminVasyan.open({ id, name, handle }); return; }
         else if (act === 'set-nick') ok = await dialog({
           icon: '✎', title: 'Новый ник', who: '@' + handle.replace(/^@/, ''),
           field: { value: name, placeholder: 'Ник', max: 24, check: (v) => (/^[\p{L}\p{N}_.\- ]{2,24}$/u.test(v.trim()) ? '' : 'От 2 до 24 символов: буквы, цифры, пробел, точка, дефис или «_»') },
