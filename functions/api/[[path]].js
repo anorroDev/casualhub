@@ -1512,7 +1512,8 @@ const routes = {
   },
 
   async 'GET /shelf/:id'({ env, request, me, arg }) {
-    const friend = await canView(env, request, me, arg);
+    const seen = await canSee(env, me, arg), adm = !seen && !!me && (await adminActiveCached(env, request, me)); // админ видит и «только я»
+    const friend = seen || adm;
     if (!friend && !(await publicOf(env, arg)).ids.length) return fail(403, 'Оценки видны только друзьям.');
     const row = await env.DB.prepare('SELECT id, username, uname, created_at, last_seen, hide_online FROM users WHERE id = ?').bind(arg).first();
     if (!row) return fail(404, 'Пользователь не найден.');
@@ -1524,7 +1525,7 @@ const routes = {
     const s = readShelf(shelf);
     // свои категории видит только хозяин
     // друзьям — только очищенные оценки (вдруг в базе лежит что-то записанное до проверки типов)
-    return json({ user, limited: friend ? undefined : true, ratings: arg === me.id ? s.ratings : s.ratings.map(cleanRating).filter((r) => r && (friend ? r.vis !== 'private' : r.vis === 'public')), deleted: s.deleted, cats: arg === me.id ? s.cats || null : undefined, profile: s.profile || null, sticker: s.sticker || null, layout: s.layout || null, updatedAt: shelf ? shelf.updated_at : null, now: arg === me.id ? Date.now() : undefined });
+    return json({ user, limited: friend ? undefined : true, ratings: arg === me.id ? s.ratings : s.ratings.map(cleanRating).filter((r) => r && (adm || (friend ? r.vis !== 'private' : r.vis === 'public'))), deleted: s.deleted, cats: arg === me.id ? s.cats || null : undefined, profile: s.profile || null, sticker: s.sticker || null, layout: s.layout || null, updatedAt: shelf ? shelf.updated_at : null, now: arg === me.id ? Date.now() : undefined });
   },
 
   // подписки на оценки друзей: список id, хранится в своей полке, виден только хозяину
@@ -1743,10 +1744,11 @@ const routes = {
     // тир-лист, открытый всем, видят и без аккаунта, поэтому аккаунт проверяем здесь
     if (!me) { try { me = await currentUser(env, request); } catch (e) {} if (me && me.banned) me = null; }
     const own = !!me && uid === me.id;
-    const friend = own || (!!me && (await canView(env, request, me, uid)));
+    const seen = own || (!!me && (await canSee(env, me, uid))), adm = !seen && !!me && (await adminActiveCached(env, request, me));
+    const friend = seen || adm;
     const row = await env.DB.prepare('SELECT data, private, pub, at FROM tierlists WHERE user_id = ? AND id = ?').bind(uid, id).first();
     if (!friend && !(row && row.data != null && !row.private && row.pub)) return me ? fail(403, 'Тир-листы видны только друзьям.') : fail(401, 'Нужно войти в онлайн-аккаунт.');
-    if (!row || row.data == null || (row.private && !own)) return fail(404, 'Тир-лист не найден: его удалили или скрыли.');
+    if (!row || row.data == null || (row.private && !own && !adm)) return fail(404, 'Тир-лист не найден: его удалили или скрыли.');
     const u = await env.DB.prepare('SELECT id, username, uname, banned FROM users WHERE id = ?').bind(uid).first();
     if (!u || (u.banned && !own)) return fail(404, 'Тир-лист не найден: его удалили или скрыли.');
     return json({ list: { ...JSON.parse(row.data), at: row.at }, user: pubUser(u), social: friend });
@@ -2535,11 +2537,12 @@ const routes = {
     const [uid, rid] = arg;
     if (HIST_RE.test(rid) && uid !== me.id) return json({ data: null }); // историю аватарок и баннеров видит только хозяин
     const q = new URL(request.url).searchParams, base = rid.replace(/\.t$/, '');
-    if (!(await canView(env, request, me, uid))) {
+    const seen = await canSee(env, me, uid), adm = !seen && (await adminActiveCached(env, request, me));
+    if (!seen && !adm) {
       // не другу: аватарка, баннер и фото оценок, открытых всем
       const open = await publicOf(env, uid);
       if (!open.any || !(rid === 'avatar' || rid === 'banner' || open.ids.includes(base))) return fail(403, 'Фото видны только друзьям.');
-    } else if (uid !== me.id && !HIST_KINDS.has(base) && (await privateOf(env, uid)).has(base)) {
+    } else if (uid !== me.id && !adm && !HIST_KINDS.has(base) && (await privateOf(env, uid)).has(base)) {
       // другу — без фото оценок «только я»: ответ как у оценки без фото, по нему не понять, что она есть
       // (аватарку и баннер спрашивают чаще всего — у них не проверяем, это не оценки)
       return json(q.has('meta') ? { updatedAt: null } : { data: null });
@@ -3483,7 +3486,7 @@ async function canSee(env, me, uid) {
 }
 
 // смотреть чужое (профиль, друзья, реакции, комментарии, фото): друг или админ со входом в админку — как друг, но только читать.
-// Реагировать и писать по-прежнему через canSee. Приватные оценки (vis = private) админу, как и друзьям, не отдаются
+// Реагировать и писать по-прежнему через canSee. Админ видит и оценки «только я», и закрытые тир-листы и фото (друзьям они не отдаются)
 async function canView(env, request, me, uid) {
   if (await canSee(env, me, uid)) return true;
   return !!me && (await adminActiveCached(env, request, me));

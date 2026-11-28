@@ -462,6 +462,11 @@ test('профиль закрыт для чужих, но админ со вхо
   env.DB.raw.prepare('INSERT INTO admin_sessions (token_hash, user_id, until) VALUES (?, ?, ?)').run(th, adm.id, Date.now() + 3600e3);
   assert.equal((await call('GET', '/shelf/' + bob.id, as(adm))).status, 200, 'админ со входом читает');
   assert.equal((await call('GET', '/friends/of/' + bob.id, as(adm))).status, 200);
+  // оценка «только я»: друг её не получает, админ получает
+  const rating = { id: 'r1', name: 'Секрет', cat: 'c1', catName: 'Игры', scores: [{ id: 'k', v: 8 }], total: 8, at: 1, vis: 'private' };
+  env.DB.raw.prepare('INSERT INTO shelves (user_id, data, updated_at) VALUES (?, ?, 1) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data').run(bob.id, JSON.stringify({ ratings: [rating], deleted: [] }));
+  const seen = await call('GET', '/shelf/' + bob.id, as(adm));
+  assert.equal(seen.data.ratings.length, 1, 'админ видит и приватные оценки');
   // писать на чужую стену админ как «не друг» не может
   const w = await call('POST', `/comments/${bob.id}/wall`, { ...as(adm), body: { text: 'привет, это админ' } });
   assert.equal(w.status, 403);
