@@ -2,7 +2,7 @@
 // подключает эти адреса через makeShopRoutes(h), передавая свои помощники (ответы, проверки админа, журнал админки).
 // Папка _lib не становится адресом сайта.
 import { levelsMode } from './levels.js';
-import { shopOn, shopState, shopView, buy, grant, shopLog, shopTotals, wear, looksOf, readSale, forgetSale, SALE_SECS, markVasyanGone, vasyanBack, vasyanGive, vasyanTake } from './shop.js';
+import { shopOn, shopState, shopView, buy, grant, shopLog, shopTotals, wear, looksOf, readSale, forgetSale, SALE_SECS, markVasyanGone, vasyanBack, vasyanGive, vasyanTake, vasyanClaimFor } from './shop.js';
 import { spanMs } from './presence.js';
 
 // не чаще 30 покупок в минуту на человека (в этом экземпляре функции): кнопку «Купить» не задолбить скриптом
@@ -130,6 +130,10 @@ export function makeShopRoutes(h) {
       if (!from) return fail(404, 'Нет такого человека.');
       let to = null;
       if (String(b.to || '').trim()) { to = await userBy(env, b.to); if (!to) return fail(404, 'Нет человека, которому передать.'); }
+      // не заходит на сайт и не забрал письмо — сначала забираем его за человека
+      const c = await vasyanClaimFor(env, from.id);
+      if (c.err && b.claim) return fail(c.err[0], c.err[1]);
+      if (b.claim) { await h.adminLog(env, request, me, `shop: vasyan claimed @${from.uname}`, true); return json({ ok: true, user: { id: from.id, username: from.username, handle: from.uname }, ...shopView(c.st), log: await shopLog(env, { uid: from.id, limit: 100 }) }); }
       const r = to ? await vasyanGive(env, from.id, to.id, Date.now(), true) : await vasyanTake(env, from.id);
       if (r.err) return fail(r.err[0], r.err[1]);
       await h.adminLog(env, request, me, to ? `shop: vasyan @${from.uname} → @${to.uname}` : `shop: vasyan taken @${from.uname}`, true);

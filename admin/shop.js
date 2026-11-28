@@ -177,9 +177,9 @@
         <input class="adm-in" id="ashNote" maxlength="120" placeholder="За что (видно в журнале)">
         <div class="ash-act"><button type="submit" class="btn primary small" data-sign="1">Подарить</button><button type="submit" class="btn ghost small" data-sign="-1">Снять</button></div>
         <p class="ash-err" id="ashErr" role="alert" hidden></p></form>
-      <form class="ash-box ash-grant" id="ashVy"><h3 style="grid-column: 1 / -1">Васян: ${d.vasyan ? 'есть' : d.vasyanGiven ? 'отдан' : d.vasyanGone ? 'ушёл сам' : 'нет'}</h3>
+      <form class="ash-box ash-grant" id="ashVy"><h3 style="grid-column: 1 / -1">Васян: ${d.vasyan ? 'есть' : d.vasyanMail ? 'письмо в «Почте» не забрано' : d.vasyanGiven ? 'отдан' : d.vasyanGone ? 'ушёл сам' : 'нет'}</h3>
         <input class="adm-in" id="ashVyTo" maxlength="40" placeholder="Кому передать (@юзернейм)" autocomplete="off" autocapitalize="none" spellcheck="false">
-        <div class="ash-act"><button type="submit" class="btn primary small" data-vy="give"${d.vasyan || d.vasyanGiven ? '' : ' disabled'}>Передать</button><button type="submit" class="btn ghost small" data-vy="take"${d.vasyan ? '' : ' disabled'}>Просто забрать</button></div>
+        <div class="ash-act"><button type="submit" class="btn primary small" data-vy="give"${d.vasyan || d.vasyanGiven || d.vasyanMail ? '' : ' disabled'}>Передать</button><button type="submit" class="btn ghost small" data-vy="take"${d.vasyan || d.vasyanMail ? '' : ' disabled'}>Просто забрать</button>${d.vasyanMail ? '<button type="submit" class="btn small" data-vy="claim">Выдать ему</button>' : ''}</div>
         <p class="ash-err" id="ashVyErr" role="alert" hidden></p></form>
       <div class="ash-box"><h3>Журнал</h3>${logHTML(d.log || [], false)}</div>`;
   }
@@ -192,10 +192,10 @@
       const to = vy.querySelector('#ashVyTo').value.trim(), err = vy.querySelector('#ashVyErr');
       err.hidden = true;
       if (vyAct === 'give' && !to) { err.textContent = 'Напиши, кому передать'; err.hidden = false; return; }
-      if (!confirm(vyAct === 'give' ? `Забрать Васяна у @${d.user.handle} и передать @${to.replace(/^@+/, '')}?` : `Забрать Васяна у @${d.user.handle} насовсем?`)) return;
+      if (vyAct !== 'claim' && !confirm(vyAct === 'give' ? `Забрать Васяна у @${d.user.handle} и передать @${to.replace(/^@+/, '')}?` : `Забрать Васяна у @${d.user.handle} насовсем?`)) return;
       vy.querySelectorAll('button').forEach((b) => { b.disabled = true; });
       try {
-        const r = await call('POST', '/admin/shop/vasyan', { from: d.user.id, to: vyAct === 'give' ? to : '' });
+        const r = await call('POST', '/admin/shop/vasyan', { from: d.user.id, to: vyAct === 'give' ? to : '', claim: vyAct === 'claim' });
         if (!mineTab()) return;
         body.innerHTML = userHTML(r);
         wireGrant(body, r);

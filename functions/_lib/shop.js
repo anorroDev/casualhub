@@ -245,7 +245,7 @@ export function earnedFrom(xp, ach, seasons) {
 export async function shopState(env, uid, now = Date.now()) {
   await ensureLevels(env);
   await ensureShop(env);
-  const [lv, ach, log, own, gift, worn, gone, given] = await env.DB.batch([
+  const [lv, ach, log, own, gift, worn, gone, given, mail] = await env.DB.batch([
     env.DB.prepare('SELECT xp, level, freezes, freeze_week, tz FROM user_level WHERE user_id = ?').bind(uid),
     env.DB.prepare('SELECT code, tier FROM achievements WHERE user_id = ?').bind(uid),
     // подарки — всё, что пришло не покупкой (от админа, награды за топ недели и другие): с ними «Как заработать» сходится с балансом
@@ -256,6 +256,7 @@ export async function shopState(env, uid, now = Date.now()) {
     env.DB.prepare('SELECT slot, item FROM shop_wear WHERE user_id = ?').bind(uid),
     vasyanGone(env, uid),
     env.DB.prepare('SELECT to_id FROM vasyan_given WHERE user_id = ?').bind(uid),
+    env.DB.prepare('SELECT 1 AS ok FROM gifts WHERE id = ? AND to_id = ?').bind('vasyan:' + uid, uid), // письмо с Васяном (его могли и не забрать)
   ]);
   const row = (lv.results || [])[0] || null;
   const ownedSet = new Set((own.results || []).map((x) => x.item));
@@ -280,6 +281,7 @@ export async function shopState(env, uid, now = Date.now()) {
     vasyanBack: had ? +g.back || 0 : 0,
     vasyan: !g.gone && had,
     vasyanGiven: !!(given.results || []).length && had, // отдан другу: назад не вернуть
+    vasyanMail: !had && !(given.results || []).length && !!(mail.results || []).length, // письмо с Васяном лежит в «Почте», не забрано
     hasLevel: !!row,
     // с недельной, которая придёт с первым действием недели: её видно уже сейчас (freezesNow)
     freezes: row ? freezesNow(row, week).freezes : 1,
@@ -318,6 +320,7 @@ export function shopView(st) {
     vasyanGone: !!st.vasyanGone,
     vasyanBack: st.vasyanBack || 0,
     vasyanGiven: !!st.vasyanGiven,
+    vasyanMail: !!st.vasyanMail,
     vasyanBackPrice: VASYAN_BACK,
     freezes: st.freezes,
     freezeMax: FREEZE_MAX,
@@ -510,6 +513,13 @@ export async function vasyanGive(env, uid, toId, now = Date.now(), admin = false
   return { ok: true, to: { id: to.id, username: to.username }, st: await shopState(env, uid, now) };
 }
 
+// админ забирает за человека письмо с Васяном (он не заходит на сайт): котик становится его, его можно передать дальше
+export async function vasyanClaimFor(env, uid, now = Date.now()) {
+  const st = await shopState(env, uid, now);
+  if (!st.vasyanMail) return st.vasyan ? { ok: true, already: true, st } : { err: [409, 'У этого человека нет письма с Васяном.'] };
+  await env.DB.prepare('INSERT INTO gift_box (gift_id, user_id, read, claimed, at) VALUES (?1, ?2, 1, 1, ?3) ON CONFLICT(gift_id, user_id) DO UPDATE SET claimed = 1, read = 1').bind('vasyan:' + uid, uid, now).run();
+  return { ok: true, st: await shopState(env, uid, now) };
+}
 // админ забирает Васяна у человека (без получателя): он уходит насовсем, как при подарке. Вернуть — передать ему же через vasyanGive
 export async function vasyanTake(env, uid, now = Date.now()) {
   const st = await shopState(env, uid, now);

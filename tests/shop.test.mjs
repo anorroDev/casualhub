@@ -589,3 +589,19 @@ test('Васян: подарок другу насовсем, письмо, на
   assert.equal((await S.shopState(env, U)).vasyan, true, 'Юзер отдавал — Васян вернулся сразу');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM vasyan_given WHERE user_id = ?').get(U).n, 0);
 });
+
+test('Васян: письмо не забрано — админ забирает его за человека, и котика можно передать', async () => {
+  const { env, db } = await setup();
+  db.prepare("INSERT INTO gifts (id, to_id, kind, title, body, xp, at) VALUES (?, ?, 'vasyan', 'Котик', '', 0, 1)").run('vasyan:' + U, U);
+  let st = await S.shopState(env, U);
+  assert.equal(st.vasyan, false);
+  assert.equal(st.vasyanMail, true);
+  assert.equal(S.shopView(st).vasyanMail, true);
+  assert.equal((await S.vasyanClaimFor(env, V)).err[0], 409, 'у Васи письма нет');
+  const r = await S.vasyanClaimFor(env, U);
+  assert.ok(r.ok);
+  assert.equal(r.st.vasyan, true);
+  assert.equal(r.st.vasyanMail, false);
+  assert.ok((await S.vasyanGive(env, U, V, 5, true)).ok);
+  assert.equal((await S.shopState(env, U)).vasyanMail, false, 'отданный Васян письмом не считается');
+});
