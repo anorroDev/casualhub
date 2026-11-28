@@ -557,6 +557,7 @@ html.unslop .sh-it.on { box-shadow: none; }
   // Васян ушёл (отношения упали до нуля): вернуть — письмо с извинениями и рофланы (POST /shop/vasyan/back). Раскаяние
   // в письме проверяет сервер (SORRY в functions/_lib/shop.js), текст письма вписывает render (в разметке его нет)
   function backHTML() {
+    if (D.vasyanGiven) return `<div class="sh-back"><b class="sh-back-h">Ты подарил Васяна другу</b><p class="sh-note">Теперь он живёт у друга, и назад его не вернуть. Окрасы, наряды и миски, которые ты купил, остаются с тобой.</p></div>`;
     const price = +D.vasyanBackPrice || 1500, need = Math.max(0, price - (+D.balance || 0));
     return `<div class="sh-back"><b class="sh-back-h">Васян ушёл от тебя навсегда</b>
       <p class="sh-note">Отношения упали до нуля, и он ушёл. Вернуть его можно: напиши ему письмо и попроси прощения — своими словами, от души. Рофланы пойдут ему на корм и новую лежанку. Вернётся он настороженным: дружбу придётся заслужить заново.</p>

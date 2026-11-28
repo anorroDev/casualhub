@@ -210,6 +210,8 @@ export async function ensureShop(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS shop_wear (user_id TEXT NOT NULL, slot TEXT NOT NULL, item TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, slot))'),
     // Васян ушёл навсегда (отношения упали до нуля, vasyan.js → POST /shop/vasyan/gone): у человека его больше нет нигде
     env.DB.prepare('CREATE TABLE IF NOT EXISTS vasyan_gone (user_id TEXT PRIMARY KEY, at INTEGER NOT NULL)'),
+    // Васяна подарили другу (POST /shop/vasyan/give): у отдавшего он ушёл насовсем — вернуть его за рофланы нельзя
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS vasyan_given (user_id TEXT PRIMARY KEY, to_id TEXT NOT NULL, at INTEGER NOT NULL)'),
   ]);
   ready.add(env.DB);
 }
@@ -243,7 +245,7 @@ export function earnedFrom(xp, ach, seasons) {
 export async function shopState(env, uid, now = Date.now()) {
   await ensureLevels(env);
   await ensureShop(env);
-  const [lv, ach, log, own, gift, worn, gone] = await env.DB.batch([
+  const [lv, ach, log, own, gift, worn, gone, given] = await env.DB.batch([
     env.DB.prepare('SELECT xp, level, freezes, freeze_week, tz FROM user_level WHERE user_id = ?').bind(uid),
     env.DB.prepare('SELECT code, tier FROM achievements WHERE user_id = ?').bind(uid),
     // подарки — всё, что пришло не покупкой (от админа, награды за топ недели и другие): с ними «Как заработать» сходится с балансом
@@ -253,6 +255,7 @@ export async function shopState(env, uid, now = Date.now()) {
     vasyanClaim(env, uid),
     env.DB.prepare('SELECT slot, item FROM shop_wear WHERE user_id = ?').bind(uid),
     vasyanGone(env, uid),
+    env.DB.prepare('SELECT to_id FROM vasyan_given WHERE user_id = ?').bind(uid),
   ]);
   const row = (lv.results || [])[0] || null;
   const ownedSet = new Set((own.results || []).map((x) => x.item));
@@ -276,6 +279,7 @@ export async function shopState(env, uid, now = Date.now()) {
     vasyanGone: !!g.gone && had,
     vasyanBack: had ? +g.back || 0 : 0,
     vasyan: !g.gone && had,
+    vasyanGiven: !!(given.results || []).length && had, // отдан другу: назад не вернуть
     hasLevel: !!row,
     // с недельной, которая придёт с первым действием недели: её видно уже сейчас (freezesNow)
     freezes: row ? freezesNow(row, week).freezes : 1,
@@ -313,6 +317,7 @@ export function shopView(st) {
     vasyan: st.vasyan,
     vasyanGone: !!st.vasyanGone,
     vasyanBack: st.vasyanBack || 0,
+    vasyanGiven: !!st.vasyanGiven,
     vasyanBackPrice: VASYAN_BACK,
     freezes: st.freezes,
     freezeMax: FREEZE_MAX,
@@ -445,6 +450,7 @@ export async function vasyanBack(env, uid, letter, now = Date.now()) {
   const text = String(letter == null ? '' : letter).replace(/\s+/g, ' ').trim();
   const st = await shopState(env, uid, now);
   if (!st.vasyanGone) return st.vasyan ? { ok: true, already: true, back: st.vasyanBack, st } : { err: [403, 'Котика Васяна у тебя нет — возвращать некого.'] };
+  if (st.vasyanGiven) return { err: [403, 'Ты подарил Васяна другу — обратно он не вернётся.'] };
   if (text.length < 12) return { err: [400, 'Напиши Васяну письмо: хотя бы пару слов от души.'] };
   if (text.length > 600) return { err: [400, 'Письмо слишком длинное: Васян столько не прочитает.'] };
   if (!SORRY.test(text)) return { err: [400, 'Васян прочитал письмо и не нашёл в нём извинений. Попроси прощения по-настоящему.'] };
@@ -462,6 +468,57 @@ export async function vasyanBack(env, uid, letter, now = Date.now()) {
   // не записалось: вернули в соседней вкладке — или рофланов за это время стало меньше
   if (!after.vasyanGone) return { ok: true, already: true, back: after.vasyanBack, st: after };
   return { err: [409, 'Не хватает рофланов.'], need: Math.max(1, VASYAN_BACK - Math.max(0, after.balance)) };
+}
+
+// ---------- подарить Васяна ----------
+// Отдать котика другу насовсем: у отдавшего он уходит (vasyan_gone + vasyan_given — назад за рофланы не вернуть), у друга появляется.
+// Другу, у которого Васяна нет, приходит письмо в «Почту» (забрал — котик гуляет у него; id письма vasyan:<uid>, как у «Первой десятки»);
+// тому, кто сам его отдавал раньше, он возвращается сразу: строки ухода и дара снимаются. Тому, у кого Васян уже есть
+// (или ушёл из-за отношений), дарить нельзя
+// admin — передача из админки: можно не другу, письмо «от администрации»
+export async function vasyanGive(env, uid, toId, now = Date.now(), admin = false) {
+  toId = String(toId || '');
+  if (!toId || toId === uid) return { err: [400, 'Выбери друга, которому подарить Васяна.'] };
+  const [a, b] = uid < toId ? [uid, toId] : [toId, uid];
+  const fr = admin || await env.DB.prepare("SELECT 1 AS ok FROM friendships WHERE a = ? AND b = ? AND status = 'accepted'").bind(a, b).first();
+  if (!fr) return { err: [403, 'Васяна можно подарить только другу.'] };
+  const to = await env.DB.prepare('SELECT id, username FROM users WHERE id = ? AND COALESCE(banned, 0) = 0').bind(toId).first();
+  const from = await env.DB.prepare('SELECT username FROM users WHERE id = ?').bind(uid).first();
+  if (!to) return { err: [404, 'Такого человека нет.'] };
+  const [st, rs] = [await shopState(env, uid, now), await shopState(env, toId, now)];
+  // админ может передать и отнятого (отданного) Васяна: так ошибочное «забрать» отменяется
+  const limbo = admin && st.vasyanGiven;
+  if (!st.vasyan && !limbo) return { err: [403, 'У тебя нет Васяна, которого можно подарить.'] };
+  const back = !!(await env.DB.prepare('SELECT 1 AS ok FROM vasyan_given WHERE user_id = ?').bind(toId).first());
+  if (rs.vasyan || (rs.vasyanGone && !back)) return { err: [409, `У ${to.username} уже есть Васян.`] };
+  // котик уходит от отдавшего первым: двойной клик не подарит его дважды
+  const gone = await env.DB.prepare('INSERT OR IGNORE INTO vasyan_gone (user_id, at) VALUES (?, ?)').bind(uid, now).run();
+  if (!(gone.meta && gone.meta.changes) && !limbo) return { err: [409, 'Васян уже ушёл от тебя.'] };
+  try {
+    const who = admin ? 'Администрация' : String((from && from.username) || 'Друг').slice(0, 60);
+    await env.DB.batch([
+      env.DB.prepare('INSERT OR REPLACE INTO vasyan_given (user_id, to_id, at) VALUES (?, ?, ?)').bind(uid, toId, now),
+      env.DB.prepare('DELETE FROM vasyan_gone WHERE user_id = ?').bind(toId),
+      env.DB.prepare('DELETE FROM vasyan_given WHERE user_id = ?').bind(toId),
+      env.DB.prepare("INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at) VALUES (?, ?, 'vasyan', ?, ?, 0, ?)").bind('vasyan:' + toId, toId,
+        `Котик Васян — от ${who}`, `${who} ${admin ? 'передаёт' : 'дарит'} тебе котика Васяна насовсем. Он будет гулять у тебя внизу экрана, его можно гладить и кормить из миски в левом углу. Береги его: если отношения упадут до нуля, он уйдёт.`, now),
+    ]);
+  } catch (e) {
+    await env.DB.prepare('DELETE FROM vasyan_gone WHERE user_id = ?').bind(uid).run();
+    throw e;
+  }
+  return { ok: true, to: { id: to.id, username: to.username }, st: await shopState(env, uid, now) };
+}
+
+// админ забирает Васяна у человека (без получателя): он уходит насовсем, как при подарке. Вернуть — передать ему же через vasyanGive
+export async function vasyanTake(env, uid, now = Date.now()) {
+  const st = await shopState(env, uid, now);
+  if (!st.vasyan) return { err: [409, 'У этого человека нет Васяна.'] };
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO vasyan_gone (user_id, at) VALUES (?, ?)').bind(uid, now),
+    env.DB.prepare("INSERT OR REPLACE INTO vasyan_given (user_id, to_id, at) VALUES (?, '', ?)").bind(uid, now),
+  ]);
+  return { ok: true, st: await shopState(env, uid, now) };
 }
 
 // ---------- админка ----------

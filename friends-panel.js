@@ -10,6 +10,8 @@
   const COLORS = ['#3550E8', '#2EAD60', '#EAA92C', '#E4553F', '#9333EA', '#06B6D4', '#EC4899', '#F97316'];
   const colorOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.codePointAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
   const token = () => { const u = read('ocenshik.user.v1'); const t = read('casualhub.tokens.v1') || {}; return (u && t[u.id]) || null; };
+  // хозяин ли этот браузер Васяна (флаг ставит levels-ui.js по /levels/me); сервер всё равно проверит сам
+  const hasCat = () => { try { return localStorage.getItem('casualhub.vasyan.own') === '1'; } catch (e) { return false; } };
   async function api(path, method = 'GET', body) {
     const t = token();
     let r;
@@ -255,7 +257,8 @@ a.fr-who:hover b { text-decoration: underline; }
         ${S.incoming.length ? `<div class="fr-sec"><span class="label">Заявки тебе</span><div class="fr-list">${S.incoming.map((u) => row(u, btn('accept', u.id, 'Принять', 'primary') + btn('remove', u.id, 'Отклонить'))).join('')}</div></div>` : ''}
         <div class="fr-sec"><span class="label">Друзья${S.friends.length ? ' · ' + S.friends.length : ''}</span>
           ${S.friends.length ? `<div class="fr-list">${S.friends.map((u) => row(u,
-            S.armed === u.id ? btn('remove', u.id, 'Точно удалить?', 'danger-solid') : btn('arm', u.id, 'Удалить', 'danger'),
+            (hasCat() ? (S.gift === u.id ? btn('give', u.id, 'Точно отдать насовсем?', 'danger-solid') : btn('gift', u.id, '🐈 Подарить Васяна')) : '')
+            + (S.armed === u.id ? btn('remove', u.id, 'Точно удалить?', 'danger-solid') : btn('arm', u.id, 'Удалить', 'danger')),
             seenOf(u) + when(u.updatedAt), profUrl(u.id, u.handle))).join('')}</div>`
             : '<p class="fr-muted">Пока никого. Нажми «Добавить друга» и введи его @юзернейм, друг увидит заявку у себя.</p>'}
         </div>
@@ -304,10 +307,17 @@ a.fr-who:hover b { text-decoration: underline; }
       if (inp) inp.focus();
       return;
     }
-    if (act === 'arm') { S.armed = id; return draw(); }
+    if (act === 'arm') { S.armed = id; S.gift = ''; return draw(); }
+    if (act === 'gift') { S.gift = id; S.armed = ''; return draw(); }
     b.disabled = true;
     try {
       if (act === 'accept') { await api('/friends/accept', 'POST', { userId: id }); S.msg = 'Заявка принята.'; S.err = false; }
+      if (act === 'give') {
+        const r = await api('/shop/vasyan/give', 'POST', { to: id });
+        S.gift = ''; S.err = false; S.msg = `Васян теперь живёт у ${(r.to && r.to.username) || 'друга'}.`;
+        try { localStorage.removeItem('casualhub.vasyan.own'); } catch (e) {}
+        document.dispatchEvent(new CustomEvent('casualhub:vasyan', { detail: { own: false } }));
+      }
       if (act === 'remove') { await api('/friends/remove', 'POST', { userId: id }); S.armed = ''; S.msg = ''; }
       await load();
       if (window.CasualOnline) window.CasualOnline.ping(); // цифры на кнопке «Друзья» сразу

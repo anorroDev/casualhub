@@ -22,7 +22,7 @@ function fakeD1() {
       return { results: [], meta: { changes: Number(p.run(...args).changes) } };
     },
   });
-  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER, email_ok INTEGER);
+  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER, email_ok INTEGER, banned INTEGER);
     CREATE TABLE friendships (a TEXT, b TEXT, status TEXT, requested_by TEXT, created_at INTEGER, PRIMARY KEY (a, b));
     CREATE TABLE shelves (user_id TEXT PRIMARY KEY, data TEXT, updated_at INTEGER);
     CREATE TABLE photos (key TEXT PRIMARY KEY, user_id TEXT, data TEXT, updated_at INTEGER);
@@ -554,4 +554,38 @@ test('строка ухода у того, у кого Васяна не был�
   assert.deepEqual([v.vasyan, v.vasyanGone], [false, false]);
   assert.equal((await S.vasyanBack(env, U, 'Прости меня, пожалуйста')).err[0], 403);
   assert.equal((await S.shopState(env, U)).balance, 900);
+});
+
+// ---------- подарить Васяна ----------
+test('Васян: подарок другу насовсем, письмо, назад не вернуть; админ забирает и передаёт', async () => {
+  const { env, db } = await setup();
+  hasVasyan(db, U);
+  assert.equal((await S.vasyanGive(env, U, V)).err[0], 403, 'не друг');
+  db.prepare("INSERT INTO friendships (a, b, status, created_at) VALUES (?, ?, 'accepted', 1)").run(U, V);
+  assert.equal((await S.vasyanGive(env, V, U)).err[0], 403, 'у Васи Васяна нет');
+  const r = await S.vasyanGive(env, U, V, 1000);
+  assert.ok(r.ok);
+  assert.equal(r.st.vasyan, false);
+  assert.equal(r.st.vasyanGiven, true);
+  assert.equal((await S.shopState(env, V)).vasyan, false, 'у друга — после того, как заберёт письмо');
+  const letter = db.prepare("SELECT * FROM gifts WHERE id = ?").get('vasyan:' + V);
+  assert.equal(letter.kind, 'vasyan');
+  assert.ok(letter.title.includes('Юзер'));
+  hasVasyan(db, V); // забрал письмо
+  assert.equal((await S.shopState(env, V)).vasyan, true);
+  assert.equal((await S.vasyanBack(env, U, 'прости меня, Васян, пожалуйста')).err[0], 403, 'отданного не вернуть за рофланы');
+  assert.equal((await S.vasyanGive(env, U, V)).err[0], 403, 'уже не его');
+  // тому, у кого Васян есть, дарить нельзя
+  db.prepare('INSERT INTO users (id, username, uname, created_at) VALUES (?, ?, ?, ?)').run('c'.repeat(24), 'Третий', 'third', 3);
+  db.prepare("INSERT INTO friendships (a, b, status, created_at) VALUES (?, ?, 'accepted', 1)").run(V, 'c'.repeat(24));
+  hasVasyan(db, 'c'.repeat(24));
+  assert.equal((await S.vasyanGive(env, V, 'c'.repeat(24))).err[0], 409);
+  // админ: забрать у Васи, потом передать Юзеру, который отдавал (ему возвращается сразу)
+  assert.ok((await S.vasyanTake(env, V)).ok);
+  assert.equal((await S.shopState(env, V)).vasyan, false);
+  assert.equal((await S.vasyanTake(env, V)).err[0], 409);
+  const back = await S.vasyanGive(env, V, U, 2000, true);
+  assert.ok(back.ok, 'админ передаёт и отнятого, и не другу');
+  assert.equal((await S.shopState(env, U)).vasyan, true, 'Юзер отдавал — Васян вернулся сразу');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM vasyan_given WHERE user_id = ?').get(U).n, 0);
 });

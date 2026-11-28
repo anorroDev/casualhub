@@ -2,7 +2,7 @@
 // подключает эти адреса через makeShopRoutes(h), передавая свои помощники (ответы, проверки админа, журнал админки).
 // Папка _lib не становится адресом сайта.
 import { levelsMode } from './levels.js';
-import { shopOn, shopState, shopView, buy, grant, shopLog, shopTotals, wear, looksOf, readSale, forgetSale, SALE_SECS, markVasyanGone, vasyanBack } from './shop.js';
+import { shopOn, shopState, shopView, buy, grant, shopLog, shopTotals, wear, looksOf, readSale, forgetSale, SALE_SECS, markVasyanGone, vasyanBack, vasyanGive, vasyanTake } from './shop.js';
 import { spanMs } from './presence.js';
 
 // не чаще 30 покупок в минуту на человека (в этом экземпляре функции): кнопку «Купить» не задолбить скриптом
@@ -47,6 +47,14 @@ export function makeShopRoutes(h) {
       const b = await h.readBody(request);
       const r = await vasyanBack(env, me.id, b && b.letter);
       return r.err ? json({ error: r.err[1], need: r.need || 0 }, r.err[0]) : json({ ok: true, already: !!r.already, back: r.back || 0, ...shopView(r.st) });
+    },
+    // подарить Васяна другу насовсем: { to } — id друга (vasyanGive в shop.js)
+    async 'POST /shop/vasyan/give'({ env, request, me }) {
+      if (!(await gate(env, me))) return fail(404, 'Магазин пока закрыт.');
+      if (tooFast(me.id)) return fail(429, 'Слишком часто. Подожди минуту.');
+      const b = await h.readBody(request);
+      const r = await vasyanGive(env, me.id, b && b.to);
+      return r.err ? json({ error: r.err[1] }, r.err[0]) : json({ ok: true, to: r.to, ...shopView(r.st) });
     },
     // купить: { item, rid } — rid нужен для расходуемого (повтор того же запроса не купит дважды)
     async 'POST /shop/buy'({ env, request, me }) {
@@ -112,6 +120,20 @@ export function makeShopRoutes(h) {
       if (was && h.getAnnounce && h.setAnnounce) { const a = await h.getAnnounce(env); if (a && a.id === 'sale-' + was.id) await h.setAnnounce(env, null); }
       await h.adminLog(env, request, me, 'shop: sale off', true);
       return json({ ok: true });
+    },
+    // Васян из админки: { from } — забрать у человека; { from, to } — передать другому (забрать и подарить). Юзернейм или id
+    async 'POST /admin/shop/vasyan'({ env, request, me }) {
+      if (!(await h.adminActive(env, request, me))) return fail(404, 'Нет такого адреса.');
+      if (!shopOn(env)) return fail(400, 'Магазин выключен вместе с уровнями (LEVELS = "0").');
+      const b = await h.readBody(request);
+      const from = await userBy(env, b.from);
+      if (!from) return fail(404, 'Нет такого человека.');
+      let to = null;
+      if (String(b.to || '').trim()) { to = await userBy(env, b.to); if (!to) return fail(404, 'Нет человека, которому передать.'); }
+      const r = to ? await vasyanGive(env, from.id, to.id, Date.now(), true) : await vasyanTake(env, from.id);
+      if (r.err) return fail(r.err[0], r.err[1]);
+      await h.adminLog(env, request, me, to ? `shop: vasyan @${from.uname} → @${to.uname}` : `shop: vasyan taken @${from.uname}`, true);
+      return json({ ok: true, user: { id: from.id, username: from.username, handle: from.uname }, ...shopView(r.st), log: await shopLog(env, { uid: from.id, limit: 100 }) });
     },
     // подарить или снять рофланы: { to: юзернейм или id, delta, note }
     async 'POST /admin/shop/grant'({ env, request, me }) {
