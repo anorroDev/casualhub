@@ -473,6 +473,10 @@ export async function vasyanBack(env, uid, letter, now = Date.now()) {
   return { err: [409, 'Не хватает рофланов.'], need: Math.max(1, VASYAN_BACK - Math.max(0, after.balance)) };
 }
 
+// письмо без награды в «Почту» (просто прочитать)
+const infoLetter = (env, id, uid, title, body, now) => env.DB.prepare("INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at) VALUES (?, ?, 'gift', ?, ?, 0, ?)").bind(id, uid, title, body, now);
+const LEFT_TITLE = 'Васян ушёл от тебя', LEFT_BODY = 'Васян ушёл от тебя: ты плохо за ним смотрел. Администрация забрала котика, и теперь у него другой хозяин.';
+
 // ---------- подарить Васяна ----------
 // Отдать котика другу насовсем: у отдавшего он уходит (vasyan_gone + vasyan_given — назад за рофланы не вернуть), у друга появляется.
 // Другу, у которого Васяна нет, приходит письмо в «Почту» (забрал — котик гуляет у него; id письма vasyan:<uid>, как у «Первой десятки»);
@@ -499,13 +503,21 @@ export async function vasyanGive(env, uid, toId, now = Date.now(), admin = false
   if (!(gone.meta && gone.meta.changes) && !limbo) return { err: [409, 'Васян уже ушёл от тебя.'] };
   try {
     const who = admin ? 'Администрация' : String((from && from.username) || 'Друг').slice(0, 60);
-    await env.DB.batch([
+    const mine = admin
+      ? ['Котик Васян — теперь твой', 'Прошлый хозяин плохо относился к Васяну, поэтому администрация передала его тебе. Он будет гулять у тебя внизу экрана, его можно гладить и кормить из миски в левом углу. Береги его: если отношения упадут до нуля, он уйдёт.']
+      : [`Котик Васян — от ${who}`, `${who} дарит тебе котика Васяна насовсем. Он будет гулять у тебя внизу экрана, его можно гладить и кормить из миски в левом углу. Береги его: если отношения упадут до нуля, он уйдёт.`];
+    const res = await env.DB.batch([
       env.DB.prepare('INSERT OR REPLACE INTO vasyan_given (user_id, to_id, at) VALUES (?, ?, ?)').bind(uid, toId, now),
       env.DB.prepare('DELETE FROM vasyan_gone WHERE user_id = ?').bind(toId),
       env.DB.prepare('DELETE FROM vasyan_given WHERE user_id = ?').bind(toId),
-      env.DB.prepare("INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at) VALUES (?, ?, 'vasyan', ?, ?, 0, ?)").bind('vasyan:' + toId, toId,
-        `Котик Васян — от ${who}`, `${who} ${admin ? 'передаёт' : 'дарит'} тебе котика Васяна насовсем. Он будет гулять у тебя внизу экрана, его можно гладить и кормить из миски в левом углу. Береги его: если отношения упадут до нуля, он уйдёт.`, now),
+      env.DB.prepare("INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at) VALUES (?, ?, 'vasyan', ?, ?, 0, ?)").bind('vasyan:' + toId, toId, mine[0], mine[1], now),
     ]);
+    if (admin) {
+      // у получателя письмо-носитель уже было (он получал Васяна раньше) — сообщаем отдельным письмом
+      if (!((res[3].meta && res[3].meta.changes) || 0)) await infoLetter(env, `vasyan-new:${toId}:${now}`, toId, mine[0], mine[1], now).run();
+      // прежнему хозяину — что котик ушёл (если ему не возвращают прежнего: тогда он и не терял)
+      if (!limbo) await infoLetter(env, `vasyan-left:${uid}:${now}`, uid, LEFT_TITLE, LEFT_BODY, now).run();
+    }
   } catch (e) {
     await env.DB.prepare('DELETE FROM vasyan_gone WHERE user_id = ?').bind(uid).run();
     throw e;
@@ -527,6 +539,7 @@ export async function vasyanTake(env, uid, now = Date.now()) {
   await env.DB.batch([
     env.DB.prepare('INSERT OR IGNORE INTO vasyan_gone (user_id, at) VALUES (?, ?)').bind(uid, now),
     env.DB.prepare("INSERT OR REPLACE INTO vasyan_given (user_id, to_id, at) VALUES (?, '', ?)").bind(uid, now),
+    infoLetter(env, `vasyan-left:${uid}:${now}`, uid, LEFT_TITLE, LEFT_BODY, now),
   ]);
   return { ok: true, st: await shopState(env, uid, now) };
 }

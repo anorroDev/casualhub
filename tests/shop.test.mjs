@@ -605,3 +605,18 @@ test('Васян: письмо не забрано — админ забирае
   assert.ok((await S.vasyanGive(env, U, V, 5, true)).ok);
   assert.equal((await S.shopState(env, U)).vasyanMail, false, 'отданный Васян письмом не считается');
 });
+
+test('Васян: админ забрал — прежнему хозяину письмо «ушёл», получателю — «прошлый хозяин плохо относился»', async () => {
+  const { env, db } = await setup();
+  hasVasyan(db, U);
+  const left = () => db.prepare("SELECT title, body, to_id FROM gifts WHERE id LIKE 'vasyan-left:%'").all();
+  assert.ok((await S.vasyanGive(env, U, V, 10, true)).ok);
+  assert.equal(left().length, 1);
+  assert.equal(left()[0].to_id, U);
+  assert.ok(left()[0].body.includes('плохо за ним смотрел'));
+  const got = db.prepare("SELECT body FROM gifts WHERE id = ?").get('vasyan:' + V);
+  assert.ok(got.body.includes('плохо относился'));
+  hasVasyan(db, V);
+  assert.ok((await S.vasyanTake(env, V, 20)).ok);
+  assert.equal(left().length, 2, 'при простом «забрать» — тоже письмо');
+});
