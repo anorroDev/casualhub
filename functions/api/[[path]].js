@@ -1322,8 +1322,8 @@ const routes = {
     return fail(404, `Нет никого с юзернеймом или ником «${clip(raw, 40)}».`);
   },
   // друзья другого человека: видны его друзьям, если он не скрыл блок «Друзья» в профиле
-  async 'GET /friends/of/:id'({ env, me, arg }) {
-    if (!(await canSee(env, me, arg))) return fail(403, 'Друзья видны только друзьям.');
+  async 'GET /friends/of/:id'({ env, request, me, arg }) {
+    if (!(await canView(env, request, me, arg))) return fail(403, 'Друзья видны только друзьям.');
     const s = readShelf(await env.DB.prepare('SELECT data FROM shelves WHERE user_id = ?').bind(arg).first());
     if (arg !== me.id && s.layout && s.layout.sections && s.layout.sections.friends === false) return json({ friends: [], hidden: true });
     const { results } = await env.DB.prepare(
@@ -1511,8 +1511,8 @@ const routes = {
     return json({ ok: true, updatedAt: updated, count: merged.length, catsAt: catsOut ? catsOut.at : null, now: nowAt });
   },
 
-  async 'GET /shelf/:id'({ env, me, arg }) {
-    const friend = await canSee(env, me, arg);
+  async 'GET /shelf/:id'({ env, request, me, arg }) {
+    const friend = await canView(env, request, me, arg);
     if (!friend && !(await publicOf(env, arg)).ids.length) return fail(403, 'Оценки видны только друзьям.');
     const row = await env.DB.prepare('SELECT id, username, uname, created_at, last_seen, hide_online FROM users WHERE id = ?').bind(arg).first();
     if (!row) return fail(404, 'Пользователь не найден.');
@@ -1743,7 +1743,7 @@ const routes = {
     // тир-лист, открытый всем, видят и без аккаунта, поэтому аккаунт проверяем здесь
     if (!me) { try { me = await currentUser(env, request); } catch (e) {} if (me && me.banned) me = null; }
     const own = !!me && uid === me.id;
-    const friend = own || (!!me && (await canSee(env, me, uid)));
+    const friend = own || (!!me && (await canView(env, request, me, uid)));
     const row = await env.DB.prepare('SELECT data, private, pub, at FROM tierlists WHERE user_id = ? AND id = ?').bind(uid, id).first();
     if (!friend && !(row && row.data != null && !row.private && row.pub)) return me ? fail(403, 'Тир-листы видны только друзьям.') : fail(401, 'Нужно войти в онлайн-аккаунт.');
     if (!row || row.data == null || (row.private && !own)) return fail(404, 'Тир-лист не найден: его удалили или скрыли.');
@@ -1847,7 +1847,7 @@ const routes = {
   async 'POST /tierlist-imgs/:uid'({ env, request, me, arg }) {
     if (!me) { try { me = await currentUser(env, request); } catch (e) {} if (me && me.banned) me = null; }
     if (burst('tierimgs:' + (me ? me.id : clientIp(request)), 240, 60e3)) return tooMany(1);
-    const friend = !!me && (await canSee(env, me, arg));
+    const friend = !!me && (await canView(env, request, me, arg));
     const { keys } = await readBody(request);
     let list = (Array.isArray(keys) ? keys : []).filter((k) => typeof k === 'string' && TIER_IMG_RE.test(k)).slice(0, 40);
     if (!friend) {
@@ -2284,8 +2284,8 @@ const routes = {
     return json({ ok: true, at: now });
   },
   // все реакции на оценки человека: видят он сам и его друзья
-  async 'GET /reacts/:id'({ env, me, arg }) {
-    if (!(await canSee(env, me, arg))) return fail(403, 'Реакции видны только друзьям.');
+  async 'GET /reacts/:id'({ env, request, me, arg }) {
+    if (!(await canView(env, request, me, arg))) return fail(403, 'Реакции видны только друзьям.');
     const { results } = await env.DB.prepare(
       'SELECT r.rid, r.from_id, u.username, u.uname, r.emoji, r.text, r.at FROM reactions r JOIN users u ON u.id = r.from_id WHERE r.owner_id = ? ORDER BY r.at DESC LIMIT 2000'
     ).bind(arg).all();
@@ -2476,9 +2476,9 @@ const routes = {
   },
 
   // ---------- комментарии: стена профиля («wall») и ветка под оценкой («r.<id оценки>»); видят хозяин и его друзья ----------
-  async 'GET /comments/:uid/:target'({ env, me, arg }) {
+  async 'GET /comments/:uid/:target'({ env, request, me, arg }) {
     const [uid, target] = arg;
-    if (!(await canSee(env, me, uid))) return fail(403, 'Комментарии видны только друзьям.');
+    if (!(await canView(env, request, me, uid))) return fail(403, 'Комментарии видны только друзьям.');
     const { results } = await env.DB.prepare(
       'SELECT c.id, c.from_id, c.text, c.at, u.username, u.uname FROM comments c LEFT JOIN users u ON u.id = c.from_id WHERE c.owner_id = ? AND c.target = ? ORDER BY c.at DESC LIMIT 200'
     ).bind(uid, target).all();
@@ -2535,7 +2535,7 @@ const routes = {
     const [uid, rid] = arg;
     if (HIST_RE.test(rid) && uid !== me.id) return json({ data: null }); // историю аватарок и баннеров видит только хозяин
     const q = new URL(request.url).searchParams, base = rid.replace(/\.t$/, '');
-    if (!(await canSee(env, me, uid))) {
+    if (!(await canView(env, request, me, uid))) {
       // не другу: аватарка, баннер и фото оценок, открытых всем
       const open = await publicOf(env, uid);
       if (!open.any || !(rid === 'avatar' || rid === 'banner' || open.ids.includes(base))) return fail(403, 'Фото видны только друзьям.');
@@ -3480,6 +3480,13 @@ async function canSee(env, me, uid) {
   if (uid === me.id) return true;
   const row = await link(env, me.id, uid);
   return !!row && row.status === 'accepted';
+}
+
+// смотреть чужое (профиль, друзья, реакции, комментарии, фото): друг или админ со входом в админку — как друг, но только читать.
+// Реагировать и писать по-прежнему через canSee. Приватные оценки (vis = private) админу, как и друзьям, не отдаются
+async function canView(env, request, me, uid) {
+  if (await canSee(env, me, uid)) return true;
+  return !!me && (await adminActiveCached(env, request, me));
 }
 
 // объявление из уровней и магазина (сезоны, тематическая неделя, скидка) — те же правила, что у вкладки «Объявление»

@@ -449,3 +449,20 @@ test('удаление аккаунта: таблиц режимов, уровн
   assert.equal(s.one('SELECT COUNT(*) AS n FROM users WHERE id = ?', x.id).n, 0);
   assert.equal(s.one("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'xp_log'").n, 0, 'лишних таблиц удаление не заводит');
 });
+
+test('профиль закрыт для чужих, но админ со входом в админку читает любой — только читает', async () => {
+  const { join, call, env } = await site();
+  const bob = await join('bob'), carol = await join('carol');
+  const adm = await join('adminka');
+  env.DB.raw.prepare("UPDATE users SET uname = 'anorro' WHERE id = ?").run(adm.id); // имя из ADMIN_HANDLES
+  const as = (t) => ({ token: t.token });
+  assert.equal((await call('GET', '/shelf/' + bob.id, as(carol))).status, 403, 'не друг и не админ');
+  env.DB.raw.prepare("INSERT INTO admins (user_id, handle, at) VALUES (?, 'anorro', 1)").run(adm.id);
+  const th = createHash('sha256').update(adm.token).digest('hex');
+  env.DB.raw.prepare('INSERT INTO admin_sessions (token_hash, user_id, until) VALUES (?, ?, ?)').run(th, adm.id, Date.now() + 3600e3);
+  assert.equal((await call('GET', '/shelf/' + bob.id, as(adm))).status, 200, 'админ со входом читает');
+  assert.equal((await call('GET', '/friends/of/' + bob.id, as(adm))).status, 200);
+  // писать на чужую стену админ как «не друг» не может
+  const w = await call('POST', `/comments/${bob.id}/wall`, { ...as(adm), body: { text: 'привет, это админ' } });
+  assert.equal(w.status, 403);
+});
