@@ -89,7 +89,16 @@ async function ensureFirst(env, uid) {
   try {
     if (!(await firstTen(env)).has(uid)) return;
     const gid = 'vasyan:' + uid;
-    if (await env.DB.prepare('SELECT 1 FROM gifts WHERE id = ?').bind(gid).first()) return;
+    if (await env.DB.prepare('SELECT 1 FROM gifts WHERE id = ?').bind(gid).first()) {
+      // письмо уже есть, а котика не забрали — отдаём сами: первой десятке он положен, письмо только сообщает об этом.
+      // Кто подарил его другу (vasyan_given), назад его так не получит
+      const got = await env.DB.prepare('SELECT 1 AS ok FROM gift_box WHERE gift_id = ? AND user_id = ? AND claimed = 1').bind(gid, uid).first();
+      if (got) return;
+      let given = null;
+      try { given = await env.DB.prepare('SELECT 1 AS ok FROM vasyan_given WHERE user_id = ?').bind(uid).first(); } catch (e) {} // таблицы нет — не дарил
+      if (!given) await env.DB.prepare('INSERT INTO gift_box (gift_id, user_id, read, claimed, at) VALUES (?1, ?2, 1, 1, ?3) ON CONFLICT(gift_id, user_id) DO UPDATE SET claimed = 1, read = 1').bind(gid, uid, Date.now()).run();
+      return;
+    }
     await grantSpecial(env, uid, 'first10');
     await env.DB.prepare("INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at) VALUES (?, ?, 'vasyan', ?, ?, 0, ?)").bind(gid, uid,
       'Котик Васян — тебе',
