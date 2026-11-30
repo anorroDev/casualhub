@@ -19,6 +19,10 @@
   const scoreOf = (t) => (typeof t.total === 'number' ? t.total : null);
   const critN = (scores) => (scores || []).filter((x) => x && x.v > 0 && x.id !== TRK_SCORE && x.id !== ALB_AVG).length;
   const albumOf = (id) => state.ratings.find((x) => x.id === id) || null;
+  // исполнитель оценки: поле artist, а если его нет — часть названия до « — »
+  // название трека без исполнителя: поле title, а если его нет — часть названия после « — »
+  const titleKey = (r) => keyOf(r.title || (String(r.name || '').includes(' — ') ? String(r.name).split(' — ').slice(1).join(' — ') : r.name));
+  const artistKey = (r) => keyOf(r.artist || (String(r.name || '').includes(' — ') ? String(r.name).split(' — ')[0] : ''));
   // все оценённые треки альбома по номерам: { n, v, t, g, s, rid, l }. Отдельная оценка трека (4+ критерия) главнее записи в tracks
   function entriesOf(al) {
     const m = new Map();
@@ -31,15 +35,24 @@
     // трек с таким же названием, оценённый отдельно (сингл или трек не из этого альбома), автоматически даёт свой балл альбому:
     // у записи rid — его оценка, single — признак «чужая» оценка (альбому она не принадлежит)
     if (al && al.id && m.size) {
+      // по названию трека (без исполнителя: у старых оценок поле artist пустое, исполнитель только в названии «Исполнитель — Название»)
       const loose = new Map();
       for (const x of state.ratings) {
         if (x.albumOf || x.id === al.id || x.example || !x.nameKey || scoreOf(x) == null || isAlbum(x) || !isMusicCat(catOf(x))) continue;
-        if (!loose.has(x.nameKey)) loose.set(x.nameKey, x);
+        const k = titleKey(x);
+        if (!loose.has(k)) loose.set(k, []);
+        loose.get(k).push(x);
       }
       if (loose.size) {
+        const ak = artistKey(al);
         for (const [n, e] of m) {
-          if (e.rid && !e.single) continue; // отдельная оценка именно этого трека главнее
-          const x = e.t && loose.get(keyOf(composeName(al.artist || '', e.t)));
+          const own = e.rid && state.ratings.find((x) => x.id === e.rid);
+          if (own && own.albumOf === al.id) continue; // отдельная оценка именно этого трека главнее
+          // запись уже привязана к синглу (rid) — берём его свежий балл; нет — ищем сингл по названию
+          if (own && !own.albumOf && scoreOf(own) != null) { m.set(n, { ...e, v: scoreOf(own), g: tagsOf(own).length ? tagsOf(own) : e.g, single: true }); continue; }
+          const list = e.t && loose.get(keyOf(e.t));
+          // исполнитель совпадает или у одной из оценок его нет
+          const x = list && list.find((c) => { const ck = artistKey(c); return !ak || !ck || ak === ck; });
           if (x) m.set(n, { ...e, v: scoreOf(x), g: tagsOf(x).length ? tagsOf(x) : e.g, rid: x.id, single: true });
         }
       }
@@ -853,8 +866,9 @@
   // сингл или трек оценили (или удалили) отдельно: альбомы, где такой трек есть в треклисте, берут его балл
   async function relink(nameKey) {
     if (!nameKey) return;
+    const tail = nameKey.includes(' — ') ? nameKey.split(' — ').slice(1).join(' — ') : nameKey;
     for (const al of state.ratings.filter((x) => isAlbum(x) && (x.tracks || []).length)) {
-      if (!(al.tracks || []).some((e) => e.t && keyOf(composeName(al.artist || '', e.t)) === nameKey)) continue;
+      if (!(al.tracks || []).some((e) => e.t && keyOf(e.t) === tail)) continue;
       try { await retotal(al.id); } catch (e) {}
     }
   }
