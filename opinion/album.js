@@ -28,6 +28,22 @@
       const e = m.get(r.trackNo) || { n: r.trackNo, t: titleOf(r), g: [] };
       m.set(r.trackNo, { ...e, t: e.t || titleOf(r), v: scoreOf(r), g: tagsOf(r).length ? tagsOf(r) : e.g, rid: r.id });
     }
+    // трек с таким же названием, оценённый отдельно (сингл или трек не из этого альбома), автоматически даёт свой балл альбому:
+    // у записи rid — его оценка, single — признак «чужая» оценка (альбому она не принадлежит)
+    if (al && al.id && m.size) {
+      const loose = new Map();
+      for (const x of state.ratings) {
+        if (x.albumOf || x.id === al.id || x.example || !x.nameKey || scoreOf(x) == null || isAlbum(x) || !isMusicCat(catOf(x))) continue;
+        if (!loose.has(x.nameKey)) loose.set(x.nameKey, x);
+      }
+      if (loose.size) {
+        for (const [n, e] of m) {
+          if (e.rid && !e.single) continue; // отдельная оценка именно этого трека главнее
+          const x = e.t && loose.get(keyOf(composeName(al.artist || '', e.t)));
+          if (x) m.set(n, { ...e, v: scoreOf(x), g: tagsOf(x).length ? tagsOf(x) : e.g, rid: x.id, single: true });
+        }
+      }
+    }
     return [...m.values()].sort((a, b) => a.n - b.n);
   }
   const tracksOf = (id) => entriesOf(albumOf(id)).filter((e) => e.v != null);
@@ -834,5 +850,13 @@
     if ((was ? was.v : null) === avg) return;
     await putAlbum(al, {});
   }
-  window.CasualAlbum = { cardHTML, migrateSoon, formHint, open, avgScores, trackRows, retotal };
+  // сингл или трек оценили (или удалили) отдельно: альбомы, где такой трек есть в треклисте, берут его балл
+  async function relink(nameKey) {
+    if (!nameKey) return;
+    for (const al of state.ratings.filter((x) => isAlbum(x) && (x.tracks || []).length)) {
+      if (!(al.tracks || []).some((e) => e.t && keyOf(composeName(al.artist || '', e.t)) === nameKey)) continue;
+      try { await retotal(al.id); } catch (e) {}
+    }
+  }
+  window.CasualAlbum = { cardHTML, migrateSoon, formHint, open, avgScores, trackRows, retotal, relink };
 })();

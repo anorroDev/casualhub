@@ -2573,7 +2573,7 @@ function entryHTML(r, rank, showCat) {
   const trkMine = state.canWrite && (!r.author || !state.user || r.author.id === state.user.id);
   const ownCrit = trk ? r.scores.filter(s => s.id !== ALB_AVG && s.v > 0) : [];
   const bd = trk
-    ? trk.map(e => `<li class="bd-trk" data-tier="${tierV(e.v)}"><span class="bd-name"><span class="bd-n">${e.n}</span><span class="bd-t">${trkMine ? `<button type="button" class="linkish" data-alb="track" data-id="${esc(r.id)}" data-n="${e.n}" title="Изменить оценку трека">${esc(e.t || 'Трек ' + e.n)}</button>` : esc(e.t || 'Трек ' + e.n)}${(e.g || []).map(g => ` <small class="bd-tag">${esc(g)}</small>`).join('')}${e.rid ? ' <small class="bd-tag own" title="Оценён по критериям — есть в рейтинге отдельной оценкой">отдельная оценка</small>' : ''}</span></span><span class="bd-bar" aria-hidden="true">${cellsHTML(barV(e.v), 'bc', false)}</span><b class="bd-v">${Number.isInteger(e.v) ? e.v : fmt(e.v)}</b></li>`).join('')
+    ? trk.map(e => `<li class="bd-trk" data-tier="${tierV(e.v)}"><span class="bd-name"><span class="bd-n">${e.n}</span><span class="bd-t">${trkMine ? `<button type="button" class="linkish" data-alb="track" data-id="${esc(r.id)}" data-n="${e.n}" title="Изменить оценку трека">${esc(e.t || 'Трек ' + e.n)}</button>` : esc(e.t || 'Трек ' + e.n)}${(e.g || []).map(g => ` <small class="bd-tag">${esc(g)}</small>`).join('')}${e.rid ? ' <small class="bd-tag own" title="Оценён по критериям — есть в рейтинге отдельной оценкой">отдельная оценка</small>' : ''}</span></span><span class="bd-bar" aria-hidden="true">${cellsHTML(barV(e.v), 'bc', false)}</span><b class="bd-v">${Number.isInteger(e.v) ? e.v : fmt(e.v)}</b>${e.rid ? `<button type="button" class="bd-go" data-alb="goto" data-id="${esc(e.rid)}" title="Перейти к оценке трека" aria-label="Перейти к оценке трека">↗</button>` : ''}</li>`).join('')
       + (ownCrit.length ? `<li class="bd-sub">Критерии альбома</li>${critBd(ownCrit)}` : '')
     : critBd(r.scores);
   const prosList = splitLines(r.pros);
@@ -3249,6 +3249,8 @@ async function save(opts) {
     logRatingSave(target, id, doc, rows.length);
     // трек альбома отдельной оценкой: среднее по трекам и балл альбома — уже с новым баллом трека (opinion/album.js)
     if (doc.albumOf && window.CasualAlbum && window.CasualAlbum.retotal) { try { await window.CasualAlbum.retotal(doc.albumOf); } catch (_) {} }
+    // отдельно оценённый трек (сингл) сам становится баллом этого трека в альбоме, где он есть
+    else if (!doc.albumOf && window.CasualAlbum && window.CasualAlbum.relink) { try { await window.CasualAlbum.relink(doc.nameKey); } catch (_) {} }
     const oldId = target && target.photo ? target.photo.id : null;
     if (oldId && (!photo || photo.id !== oldId)) dropAsset(oldId);
     resetForm(form.cat);
@@ -3379,10 +3381,14 @@ async function putRating(id, data) {
   renderBoard();
 }
 async function removeRating(id) {
-  if (state.mode === 'db') { await withRetry(() => state.db.collection('ratings').doc(id).delete()); return; }
+  const gone = state.ratings.find(r => r.id === id);
+  // удалили сингл — альбомы, где он был баллом трека, пересчитываются
+  const relink = () => { if (gone && !gone.albumOf && window.CasualAlbum && window.CasualAlbum.relink) window.CasualAlbum.relink(gone.nameKey).catch(() => {}); };
+  if (state.mode === 'db') { await withRetry(() => state.db.collection('ratings').doc(id).delete()); setTimeout(relink, 900); return; } // список обновит подписка
   state.ratings = state.ratings.filter(r => r.id !== id);
   saveLocalRatings();
   renderBoard();
+  relink();
 }
 function handleWriteError(e) {
   const code = e && e.code;
