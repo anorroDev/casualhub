@@ -47,6 +47,10 @@ export const WEEK_GAMES = [
   { id: 'logic', title: 'Логика Васяна', table: 'logic_days',
     points: 'SELECT user_id, MIN(40, SUM(CASE WHEN solved = 1 THEN MAX(2, 10 - tries) ELSE 0 END)) AS pts FROM logic_days WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM logic_days WHERE user_id = ?1 AND day = ?2 AND tries > 0' },
+  // «Не-Васян»: 10 очков за каждую пережитую ночь недели, не больше 40
+  { id: 'night', title: 'Не-Васян', table: 'night_days',
+    points: 'SELECT user_id, MIN(40, SUM(CASE WHEN wins > 0 THEN 10 ELSE 0 END)) AS pts FROM night_days WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM night_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
 ];
 
 // колонки «Недели игр» в таблицах, созданных раньше: перенесённые попытки «Пикселей» (pixel_tries.guest) и лучшая серия
