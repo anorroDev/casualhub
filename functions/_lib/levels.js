@@ -150,6 +150,10 @@ export const RULES = {
   logic_level: { xp: 5 },
   // «Не-Васян» (games/night/, functions/_lib/game-night.js): пережил ночь — вернулся на лежанку со всем кормом (ref — день)
   night_win: { xp: 25, day: 1 },
+  // «Огуречная оборона» (games/cukes/, functions/_lib/game-cukes.js), ref — день по Киеву: игра от PLAY_MIN очков
+  // и продержался LONG_MS (три минуты)
+  cukes_play: { xp: 10, day: 1 },
+  cukes_long: { xp: 15, day: 1 },
   visit: { xp: 5, day: 1 }, // зашёл на сайт сегодня
   invite: { xp: 100 }, // друг пришёл по ссылке и дошёл до 3-го уровня (обоим; у новичка ref 'joined')
   mentor: { xp: 150 }, // друг, пришедший по твоей ссылке, дошёл до 10-го уровня (пригласившему)

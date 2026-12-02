@@ -51,6 +51,10 @@ export const WEEK_GAMES = [
   { id: 'night', title: 'Не-Васян', table: 'night_days',
     points: 'SELECT user_id, MIN(40, SUM(CASE WHEN wins > 0 THEN 10 ELSE 0 END)) AS pts FROM night_days WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM night_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
+  // «Огуречная оборона»: лучший счёт недели — очко за каждые 10, не больше 40
+  { id: 'cukes', title: 'Огуречная оборона', table: 'cukes_days',
+    points: 'SELECT user_id, MIN(40, MAX(best) / 10) AS pts FROM cukes_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM cukes_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
 ];
 
 // колонки «Недели игр» в таблицах, созданных раньше: перенесённые попытки «Пикселей» (pixel_tries.guest) и лучшая серия

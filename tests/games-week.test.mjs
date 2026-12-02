@@ -50,6 +50,7 @@ function gameTables(db) {
     CREATE TABLE chrono_days (user_id TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, items TEXT NOT NULL, pick TEXT NOT NULL, score INTEGER NOT NULL, perfect INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, day));
     CREATE TABLE hilo_best (user_id TEXT PRIMARY KEY, best INTEGER NOT NULL DEFAULT 0, best_run TEXT, best_at INTEGER, day TEXT, day_best INTEGER NOT NULL DEFAULT 0, day_ok INTEGER NOT NULL DEFAULT 0, runs INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE hilo_runs (id TEXT PRIMARY KEY, user_id TEXT, guest TEXT, status TEXT NOT NULL, why TEXT, step INTEGER NOT NULL DEFAULT 0, a TEXT NOT NULL, b TEXT NOT NULL, used TEXT NOT NULL, deadline INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+    CREATE TABLE cukes_days (user_id TEXT NOT NULL, day TEXT NOT NULL, best INTEGER NOT NULL DEFAULT 0, best_at INTEGER NOT NULL DEFAULT 0, games INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, day));
     CREATE TABLE night_days (user_id TEXT NOT NULL, day TEXT NOT NULL, best_ms INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0, games INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, day));
     CREATE TABLE logic_days (user_id TEXT NOT NULL, day TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, solved INTEGER NOT NULL DEFAULT 0, items INTEGER NOT NULL DEFAULT 0, ms INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, day));
     CREATE TABLE tygydyk_days (user_id TEXT NOT NULL, day TEXT NOT NULL, best INTEGER NOT NULL DEFAULT 0, best_free INTEGER NOT NULL DEFAULT 0, runs INTEGER NOT NULL DEFAULT 0, games INTEGER NOT NULL DEFAULT 0, best_at INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, day));
@@ -81,7 +82,7 @@ async function fill(env, db, q) {
 }
 
 test('игры недели: у каждой своя запись, очки считаются из её таблицы; награды и правила на месте', () => {
-  assert.deepEqual(WEEK_GAMES.map((g) => g.id), ['catch', 'pixel', 'chrono', 'hilo', 'arena', 'tygydyk', 'logic', 'night']);
+  assert.deepEqual(WEEK_GAMES.map((g) => g.id), ['catch', 'pixel', 'chrono', 'hilo', 'arena', 'tygydyk', 'logic', 'night', 'cukes']);
   for (const g of WEEK_GAMES) assert.ok(g.title && g.table && /\?1/.test(g.points) && /\?2/.test(g.points) && /\?1/.test(g.played), g.id);
   assert.deepEqual(GW_PRIZE, [50, 35, 25]);
   assert.ok(GW_MIN > 0);
@@ -98,9 +99,9 @@ test('таблица недели: я и друзья (только принят
   const b = await weekBoard(env, 'u1', NOW);
   assert.equal(b.week, WK);
   assert.deepEqual(plain(b.board), [
-    { id: 'u1', username: 'Аня', handle: 'anya', me: true, place: 1, total: 69, by: { catch: 25, pixel: 16, chrono: 16, hilo: 12, arena: 0, tygydyk: 0, logic: 0, night: 0 } },
-    { id: 'f1', username: 'Боря', handle: 'borya', me: false, place: 2, total: 51, by: { catch: 40, pixel: 0, chrono: 5, hilo: 0, arena: 6, tygydyk: 0, logic: 0, night: 0 } },
-    { id: 'f2', username: 'Вика', handle: 'vika', me: false, place: 3, total: 19, by: { catch: 0, pixel: 4, chrono: 0, hilo: 15, arena: 0, tygydyk: 0, logic: 0, night: 0 } },
+    { id: 'u1', username: 'Аня', handle: 'anya', me: true, place: 1, total: 69, by: { catch: 25, pixel: 16, chrono: 16, hilo: 12, arena: 0, tygydyk: 0, logic: 0, night: 0, cukes: 0 } },
+    { id: 'f1', username: 'Боря', handle: 'borya', me: false, place: 2, total: 51, by: { catch: 40, pixel: 0, chrono: 5, hilo: 0, arena: 6, tygydyk: 0, logic: 0, night: 0, cukes: 0 } },
+    { id: 'f2', username: 'Вика', handle: 'vika', me: false, place: 3, total: 19, by: { catch: 0, pixel: 4, chrono: 0, hilo: 15, arena: 0, tygydyk: 0, logic: 0, night: 0, cukes: 0 } },
   ]);
   // конец недели — полночь на понедельник по Киеву (зимой UTC+2)
   assert.equal(b.ends, Date.UTC(2026, 11, 6, 22, 0));
@@ -171,6 +172,7 @@ test('«Игроман»: строка games_all, только когда сег
   q("INSERT INTO tygydyk_days (user_id, day, best, games, at) VALUES ('u1', ?, 40, 1, 1)", day);
   q("INSERT INTO logic_days (user_id, day, tries, at) VALUES ('u1', ?, 1, 1)", day);
   q("INSERT INTO night_days (user_id, day, games, at) VALUES ('u1', ?, 1, 1)", day);
+  q("INSERT INTO cukes_days (user_id, day, best, games, at) VALUES ('u1', ?, 5, 1, 1)", day);
   assert.deepEqual(await allPlayedItem(env, 'u1', NOW), [], 'в «Выше или ниже» сегодня не играл');
   // забег «Выше или ниже» вчера по Киеву не в счёт, сегодня — в счёт
   q("INSERT INTO hilo_runs (id, user_id, status, a, b, used, deadline, created_at, updated_at) VALUES ('r0', 'u1', 'lost', '{}', '{}', '[]', 0, ?, ?)", Date.UTC(2026, 11, 1, 21, 30), Date.UTC(2026, 11, 1, 21, 30));
@@ -188,7 +190,7 @@ test('адрес GET /games/week: вход обязателен, отдаёт т
   Date.now = () => NOW;
   try {
     const r = await routes['GET /games/week']({ env, me: { id: 'u1' } });
-    assert.deepEqual(r.games.map((g) => g.id), ['catch', 'pixel', 'chrono', 'hilo', 'arena', 'tygydyk', 'logic', 'night']);
+    assert.deepEqual(r.games.map((g) => g.id), ['catch', 'pixel', 'chrono', 'hilo', 'arena', 'tygydyk', 'logic', 'night', 'cukes']);
     assert.deepEqual([r.board.length, r.board[0].total, r.prize.join(','), r.min], [3, 69, '50,35,25', GW_MIN]);
     assert.equal(db.prepare("SELECT v FROM meta WHERE k = 'games_week'").get().v, '2026-11-23');
   } finally { Date.now = real; }
