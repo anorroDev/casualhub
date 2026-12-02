@@ -5,9 +5,12 @@
 // Счёт проверяется: игру начинает POST /games/catch/start (номер забега и время начала остаются на сервере), счёт —
 // один на забег, время игры — не больше, чем прошло с начала, очков — не больше, чем можно поймать за это время по правилам
 // появления еды (maxScore по SPAWN; те же числа — в games/catch/app.js, их сверяет tests/game-catch.test.mjs).
-// Опыт — правила catch_play (первая игра дня хотя бы с одним очком) и catch_record (побил свой рекорд, раз в день),
-// functions/_lib/levels.js; ref — день.
+// Опыт — правила catch_play (первая игра дня хотя бы с одним очком; ref — день) и catch_record (побил свой рекорд; ref —
+// «день:счёт», опыт — за первый рекорд дня), functions/_lib/levels.js. Рекорд за всё время уходит в мерку @catch
+// (достижение «Ловкие лапы»): строка рекорда всегда новая, поэтому ступень видна сразу, а не со следующей игрой.
+// «Неделя игр» (games-week.js) берёт лучший счёт недели из catch_days, «Игроман» — строку games_all (allPlayedItem).
 import { dayKey } from './levels.js';
+import { allPlayedItem } from './games-week.js';
 
 export const CATCH_TZ = 'Europe/Kiev';
 // Правила появления, секунды игрового времени (паузы не идут): первая штука — на first; следующая — через
@@ -131,10 +134,14 @@ export function makeCatchRoutes(h) {
       const record = was > 0 && score > was;
       const items = [];
       if (score > 0) items.push({ kind: 'catch_play', ref: day });
-      if (record) items.push({ kind: 'catch_record', ref: day });
+      // строка на каждый рекорд (опыт — за первый за день): с ней достижения пересчитываются сразу
+      if (record) items.push({ kind: 'catch_record', ref: `${day}:${score}` });
       let xp = 0;
-      if (items.length && h.lvGive) {
-        try { const res = await h.lvGive(env, request, me, me.id, items); xp = n0(res && res.gained); } catch (e) { console.error('catch xp', e && e.message); }
+      if (h.lvGive) {
+        try {
+          items.push(...(await allPlayedItem(env, me.id, now))); // «Игроман»: сегодня сыграны все игры
+          if (items.length) { const res = await h.lvGive(env, request, me, me.id, items, { metrics: { catch: Math.max(was, score) } }); xp = n0(res && res.gained); }
+        } catch (e) { console.error('catch xp', e && e.message); }
       }
       return json({ ...(await stateOf(env, me.id, now)), saved: true, score, record, xp });
     },

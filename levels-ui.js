@@ -163,11 +163,11 @@ html.unslop .lv-hbtn.lv-pulse { animation-duration: 2.6s; }
 .banner[class*="lv-bg-"], .lv-lk-ban[class*="lv-bg-"] { background-size: cover !important; background-position: center 70% !important; }
 .banner.lv-bg-legend, .lv-lk-ban.lv-bg-legend { background-position: center 15% !important; } /* сияние — вверху картинки */
 .banner.lv-bg-horizon, .lv-lk-ban.lv-bg-horizon { background-position: center 35% !important; } /* луна — вверху справа */
-/* эмблемы достижений: пиксельные картинки из листа /art/ach.webp (6×5, порядок — ACH_SHEET в скрипте).
+/* эмблемы достижений: пиксельные картинки из листа /art/ach.webp (6×6, порядок — ACH_SHEET в скрипте).
    Одни и те же в обычном и казуальном виде (html.unslop); линейный SVG остаётся только у скрытых «?» */
 .lv-px { display: none; }
 html .px > svg { display: none; }
-html .px > .lv-px { display: block; width: 100%; height: 100%; background: url(/art/ach.webp) calc(var(--ax) * 20%) calc(var(--ay) * 25%) / 600% 500% no-repeat; }
+html .px > .lv-px { display: block; width: 100%; height: 100%; background: url(/art/ach.webp) calc(var(--ax) * 20%) calc(var(--ay) * 20%) / 600% 600% no-repeat; }
 html .lv-bi .ic.px { padding: 3px; background: color-mix(in srgb, var(--c1) 14%, var(--panel, #1b1d24)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c2) 45%, transparent); }
 html .lv-sic.px { width: 22px; height: 22px; background: none; }
 html .px > .lv-px.vasyan { background: url(/art/pet-vasyan.webp) 0 50% / 600% auto no-repeat; image-rendering: pixelated; }
@@ -1100,12 +1100,20 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
     unanimous: ['#FCA5A5', '#DC2626', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'],
     contrarian: ['#93C5FD', '#2563EB', '<path d="M6.5 12c3-4.5 9-4.5 12 0-3 4.5-9 4.5-12 0zM6.5 12 3 9v6z"/><path d="M15 11h.01"/>'],
     telepath: ['#C4B5FD', '#7C3AED', '<circle cx="12" cy="10" r="6.5"/><path d="M7 20h10M9 16.5 8 20M15 16.5l1 3.5"/>'],
+    // Игры Казуала
+    chronologist: ['#FDE68A', '#B45309', '<path d="M6 3.5h12M6 20.5h12M7.5 3.5c0 4 4.5 5.5 4.5 8.5s-4.5 4.5-4.5 8.5M16.5 3.5c0 4-4.5 5.5-4.5 8.5s4.5 4.5 4.5 8.5"/>'],
+    pixeleye: ['#93C5FD', '#2563EB', '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><rect x="9.5" y="9.5" width="5" height="5"/>'],
+    hunch: ['#86EFAC', '#DC2626', '<path d="M7 20V5M3.5 8.5 7 5l3.5 3.5M17 4v15M13.5 15.5 17 19l3.5-3.5"/>'],
+    paws: ['#F9A8D4', '#DB2777', '<circle cx="6" cy="10" r="1.8"/><circle cx="10" cy="6" r="1.8"/><circle cx="14" cy="6" r="1.8"/><circle cx="18" cy="10" r="1.8"/><path d="M12 11c3 0 5.5 3.5 5.5 6 0 1.8-1.6 2.5-3 2.5-1 0-1.7-.5-2.5-.5s-1.5.5-2.5.5c-1.4 0-3-.7-3-2.5 0-2.5 2.5-6 5.5-6z"/>'],
+    gamer: ['#C4B5FD', '#6D28D9', '<path d="M7 7h10a4.5 4.5 0 0 1 4.4 5.4l-.9 4.4a2.6 2.6 0 0 1-4.6 1.1L14.4 16H9.6l-1.5 1.9a2.6 2.6 0 0 1-4.6-1.1l-.9-4.4A4.5 4.5 0 0 1 7 7z"/><path d="M8 10v4M6 12h4M15.5 11h.01M18 13h.01"/>'],
+    gamesking: ['#FDE68A', '#CA8A04', '<path d="M3.5 8.5 8 13l4-7 4 7 4.5-4.5L19 19H5z"/><path d="M5 19h14"/>'],
   };
-  // пиксельная эмблема: клетка листа /art/ach.webp (6×5) — порядок клеток свой, не порядок ACH_ART: новые достижения
+  // пиксельная эмблема: клетка листа /art/ach.webp (6×6) — порядок клеток свой, не порядок ACH_ART: новые достижения
   // дописываются в конец листа и сюда же (незнакомый код — как у «Критика»)
   const ACH_SHEET = ['founder', 'first_steps', 'critic', 'reviewer', 'omnivore', 'finisher', 'moved', 'tiermaker', 'masterpiece', 'soul', 'chatter', 'fan',
     'popular', 'recruiter', 'auctioneer', 'lucky', 'rhythm', 'questor', 'night', 'strict', 'nope', 'comeback', 'event', 'recap2026', 'riddler', 'mentor', 'invited',
-    'unanimous', 'contrarian', 'telepath']; // лист заполнен: следующему достижению — новый ряд в /art/ach.webp
+    'unanimous', 'contrarian', 'telepath',
+    'chronologist', 'pixeleye', 'hunch', 'paws', 'gamer', 'gamesking']; // лист заполнен: следующему достижению — новый ряд в /art/ach.webp
   function achPx(code) {
     if (code === 'first10') return '<i class="lv-px vasyan"></i>'; // эмблема — сам Васян
     const i = ACH_SHEET.indexOf(code), k = i < 0 ? ACH_SHEET.indexOf('critic') : i;
@@ -1137,7 +1145,7 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
     ['Друзья', [['friend', 'Новый друг'], ['react', 'Реакция на оценку или тир-лист друга'], ['comment', 'Комментарий или запись на стене'], ['got_react', 'Твою оценку отметили реакцией'], ['got_comment', 'Тебе написали комментарий']]],
     ['Тир-листы', [['tier', 'Новый тир-лист от 8 элементов'], ['tier_share', 'Поделился тир-листом'], ['tier_coop', '«Тир-лист вместе»: разложил хотя бы половину'], ['tier_coop_host', 'Провёл «Тир-лист вместе», где голосовали трое']]],
     ['Лоты и игры', [['lots_host', 'Провёл сбор лотов до победителя (от 3 участников)'], ['lot_add', 'Лот в чужой сбор'], ['lot_win', 'Твой лот победил в чужом сборе (от 3 участников)'], ['predict_win', 'Угадал победителя сбора'], ['bingo_win', 'Линия в бинго одним из первых трёх'], ['king_host', 'Довёл «Царя Горы» до конца'], ['king_vote', 'Голос в бою чужого турнира'], ['riddle', 'Отгадал загадку дня'], ['guess', 'Сыграл в «Угадай оценку друга»']]],
-    ['Игры Казуала', [['catch_play', 'Сыграл в «Васян ловит еду»'], ['catch_record', 'Новый рекорд в «Васян ловит еду»'], ['pixel', 'Угадал картинку дня в «Угадай по пикселям»'], ['pixel_fast', '«Угадай по пикселям» с 1-й или 2-й попытки'], ['chrono', 'Расставил «Хронологию» дня'], ['chrono_perfect', '«Хронология» без единой ошибки'], ['hilo', 'Верный ответ в «Выше или ниже»'], ['hilo_streak', 'Серия от 10 в «Выше или ниже»']]],
+    ['Игры Казуала', [['catch_play', 'Сыграл в «Васян ловит еду»'], ['catch_record', 'Новый рекорд в «Васян ловит еду»'], ['pixel', 'Угадал картинку дня в «Угадай по пикселям»'], ['pixel_fast', '«Угадай по пикселям» с 1-й или 2-й попытки'], ['chrono', 'Расставил «Хронологию» дня'], ['chrono_perfect', '«Хронология» без единой ошибки'], ['hilo', 'Верный ответ в «Выше или ниже»'], ['hilo_streak', 'Серия от 10 в «Выше или ниже»'], ['games_all', 'Сыграл за день во все Игры Казуала'], ['games_king', 'Первое место в «Неделе игр»']]],
     ['Каждый день', [['visit', 'Зашёл на сайт'], ['quest', 'Задание дня', '3 в день'], ['quest_all', 'Все три задания дня', 'раз в день'], ['quest_week', 'Задание недели', 'раз в неделю'], ['@streak', 'Серия дней подряд: 7, 30, 100', 'за каждую отметку'], ['@first', 'Первые шаги', 'каждый один раз']]],
     ['Достижения', [['@achT', 'Ступень достижения: бронза, серебро, золото', 'один раз за каждую'], ['@achOne', 'Достижение с одной ступенью и особые', 'один раз']]],
     ['Приглашения', [['invite', 'Друг по твоей ссылке дошёл до 3-го уровня — вам обоим', 'за каждого друга'], ['mentor', 'Друг по твоей ссылке дошёл до 10-го уровня', 'за каждого друга']]],

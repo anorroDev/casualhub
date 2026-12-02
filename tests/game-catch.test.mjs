@@ -106,12 +106,12 @@ function setup(lv) {
   const q = (sql, ...a) => env.DB.raw.prepare(sql).run(...a);
   q("INSERT INTO users (id, username, uname) VALUES ('u1', 'Аня', 'anya'), ('f1', 'Боря', 'borya'), ('f2', 'Вика', 'vika'), ('s1', 'Чужой', 'stranger')");
   q("INSERT INTO friendships (a, b, status) VALUES ('f1', 'u1', 'accepted'), ('u1', 'f2', 'pending')");
-  const given = [];
+  const given = [], opts = [];
   const routes = makeCatchRoutes({
     json: (o) => o, fail: (status, error) => ({ status, error }), readBody: async (req) => (req && req.body) || {},
-    lvGive: lv || (async (e, req, me, uid, items) => { given.push({ uid, items }); return { gained: items.length * 10 }; }),
+    lvGive: lv || (async (e, req, me, uid, items, o) => { given.push({ uid, items }); opts.push(o); return { gained: items.length * 10 }; }),
   });
-  return { env, routes, given };
+  return { env, routes, given, opts };
 }
 // одна игра: start в t0, счёт через wait мс
 async function play(R, env, uid, t0, wait, body) {
@@ -122,7 +122,7 @@ async function play(R, env, uid, t0, wait, body) {
 }
 
 test('игра: начало, счёт один раз на игру, рекорды дня и за всё время, опыт', async () => {
-  const { env, routes: R, given } = setup();
+  const { env, routes: R, given, opts } = setup();
   const empty = await at(NOW, () => R['GET /games/catch/top']({ env, me: { id: 'u1' } }));
   assert.deepEqual(plain(empty), { day: '2026-11-26', today: { best: 0, games: 0 }, all: { best: 0, games: 0 }, board: [], friends: 1 });
 
@@ -142,7 +142,9 @@ test('игра: начало, счёт один раз на игру, рекор
   // лучше — рекорд и опыт за него
   const c = await play(R, env, 'u1', NOW + 110e3, 92e3, { score: 210, ms: 90e3 });
   assert.deepEqual([c.res.today.best, c.res.all.best, c.res.record], [210, 210, true]);
-  assert.deepEqual(given.pop().items, [{ kind: 'catch_play', ref: '2026-11-26' }, { kind: 'catch_record', ref: '2026-11-26' }]);
+  // строка рекорда — на каждый рекорд («день:счёт», опыт — за первый за день), рекорд за всё время — мерка «Ловких лап»
+  assert.deepEqual(given.pop().items, [{ kind: 'catch_play', ref: '2026-11-26' }, { kind: 'catch_record', ref: '2026-11-26:210' }]);
+  assert.deepEqual(opts.pop(), { metrics: { catch: 210 } });
   // ноль очков — сохраняется, но опыта нет
   const z = await play(R, env, 'u1', NOW + 210e3, 15e3, { score: 0, ms: 14e3 });
   assert.equal(z.res.today.games, 4);

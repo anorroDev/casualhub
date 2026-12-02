@@ -354,6 +354,7 @@ test('гость: попытки из браузера, сервер тольк�
   let a = await at(T, () => call('POST /games/pixel/claim', { user: u2, body: { day, tries: [w(0), r.a, w(1)] } }));
   assert.deepEqual([a.guest, a.solved, a.tries], [false, true, [w(0), r.a]]);
   assert.equal(given.length, 0, 'перенесённое — без опыта');
+  assert.equal(env.DB.raw.prepare("SELECT guest FROM pixel_tries WHERE user_id = 'u2'").get().guest, 1, 'и мимо очков «Недели игр»');
   const u4 = { id: 'u4' };
   a = await at(T, () => call('POST /games/pixel/claim', { user: u4, body: { day, tries: [over.answer.title] } }));
   assert.deepEqual([a.solved, a.tries.length, given.length], [true, 1, 0], 'подсмотренный ответ «с первой попытки» — без опыта');

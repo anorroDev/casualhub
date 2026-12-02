@@ -1,0 +1,173 @@
+// Казуал Хаб: «Неделя игр» — очки недели по всем Играм Казуала (/games/). Неделя — понедельник–воскресенье по Киеву
+// (дни у игр тоже по Киеву). Очки за игру считаются прямо из её таблицы (WEEK_GAMES: SQL на игру), отдельных счётчиков
+// нет: новая игра — одна запись в WEEK_GAMES (очки недели и «сыграл сегодня» для «Игромана»).
+// На странице /games/ — таблица: я и друзья (GET /games/week). Награды — топ-3 всего сайта (gamesTop): друзья у всех
+// разные, и «первое место среди своих» было бы у каждого второго, а рофланы — общая валюта. Как у топа недели по опыту
+// (weektop.js): рофланы письмом в «Почту» (gifts kind 'roflans'), без скрывших себя из «Рейтинга» и заблокированных, от
+// GW_MIN очков. Первому — ещё опыт games_king и с ним достижение «Король игр». Раскладка ленивая: первый запрос после
+// конца недели (GET /games/week или /levels/me), отметка — meta 'games_week'; id письма gtop:<неделя>:<id> и строка
+// журнала с ref — неделей ничего не удвоят. Без цикла запросов по людям: топ — один запрос, письма — одна пачка.
+// «Игроман» (allPlayedItem): игры после записи результата спрашивают, сыграны ли сегодня все игры, — и добавляют строку
+// games_all к своему опыту. Папка _lib не становится адресом сайта.
+import { dayKey, shiftDay, weekStart, prefsOf, award, ensureLevels } from './levels.js';
+
+export const GW_TZ = 'Europe/Kiev';
+export const GW_FROM = '2026-11-30'; // первая «Неделя игр» (понедельник): за недели раньше наград нет
+export const GW_PRIZE = [50, 35, 25]; // рофланы за 1–3 места всего сайта
+export const GW_MIN = 10; // меньше очков за неделю — не в призах
+
+// points — SQL: (user_id, pts) за неделю [?1, ?2) (дни 'YYYY-MM-DD'), очки уже с потолком; played — SQL: строка, если
+// человек ?1 сегодня (?2 — день, ?3 — полночь этого дня по Киеву, мс) играл в эту игру. table — без неё игры ещё не было
+export const WEEK_GAMES = [
+  // лучший счёт недели: очко за каждые 10, не больше 40
+  { id: 'catch', title: 'Васян ловит еду', table: 'catch_days',
+    points: 'SELECT user_id, MIN(40, MAX(best) / 10) AS pts FROM catch_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM catch_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
+  // за угаданный день — 10 минус номер попытки (с 1-й — 9, с 6-й — 4); перенесённое из игры без входа (guest) — не в счёт
+  { id: 'pixel', title: 'Угадай по пикселям', table: 'pixel_tries',
+    points: 'SELECT user_id, SUM(CASE WHEN solved = 1 AND guest = 0 THEN 10 - n ELSE 0 END) AS pts FROM pixel_tries WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM pixel_tries WHERE user_id = ?1 AND day = ?2 AND n > 0' },
+  // счёт каждого дня (места и пары соседей, до 9)
+  { id: 'chrono', title: 'Хронология', table: 'chrono_days',
+    points: 'SELECT user_id, SUM(score) AS pts FROM chrono_days WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM chrono_days WHERE user_id = ?1 AND day = ?2' },
+  // лучшая серия недели (hilo_best.wk_best; у строки, которую неделя ещё не трогала, — лучшая серия её дня), не больше 40
+  { id: 'hilo', title: 'Выше или ниже', table: 'hilo_best',
+    points: 'SELECT user_id, MIN(40, MAX(CASE WHEN wk = ?1 THEN wk_best ELSE 0 END, CASE WHEN day >= ?1 AND day < ?2 THEN day_best ELSE 0 END)) AS pts FROM hilo_best GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM hilo_runs WHERE user_id = ?1 AND created_at >= ?3 LIMIT 1' },
+];
+
+// колонки «Недели игр» в таблицах, созданных раньше: перенесённые попытки «Пикселей» (pixel_tries.guest) и лучшая серия
+// недели «Выше или ниже» (hilo_best.wk, wk_best). Новые таблицы игры создают уже с ними; это зовут и игры, и «Неделя игр»
+const COLS = { pixel_tries: [['guest', 'INTEGER NOT NULL DEFAULT 0']], hilo_best: [['wk', 'TEXT'], ['wk_best', 'INTEGER NOT NULL DEFAULT 0']] };
+const colsDone = new WeakSet(); // по базе: в тестах их несколько, в Worker'е одна
+export async function weekColumns(env) {
+  if (colsDone.has(env.DB)) return;
+  let all = true;
+  for (const [t, cols] of Object.entries(COLS)) {
+    const { results } = await env.DB.prepare(`PRAGMA table_info(${t})`).all();
+    if (!(results || []).length) { all = false; continue; } // таблицы ещё нет — игра создаст её сразу с колонками
+    const have = new Set(results.map((c) => c.name));
+    for (const [c, type] of cols) {
+      if (have.has(c)) continue;
+      try { await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${type}`).run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+    }
+  }
+  if (all) colsDone.add(env.DB);
+}
+
+// какие таблицы игр уже есть (игры, в которые ещё не играли, в счёт не берутся — их таблиц нет)
+async function gamesHere(env) {
+  const names = WEEK_GAMES.map((g) => g.table).concat('hilo_runs', 'user_level');
+  const { results } = await env.DB.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${names.map(() => '?').join(', ')})`).bind(...names).all();
+  const have = new Set((results || []).map((r) => r.name));
+  return { games: WEEK_GAMES.filter((g) => have.has(g.table)), have };
+}
+const unionOf = (games) => games.map((g) => `SELECT p.user_id AS user_id, '${g.id}' AS game, p.pts AS pts FROM (${g.points}) p`).join(' UNION ALL ');
+// сколько параметров (?1…?3) берёт запрос: лишние SQLite не принимает
+const argsFor = (sql, all) => all.slice(0, Math.max(0, ...[...sql.matchAll(/\?(\d)/g)].map((m) => +m[1])));
+
+// полночь по Киеву, с которой начинается день day (зимой UTC+2, летом UTC+3)
+export function dayStartAt(day) {
+  const utc = Date.parse(day + 'T00:00:00Z');
+  for (const h of [2, 3, 1, 4]) { const t = utc - h * 3600e3; if (dayKey(t, GW_TZ) === day && dayKey(t - 1, GW_TZ) !== day) return t; }
+  return utc - 2 * 3600e3;
+}
+export const weekOf = (now) => weekStart(dayKey(now, GW_TZ));
+// когда кончается неделя: полночь на следующий понедельник по Киеву
+export const weekEnds = (now) => dayStartAt(shiftDay(weekOf(now), 7));
+
+// таблица недели: я и друзья (принятые), у кого есть очки; места — по сумме, у равных место одно
+export async function weekBoard(env, uid, now = Date.now()) {
+  const week = weekOf(now), ends = weekEnds(now);
+  await weekColumns(env);
+  const { games } = await gamesHere(env);
+  if (!games.length) return { week, ends, board: [] };
+  const sql = `SELECT g.user_id AS id, g.game, g.pts, u.username, u.uname FROM (${unionOf(games)}) g
+    JOIN users u ON u.id = g.user_id AND COALESCE(u.banned, 0) = 0
+    WHERE g.pts > 0 AND (g.user_id = ?3 OR g.user_id IN (SELECT CASE WHEN f.a = ?3 THEN f.b ELSE f.a END FROM friendships f WHERE (f.a = ?3 OR f.b = ?3) AND f.status = 'accepted'))`;
+  const { results } = await env.DB.prepare(sql).bind(week, shiftDay(week, 7), uid).all();
+  const by = new Map();
+  for (const r of results || []) {
+    if (!by.has(r.id)) by.set(r.id, { id: r.id, username: r.username || '', handle: r.uname || '', me: r.id === uid, place: 0, total: 0, by: Object.fromEntries(WEEK_GAMES.map((g) => [g.id, 0])) });
+    const row = by.get(r.id), pts = Math.max(0, Math.floor(+r.pts || 0));
+    row.by[r.game] = pts;
+    row.total += pts;
+  }
+  const board = [...by.values()].sort((a, b) => b.total - a.total || (a.me ? -1 : b.me ? 1 : a.username.localeCompare(b.username)));
+  board.forEach((r) => { r.place = 1 + board.filter((x) => x.total > r.total).length; });
+  return { week, ends, board };
+}
+
+// топ-3 недели wk всего сайта: от GW_MIN очков, без заблокированных и скрывших себя из «Рейтинга»
+export async function gamesTop(env, wk) {
+  await weekColumns(env);
+  const { games, have } = await gamesHere(env);
+  if (!games.length) return [];
+  const lv = have.has('user_level');
+  const sql = `SELECT g.user_id AS id, SUM(g.pts) AS total${lv ? ', ul.prefs AS prefs' : ''} FROM (${unionOf(games)}) g
+    JOIN users u ON u.id = g.user_id AND COALESCE(u.banned, 0) = 0${lv ? ' LEFT JOIN user_level ul ON ul.user_id = g.user_id' : ''}
+    GROUP BY g.user_id HAVING SUM(g.pts) >= ?3 ORDER BY total DESC, g.user_id LIMIT 30`;
+  const { results } = await env.DB.prepare(sql).bind(wk, shiftDay(wk, 7), GW_MIN).all();
+  return (results || []).filter((r) => !prefsOf(r).hideBoard).slice(0, GW_PRIZE.length)
+    .map((r, i) => ({ id: r.id, total: +r.total || 0, place: i + 1, prize: GW_PRIZE[i] }));
+}
+
+const range = (wk) => {
+  const f = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const a = f(wk), b = f(shiftDay(wk, 6));
+  return a.split(' ')[1] === b.split(' ')[1] ? `${a.split(' ')[0]}–${b}` : `${a} – ${b}`;
+};
+// разложить награды за прошлую неделю, если ещё не разложены. Сколько писем ушло (0 — уже было или неделя до запуска)
+let settled = '';
+export async function settleGamesWeek(env, now = Date.now()) {
+  const prev = shiftDay(weekOf(now), -7);
+  if (settled >= prev) return 0;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)').run();
+  const m = await env.DB.prepare("SELECT v FROM meta WHERE k = 'games_week'").first();
+  if (m && m.v >= prev) { settled = m.v; return 0; }
+  let n = 0;
+  if (prev >= GW_FROM) {
+    const top = await gamesTop(env, prev);
+    if (top.length) {
+      await ensureLevels(env); // письма — в gifts (их таблица — у уровней)
+      // сначала письма (повтор ничего не удвоит), потом «Король игр», последней — отметка, что неделя разложена
+      await env.DB.batch(top.map((t) => env.DB.prepare("INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at, until, by_id) VALUES (?, ?, 'roflans', ?, ?, ?, ?, NULL, NULL)").bind(
+        `gtop:${prev}:${t.id}`, t.id, `Неделя игр: ${t.place}-е место`,
+        `За неделю ${range(prev)} ты набрал ${t.total} очков в Играх Казуала и занял ${t.place}-е место на сайте. Награда — ${t.prize} рофланов${t.place === 1 ? ' и достижение «Король игр»' : ''}.`,
+        t.prize, now,
+      )));
+      await award(env, top[0].id, 'games_king', prev, { now });
+      n = top.length;
+    }
+  }
+  await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('games_week', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1 WHERE v < ?1").bind(prev).run();
+  settled = prev;
+  return n;
+}
+// для тестов: забыть, какая неделя уже разложена в этом процессе
+export const forgetGamesWeek = () => { settled = ''; };
+
+// «Игроман»: сегодня (по Киеву) сыграны все игры недели — строка опыта games_all (раз в день, levels.js). Игры добавляют
+// её к своему опыту после записи результата. Одна пачка запросов; игры, в которую ещё не играл никто, нет — и строки нет
+export async function allPlayedItem(env, uid, now = Date.now()) {
+  if (!uid) return [];
+  const day = dayKey(now, GW_TZ), start = dayStartAt(day);
+  const { games, have } = await gamesHere(env);
+  if (games.length < WEEK_GAMES.length || !have.has('hilo_runs')) return [];
+  const got = await env.DB.batch(WEEK_GAMES.map((g) => env.DB.prepare(g.played).bind(...argsFor(g.played, [uid, day, start]))));
+  return got.every((r) => (r.results || []).length) ? [{ kind: 'games_all', ref: day }] : [];
+}
+
+export function makeGamesWeekRoutes(h) {
+  const { json } = h;
+  return {
+    // таблица недели (я и друзья), когда кончается неделя, награды. Заодно раскладывает прошлую неделю
+    async 'GET /games/week'({ env, me }) {
+      const now = Date.now();
+      try { await settleGamesWeek(env, now); } catch (e) { console.error('games week settle', e && e.message); }
+      const b = await weekBoard(env, me.id, now);
+      return json({ ...b, now, games: WEEK_GAMES.map(({ id, title }) => ({ id, title })), prize: GW_PRIZE, min: GW_MIN });
+    },
+  };
+}

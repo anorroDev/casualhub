@@ -8,6 +8,7 @@
 // и chrono_perfect (без ошибок), по разу в день (levels.js). Обложки — с IMDb (там есть и игры): по названию, виду и году;
 // не нашлось — карточка без обложки.
 import { dayKey, shiftDay } from './levels.js';
+import { allPlayedItem } from './games-week.js';
 import { POOL, riddleOf, streakOf } from './riddle.js';
 
 export const CHRONO_TZ = 'Europe/Kiev';
@@ -217,8 +218,11 @@ export function makeChronoRoutes(h) {
         .bind(me.id, day, n, JSON.stringify(set), JSON.stringify(pick), res.score, res.perfect ? 1 : 0, now).run();
       const fresh = !!(w.meta && w.meta.changes);
       if (fresh && h.lvGive) {
-        try { await h.lvGive(env, request, me, me.id, [{ kind: 'chrono', ref: day }, ...(res.perfect ? [{ kind: 'chrono_perfect', ref: day }] : [])]); }
-        catch (e) { console.error('chrono xp', e && e.message); }
+        try {
+          // «Игроман» (games-week.js): сегодня сыграны все Игры Казуала — строка games_all вместе с опытом за ответ
+          const more = await allPlayedItem(env, me.id, now);
+          await h.lvGive(env, request, me, me.id, [{ kind: 'chrono', ref: day }, ...(res.perfect ? [{ kind: 'chrono_perfect', ref: day }] : []), ...more]);
+        } catch (e) { console.error('chrono xp', e && e.message); }
       }
       return json({ ...(await stateOf(env, me, now)), saved: true, again: !fresh });
     },

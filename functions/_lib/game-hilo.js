@@ -12,7 +12,8 @@
 // Гости играют без входа (адреса — HILO_PUBLIC), но без рекордов и опыта. Забег — строка hilo_runs (через пару дней
 // удаляется), рекорды вошедших — hilo_best: лучшая серия за всё время и за день по Киеву, сколько верных ответов сегодня
 // (опыт за ответ — только за первые RULES.hilo.day в день: дальше сервер его и не спрашивает, журнал не пухнет).
-import { dayKey, RULES, levelsMode } from './levels.js';
+import { dayKey, weekStart, RULES, levelsMode, ACHIEVEMENTS } from './levels.js';
+import { weekColumns, allPlayedItem } from './games-week.js';
 import { imdbLookup } from './imdb.js';
 
 export const HILO_TZ = 'Europe/Kiev';
@@ -20,6 +21,8 @@ export const ROUND_MS = 15000; // на ответ
 export const REVEAL_MS = 1500; // после верного ответа страница показывает балл, потом новую пару: столько же добавляется к сроку
 export const GRACE_MS = 1500; // запас на дорогу запроса
 export const STREAK_BONUS = 10; // серия, за которую раз в день — опыт hilo_streak
+// ступени достижения «Чуйка» (лучшая серия, мерка @hilo): на них строка за ответ пишется и после дневного лимита опыта
+const HUNCH = (ACHIEVEMENTS.find((a) => a.code === 'hunch') || {}).tiers || [];
 // адреса без входа (гости тоже играют); подключаются к PUBLIC в API
 export const HILO_PUBLIC = ['GET /games/hilo', 'POST /games/hilo/start', 'POST /games/hilo/answer', 'POST /games/hilo/lose'];
 const RUN_RE = /^[0-9a-f]{32}$/;
@@ -320,8 +323,9 @@ async function ensure(env) {
     env.DB.prepare('CREATE INDEX IF NOT EXISTS hilo_runs_user ON hilo_runs(user_id, status)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS hilo_runs_guest ON hilo_runs(guest, status)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS hilo_runs_at ON hilo_runs(updated_at)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS hilo_best (user_id TEXT PRIMARY KEY, best INTEGER NOT NULL DEFAULT 0, best_run TEXT, best_at INTEGER, day TEXT, day_best INTEGER NOT NULL DEFAULT 0, day_ok INTEGER NOT NULL DEFAULT 0, runs INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS hilo_best (user_id TEXT PRIMARY KEY, best INTEGER NOT NULL DEFAULT 0, best_run TEXT, best_at INTEGER, day TEXT, day_best INTEGER NOT NULL DEFAULT 0, day_ok INTEGER NOT NULL DEFAULT 0, runs INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, wk TEXT, wk_best INTEGER NOT NULL DEFAULT 0)'),
   ]);
+  await weekColumns(env); // у таблицы, созданной раньше, лучшей серии недели (wk, wk_best) ещё нет
   ready.add(env.DB);
 }
 const parse = (s, d) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch (e) { return d; } };
@@ -333,13 +337,15 @@ async function finish(env, id, why, now) {
   return !!(w.meta && w.meta.changes);
 }
 // верный ответ вошедшего: рекорды (за всё время, за день по Киеву) и счётчик верных ответов за день — одной записью
+// и лучшая серия недели (wk — понедельник по Киеву, wk_best — для «Недели игр»). Ответ — day_ok и лучшая серия за всё время
 async function bump(env, uid, step, run, now) {
-  const day = dayKey(now, HILO_TZ);
-  return env.DB.prepare(`INSERT INTO hilo_best (user_id, best, best_run, best_at, day, day_best, day_ok, runs, updated_at) VALUES (?1, ?2, ?5, ?4, ?3, ?2, 1, 1, ?4)
+  const day = dayKey(now, HILO_TZ), wk = weekStart(day);
+  return env.DB.prepare(`INSERT INTO hilo_best (user_id, best, best_run, best_at, day, day_best, day_ok, runs, updated_at, wk, wk_best) VALUES (?1, ?2, ?5, ?4, ?3, ?2, 1, 1, ?4, ?6, ?2)
     ON CONFLICT(user_id) DO UPDATE SET best_run = CASE WHEN ?2 > best THEN ?5 ELSE best_run END, best_at = CASE WHEN ?2 > best THEN ?4 ELSE best_at END,
       best = MAX(best, ?2), day_best = CASE WHEN day = ?3 THEN MAX(day_best, ?2) ELSE ?2 END, day_ok = CASE WHEN day = ?3 THEN day_ok + 1 ELSE 1 END,
+      wk_best = CASE WHEN wk = ?6 THEN MAX(wk_best, ?2) WHEN day >= ?6 THEN MAX(day_best, ?2) ELSE ?2 END, wk = ?6,
       day = ?3, updated_at = ?4
-    RETURNING day_ok`).bind(uid, step, day, now, run).first();
+    RETURNING day_ok, best`).bind(uid, step, day, now, run, wk).first();
 }
 async function myRow(env, uid) { return env.DB.prepare('SELECT best, best_run, day, day_best, runs FROM hilo_best WHERE user_id = ?').bind(uid).first(); }
 // свои рекорды и таблица друзей (кто уже играл): лучшая серия за всё время и за сегодня
@@ -382,9 +388,9 @@ export function makeHiloRoutes(h) {
     try { const u = await h.currentUser(env, request); return u && !u.banned ? u : null; } catch (e) { return null; }
   };
   const xpInfo = (env) => (levelsMode(env) === 'all' ? { per: RULES.hilo.xp, day: RULES.hilo.day, bonus: RULES.hilo_streak.xp, at: STREAK_BONUS } : null);
-  async function give(env, request, me, items) {
+  async function give(env, request, me, items, opts) {
     if (!h.lvGive || !items.length) return 0;
-    try { const r = await h.lvGive(env, request, me, me.id, items); return (r && +r.gained) || 0; } catch (e) { console.error('hilo xp', e && e.message); return 0; }
+    try { const r = await h.lvGive(env, request, me, me.id, items, opts); return (r && +r.gained) || 0; } catch (e) { console.error('hilo xp', e && e.message); return 0; }
   }
   return {
     // правила, источники и (у вошедших) свои рекорды и таблица друзей
@@ -419,6 +425,8 @@ export function makeHiloRoutes(h) {
       // изредка — уборка: законченные и брошенные забеги старше двух дней (рекорды — в hilo_best)
       if (Math.random() < 0.02) q.push(env.DB.prepare('DELETE FROM hilo_runs WHERE updated_at < ?').bind(now - 2 * 864e5));
       await env.DB.batch(q);
+      // «Игроман» (games-week.js): этим забегом сегодня сыграны все Игры Казуала
+      if (me) { try { await give(env, request, me, await allPlayedItem(env, me.id, now)); } catch (e) { console.error('hilo games_all', e && e.message); } }
       return json({ run: id, a: view(a, true), b: view(b, false), ms: ROUND_MS, wait: 0, streak: 0, signed: !!me });
     },
     // ответ: { run, pick: 'higher' | 'lower' } → верно — балл второй и новая пара; нет (или позже срока) — { over }
@@ -463,9 +471,11 @@ export function makeHiloRoutes(h) {
       if (run.user_id && me) {
         const rec = await bump(env, me.id, step, id, now);
         const items = [];
-        if (rec && +rec.day_ok <= RULES.hilo.day) items.push({ kind: 'hilo', ref: `${id}:${step}` });
+        // строка за ответ — до дневного лимита опыта; на ступенях «Чуйки» (10, 20, 30 подряд) — и после него, уже без опыта:
+        // с новой строкой достижения пересчитываются сразу (лучшая серия — мерка @hilo)
+        if (rec && (+rec.day_ok <= RULES.hilo.day || HUNCH.includes(step))) items.push({ kind: 'hilo', ref: `${id}:${step}` });
         if (step === STREAK_BONUS) items.push({ kind: 'hilo_streak', ref: dayKey(now, HILO_TZ) });
-        xp = await give(env, request, me, items);
+        xp = await give(env, request, me, items, { metrics: { hilo: Math.max(step, +(rec && rec.best) || 0) } });
       }
       if (end) return json({ ok: true, score: b.v / 10, streak: step, xp, over: await overOf(env, await reread(), me, now) });
       return json({ ok: true, score: b.v / 10, streak: step, xp, a: view(b, true), b: view(next, false), ms: ROUND_MS, wait: REVEAL_MS });

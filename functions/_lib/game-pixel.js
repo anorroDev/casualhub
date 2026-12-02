@@ -20,6 +20,7 @@
 import { dayKey, shiftDay } from './levels.js';
 import { POOL, norm, isRight, riddleOf, streakOf } from './riddle.js';
 import { findWorks } from './works.js';
+import { weekColumns, allPlayedItem } from './games-week.js';
 
 export const PIXEL_TZ = 'Europe/Kiev';
 export const MAX_TRIES = 6;
@@ -314,9 +315,11 @@ async function ensure(env) {
   await env.DB.batch([
     // картинка дня: какой тайтл (номер в POOL) и откуда картинка (alt — запасной адрес); пишется один раз
     env.DB.prepare("CREATE TABLE IF NOT EXISTS pixel_days (day TEXT PRIMARY KEY, idx INTEGER NOT NULL, art TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)"),
-    // попытки: tries — список ответов ('' — пропуск), n — сколько их
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS pixel_tries (user_id TEXT NOT NULL, day TEXT NOT NULL, tries TEXT NOT NULL DEFAULT '[]', n INTEGER NOT NULL DEFAULT 0, solved INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, done_at INTEGER, PRIMARY KEY (user_id, day))"),
+    // попытки: tries — список ответов ('' — пропуск), n — сколько их; guest — перенесено из игры без входа (claim):
+    // такие дни без опыта и не в очках «Недели игр»
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS pixel_tries (user_id TEXT NOT NULL, day TEXT NOT NULL, tries TEXT NOT NULL DEFAULT '[]', n INTEGER NOT NULL DEFAULT 0, solved INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, done_at INTEGER, guest INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day))"),
   ]);
+  await weekColumns(env); // у таблицы, созданной раньше, колонки guest ещё нет
   ready.add(env.DB);
 }
 // картинка дня: из pixel_days, а если её ещё нет — найти и запомнить (кто записал первым, тот и прав: параллельный запрос
@@ -395,10 +398,14 @@ export function makePixelRoutes(h) {
     return u && !u.banned ? u : null;
   };
   const slow = (key, max) => !!(h.burst && h.burst(key, max, 60e3));
-  async function giveXp(env, request, me, day, n) {
+  // после засчитанной попытки из аккаунта: угадал — опыт (с n-й попытки), и «Игроман», если сегодня сыграны все игры
+  async function giveXp(env, request, me, day, n, ok, now) {
     if (!h.lvGive) return;
-    try { await h.lvGive(env, request, me, me.id, [{ kind: 'pixel', ref: day }, ...(n <= 2 ? [{ kind: 'pixel_fast', ref: day }] : [])]); }
-    catch (e) { console.error('pixel xp', e && e.message); }
+    try {
+      const items = ok ? [{ kind: 'pixel', ref: day }, ...(n <= 2 ? [{ kind: 'pixel_fast', ref: day }] : [])] : [];
+      items.push(...(await allPlayedItem(env, me.id, now)));
+      if (items.length) await h.lvGive(env, request, me, me.id, items);
+    } catch (e) { console.error('pixel xp', e && e.message); }
   }
   // сегодняшний день по Киеву и его картинка (null — ещё не нашлась)
   async function today(env) {
@@ -470,7 +477,7 @@ export function makePixelRoutes(h) {
       const w = await env.DB.prepare("UPDATE pixel_tries SET tries = json_insert(tries, '$[#]', ?1), n = n + 1, solved = ?2, at = ?3, done_at = ?4 WHERE user_id = ?5 AND day = ?6 AND solved = 0 AND n = ?7 AND n < ?8")
         .bind(g, ok ? 1 : 0, now, fin ? now : null, me.id, day, n, MAX_TRIES).run();
       const counted = !!(w.meta && w.meta.changes);
-      if (counted && ok) await giveXp(env, request, me, day, n + 1);
+      if (counted) await giveXp(env, request, me, day, n + 1, ok, now);
       return json(await userView(env, me.id, day, pick, now, counted ? { right: ok } : { right: null, stale: true }));
     },
     // сыгранное сегодня без входа — в аккаунт, если в нём сегодня ещё ни одной попытки: { day, tries }. Ответы сверяются заново.
@@ -484,8 +491,9 @@ export function makePixelRoutes(h) {
       const st = replay(POOL[pick.idx], Array.isArray(b.tries) ? b.tries : []);
       if (st.tries.length) {
         const fin = st.solved || st.over;
-        await env.DB.prepare(`INSERT INTO pixel_tries (user_id, day, tries, n, solved, at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(user_id, day) DO UPDATE SET tries = excluded.tries, n = excluded.n, solved = excluded.solved, at = excluded.at, done_at = excluded.done_at WHERE pixel_tries.n = 0`)
+        // guest = 1: попытки из игры без входа — в рекорды, но без опыта и мимо очков «Недели игр»
+        await env.DB.prepare(`INSERT INTO pixel_tries (user_id, day, tries, n, solved, at, done_at, guest) VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+          ON CONFLICT(user_id, day) DO UPDATE SET tries = excluded.tries, n = excluded.n, solved = excluded.solved, at = excluded.at, done_at = excluded.done_at, guest = 1 WHERE pixel_tries.n = 0`)
           .bind(me.id, day, JSON.stringify(st.tries), st.tries.length, st.solved ? 1 : 0, now, fin ? now : null).run();
       }
       return json(await userView(env, me.id, day, pick, now));

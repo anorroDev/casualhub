@@ -133,6 +133,10 @@ export const RULES = {
   // «Хронология» (games/chrono/, functions/_lib/game-chrono.js): ref — день по Киеву, ответ один раз в день
   chrono: { xp: 15, day: 1 }, // расставил «Хронологию» дня
   chrono_perfect: { xp: 10, day: 1 }, // …и без единой ошибки: все пять на своих местах
+  // «Неделя игр» (functions/_lib/games-week.js): сыграл за день во все Игры Казуала (ref — день по Киеву) и первое место
+  // недели (ref — понедельник недели; выдаёт settleGamesWeek, с ним — достижение «Король игр»)
+  games_all: { xp: 10, day: 1 },
+  games_king: { xp: 30 },
   visit: { xp: 5, day: 1 }, // зашёл на сайт сегодня
   invite: { xp: 100 }, // друг пришёл по ссылке и дошёл до 3-го уровня (обоим; у новичка ref 'joined')
   mentor: { xp: 150 }, // друг, пришедший по твоей ссылке, дошёл до 10-го уровня (пригласившему)
@@ -186,6 +190,14 @@ export const ACHIEVEMENTS = [
   { code: 'unanimous', title: 'Единогласно', desc: 'Оценки, где ты и хотя бы двое друзей разошлись не больше чем на полбалла', metric: '@unanimous', tiers: [1, 5, 20] },
   { code: 'contrarian', title: 'Против течения', desc: 'Оценки, где твой балл дальше 4 баллов от среднего у двух друзей и больше', metric: '@contrarian', tiers: [1, 5, 20] },
   { code: 'telepath', title: 'Телепат', desc: 'Баллы друзей, угаданные в точку в «Угадай оценку друга»', metric: '@telepath', tiers: [5, 25, 100] },
+  // Игры Казуала (/games/): по журналу (chrono_perfect, pixel_fast, games_all, games_king) и по рекордам — мерки @hilo
+  // (лучшая серия, game-hilo.js) и @catch (лучший счёт, game-catch.js) игры присылают вместе с опытом
+  { code: 'chronologist', title: 'Хронолог', desc: 'Дни «Хронологии» без единой ошибки', metric: 'chrono_perfect', tiers: [3, 10, 30] },
+  { code: 'pixeleye', title: 'Пиксельный глаз', desc: 'Картинки дня в «Угадай по пикселям», угаданные с 1-й или 2-й попытки', metric: 'pixel_fast', tiers: [1, 7, 30] },
+  { code: 'hunch', title: 'Чуйка', desc: 'Лучшая серия верных ответов в «Выше или ниже»', metric: '@hilo', tiers: [10, 20, 30] },
+  { code: 'paws', title: 'Ловкие лапы', desc: 'Рекорд в «Васян ловит еду»', metric: '@catch', tiers: [100, 250, 500] },
+  { code: 'gamer', title: 'Игроман', desc: 'Дни, когда сыграл во все Игры Казуала', metric: 'games_all', tiers: [1, 7, 30] },
+  { code: 'gamesking', title: 'Король игр', desc: 'Первое место в «Неделе игр»', metric: 'games_king', tiers: [1, 3, 10] },
 ];
 const ACH = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.code, a]));
 // опыт за ступень достижения: бронза, серебро, золото; одна ступень и особые — одинаково

@@ -17,6 +17,7 @@ import { makeRiddleRoutes } from '../_lib/riddle.js';
 import { makeCatchRoutes } from '../_lib/game-catch.js';
 import { makePixelRoutes, PIXEL_PUBLIC } from '../_lib/game-pixel.js';
 import { makeHiloRoutes, HILO_PUBLIC } from '../_lib/game-hilo.js';
+import { makeGamesWeekRoutes } from '../_lib/games-week.js';
 import { makeGuessRoutes } from '../_lib/guess.js';
 import { makeChronoRoutes, CHRONO_PUBLIC } from '../_lib/game-chrono.js';
 import { makeTgRoutes, tgNotify } from '../_lib/tg.js';
@@ -3542,6 +3543,9 @@ Object.assign(routes, makePixelRoutes({ json, fail, readBody, burst, lvGive, cur
 Object.assign(routes, makeChronoRoutes({ json, fail, readBody, burst, clientIp, currentUser, lvGive, cachedJson })); // «Хронология» (/api/games/chrono…, и без входа) — functions/_lib/game-chrono.js, страница games/chrono/
 // мини-игра «Выше или ниже» (/api/games/hilo…, гости играют без входа — HILO_PUBLIC) — functions/_lib/game-hilo.js, страница /games/hilo/
 Object.assign(routes, makeHiloRoutes({ json, fail, readBody, burst, lvGive, currentUser, clientIp }));
+// «Неделя игр» (/api/games/week, только со входом): очки недели по всем Играм Казуала, таблица с друзьями, награды топ-3 —
+// functions/_lib/games-week.js, блок на странице /games/ (games/week.js)
+Object.assign(routes, makeGamesWeekRoutes({ json, fail }));
 // «Угадай оценку друга» (/api/guess) — functions/_lib/guess.js
 Object.assign(routes, makeGuessRoutes({ json, fail, readBody, burst, lvGive }));
 // уведомления в Telegram (/api/tg…, вебхук /api/tg/hook — в PUBLIC) — functions/_lib/tg.js

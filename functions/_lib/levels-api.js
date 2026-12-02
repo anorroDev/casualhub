@@ -12,6 +12,7 @@ import {
 } from './levels.js';
 import { FOODS, boughtLooks, ensureShop, hasVasyan, vasyanClaim, vasyanGone } from './shop.js';
 import { settleWeekTop, weekTop, TOP_MIN, TOP_BASE, TOP_PER, TOP_BONUS_MAX } from './weektop.js';
+import { settleGamesWeek } from './games-week.js';
 import { spanMs } from './presence.js';
 import { ADVENT, adventDay, adventPending, adventState, adventClaim } from './advent.js';
 // еда Васяна, которая открывается уровнем: показывается в «Прогрессе» рядом с наградами оформления
@@ -32,6 +33,7 @@ export const KIND_LABEL = {
   pixel: '«Угадай по пикселям»', pixel_fast: '«Угадай по пикселям» с 1-й или 2-й попытки',
   chrono: '«Хронология»', chrono_perfect: '«Хронология» без ошибок',
   hilo: 'Верный ответ в «Выше или ниже»', hilo_streak: 'Серия от 10 в «Выше или ниже»',
+  games_all: 'Все Игры Казуала за день', games_king: '1-е место в «Неделе игр»',
 };
 // таблица «За что сколько опыта» в «Прогрессе»: цифры — прямо из RULES, подписи — в levels-ui.js (XP_TABLE)
 // группы категорий, оценки которых в эту неделю идут без дневного лимита — названиями (для «Прогресса» и объявления)
@@ -149,6 +151,8 @@ export function makeLevelsRoutes(h) {
       if (!past) try { await achBackLetter(env, me.id, now); } catch (e) { console.error('levels ach letter', e && e.message); }
       // неделя закончилась: топ-5 сайта получают рофланы письмом (weektop.js; разложится один раз)
       if (!past) try { await settleWeekTop(env, now); } catch (e) { console.error('levels week top', e && e.message); }
+      // и «Неделя игр»: топ-3 сайта по очкам Игр Казуала — рофланы письмом, первому — «Король игр» (games-week.js)
+      if (!past) try { await settleGamesWeek(env, now); } catch (e) { console.error('levels games week', e && e.message); }
       const row = (await userRow(env, me.id)) || {};
       const tz = tzOf(request) || row.tz || 'UTC';
       const today = dayKey(now, tz);

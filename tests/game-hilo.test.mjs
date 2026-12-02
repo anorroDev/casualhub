@@ -84,7 +84,7 @@ function setup(envExtra = {}) {
   const routes = makeHiloRoutes({
     json: (o) => o, fail: (status, error) => ({ status, error }), readBody: async (req) => (req && req.body) || {},
     currentUser: async (e, req) => (req && req.user) || null, clientIp: () => '203.0.113.7',
-    lvGive: async (e, req, me, uid, items) => { given.push({ uid, items }); return { gained: items.reduce((s, it) => s + RULES[it.kind].xp, 0) }; },
+    lvGive: async (e, req, me, uid, items, o) => { given.push({ uid, items, o }); return { gained: items.reduce((s, it) => s + RULES[it.kind].xp, 0) }; },
   });
   const call = (route, body, user, t = NOW) => at(t, () => routes[route]({ env, request: { body, user: user ? USERS[user] : null } }));
   const runRow = (id) => env.DB.raw.prepare('SELECT * FROM hilo_runs WHERE id = ?').get(id);
@@ -217,8 +217,19 @@ test('срок хода и «ушёл со страницы»: позже сро
   assert.equal((await call('POST /games/hilo/lose', { run: 'nope' })).status, 400);
 });
 
+test('«Чуйка»: серия 30 после дневного лимита опыта — строка без опыта, чтобы достижение пересчиталось сразу', async () => {
+  const { call, rightPick, given } = setup();
+  const s = await call('POST /games/hilo/start', {}, 'u1');
+  let t = NOW;
+  for (let i = 1; i <= 31; i++) { t += 2000; assert.equal((await call('POST /games/hilo/answer', { run: s.run, pick: rightPick(s.run) }, 'u1', t)).ok, true, 'ход ' + i); }
+  const refs = given.flatMap((g) => g.items).filter((x) => x.kind === 'hilo').map((x) => x.ref);
+  assert.equal(refs.length, RULES.hilo.day + 1, 'после лимита — только ступень 30');
+  assert.ok(refs.includes(`${s.run}:30`) && !refs.includes(`${s.run}:29`) && !refs.includes(`${s.run}:31`));
+  assert.deepEqual(given.find((g) => g.items.some((x) => x.ref === `${s.run}:30`)).o, { metrics: { hilo: 30 } });
+});
+
 test('вошедший: рекорды за день и за всё время, опыт за первые 20 верных в день и раз в день за серию от 10', async () => {
-  const { call, runRow, rightPick, given } = setup();
+  const { env, call, runRow, rightPick, given } = setup();
   const s = await call('POST /games/hilo/start', {}, 'u1');
   assert.equal(s.signed, true);
   assert.equal(runRow(s.run).user_id, 'u1');
@@ -246,6 +257,10 @@ test('вошедший: рекорды за день и за всё время, 
   assert.deepEqual([e2.over.streak, e2.over.best, e2.over.record], [1, 22, false]);
   const st = await call('GET /games/hilo', null, 'u1', NOW + DAY);
   assert.deepEqual(st.me, { best: 22, today: 0, runs: 2 });
+  // лучшая серия недели — для «Недели игр» (неделя 3 декабря начинается в понедельник 30 ноября); лучшая за всё время — мерка «Чуйки»
+  const row = env.DB.raw.prepare("SELECT wk, wk_best FROM hilo_best WHERE user_id = 'u1'").get();
+  assert.deepEqual([row.wk, row.wk_best], ['2026-11-30', 22]);
+  assert.deepEqual(given.at(-1).o, { metrics: { hilo: 20 } }, 'последний опыт — на 20-м ответе: дальше лимит, а ступени «Чуйки» — 10, 20, 30');
   // на следующий день опыт за ответы снова есть
   given.length = 0;
   const s3 = await call('POST /games/hilo/start', {}, 'u1', NOW + DAY);
