@@ -35,6 +35,10 @@ export const WEEK_GAMES = [
   { id: 'hilo', title: 'Выше или ниже', table: 'hilo_best',
     points: 'SELECT user_id, MIN(40, MAX(CASE WHEN wk = ?1 THEN wk_best ELSE 0 END, CASE WHEN day >= ?1 AND day < ?2 THEN day_best ELSE 0 END)) AS pts FROM hilo_best GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM hilo_runs WHERE user_id = ?1 AND created_at >= ?3 LIMIT 1' },
+  // «Васян Арена»: больше всего пройденных волн за день недели — по 2 очка за волну, победа — ещё 10; не больше 40
+  { id: 'arena', title: 'Васян Арена', table: 'arena_days',
+    points: 'SELECT user_id, MIN(40, MAX(waves) * 2 + MAX(win) * 10) AS pts FROM arena_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM arena_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
 ];
 
 // колонки «Недели игр» в таблицах, созданных раньше: перенесённые попытки «Пикселей» (pixel_tries.guest) и лучшая серия
