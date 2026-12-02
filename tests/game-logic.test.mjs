@@ -6,7 +6,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import '../games/logic/engine.js';
 import '../games/logic/levels.js';
-import { LAUNCH, dayNumber, puzzleOf, starsOf, makeLogicRoutes } from '../functions/_lib/game-logic.js';
+import { LAUNCH, HINT_AFTER, dayNumber, puzzleOf, starsOf, makeLogicRoutes } from '../functions/_lib/game-logic.js';
+import { DAILY_SOL } from '../functions/_lib/logic-sol.js';
+import { solve } from './logic-solver.mjs';
 import { WEEK_GAMES } from '../functions/_lib/games-week.js';
 import { RULES } from '../functions/_lib/levels.js';
 
@@ -61,11 +63,12 @@ test('правила, которые написаны на странице: з�
   for (const t of ['Сквозь стену, коробку и огурец корм не видит', 'прямо, потом справа, слева, сзади', 'По мокрому полу она уезжает до конца']) assert.ok(rules.includes(t), 'правило на странице: ' + t);
 });
 
-function checkLevel(L) {
-  const r = E.simulate(L, L.sol);
+function checkLevel(L, sol = L.sol) {
+  assert.ok(Array.isArray(sol), `${L.id}: есть решение`);
+  const r = E.simulate(L, sol);
   assert.equal(r.ok, true, `${L.id}: своё решение`);
-  assert.ok(L.sol.length === L.par, `${L.id}: в решении par вещей`);
-  if (L.par > 0) assert.equal(E.solve(L, L.par - 1, 1).n, -1, `${L.id}: меньшим числом вещей не решается`);
+  assert.ok(sol.length === L.par, `${L.id}: в решении par вещей`);
+  if (L.par > 0) assert.equal(solve(L, L.par - 1, 1).n, -1, `${L.id}: меньшим числом вещей не решается`);
 }
 test('кампания: уровни по порядку, каждый решается своим решением и не решается меньшим числом вещей', () => {
   assert.ok(LV.LEVELS.length >= 12, 'уровней: ' + LV.LEVELS.length);
@@ -81,7 +84,14 @@ test('кампания: уровни по порядку, каждый реша�
 });
 test('задачи дня: каждая решается, меньшим числом не решается, нужно хотя бы две вещи', () => {
   assert.ok(LV.DAILY.length >= 60, 'задач дня: ' + LV.DAILY.length);
-  for (const L of LV.DAILY) { assert.ok(L.par >= 2, L.id); checkLevel(L); }
+  for (const L of LV.DAILY) { assert.ok(L.par >= 2, L.id); checkLevel(L, DAILY_SOL[L.id]); }
+  assert.deepEqual(Object.keys(DAILY_SOL), LV.DAILY.map((L) => L.id), 'решения задач дня — те же id, что и карты');
+});
+test('решений задач дня и решателя в коде страницы нет', () => {
+  for (const L of LV.DAILY) assert.ok(!('sol' in L), 'у задачи дня на странице нет решения: ' + L.id);
+  assert.ok(!('solve' in E), 'страница не грузит решатель');
+  assert.ok(!/function solve/.test(src('games/logic/engine.js')));
+  assert.ok(!src('games/logic/index.html').includes('logic-sol') && !src('games/logic/index.html').includes('solver'));
 });
 test('задача дня: одна на всех, по кругу с LAUNCH; звёзды', () => {
   assert.equal(dayNumber(LAUNCH), 1);
@@ -137,13 +147,13 @@ test('задача дня: попытки, решение проверяет с�
   const bad = await tryIt({ place: [] });
   assert.deepEqual([bad.ok, bad.mine.tries, bad.mine.solved], [false, 1, false]);
   assert.equal(given.length, 0);
-  const ok = await tryIt({ place: L.sol, ms: 42000 });
+  const ok = await tryIt({ place: DAILY_SOL[L.id], ms: 42000 });
   assert.deepEqual([ok.ok, ok.stars, ok.mine.tries, ok.mine.solved, ok.mine.items], [true, 3, 2, true, L.par]);
   assert.deepEqual(given.pop(), [{ kind: 'logic_day', ref: '2026-12-02' }]);
   const again = await tryIt({ place: [] });
   assert.equal(again.already, true);
   assert.equal(again.mine.tries, 2, 'после решения попытки не считаются');
-  assert.equal((await tryIt({ day: '2026-12-01', place: L.sol })).status, 409, 'вчерашняя задача');
+  assert.equal((await tryIt({ day: '2026-12-01', place: DAILY_SOL[L.id] })).status, 409, 'вчерашняя задача');
   assert.equal((await tryIt({ place: [{ i: 0, k: 'c' }] })).status, 400, 'на стену не поставить');
   await tryIt({ place: [] }, 'f1');
   const top = await at(NOW + 2000, () => R['GET /games/logic/day']({ env, me: { id: 'u1' } }));
@@ -162,4 +172,18 @@ test('уровни кампании: прохождение проверяет �
   const b = await lvl({ id: L.id, place: L.sol });
   assert.equal(b.xp, 0);
   assert.equal(given.length, 0, 'второй раз опыта нет');
+});
+
+test('подсказка к задаче дня: от сервера, только после HINT_AFTER неудачных попыток и пока не решена', async () => {
+  const { env, routes: R } = setup();
+  const sol = DAILY_SOL[LV.DAILY[0].id];
+  const tryIt = (place) => at(NOW + 1000, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', place } }, me: { id: 'u1' } }));
+  assert.equal((await at(NOW, () => R['GET /games/logic/day']({ env, me: { id: 'u1' } }))).hint, null, 'до попыток — нет');
+  for (let k = 1; k < HINT_AFTER; k++) assert.equal((await tryIt([])).hint, null, `после ${k}-й неудачи — ещё нет`);
+  const third = await tryIt([]);
+  assert.deepEqual(third.hint, sol, 'после третьей неудачи — решение');
+  assert.deepEqual((await at(NOW + 2000, () => R['GET /games/logic/day']({ env, me: { id: 'u1' } }))).hint, sol, 'и при новом заходе');
+  const won = await tryIt(sol);
+  assert.deepEqual([won.ok, won.hint], [true, null], 'решена — подсказки больше нет');
+  assert.equal((await at(NOW, () => R['GET /games/logic/day']({ env, me: { id: 'f1' } }))).hint, null, 'у другого — свои попытки');
 });

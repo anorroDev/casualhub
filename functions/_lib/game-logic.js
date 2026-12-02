@@ -4,7 +4,8 @@
 // Уровни (кампания, по порядку) и задачи дня — games/logic/levels.js: каждую решатель в tests/game-logic.test.mjs
 // проверяет — решение есть, меньшим числом вещей не решается. Звёзды: вещей не больше par — три, на одну больше — две,
 // иначе одна.
-// Решения сервер не берёт на веру: прогоняет расстановку в том же движке. Задача дня — одна на всех (день по Киеву,
+// Решения сервер не берёт на веру: прогоняет расстановку в том же движке. Решений задач дня у страницы нет (logic-sol.js):
+// подсказку — решение задачи дня — сервер отдаёт в hint только вошедшему, у которого HINT_AFTER неудачных попыток сегодня. Задача дня — одна на всех (день по Киеву,
 // №1 — LAUNCH, по кругу по DAILY); попытки и время дня — logic_days (время — сколько прошло с первого открытия задачи
 // на странице, его сервер не проверяет и только сортирует по нему друзей при равных попытках); пройденные уровни
 // кампании со звёздами — logic_levels (прогресс общий для устройств). Опыт — logic_day (решил задачу дня, раз в день)
@@ -13,11 +14,13 @@ import '../../games/logic/engine.js';
 import '../../games/logic/levels.js';
 import { dayKey } from './levels.js';
 import { allPlayedItem } from './games-week.js';
+import { DAILY_SOL } from './logic-sol.js';
 
 const E = globalThis.CasualLogicEngine, LV = globalThis.CasualLogicLevels;
 export const LOGIC_TZ = 'Europe/Kiev';
 export const LAUNCH = LV.LAUNCH; // задача №1 — в levels.js (после выхода не менять: от неё номера и порядок)
 const BOARD_N = 20, MAX_TRIES = 999;
+export const HINT_AFTER = 3; // столько неудачных попыток задачи дня — и сервер отдаёт подсказку (на странице — по вещи за раз)
 export const dayNumber = (day) => Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(LAUNCH + 'T00:00:00Z')) / 864e5) + 1;
 export function puzzleOf(day) {
   const n = dayNumber(day), list = LV.DAILY;
@@ -58,6 +61,8 @@ async function stateOf(env, uid, now) {
   return {
     day, n, puzzle: view(level),
     mine: { tries: n0(m.tries), solved: !!m.solved, items: n0(m.items), ms: n0(m.ms) },
+    // подсказка: решение задачи дня — только после HINT_AFTER неудачных попыток (пока не решена; победная попытка — последняя)
+    hint: !m.solved && n0(m.tries) >= HINT_AFTER ? (DAILY_SOL[level.id] || []) : null,
     board: (board.results || []).map((x) => ({ id: x.id, username: x.username || '', handle: x.uname || '', tries: n0(x.tries), solved: !!x.solved, items: n0(x.items), ms: n0(x.ms), me: x.id === uid })),
     friends: n0(((fr.results || [])[0] || {}).n),
     levels: Object.fromEntries((lv.results || []).map((r) => [r.level, n0(r.stars)])),

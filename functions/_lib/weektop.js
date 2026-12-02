@@ -26,11 +26,8 @@ export async function weekTop(env, wk) {
     .map((r, i) => ({ id: r.user_id, xp: +r.xp || 0, place: i + 1, prize: topPrize(i + 1, +r.xp) }));
 }
 
-const range = (wk) => {
-  const f = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-  const a = f(wk), b = f(shiftDay(wk, 6));
-  return a.split(' ')[1] === b.split(' ')[1] ? `${a.split(' ')[0]}–${b}` : `${a} – ${b}`;
-};
+// неделя в письме — числами («16.11–22.11»): письмо переводится шаблоном (lang-*.js), а название месяца осталось бы русским
+const range = (wk) => { const f = (d) => `${+d.slice(8)}.${d.slice(5, 7)}`; return `${f(wk)}–${f(shiftDay(wk, 6))}`; };
 // разложить награды за прошлую неделю, если ещё не разложены. Возвращает, сколько писем ушло (0 — уже было)
 let settled = '';
 export async function settleWeekTop(env, now = Date.now()) {
@@ -45,7 +42,8 @@ export async function settleWeekTop(env, now = Date.now()) {
   if (top.length) {
     await env.DB.batch(top.map((t) => env.DB.prepare("INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at, until, by_id) VALUES (?, ?, 'roflans', ?, ?, ?, ?, NULL, NULL)").bind(
       `top:${prev}:${t.id}`, t.id, `Топ недели: ${t.place}-е место`,
-      `За неделю ${range(prev)} ты набрал ${nf(t.xp)} опыта и занял ${t.place}-е место на сайте. Награда: ${TOP_BASE[t.place - 1]} рофланов за место и ${topBonus(t.xp)} за активность.`,
+      // без «ты набрал N опыта»: число после двоеточия не склоняется ни в одном из трёх языков
+      `Опыт за неделю ${range(prev)}: ${nf(t.xp)}. Это ${t.place}-е место на сайте. Награда: ${TOP_BASE[t.place - 1]} рофланов за место и ${topBonus(t.xp)} за активность.`,
       t.prize, now,
     )));
   }

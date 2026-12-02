@@ -2,7 +2,8 @@
    levels.js, сервер — functions/_lib/game-logic.js, пиксельный набор — /games/pix.js). Игрок выбирает вещь из запаса
    (огурец, коробка, клубок, рыбка) и ставит её на пустой пол, поставленную — убирает нажатием; «Пустить Васяна» —
    прогон в движке, а на поле — по ходу: шаги, развороты, толчки, мостики, скольжение. Не вышло — видно, где он ходил
-   (следы), после трёх неудач открывается подсказка (первая вещь решения). Вышло — звёзды (вещей не больше par — три).
+   (следы), после трёх неудач открывается подсказка (вещи решения по одной; к задаче дня её присылает сервер и только
+   вошедшему — решений задач дня в коде страницы нет). Вышло — звёзды (вещей не больше par — три).
    Вкладки: «Задача дня» (одна на всех, номер — с LAUNCH; каждая попытка уходит на сервер, он прогоняет её сам; время —
    с первого открытия задачи сегодня) и «Уровни» (кампания по порядку: следующий открывается, когда пройден предыдущий;
    звёзды — с сервера и из этого браузера, casualhub.logic.v1). Управление и с клавиатуры: стрелки — по клеткам, Enter
@@ -116,6 +117,9 @@
     }
   }
   const left = (k) => ((g.level.items || {})[k] || 0) - g.place.filter((q) => q.k === k).length;
+  // решение для подсказки: у уровня кампании — своё (levels.js); у задачи дня решения на странице нет — его присылает сервер
+  // (g.day.hint) после трёх неудачных попыток вошедшего, и только для той задачи, что открыта на странице
+  const hintSol = () => (g.tab === 'day' ? (g.day && g.day.day === g.dayKey && g.day.hint) || [] : g.level.sol || []);
   function paintInv() {
     const ks = Object.keys(g.level.items || {}).filter((k) => g.level.items[k] > 0);
     inv.innerHTML = ks.length ? ks.map((k, i) => `<button type="button" data-k="${k}" aria-pressed="${g.sel === k}" title="${esc(KINDS[k])}: клавиша ${i + 1}" aria-label="${esc(KINDS[k])}: осталось ${left(k)}"><span class="ic">${iconOf(k, 2)}</span><span>${esc(KINDS[k])}</span><b>${left(k)}</b></button>`).join('')
@@ -124,8 +128,9 @@
     inv.querySelectorAll('button').forEach((x) => { x.disabled = busy; });
     clearBtn.disabled = busy || !g.place.length;
     runBtn.textContent = busy ? 'Стоп' : 'Пустить Васяна';
+    // у уровня кампании — после трёх неудач здесь; у задачи дня подсказку присылает сервер, когда неудач уже три
     const fails = g.fails[g.level.id] || 0;
-    hintBtn.hidden = !(fails >= 3 && g.level.sol && g.level.sol.length);
+    hintBtn.hidden = !(hintSol().length && (g.tab === 'day' || fails >= 3));
     hintBtn.disabled = busy;
     speedBtn.textContent = g.speed + '×';
   }
@@ -183,7 +188,7 @@
   clearBtn.addEventListener('click', () => { if (g.run) return; g.place = []; g.trail = []; g.after = null; msg(''); paintInv(); draw(); });
   speedBtn.addEventListener('click', () => { g.speed = g.speed === 1 ? 2 : g.speed === 2 ? 4 : 1; paintInv(); });
   hintBtn.addEventListener('click', () => {
-    const s = g.level.sol || [];
+    const s = hintSol();
     const next = s.find((q) => !g.place.some((p) => p.i === q.i && p.k === q.k));
     if (!next) { msg('Подсказка уже на поле'); return; }
     g.hint = next.i; g.sel = next.k;
@@ -251,7 +256,7 @@
     const cur = () => g.after === r; // всё ещё этот прогон на экране: не переставляли вещи, не пускали снова, не ушли на другой уровень
     if (g.tab === 'day') await saveDay(ok, n, cur);
     else if (ok) await saveLevel(n, cur);
-    paintTop(); paintSide();
+    paintTop(); paintSide(); paintInv(); // paintInv — после ответа: с ним может прийти подсказка к задаче дня
     if (g.run) return;
     draw();
     loop.run(20);
@@ -395,7 +400,7 @@
     if (t === seenToken) return;
     seenToken = t;
     g.day = null; g.levels = {};
-    if (t) X.api('GET', '/games/logic/day').then((d) => { if (X.token() !== t) return; g.day = d; g.levels = d.levels || {}; paintTop(); paintSide(); }).catch(() => {});
+    if (t) X.api('GET', '/games/logic/day').then((d) => { if (X.token() !== t) return; g.day = d; g.levels = d.levels || {}; paintTop(); paintSide(); if (g.level && !g.run) paintInv(); }).catch(() => {});
     paintSide();
   }
   document.addEventListener('casualhub:auth', auth);

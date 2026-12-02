@@ -13,8 +13,9 @@ import { allPlayedItem } from './games-week.js';
 
 export const TYG_TZ = 'Europe/Kiev';
 // px — пикселей мира в метре; vmax — быстрее этого (пикселей в секунду) Васян в среднем не поднимается; lead — секунды
-// запаса (первый прыжок с пружины поднимает сразу высоко)
-export const CLIMB = { px: 10, vmax: 300, lead: 2 };
+// запаса (первый прыжок с пружины поднимает сразу высоко). vmax — с запасом над «идеальным» Васяном (подбирает весь корм
+// со всех полок, тыгыдык — цепочкой, прыгает быстрее обычного): тот в среднем поднимается на 200–230 (тест считает его)
+export const CLIMB = { px: 10, vmax: 250, lead: 2 };
 export const MAX_MS = 2 * 3600e3;
 export const PLAY_MIN = 30, HIGH = 500;
 const RUN_TTL = 6 * 3600e3, RUN_KEEP = 5, SLACK_MS = 10e3, BOARD_N = 20;

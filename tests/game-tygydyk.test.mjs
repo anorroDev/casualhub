@@ -30,7 +30,8 @@ test('прыжки страницы быстрее потолка не подн�
   const P = pageRules();
   const J = P.JUMP;
   for (const v of [J.v, J.spring, J.v * J.button]) assert.ok(v / 2 <= CLIMB.vmax, `прыжок ${v}: в среднем ${v / 2} > ${CLIMB.vmax}`);
-  assert.ok(J.rocket <= CLIMB.vmax, 'тыгыдык не быстрее потолка');
+  // тыгыдык быстрее потолка, но короткий: весь его подъём укладывается в потолок вместе с запасом
+  assert.ok(J.rocket * J.rocketSec <= CLIMB.vmax * (J.rocketSec + CLIMB.lead), 'тыгыдык — в запасе');
   // прыжок с места сразу на высоту — запас lead покрывает первый же прыжок с пружины
   const h0 = (J.spring * J.spring) / (2 * J.g);
   assert.ok(h0 <= CLIMB.vmax * CLIMB.lead, 'первая пружина — в запасе');
@@ -135,4 +136,25 @@ test('лучшие «Забега дня» сегодня: я и друзья; �
   await play(R, env, 'f1', NOW + 100e3, 61e3, 'day', { score: 300, ms: 60e3 });
   top = await at(NOW + 200e3, () => R['GET /games/tygydyk/top']({ env, me: { id: 'u1' } }));
   assert.deepEqual(top.board.map((x) => [x.id, x.score]), [['f1', 300], ['u1', 150]]);
+});
+
+test('«идеальный» Васян в потолок не упирается: весь корм со всех полок, тыгыдык цепочкой, прыжки быстрее обычного', () => {
+  const P = pageRules(), J = P.JUMP;
+  // полки — самые частые для своей высоты (как в gen: промежуток от min + (max − min) · d · 0,55); корм — со всех подряд
+  // (на деле — только с тех, мимо которых прошёл); тыгыдык — сразу, как набралось ZOOM; пешком — быстрее обычного прыжка
+  // (J.v / 2 ≈ 131: часть прыжков — с кнопок и рыбок)
+  const gapMin = (h) => P.GAP.min + (P.GAP.max - P.GAP.min) * Math.min(1, h / P.GAP.grow) * 0.55;
+  for (const foot of [J.v / 2, 180]) {
+    let h = 0, food = 0, rocket = 0, t = 0, worst = 0;
+    const dt = 0.01;
+    while (t < 900) {
+      if (rocket <= 0 && food >= P.ZOOM) { food -= P.ZOOM; rocket = J.rocketSec; }
+      const dh = (rocket > 0 ? J.rocket : foot) * dt;
+      food += dh * P.LOOT.food / gapMin(h); h += dh; t += dt; rocket -= dt;
+      const cap = P.maxScore(t * 1000) * CLIMB.px;
+      assert.ok(h <= cap, `пешком ${foot}: к ${t.toFixed(1)} с — ${Math.round(h)} px, потолок ${cap}`);
+      worst = Math.max(worst, h / cap);
+    }
+    assert.ok(worst < 0.97, `пешком ${foot}: запас до потолка ${(100 - worst * 100).toFixed(1)} %`);
+  }
 });

@@ -1989,6 +1989,8 @@ window.CasualLangPack = {
 "Все Игры Казуала за день":"Every Casual Game in a day",
 "1-е место в «Неделе игр":"1st place in “Games Week",
 "Неделя игр: {}-е место":"Games Week: place {}",
+"Топ недели: {}-е место":"Top of the week: place {}",
+"Опыт за неделю {}: {}. Это {}-е место на сайте. Награда: {} рофланов за место и {} за активность":"XP for the week {}: {}. That’s place {} on the site. Reward: {} Souls for the place and {} for activity",
 "Не-Васян":"Not-Vasyan",
 "Хоррор от первого лица. Ночь, тёмная квартира, собери корм и вернись на лежанку. По комнатам ходит кто-то очень похожий на Васяна. Скримеры и резкие звуки":"First-person horror. Night, a dark apartment — collect the food and get back to your bed. Someone who looks a lot like Vasyan is walking through the rooms. Jump scares and loud sounds",
 "Глаза":"Eyes",

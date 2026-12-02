@@ -829,6 +829,10 @@ test('топ недели: топ-5 сайта от 50 опыта получае
   const g = q(env, "SELECT id, to_id, xp FROM gifts WHERE kind = 'roflans' ORDER BY xp DESC");
   assert.equal(g.length, 5);
   assert.equal(g[0].id, 'top:2026-11-16:a');
+  // письмо переводится шаблоном: неделя числами, число опыта после двоеточия (без склонения и названия месяца)
+  const letter = q(env, "SELECT title, body FROM gifts WHERE id = 'top:2026-11-16:a'")[0];
+  assert.equal(letter.title, 'Топ недели: 1-е место');
+  assert.equal(letter.body, 'Опыт за неделю 16.11–22.11: 486. Это 1-е место на сайте. Награда: 60 рофланов за место и 19 за активность.');
 });
 
 test('разбор альбома: треки внутри альбома — опыт за каждый трек, полный разбор, удаление альбома списывает всё', () => {
