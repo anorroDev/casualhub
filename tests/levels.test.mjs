@@ -176,7 +176,7 @@ test('задания дня: выбираются по возможностям,
   // без друзей и планов — только задания «для себя»
   const st = await questState(env.DB ? (await L.ensureLevels(env), env) : env, 'u1', { now: NOON, today });
   assert.equal(st.daily.length, 3);
-  for (const d of st.daily) assert.ok(['rate2', 'review1', 'full1'].includes(d.code));
+  for (const d of st.daily) assert.ok(['rate2', 'riddle1', 'full1'].includes(d.code));
   assert.ok(['tier1', 'rate10'].includes(st.weekly.code));
   // у каждого задания — подсказка, где это делается и что засчитывается
   for (const d of [...st.daily, st.weekly]) assert.ok(d.hint && d.hint.length > 20, `подсказка у ${d.code}`);
