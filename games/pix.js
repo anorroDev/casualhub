@@ -122,7 +122,7 @@
     g.fillStyle = color;
     for (const [x, y] of dots) g.fillRect(x, y, 1, 1);
     t = { cv: c, w, h };
-    if (texts.size > 80) texts.clear();
+    if (texts.size > 256) texts.clear(); // числа урона разные: с малым запасом холстики пересоздавались бы каждые пару секунд
     texts.set(key, t);
     return t;
   }

@@ -89,7 +89,7 @@
   const g = { state: 'load', t: 0, next: 0, wave: 1, foes: [], shots: [], beams: [], drops: [], fx: [], pops: [], score: 0, lives: R.LIVES, fireT: 0, aim: -Math.PI / 2,
     pow: null, powT: 0, cold: 0, runP: null, overT: 0, guard: 0, beat: false, bossN: 0, banner: 0, times: [], ti: 0, idle: 0, hitT: 0, flash: 0 };
   const keys = { l: false, r: false, fire: false };
-  let ptr = null, mouse = null, best = 0, guestBest = 0, seenToken = null;
+  let ptr = null, mouse = null, best = 0, guestBest = 0, seenToken = null, spaceHeld = false, spaceOver = false, saveN = 0;
 
   function reset() {
     Object.assign(g, { t: 0, wave: 1, foes: [], shots: [], beams: [], drops: [], fx: [], pops: [], score: 0, lives: R.LIVES, fireT: 0, aim: -Math.PI / 2, pow: null, powT: 0, cold: 0, overT: 0, beat: false, bossN: 0, banner: 1.2, times: R.spawnTimes(1), ti: 0, hitT: 0, flash: 0 });
@@ -113,6 +113,11 @@
 
   // ---------- бой ----------
   const gun = () => [CX + Math.cos(g.aim) * 10, CY - 6 + Math.sin(g.aim) * 10];
+  // угол на точку поля. Точка ниже рогатки считается на её уровне: иначе угол выходил за пределы и прицел
+  // из левого нижнего угла перескакивал вправо
+  const aimAt = (p) => clamp(Math.atan2(Math.min(p.y - (CY - 6), -0.01), p.x - CX), -Math.PI + 0.12, -0.12);
+  // выстрел, если клубок готов: и очередь, и одиночное нажатие — с одной паузой (у лазера она длиннее)
+  function tryFire() { if (g.fireT > 0) return; g.fireT = R.FIRE * (g.pow === 'laser' ? 1.4 : 1); fire(); }
   function fire() {
     const [x, y] = gun();
     if (g.pow === 'laser') {
@@ -170,10 +175,9 @@
     // прицел
     if (keys.l) g.aim -= 1.8 * dt;
     if (keys.r) g.aim += 1.8 * dt;
-    if (mouse) g.aim = Math.atan2(mouse.y - (CY - 6), mouse.x - CX);
-    g.aim = clamp(g.aim, -Math.PI + 0.12, -0.12);
+    g.aim = mouse ? aimAt(mouse) : clamp(g.aim, -Math.PI + 0.12, -0.12);
     g.fireT -= dt;
-    if ((keys.fire || ptr) && g.fireT <= 0) { g.fireT = R.FIRE * (g.pow === 'laser' ? 1.4 : 1); fire(); }
+    if (keys.fire || ptr) tryFire();
     if (g.pow) { g.powT -= dt; if (g.powT <= 0) { g.pow = null; hud(); } }
     if (g.cold > 0) { g.cold -= dt; if (g.cold <= 0) hud(); }
     const slow = g.cold > 0 ? 0.4 : 1;
@@ -280,6 +284,7 @@
   }
   const POW_NAME = { triple: 'Тройной клубок', laser: 'Лазер', cold: 'Холод' };
   function hudPow() {
+    if (!g.pow && !(g.cold > 0) && !powLast) return; // усилений нет и не было — каждый шаг ничего не собираем
     const parts = [];
     if (g.pow) parts.push([g.pow, Math.ceil(g.powT)]);
     if (g.cold > 0) parts.push(['cold', Math.ceil(g.cold)]);
@@ -331,6 +336,7 @@
   function pause() {
     if (g.state !== 'play') return;
     g.state = 'pause';
+    spaceOver = spaceHeld;
     keys.l = keys.r = keys.fire = false; ptr = null;
     frame.classList.remove('playing');
     loop.halt(); draw();
@@ -348,6 +354,7 @@
   function end() {
     g.state = 'over'; g.overT = 0;
     g.guard = performance.now() + 700;
+    spaceOver = spaceHeld; // пробел был зажат: это его нажатие «Ещё раз» не нажмёт (см. keyup)
     keys.l = keys.r = keys.fire = false; ptr = null;
     clearTimeout(newT); newEl.hidden = true;
     frame.classList.remove('playing');
@@ -361,13 +368,17 @@
     loop.run(20);
   }
   async function save(score, ms, runP) {
-    const say = (html, bad) => { const el = $('cuStatus'); if (el) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
-    if (!runP) { if (X.token()) say('<span>Эта игра началась без входа — счёт не сохранился</span>', true); return; }
+    // my — номер сохранения: ответ про прошлую игру не пишет в окно итога следующей
+    const my = ++saveN, tok = X.token();
+    const say = (html, bad) => { const el = $('cuStatus'); if (el && my === saveN) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
+    if (!runP) { if (tok) say('<span>Эта игра началась без входа — счёт не сохранился</span>', true); return; }
+    if (!tok) return; // вышел из аккаунта посреди игры: в окне итога уже «Войди…», запрос без входа не шлём
     say('<span>Сохраняю…</span>');
     const run = await runP;
     if (!run || !run.run) { say(`<span>${esc((run && run.error) || 'Нет связи с сервером. Счёт не сохранился')}</span>`, true); return; }
     try {
       const d = await X.api('POST', '/games/cukes/score', { run: run.run, score, ms });
+      if (X.token() !== tok) return; // пока шёл ответ, вход сменился: чужие рекорды в панель не пишем
       applyTop(d);
       say(`<span>Сохранено</span>${d.xp ? ` · <span class="xp">+${d.xp} опыта</span>` : ''}`);
     } catch (e) { say(`<span>${esc(e.message)}</span>`, true); }
@@ -409,10 +420,14 @@
     if (g.state === 'play') {
       if (c === 'ArrowLeft' || c === 'KeyA') { keys.l = true; mouse = null; e.preventDefault(); }
       else if (c === 'ArrowRight' || c === 'KeyD') { keys.r = true; mouse = null; e.preventDefault(); }
-      else if (c === 'Space' || c === 'ArrowUp' || c === 'KeyW') { keys.fire = true; e.preventDefault(); }
-      else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); pause(); }
+      else if (c === 'Space' || c === 'ArrowUp' || c === 'KeyW') { keys.fire = true; if (c === 'Space') spaceHeld = true; e.preventDefault(); }
+      else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); if (!e.repeat) pause(); }
       return;
     }
+    // зажатая клавиша (автоповтор): P не мигает паузой, а пробел, которым стреляли до последнего огурца, не начинает
+    // новую игру мимо итога и не прокручивает страницу
+    if (e.repeat) { if (c === 'Space') e.preventDefault(); return; }
+    if (c === 'Space') spaceOver = false; // новое нажатие — обычное
     const onCtl = !!(e.target.closest && e.target.closest('button, a, [role="button"], summary'));
     if (g.state === 'pause' && (c === 'KeyP' || c === 'Escape' || ((c === 'Space' || c === 'Enter') && !onCtl))) { e.preventDefault(); resume(); return; }
     if ((g.state === 'ready' || g.state === 'over') && (c === 'Space' || c === 'Enter') && !onCtl && performance.now() > g.guard) { e.preventDefault(); start(); }
@@ -421,6 +436,9 @@
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = false;
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = false;
     else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') keys.fire = false;
+    // пробел — огонь: отпущенный, он не нажимает кнопку, на которой фокус, — ни паузу во время игры, ни «Ещё раз»,
+    // куда фокус перешёл, пока пробел ещё держали после конца игры
+    if (e.code === 'Space') { if (g.state === 'play' || spaceOver) e.preventDefault(); spaceHeld = spaceOver = false; }
   });
   const toWorld = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / (r.width || 1) * W, y: (e.clientY - r.top) / (r.height || 1) * H }; };
   cv.addEventListener('pointermove', (e) => { if (g.state !== 'play') return; mouse = toWorld(e); });
@@ -431,8 +449,8 @@
     try { cv.setPointerCapture(e.pointerId); } catch (x) {}
     mouse = toWorld(e);
     ptr = { id: e.pointerId };
-    g.aim = clamp(Math.atan2(mouse.y - (CY - 6), mouse.x - CX), -Math.PI + 0.12, -0.12);
-    if (g.fireT <= 0) { g.fireT = R.FIRE; fire(); }
+    g.aim = aimAt(mouse);
+    tryFire();
   });
   const pEnd = (e) => { if (ptr && e.pointerId === ptr.id) { ptr = null; if (e.pointerType !== 'mouse') mouse = null; } };
   cv.addEventListener('pointerup', pEnd);
@@ -441,7 +459,7 @@
   pauseBtn.addEventListener('click', () => { if (g.state === 'play') pause(); else resume(); });
   document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  addEventListener('blur', () => { keys.l = keys.r = keys.fire = false; pause(); });
+  addEventListener('blur', () => { keys.l = keys.r = keys.fire = spaceHeld = spaceOver = false; pause(); });
 
   const recolor = () => { colors(); draw(); };
   new MutationObserver(recolor).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-ui', 'class'] });

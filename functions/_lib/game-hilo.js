@@ -12,7 +12,7 @@
 // Гости играют без входа (адреса — HILO_PUBLIC), но без рекордов и опыта. Забег — строка hilo_runs (через пару дней
 // удаляется), рекорды вошедших — hilo_best: лучшая серия за всё время и за день по Киеву, сколько верных ответов сегодня
 // (опыт за ответ — только за первые RULES.hilo.day в день: дальше сервер его и не спрашивает, журнал не пухнет).
-import { dayKey, weekStart, RULES, levelsMode, ACHIEVEMENTS } from './levels.js';
+import { dayKey, shiftDay, weekStart, RULES, levelsMode, ACHIEVEMENTS } from './levels.js';
 import { weekColumns, allPlayedItem } from './games-week.js';
 import { imdbLookup } from './imdb.js';
 
@@ -323,7 +323,7 @@ async function ensure(env) {
     env.DB.prepare('CREATE INDEX IF NOT EXISTS hilo_runs_user ON hilo_runs(user_id, status)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS hilo_runs_guest ON hilo_runs(guest, status)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS hilo_runs_at ON hilo_runs(updated_at)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS hilo_best (user_id TEXT PRIMARY KEY, best INTEGER NOT NULL DEFAULT 0, best_run TEXT, best_at INTEGER, day TEXT, day_best INTEGER NOT NULL DEFAULT 0, day_ok INTEGER NOT NULL DEFAULT 0, runs INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, wk TEXT, wk_best INTEGER NOT NULL DEFAULT 0)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS hilo_best (user_id TEXT PRIMARY KEY, best INTEGER NOT NULL DEFAULT 0, best_run TEXT, best_at INTEGER, day TEXT, day_best INTEGER NOT NULL DEFAULT 0, day_ok INTEGER NOT NULL DEFAULT 0, runs INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, wk TEXT, wk_best INTEGER NOT NULL DEFAULT 0, pwk TEXT, pwk_best INTEGER NOT NULL DEFAULT 0)'),
   ]);
   await weekColumns(env); // у таблицы, созданной раньше, лучшей серии недели (wk, wk_best) ещё нет
   ready.add(env.DB);
@@ -337,15 +337,19 @@ async function finish(env, id, why, now) {
   return !!(w.meta && w.meta.changes);
 }
 // верный ответ вошедшего: рекорды (за всё время, за день по Киеву) и счётчик верных ответов за день — одной записью
-// и лучшая серия недели (wk — понедельник по Киеву, wk_best — для «Недели игр»). Ответ — day_ok и лучшая серия за всё время
+// и лучшая серия недели (wk — понедельник по Киеву, wk_best — для «Недели игр»). Ответ — day_ok и лучшая серия за всё время.
+// Началась новая неделя — прежняя остаётся в pwk и pwk_best: награды за неё раскладывает первый запрос после полуночи
+// (settleGamesWeek), и ответ, пришедший раньше него, не должен стирать её очки (в SET справа — значения до записи)
 async function bump(env, uid, step, run, now) {
-  const day = dayKey(now, HILO_TZ), wk = weekStart(day);
+  const day = dayKey(now, HILO_TZ), wk = weekStart(day), prev = shiftDay(wk, -7);
   return env.DB.prepare(`INSERT INTO hilo_best (user_id, best, best_run, best_at, day, day_best, day_ok, runs, updated_at, wk, wk_best) VALUES (?1, ?2, ?5, ?4, ?3, ?2, 1, 1, ?4, ?6, ?2)
     ON CONFLICT(user_id) DO UPDATE SET best_run = CASE WHEN ?2 > best THEN ?5 ELSE best_run END, best_at = CASE WHEN ?2 > best THEN ?4 ELSE best_at END,
       best = MAX(best, ?2), day_best = CASE WHEN day = ?3 THEN MAX(day_best, ?2) ELSE ?2 END, day_ok = CASE WHEN day = ?3 THEN day_ok + 1 ELSE 1 END,
+      pwk = CASE WHEN wk = ?6 THEN pwk WHEN wk IS NOT NULL THEN wk WHEN day >= ?7 AND day < ?6 THEN ?7 ELSE pwk END,
+      pwk_best = CASE WHEN wk = ?6 THEN pwk_best WHEN wk IS NOT NULL THEN wk_best WHEN day >= ?7 AND day < ?6 THEN day_best ELSE pwk_best END,
       wk_best = CASE WHEN wk = ?6 THEN MAX(wk_best, ?2) WHEN day >= ?6 THEN MAX(day_best, ?2) ELSE ?2 END, wk = ?6,
       day = ?3, updated_at = ?4
-    RETURNING day_ok, best`).bind(uid, step, day, now, run, wk).first();
+    RETURNING day_ok, best`).bind(uid, step, day, now, run, wk, prev).first();
 }
 async function myRow(env, uid) { return env.DB.prepare('SELECT best, best_run, day, day_best, runs FROM hilo_best WHERE user_id = ?').bind(uid).first(); }
 // свои рекорды и таблица друзей (кто уже играл): лучшая серия за всё время и за сегодня

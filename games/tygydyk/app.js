@@ -90,6 +90,7 @@
   // башня строится вверх по зерну: ряд за рядом, по одному и тому же порядку случайных чисел
   function gen() {
     const rnd = g.rng;
+    if (g.nextY <= g.camY - 30) return; // строить нечего — и убирать рано: ушедшее вниз чистится вместе с новым рядом
     while (g.nextY > g.camY - 30) {
       const h = -g.nextY, d = Math.min(1, h / R.GAP.grow);
       const gap = R.GAP.min + (R.GAP.max - R.GAP.min) * d * (0.55 + 0.45 * rnd());
@@ -171,7 +172,7 @@
     if (-cat.y > g.maxH) {
       g.maxH = -cat.y;
       const m = Math.floor(g.maxH / PX);
-      if (m !== +scoreEl.textContent) hudScore();
+      if (m !== shownM) hudScore();
       if (!g.beat && best > 0 && m > best) { g.beat = true; snd('win'); newEl.hidden = false; clearTimeout(newT); newT = setTimeout(() => { newEl.hidden = true; }, 2500); }
     }
     gen();
@@ -348,10 +349,11 @@
   const scoreEl = $('tyScore'), bestEl = $('tyBest'), bestBox = $('tyBestBox'), newEl = $('tyNew'), pips = $('tyPips'), shieldEl = $('tyShield'), pauseBtn = $('tyPause'), zoomBtn = $('tyZoomBtn');
   const PAUSE_ICON = pauseBtn.innerHTML;
   const PLAY_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"/></svg>';
-  let newT = 0;
+  let newT = 0, shownM = -1, saveN = 0;
   const meters = () => Math.floor(g.maxH / PX);
   function hudScore() {
     const m = meters();
+    shownM = m;
     scoreEl.textContent = m;
     bestEl.textContent = Math.max(best, m);
     bestBox.classList.toggle('up', best > 0 && m > best);
@@ -447,13 +449,17 @@
     loop.run(20);
   }
   async function save(score, ms, runP) {
-    const say = (html, bad) => { const el = $('tyStatus'); if (el) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
-    if (!runP) { if (X.token()) say('<span>Этот забег начался без входа — счёт не сохранился</span>', true); return; }
+    // my — номер сохранения: ответ про прошлый забег не пишет в окно итога следующего
+    const my = ++saveN, tok = X.token();
+    const say = (html, bad) => { const el = $('tyStatus'); if (el && my === saveN) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
+    if (!runP) { if (tok) say('<span>Этот забег начался без входа — счёт не сохранился</span>', true); return; }
+    if (!tok) return; // вышел из аккаунта посреди забега: в окне итога уже «Войди…», запрос без входа не шлём
     say('<span>Сохраняю…</span>');
     const run = await runP;
     if (!run || !run.run) { say(`<span>${esc((run && run.error) || 'Нет связи с сервером. Счёт не сохранился')}</span>`, true); return; }
     try {
       const d = await X.api('POST', '/games/tygydyk/score', { run: run.run, score, ms });
+      if (X.token() !== tok) return; // пока шёл ответ, вход сменился: чужие рекорды в панель не пишем
       applyTop(d);
       say(`<span>Сохранено</span>${d.xp ? ` · <span class="xp">+${d.xp} опыта</span>` : ''}`);
     } catch (e) { say(`<span>${esc(e.message)}</span>`, true); }
@@ -496,10 +502,13 @@
       if (c === 'ArrowLeft' || c === 'KeyA') { keys.l = true; mouseX = null; e.preventDefault(); }
       else if (c === 'ArrowRight' || c === 'KeyD') { keys.r = true; mouseX = null; e.preventDefault(); }
       else if (c === 'Space' || c === 'ArrowUp' || c === 'KeyW') { e.preventDefault(); zoomUp(); }
-      else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); pause(); }
+      else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); if (!e.repeat) pause(); }
       else if (c === 'ArrowDown') e.preventDefault();
       return;
     }
+    // зажатая клавиша (автоповтор): P не мигает паузой, а пробел, зажатый в момент падения, не начинает новый забег
+    // и не прокручивает страницу
+    if (e.repeat) { if (c === 'Space') e.preventDefault(); return; }
     const onCtl = !!(e.target.closest && e.target.closest('button, a, [role="button"], summary'));
     if (g.state === 'pause' && (c === 'KeyP' || c === 'Escape' || ((c === 'Space' || c === 'Enter') && !onCtl))) { e.preventDefault(); resume(); return; }
     if ((g.state === 'ready' || g.state === 'over') && (c === 'Space' || c === 'Enter') && !onCtl && performance.now() > g.guard) { e.preventDefault(); start(); }
@@ -507,6 +516,8 @@
   addEventListener('keyup', (e) => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = false;
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = false;
+    // пробел в игре — «тыгыдык»: кнопку, на которой остался фокус (пауза после клика мышью), он заодно не нажимает
+    else if (e.code === 'Space' && g.state === 'play') e.preventDefault();
   });
   const toWorldX = (e) => { const r = cv.getBoundingClientRect(); return (e.clientX - r.left) / (r.width || 1) * W; };
   cv.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') mouseX = toWorldX(e); });

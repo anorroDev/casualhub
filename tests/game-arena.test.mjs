@@ -74,6 +74,10 @@ test('проверка забега: что можно и что нельзя', 
   ok({ waves: 15, kills: 400, bosses: 3, win: true, ms: waveEnd(14) * 1000 + 20000 }); // победил финального босса раньше конца волны
   bad({ waves: 15, kills: 400, bosses: 2, win: false, ms: waveEnd(14) * 1000 + 20000 }); // без победы 15-я волна — до конца
   ok({ waves: 15, kills: 400, bosses: 2, win: false, ms: waveEnd(15) * 1000 });
+  // финальный босс побеждён — это победа: третьего босса без неё в счёте не бывает
+  bad({ waves: 15, kills: 400, bosses: 3, win: false, ms: waveEnd(15) * 1000 });
+  bad({ waves: 14, kills: 400, bosses: 3, win: false, ms: waveEnd(14) * 1000 + 20000 });
+  ok({ waves: 14, kills: 400, bosses: 2, win: false, ms: waveEnd(14) * 1000 + 20000 });
   bad({ waves: 2, kills: -1, bosses: 0, win: false, ms: 50000 });
   bad({ waves: 2.5, kills: 1, bosses: 0, win: false, ms: 50000 });
   bad({ waves: 1, kills: 1, bosses: 0, win: 'yes', ms: 50000 });

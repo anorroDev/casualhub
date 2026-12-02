@@ -87,12 +87,18 @@
       A.drone = { o, g };
     } catch (e) { A.ctx = null; }
   }
-  function audioStop() { try { if (A.ctx) A.ctx.close(); } catch (e) {} A.ctx = null; }
+  function audioStop() { try { if (A.ctx) A.ctx.close(); } catch (e) {} A.ctx = null; A.master = null; }
+  // кнопка «Звук» посреди ночи: выключили — тишина (и гул тоже), включили — звук появляется
+  function audioSync() {
+    const on = soundOn();
+    if (on && !A.ctx && g.state === 'play') audioStart();
+    if (A.master) A.master.gain.value = on ? 0.75 : 0;
+  }
   const now = () => A.ctx.currentTime;
   function out(node, pan) { if (pan != null && A.ctx.createStereoPanner) { const p = A.ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); node.connect(p).connect(A.master); } else node.connect(A.master); }
   function env(g, t, vol, att, dec) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + att + dec); }
   function tone(o) {
-    if (!A.ctx) return;
+    if (!A.ctx || !soundOn()) return;
     const t = now() + (o.delay || 0), osc = A.ctx.createOscillator(), g = A.ctx.createGain();
     osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(o.f, t);
     if (o.f2) osc.frequency.exponentialRampToValueAtTime(o.f2, t + (o.dur || 0.2));
@@ -105,7 +111,7 @@
     osc.start(t); osc.stop(t + (o.att || 0.01) + (o.dur || 0.2) + 0.05);
   }
   function hiss(o) {
-    if (!A.ctx) return;
+    if (!A.ctx || !soundOn()) return;
     const t = now() + (o.delay || 0), s = A.ctx.createBufferSource(), g = A.ctx.createGain();
     s.buffer = A.noise; s.loop = true;
     let n = s;
@@ -149,7 +155,7 @@
   function newNight() {
     g.n = NM.nightOf(X.kyivDay());
     Object.assign(g, { t: 0, food: new Set(g.n.food), got: 0, eyes: 1, eyesOn: false, run: 1, running: false, hidden: null, breath: 1, holding: false, heartT: 0, breathT: 0, stepT: 0,
-      nextEvent: 14 + Math.random() * 10, tvT: 0, tvOn: false, flash: 0, shake: 0, scare: 0, why: '', overT: 0, caughtT: 0, found: 0 });
+      nextEvent: 14 + Math.random() * 10, tvT: 0, tvOn: false, flash: 0, shake: 0, scare: 0, why: '', overT: 0, caughtT: 0, found: 0, near: null, seenHide: false, tip: '' });
     const [bx, by] = center(g.n.bed);
     // лицом к открытой стороне
     let a = 0;
@@ -220,9 +226,9 @@
       const close = Math.hypot(mon.x - pl.x, mon.y - pl.y) < 2.6;
       if (g.holding && g.breath > 0) g.breath = Math.max(0, g.breath - dt / 7);
       else { g.breath = Math.min(1, g.breath + dt / 4); if (close) g.found += dt; }
-      if (g.holding && g.breath <= 0) { g.holding = false; SFX.breath(1.6, true); g.found += 0.8; }
+      if (g.holding && g.breath <= 0) { g.holding = false; SFX.breath(1.6, true); if (close) g.found += 0.8; }
       if (!close) g.found = Math.max(0, g.found - dt);
-      if (g.found > 1.3 || (g.seenHide && Math.hypot(mon.x - pl.x, mon.y - pl.y) < 1.6)) { caught(); return; }
+      if ((close && g.found > 1.3) || (g.seenHide && Math.hypot(mon.x - pl.x, mon.y - pl.y) < 1.6)) { caught(); return; }
     } else g.breath = Math.min(1, g.breath + dt / 3);
     monster(dt);
     if (g.state !== 'play') return;
@@ -294,7 +300,14 @@
     if (!calm && !soft) g.flash = 0.25;
     noise(tx, ty, 99); // и Не-Васян идёт посмотреть
   }
-  function say(t) { g.tip = t; tipEl.textContent = t; clearTimeout(say.t); say.t = setTimeout(() => { if (tipEl.textContent === t) tipEl.textContent = ''; }, 3500); }
+  // надпись на 3,5 с; потом — снова подсказка про укрытие (g.tip), если она есть. say.t — 0, когда надпись уже ушла:
+  // по нему hud() знает, что пустую подсказку можно показать (раньше say.t не обнулялся, и «E — спрятаться…» висела, когда отошёл)
+  function say(t) {
+    clearTimeout(say.t); say.t = 0;
+    if (!t) { lastTip = null; return; }
+    tipEl.textContent = t;
+    say.t = setTimeout(() => { say.t = 0; lastTip = null; if (g.state !== 'play') tipEl.textContent = ''; }, 3500);
+  }
 
   // ---------- рисунок ----------
   function render() {
@@ -304,7 +317,7 @@
     const eyes = g.eyesOn, hor = H * 0.5 + (g.shake > 0 && !calm ? (Math.random() - 0.5) * 3 : 0) + (g.hidden ? 8 : 0);
     let tvx = 0, tvy = 0;
     if (g.tvOn && n.tv != null) [tvx, tvy] = center(n.tv);
-    const tvFlick = g.tvOn ? 0.55 + (calm ? 0.2 : Math.random() * 0.45) : 0;
+    const tvFlick = g.tvOn ? 0.55 + (calm || soft ? 0.2 : Math.random() * 0.45) : 0; // «без вспышек» — телевизор светит ровно, не мерцает
     const lit = (d, wx, wy) => {
       let b = eyes ? 1.05 / (1 + d * d * 0.07) : 0.85 / (1 + d * d * 1.25);
       if (tvFlick) { const dt = Math.hypot(wx - tvx, wy - tvy); b += tvFlick / (1 + dt * dt * 0.6); }
@@ -408,6 +421,7 @@
     else if (g.state === 'caught') { g.caughtT += dt; drawCaught(); if (g.caughtT > (soft || calm ? 1.2 : 1.1)) showOver(); }
     else if (g.n) render();
     paint();
+    audioSync();
   });
   function paint() { ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(off, 0, 0, cv.width, cv.height); }
   const fit = X.fitter(box, frame, cv, W, H, 0.72, () => paint());
@@ -416,7 +430,7 @@
   const foodEl = $('nvFood'), timeEl = $('nvTime'), eyesEl = $('nvEyes'), runEl = $('nvRun'), pauseBtn = $('nvPause'), touchEl = $('nvTouch');
   const PAUSE_ICON = pauseBtn.innerHTML, PLAY_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"/></svg>';
   const hudFood = () => { foodEl.textContent = g.got + '/' + NM.FOOD; };
-  let hudT = 0, lastTip = '';
+  let hudT = 0, lastTip = '', lastBar = 'Бег';
   function hud() {
     hudT -= 1 / 60;
     if (hudT > 0) return;
@@ -426,7 +440,8 @@
     $('nvEyesBar').classList.toggle('low', g.eyes < 0.25);
     runEl.style.width = Math.round((g.hidden ? g.breath : g.run) * 100) + '%';
     $('nvRunBar').classList.toggle('low', (g.hidden ? g.breath : g.run) < 0.25);
-    $('nvRunBar').firstElementChild.textContent = g.hidden ? 'Дыхание' : 'Бег';
+    const bar = g.hidden ? 'Дыхание' : 'Бег';
+    if (bar !== lastBar) { lastBar = bar; $('nvRunBar').firstElementChild.textContent = bar; } // не каждые 0,1 с: иначе перевод переписывал подпись заново
     if (g.tip !== lastTip && (g.tip || !say.t)) { lastTip = g.tip; tipEl.textContent = g.tip; }
   }
   let touchRun = false;
@@ -451,6 +466,7 @@
   }
   function showOver() {
     g.state = 'over';
+    clearTimeout(say.t); say.t = 0; lastTip = null; tipEl.textContent = ''; // «Он рядом. Не дыши» под итогом ночи не остаётся
     loop.run(20);
     const won = g.why === 'win';
     overlay(`<p class="cg-o-title${won ? ' rec' : ''}">${won ? 'Утро!' : 'Не-Васян тебя нашёл'}</p>
@@ -472,7 +488,9 @@
     touchEl.hidden = false;
     pauseBtn.innerHTML = PAUSE_ICON;
     hudFood();
-    g.runP = X.token() ? X.api('POST', '/games/night/start', {}).catch((e) => ({ error: e.message })) : null;
+    g.runTok = X.token();
+    g.runP = g.runTok ? X.api('POST', '/games/night/start', {}).catch((e) => ({ error: e.message })) : null;
+    lastBar = ''; hudT = 0;
     fit();
     const r = frame.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
@@ -516,10 +534,11 @@
     loop.run(20);
   }
   async function finish(won) {
-    const ms = Math.round(g.t * 1000), food = g.got, runP = g.runP;
+    const ms = Math.round(g.t * 1000), food = g.got, runP = g.runP, tok = g.runTok;
     g.runP = null;
     if (!runP) return;
     const run = await runP;
+    if (X.token() !== tok) return; // вошли под другим аккаунтом — это не его ночь
     const say2 = (html, bad) => { const el = $('nvStatus'); if (el) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
     if (!run || !run.run) { setTimeout(() => say2(`<span>${esc((run && run.error) || 'Нет связи с сервером. Время не сохранилось')}</span>`, true), 1300); return; }
     try {
@@ -582,7 +601,7 @@
       if (['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(c)) { keys[c] = true; e.preventDefault(); }
       else if (c === 'KeyF') { if (g.eyes > 0.05) { g.eyesOn = !g.eyesOn; touchSync(); } e.preventDefault(); }
       else if (c === 'KeyE') { toggleHide(); e.preventDefault(); }
-      else if (c === 'Space') { g.holding = !!g.hidden && g.breath > 0; e.preventDefault(); }
+      else if (c === 'Space') { if (!e.repeat) g.holding = !!g.hidden && g.breath > 0; e.preventDefault(); }
       else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); pause(); }
       return;
     }
@@ -606,8 +625,14 @@
   // мышью — поворот, пока зажата кнопка
   let drag = null;
   cv.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && e.button === 0) { drag = e.clientX; try { cv.setPointerCapture(e.pointerId); } catch (x) {} } });
-  cv.addEventListener('pointermove', (e) => { if (drag != null && e.pointerType === 'mouse' && g.state === 'play' && !g.hidden) { pl.a += (e.clientX - drag) * 0.008; drag = e.clientX; } });
+  cv.addEventListener('pointermove', (e) => {
+    if (drag == null || e.pointerType !== 'mouse') return;
+    if (!(e.buttons & 1)) { drag = null; return; } // кнопку отпустили там, где pointerup до холста не дошёл
+    if (g.state === 'play' && !g.hidden) pl.a += (e.clientX - drag) * 0.008;
+    drag = e.clientX;
+  });
   cv.addEventListener('pointerup', () => { drag = null; });
+  cv.addEventListener('pointercancel', () => { drag = null; });
   touchEl.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-t]');
     if (!b || g.state !== 'play') return;
@@ -616,10 +641,14 @@
     if (t === 'eyes' && g.eyes > 0.05) g.eyesOn = !g.eyesOn;
     else if (t === 'run') touchRun = !touchRun;
     else if (t === 'hide') toggleHide();
-    else if (t === 'breath') g.holding = !!g.hidden && g.breath > 0;
+    else if (t === 'breath') { g.holding = !!g.hidden && g.breath > 0; holdId = e.pointerId; }
     touchSync();
   });
-  touchEl.addEventListener('pointerup', (e) => { const b = e.target.closest('[data-t="breath"]'); if (b) g.holding = false; });
+  // «Не дышать» отпускается, где бы палец ни подняли: раньше — только над самой кнопкой, и съехавший палец держал до конца дыхания
+  let holdId = null;
+  const holdEnd = (e) => { if (holdId !== null && e.pointerId === holdId) { holdId = null; g.holding = false; } };
+  addEventListener('pointerup', holdEnd);
+  addEventListener('pointercancel', holdEnd);
   pauseBtn.addEventListener('click', () => { if (g.state === 'play') pause(); else resume(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; pause(); });

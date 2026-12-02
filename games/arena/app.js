@@ -155,11 +155,13 @@
   // state: load → ready → play ⇄ pause → level → shop → play … → over
   const g = { state: 'load', mode: pref.mode === 'free' ? 'free' : 'day', start: R.START.includes(pref.start) ? pref.start : 'paw', seed: '', wave: 0, wt: 0, fightBase: 0,
     times: [], gi: 0, summoned: 0, boss: null, srng: null, foes: [], marks: [], shots: [], spits: [], drops: [], fx: [], pops: [], rings: [], beams: [], swipes: [],
-    kills: 0, bosses: 0, win: false, done: 0, pend: 0, shop: null, locked: [], runP: null, overT: 0, guard: 0, idle: 0, banner: 0, tickS: -1, why: '' };
+    kills: 0, bosses: 0, win: false, done: 0, pend: 0, shop: null, locked: [], runP: null, runTok: '', overT: 0, guard: 0, idle: 0, banner: 0, tickS: -1, why: '' };
   const pl = { x: W / 2, y: H / 2, face: 1, moving: false, walkT: 0, hp: 12, maxHp: 12, inv: 0, hitT: 0, lv: 1, xp: 0, coins: 0, weps: [], items: {}, ups: {}, st: { ...R.BASE },
     buffs: {}, regenT: 0, stealT: 0, livesUsed: 0, lives: 0, orbit: 0 };
   const keys = { l: false, r: false, u: false, d: false };
   let ptr = null, best = 0, guestBest = 0, seenToken = null;
+  // чей сейчас вход: id профиля ('' — гость). Токен у того же человека может смениться, поэтому сверяем не его
+  const who = () => { if (!X.token()) return ''; try { return String((JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null') || {}).id || ''); } catch (e) { return ''; } };
 
   function recalc() {
     const st = { ...R.BASE };
@@ -191,6 +193,7 @@
     g.wave = n; g.wt = 0; g.times = R.groupTimes(n); g.gi = 0; g.summoned = 0; g.boss = null; g.tickS = -1;
     g.srng = X.rng(g.seed + ':w' + n);
     g.foes = []; g.marks = []; g.shots = []; g.spits = []; g.drops = []; g.rings = []; g.beams = []; g.swipes = [];
+    ptr = null; // палец или кнопку мыши отпустили над магазином (поле было спрятано) — pointerup сюда не дошёл
     Object.assign(pl, { x: W / 2, y: H / 2 + 10, hp: pl.maxHp, inv: 1, hitT: 0, buffs: {}, regenT: 0 });
     pl.weps.forEach((w, i) => { w.cd = 0.3 + i * 0.12; });
     if (R.BOSS_WAVES.includes(n)) g.marks.push({ x: W / 2, y: 24, type: 'boss', t: 0, life: 1.0 });
@@ -448,7 +451,7 @@
     separate();
     updShots(dt);
     if (g.state !== 'play') return;
-    g.foes = g.foes.filter((e) => !e.dead);
+    keep(g.foes, notDead);
     updDrops(dt);
     updFx(dt);
     const left = Math.ceil(end - g.wt);
@@ -466,6 +469,7 @@
     g.foes = []; g.marks = []; g.shots = []; g.spits = []; g.boss = null;
     snd('good');
     frame.classList.remove('playing');
+    ptr = null;
     halt();
     if (g.pend > 0) showLevel(); else showShop(true);
   }
@@ -476,14 +480,19 @@
     for (let i = 0; i < n; i++) g.fx.push({ x, y, vx: (Math.random() - 0.5) * 90, vy: (Math.random() - 0.5) * 90, c: cols[Math.floor(Math.random() * cols.length)], t: 0 });
     if (g.fx.length > 120) g.fx.splice(0, g.fx.length - 120);
   }
+  // оставить в массиве только подходящее — на месте, без нового массива в каждом кадре
+  function keep(a, ok) { let n = 0; for (let i = 0; i < a.length; i++) if (ok(a[i])) a[n++] = a[i]; a.length = n; }
+  const fxOk = (p) => p.t < 0.45, popOk = (p) => p.t < 0.6, ringOk = (o) => o.t < 0.18, beamOk = (o) => o.t < 0.1, swipeOk = (o) => o.t < 0.12, notDead = (e) => !e.dead;
   function pop(s, c, x, y) { g.pops.push({ s, c, x, y, t: 0 }); if (g.pops.length > 24) g.pops.shift(); }
   function updFx(dt) {
     for (const p of g.fx) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; }
-    g.fx = g.fx.filter((p) => p.t < 0.45);
+    keep(g.fx, fxOk);
     for (const p of g.pops) p.t += dt;
-    g.pops = g.pops.filter((p) => p.t < 0.6);
-    for (const a of [g.rings, g.beams, g.swipes]) for (const o of a) o.t += dt;
-    g.rings = g.rings.filter((o) => o.t < 0.18); g.beams = g.beams.filter((o) => o.t < 0.1); g.swipes = g.swipes.filter((o) => o.t < 0.12);
+    keep(g.pops, popOk);
+    for (const o of g.rings) o.t += dt;
+    for (const o of g.beams) o.t += dt;
+    for (const o of g.swipes) o.t += dt;
+    keep(g.rings, ringOk); keep(g.beams, beamOk); keep(g.swipes, swipeOk);
   }
 
   // ---------- рисунок ----------
@@ -496,6 +505,7 @@
     return g.idle % 3.2 < 0.16 ? 'blink' : 'sit';
   }
   const ORB = { paw: '#F59AC4', claws: '#E8EBF0', yarn: '#8B6CFF', bone: '#FFFFFF', fish: '#F28E4C', hiss: '#E8483B', laser: '#E8483B' };
+  const order = [], ME = { me: true, y: 0 }, byY = (a, c) => a.y - c.y;
   function draw() {
     if (!C) colors();
     b.drawImage(background(), 0, 0);
@@ -510,14 +520,15 @@
       for (const o of g.drops) putC(S[o.k], o.x, o.y);
       for (const r of g.rings) { b.strokeStyle = X.rgb(C.bad, 0.6 * (1 - r.t / 0.18)); b.lineWidth = 1; b.beginPath(); b.arc(Math.round(r.x), Math.round(r.y), Math.max(1, r.r * Math.min(1, r.t / 0.12)), 0, Math.PI * 2); b.stroke(); }
       // враги и Васян — по высоте лап, ближние поверх дальних
-      const list = g.foes.slice();
-      list.push({ me: true, y: pl.y });
-      list.sort((a, c) => a.y - c.y);
-      for (const e of list) {
+      order.length = 0;
+      for (const e of g.foes) order.push(e);
+      ME.y = pl.y; order.push(ME);
+      order.sort(byY);
+      for (const e of order) {
         if (e.me) { drawCat(); continue; }
         const fr = S.foe[e.type][e.type === 'pickle' ? (e.st === 'hop' ? 1 : 0) : calm ? 0 : Math.floor(e.t / 0.25) % 2];
         const s = fr[e.face < 0 ? 1 : 0];
-        if (e.flash > 0) { putC(S.flash[e.type], e.x, e.y); continue; }
+        if (e.flash > 0 && !calm) { putC(S.flash[e.type], e.x, e.y); continue; }
         if ((e.st === 'aim') && !calm && Math.floor(e.t * 16) % 2) { putC(S.flash[e.type], e.x, e.y); continue; }
         putC(s, e.x, e.y);
         if (e.st === 'suck' && !calm) { b.fillStyle = X.rgb(C.ink, 0.35); for (let k = 0; k < 6; k++) { const a = e.t * 6 + k; const rr = 18 + ((e.t * 40 + k * 7) % 22); b.fillRect(Math.round(e.x + Math.cos(a) * rr), Math.round(e.y + Math.sin(a) * rr), 1, 1); } }
@@ -550,7 +561,7 @@
         b.drawImage(t.cv, Math.round(W / 2 - t.w * 2), 40, t.w * 4, t.h * 4);
       }
       if (ptr && ptr.mode === 'stick' && g.state === 'play') {
-        const r = cv.getBoundingClientRect(), k = W / (r.width || 1);
+        const r = ptr.r, k = W / (r.width || 1); // прямоугольник поля — с начала касания: не мерить страницу в каждом кадре
         const x0 = (ptr.x0 - r.left) * k, y0 = (ptr.y0 - r.top) * k, dx = (ptr.cx - ptr.x0) * k, dy = (ptr.cy - ptr.y0) * k, l = Math.hypot(dx, dy), m = Math.min(l, 10);
         b.strokeStyle = X.rgb(C.ink, 0.35); b.beginPath(); b.arc(Math.round(x0), Math.round(y0), 10, 0, Math.PI * 2); b.stroke();
         b.fillStyle = X.rgb(C.ink, 0.45);
@@ -627,13 +638,25 @@
       : d.boomerang ? '<li><span>Возвращается, как бумеранг</span></li>' : d.kind === 'aura' ? '<li><span>Бьёт всех вокруг</span></li>' : d.kind === 'beam' ? '<li><span>Луч: всех на линии</span></li>' : d.kind === 'melee' ? '<li><span>Удар по дуге вблизи</span></li>' : '';
     return `<ul class="ar-st"><li><b class="n">${dmg}</b> <span>урон</span></li><li><b class="n">${cd} с</b> <span>перезарядка</span></li><li><b class="n">${d.range}</b> <span>дальность</span></li>${extra}</ul>`;
   }
-  const show = (html) => { panel.innerHTML = html; panel.hidden = false; };
+  // панель перерисовывается целиком: фокус возвращается на ту же кнопку (или на панель, если её больше нет) — иначе с
+  // клавиатуры после каждой покупки пришлось бы идти Tab с начала страницы
+  const FOCUS = ['mode', 'start', 'buy', 'lock', 'sell', 'act'];
+  function show(html) {
+    const a = document.activeElement, k = a && panel.contains(a) ? FOCUS.find((x) => a.dataset[x] != null) : '';
+    const sel = k ? `[data-${k}="${a.dataset[k]}"]` : '';
+    panel.innerHTML = html; panel.hidden = false;
+    if (!sel) return;
+    // кнопки больше нет (купленное) — фокус на саму панель, а не на «В бой»: второй Enter не начнёт волну раньше времени
+    const el = panel.querySelector(sel);
+    (el && !el.disabled ? el : panel).focus({ preventScroll: true });
+  }
   const hideField = (on) => { frame.parentElement.hidden = on; };
 
   function showReady() {
     g.state = 'ready';
     over.hidden = true;
     hideField(true);
+    halt(); // поле спрятано — рисовать нечего
     hudEl.pause.disabled = true;
     const modes = [['day', 'Забег дня', 'У всех одни волны и витрины, лучший — в списке друзей'], ['free', 'Свободная игра', 'Случайные волны, свой рекорд']];
     show(`<div class="ar-ph"><h2>Перед боем</h2></div>
@@ -759,7 +782,7 @@
     o.sold = true; o.locked = false;
     if (o.kind === 'wep') {
       const same = pl.weps.find((w) => w.id === o.id && w.tier === o.tier && w.tier < 3);
-      if (same) { same.tier++; snd('win'); } else { pl.weps.push({ id: o.id, tier: o.tier, cd: 0, kick: 0, ang: 0 }); snd('coin', 1.2); }
+      if (same) { same.tier++; mergeUp(); snd('win'); } else { pl.weps.push({ id: o.id, tier: o.tier, cd: 0, kick: 0, ang: 0 }); snd('coin', 1.2); }
     } else {
       pl.items[o.id] = (pl.items[o.id] || 0) + 1;
       const was = pl.maxHp;
@@ -768,6 +791,14 @@
       snd('coin', 1.2);
     }
     showShop(false);
+  }
+  // после слияния могло получиться ещё два одинаковых одной ступени (было II и I, купил I) — они тоже сливаются
+  function mergeUp() {
+    for (let i = 0; i < pl.weps.length; i++) {
+      const a = pl.weps[i], j = a.tier < 3 ? pl.weps.findIndex((w, k) => k !== i && w.id === a.id && w.tier === a.tier) : -1;
+      if (j < 0) continue;
+      a.tier++; pl.weps.splice(j, 1); i = -1;
+    }
   }
   function sell(i) {
     const w = pl.weps[i];
@@ -791,6 +822,10 @@
     play(g.done + 1);
   }
   const focusFirst = (sel) => setTimeout(() => { const el = panel.querySelector(sel); if (el && !panel.hidden) el.focus({ preventScroll: true }); }, 60);
+  panel.tabIndex = -1;
+  // зажатый Enter не «нажимает» кнопку раз за разом: иначе он выбирал бы улучшение за улучшением, перебрасывал витрину,
+  // пока есть монетки, и из выбора улучшения сразу уводил в бой мимо магазина
+  panel.addEventListener('keydown', (e) => { if (e.repeat && e.key === 'Enter' && e.target.closest('button')) e.preventDefault(); });
   panel.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t || t.disabled) return;
@@ -810,7 +845,8 @@
     if (!S || g.state === 'load') return;
     sprites();
     newRun();
-    g.runP = X.token() ? X.api('POST', '/games/arena/start', { mode: g.mode }).catch((e) => ({ error: e.message })) : null;
+    g.runTok = who();
+    g.runP = g.runTok ? X.api('POST', '/games/arena/start', { mode: g.mode }).catch((e) => ({ error: e.message })) : null;
     snd('tap');
     play(1);
   }
@@ -872,18 +908,22 @@
       <p class="cg-o-meta"><span><span>Волн</span> <b>${waves}/${R.WAVES}</b></span><span><span>Врагов</span> <b>${g.kills}</b></span><span><span>Время</span> <b>${X.mmss(fight)}</b></span></p>
       <p class="cg-o-status" id="arStatus" role="status">${X.token() ? '' : '<span>Войди, чтобы сохранять рекорды и получать опыт</span> · <a href="/opinion/#login">Войти</a>'}</p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="again">Ещё раз</button><button type="button" class="btn ghost" data-act="prep">Сменить оружие</button></div>`, 700);
-    save(res, g.runP);
+    save(res, g.runP, g.runTok);
     runLoop(20);
   }
-  async function save(res, runP) {
+  async function save(res, runP, tok) {
     const say = (html, bad) => { const el = $('arStatus'); if (el) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
     if (!runP) { if (X.token()) say('<span>Этот забег начался без входа — счёт не сохранился</span>', true); return; }
+    // забег начинал другой вход (вышел или сменил аккаунт посреди боя): чужим токеном счёт не шлём
+    const moved = () => { if (who() === tok) return false; say('<span>Вход сменился посреди забега — счёт не сохранился</span>', true); return true; };
+    if (moved()) return;
     say('<span>Сохраняю…</span>');
     const run = await runP;
+    if (moved()) return;
     if (!run || !run.run) { say(`<span>${esc((run && run.error) || 'Нет связи с сервером. Счёт не сохранился')}</span>`, true); return; }
     try {
       const d = await X.api('POST', '/games/arena/score', { run: run.run, ...res });
-      applyTop(d);
+      if (who() === tok) applyTop(d);
       say(`<span>Сохранено</span>${d.xp ? ` · <span class="xp">+${d.xp} опыта</span>` : ''}`);
     } catch (e) { say(`<span>${esc(e.message)}</span>`, true); }
   }
@@ -947,7 +987,7 @@
     e.preventDefault();
     try { cv.setPointerCapture(e.pointerId); } catch (x) {}
     const [wx, wy] = toWorld(e);
-    ptr = e.pointerType === 'mouse' ? { id: e.pointerId, mode: 'mouse', wx, wy } : { id: e.pointerId, mode: 'stick', x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY };
+    ptr = e.pointerType === 'mouse' ? { id: e.pointerId, mode: 'mouse', wx, wy } : { id: e.pointerId, mode: 'stick', x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, r: cv.getBoundingClientRect() };
   });
   cv.addEventListener('pointermove', (e) => {
     if (!ptr || e.pointerId !== ptr.id) return;
@@ -980,6 +1020,5 @@
     auth();
     showReady();
     hud();
-    runLoop(20);
   });
 })();

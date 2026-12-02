@@ -56,6 +56,10 @@
 .vv-msg { margin: 0; color: var(--ink-2); font-size: 12.5px; }
 .vv-msg:empty { display: none; }
 @media (max-width: 720px) { .vv { right: 16px; bottom: 8px; } }
+/* низкий баннер (до ~710 px ширины он 220 px, а обрезает всё, что выше): с надписью в три строки карточка над котиком
+   в него не помещалась — сердечки и крестик уходили за край. Пока есть надпись, строка ступени уступает ей место:
+   ступень видна по сердечкам (и в их aria-label) */
+@media (max-width: 720px) { .vv-pop:has(.vv-msg:not(:empty)) .vv-lv { display: none; } }
 @media (prefers-reduced-motion: reduce) { .vv-cat.hop .vv-body, .vv-bub, .vv-hf { animation: none; } }
 @media print { .vv { display: none; } }`;
 
@@ -82,7 +86,7 @@
     drop();
     let p = cache.get(id);
     if (!p) {
-      p = api('/vasyan/visit?id=' + id).then((d) => (d && d.has ? d : null), () => null)
+      p = api('/vasyan/visit?id=' + id).then((d) => (d && d.has ? d : null), (e) => { if (!e || !e.status) cache.delete(id); return null; }) // сеть подвела — спросим снова при следующей перерисовке
         .then((d) => (d && !ready() && U.script ? U.script('/vasyan.js', ready).then(() => d, () => null) : d));
       cache.set(id, p);
     }
@@ -293,6 +297,10 @@
     check();
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
-  // вошли или вышли в другом окне
-  document.addEventListener('casualhub:auth', () => { cache.clear(); drop(); check(); });
+  // вошли, вышли или сменили аккаунт — здесь (casualhub:auth) или в другой вкладке (storage): что знали про отношения,
+  // было для прошлого входа. Сигнал приходит и при первой синхронизации — тогда вход тот же, и котика не трогаем
+  let seenTk = token();
+  const authMaybe = () => { const t = token(); if (t === seenTk) return; seenTk = t; cache.clear(); drop(); check(); };
+  document.addEventListener('casualhub:auth', authMaybe);
+  addEventListener('storage', (e) => { if (e.key === null || e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') authMaybe(); });
 })();

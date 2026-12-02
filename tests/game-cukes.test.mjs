@@ -37,6 +37,25 @@ test('потолок: больше, чем выходит огурцов, не �
   assert.ok(bossesBy(WAVE.sec * WAVE.bossEvery) >= 1, 'босс — в начале каждой bossEvery-й волны');
 });
 
+test('у каждого огурца страницы есть очки, и стая не дороже, чем считает сервер', () => {
+  const P = pageRules();
+  // огурец без строки в POINTS дал бы NaN в счёте, а дороже PER_SPAWN — честный счёт выше потолка
+  for (const [k, d] of Object.entries(P.FOES)) {
+    assert.ok(Number.isInteger(POINTS[k]) && POINTS[k] > 0, 'очки: ' + k);
+    assert.ok(d.hp > 0 && d.vy > 0 && d.r > 0, 'огурец: ' + k);
+    if (d.from) assert.ok(POINTS[k] <= PER_SPAWN && d.w > 0, 'по расписанию: ' + k);
+  }
+  assert.ok(P.FOES.cuke.from === 1, 'в первой волне есть кому выходить');
+  // гигант выходит только по расписанию боссов (у него нет from), малыш — только из двойного
+  assert.ok(!P.FOES.boss.from && !P.FOES.mini.from);
+  // честная игра в потолок не упирается: всё, что вышло к секунде t (стаи страницы и гиганты), — не больше maxScore
+  let sum = 0, n = 0;
+  for (let w = 1; w <= 30; w++) {
+    if (w % WAVE.bossEvery === 0) sum += POINTS.boss;
+    for (const t of P.spawnTimes(w)) { sum += PER_SPAWN; n++; assert.ok(sum <= maxScore(Math.round(t * 1000)), `волна ${w}, стая ${n}`); }
+  }
+});
+
 test('опыт и «Неделя игр»', () => {
   for (const k of ['cukes_play', 'cukes_long']) {
     assert.ok(RULES[k] && RULES[k].xp > 0 && RULES[k].day === 1, k);

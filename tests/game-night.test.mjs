@@ -36,6 +36,22 @@ test('ночь дня: одна на всех, корм — FOOD мест из �
   for (let k = 0; k < 20; k++) { const day = new Date(Date.UTC(2026, 11, 2 + k)).toISOString().slice(0, 10); assert.ok(N.route(N.nightOf(day)) > 20); }
 });
 
+test('minTime не отсекает честный побег: даже идеальный игрок (всё по диагонали, бег, пока хватает сил) не быстрее', () => {
+  // числа игры — из games/night/app.js: шаг 1,35 клетки в секунду, бег NM.RUN, сил на бег — 3 с, копятся 5 с, корм берётся с 0,42 клетки
+  const app = src('games/night/app.js');
+  assert.ok(app.includes('(g.running ? NM.RUN : 1.35)') && app.includes('(g.running ? -dt / 3 : dt / 5)') && app.includes('< 0.42'), 'поменял ходьбу, бег или корм — пересчитай границу здесь и minTime');
+  const WALK = 1.35, DRAIN = 3, FILL = 5, PICK = 0.42;
+  // за t секунд бегом можно пробыть не дольше r: r / DRAIN − (t − r) / FILL ≤ 1 → путь ≤ WALK·t + (RUN − WALK)·r
+  const k = (1 / FILL) / (1 / DRAIN + 1 / FILL), r0 = 1 / (1 / DRAIN + 1 / FILL);
+  const speed = WALK + (N.RUN - WALK) * k, head = (N.RUN - WALK) * r0;
+  for (let d = 0; d < 400; d++) {
+    const day = new Date(Date.UTC(2026, 11, 2 + d)).toISOString().slice(0, 10), n = N.nightOf(day);
+    // путь по прямой не короче пути по клеткам, делённого на √2; у каждого корма и у лежанки срезается не больше 2·PICK
+    const fastest = (N.route(n) / Math.SQRT2 - (N.FOOD + 1) * 2 * PICK - head) / speed * 1000;
+    assert.ok(N.minTime(n) <= fastest, `${day}: minTime ${N.minTime(n)} > ${Math.round(fastest)}`);
+  }
+});
+
 test('опыт и «Неделя игр»: night_win — раз в день; «Не-Васян» — в очках недели и в списке игр', () => {
   assert.ok(RULES.night_win && RULES.night_win.xp > 0 && RULES.night_win.day === 1);
   assert.ok(src('levels-ui.js').includes("['night_win', "));

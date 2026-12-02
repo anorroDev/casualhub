@@ -86,8 +86,8 @@
   function openDay() {
     g.tab = 'day';
     const { n, level } = dayPuzzle();
-    g.dayN = n;
-    const st = store.day[today()] || (store.day[today()] = { at: Date.now(), tries: 0 });
+    g.dayN = n; g.dayKey = today();
+    const st = store.day[g.dayKey] || (store.day[g.dayKey] = { at: Date.now(), tries: 0 });
     keep();
     g.guestTries = st.tries || 0;
     setLevel(level);
@@ -118,7 +118,7 @@
   const left = (k) => ((g.level.items || {})[k] || 0) - g.place.filter((q) => q.k === k).length;
   function paintInv() {
     const ks = Object.keys(g.level.items || {}).filter((k) => g.level.items[k] > 0);
-    inv.innerHTML = ks.length ? ks.map((k, i) => `<button type="button" data-k="${k}" aria-pressed="${g.sel === k}" title="${esc(KINDS[k])} (${i + 1})" aria-label="${esc(KINDS[k])}: осталось ${left(k)}"><span class="ic">${iconOf(k, 2)}</span><span>${esc(KINDS[k])}</span><b>${left(k)}</b></button>`).join('')
+    inv.innerHTML = ks.length ? ks.map((k, i) => `<button type="button" data-k="${k}" aria-pressed="${g.sel === k}" title="${esc(KINDS[k])}: клавиша ${i + 1}" aria-label="${esc(KINDS[k])}: осталось ${left(k)}"><span class="ic">${iconOf(k, 2)}</span><span>${esc(KINDS[k])}</span><b>${left(k)}</b></button>`).join('')
       : '<span class="lg-msg">Здесь ничего ставить не нужно — просто пусти Васяна</span>';
     const busy = !!g.run;
     inv.querySelectorAll('button').forEach((x) => { x.disabled = busy; });
@@ -160,7 +160,11 @@
     paintInv();
     draw();
   }
-  cv.addEventListener('pointerdown', (e) => { if (e.button > 0 && e.pointerType === 'mouse') return; const i = cellAt(e); if (i >= 0) { g.cursor = -1; toggle(i); } });
+  // мышью — сразу по нажатию; пальцем и пером — по click: касание, с которого началась прокрутка страницы, вещь не ставит
+  let byMouse = false;
+  const tapCell = (e) => { const i = cellAt(e); if (i >= 0) { g.cursor = -1; toggle(i); } };
+  cv.addEventListener('pointerdown', (e) => { byMouse = e.pointerType === 'mouse'; if (byMouse && e.button === 0) tapCell(e); });
+  cv.addEventListener('click', (e) => { if (!byMouse) tapCell(e); });
   cv.tabIndex = 0;
   cv.addEventListener('keydown', (e) => {
     if (!g.p) return;
@@ -244,36 +248,43 @@
       g.hearts = 1.2;
     }
     paintInv();
-    if (g.tab === 'day') await saveDay(ok, n);
-    else if (ok) await saveLevel(n);
+    const cur = () => g.after === r; // всё ещё этот прогон на экране: не переставляли вещи, не пускали снова, не ушли на другой уровень
+    if (g.tab === 'day') await saveDay(ok, n, cur);
+    else if (ok) await saveLevel(n, cur);
     paintTop(); paintSide();
+    if (g.run) return;
     draw();
     loop.run(20);
   }
-  async function saveDay(ok, n) {
-    const st = store.day[today()] || (store.day[today()] = { at: Date.now(), tries: 0 });
+  async function saveDay(ok, n, cur) {
+    const day = g.dayKey || today();
+    const st = store.day[day] || (store.day[day] = { at: Date.now(), tries: 0 });
     if (!(g.day && g.day.mine && g.day.mine.solved)) { st.tries = (st.tries || 0) + 1; g.guestTries = st.tries; }
     keep();
     const stars = starsOf(n, g.level.par);
     if (ok) showWin(stars, 'day');
-    if (!X.token()) { if (ok) msg('Решено! Войди, чтобы решение сохранилось и пошло в список друзей', 'good'); return; }
+    const t = X.token();
+    if (!t) { if (ok) msg('Решено! Войди, чтобы решение сохранилось и пошло в список друзей', 'good'); return; }
     try {
-      const d = await X.api('POST', '/games/logic/try', { day: today(), place: g.place, ms: Math.max(0, Date.now() - (st.at || Date.now())) });
-      g.day = d;
-      if (ok) msg(d.already ? 'Решено (засчитана первая победа сегодня)' : `Решено с ${d.mine.tries}-й попытки${d.xp ? ` · +${d.xp} опыта` : ''}`, 'good');
-    } catch (e) { msg(e.message, 'bad'); }
+      const d = await X.api('POST', '/games/logic/try', { day, place: g.place.slice(), ms: Math.max(0, Date.now() - (st.at || Date.now())) });
+      if (X.token() !== t) return; // пока шёл запрос, вошли под другим аккаунтом — ответ не его
+      g.day = d; g.levels = d.levels || g.levels;
+      if (ok && cur()) msg(d.already ? 'Решено (засчитана первая победа сегодня)' : `Решено с ${d.mine.tries}-й попытки${d.xp ? ` · +${d.xp} опыта` : ''}`, 'good');
+    } catch (e) { if (cur()) msg(e.message, 'bad'); }
   }
-  async function saveLevel(n) {
+  async function saveLevel(n, cur) {
     const L = g.level, stars = starsOf(n, L.par);
     store.stars[L.id] = Math.max(+store.stars[L.id] || 0, stars);
     keep();
     showWin(stars, 'lv');
-    if (!X.token()) return;
+    const t = X.token();
+    if (!t) return;
     try {
-      const d = await X.api('POST', '/games/logic/level', { id: L.id, place: g.place });
+      const d = await X.api('POST', '/games/logic/level', { id: L.id, place: g.place.slice() });
+      if (X.token() !== t) return;
       g.levels = d.levels || g.levels; g.day = d;
-      if (d.xp) msg(`Уровень пройден · +${d.xp} опыта`, 'good');
-    } catch (e) { msg(e.message, 'bad'); }
+      if (d.xp && cur()) msg(`Уровень пройден · +${d.xp} опыта`, 'good');
+    } catch (e) { if (cur()) msg(e.message, 'bad'); }
   }
   function showWin(stars, kind) {
     const last = kind === 'lv' && g.lvIdx >= LV.LEVELS.length - 1;

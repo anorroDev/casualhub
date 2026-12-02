@@ -63,7 +63,8 @@ export function checkRun({ waves, kills, bosses, win, ms }) {
     if (waves !== WAVES || sec + 0.5 < waveEnd(WAVES - 1) + 3) return 'Победа не сходится со временем боя.';
   } else if (waves > wavesBy(sec)) return 'Столько волн за это время не пройти.';
   if (kills > spawnsBy(sec)) return 'Столько врагов за это время не выйдет.';
-  if (bosses > BOSS_WAVES.filter((w) => w <= waves + 1).length || (win && bosses < 1)) return 'Боссов не сходится.';
+  // боссов — не больше, чем волн с боссом начато; финальный побеждён — это и есть победа: без неё его в счёте быть не может
+  if (bosses > BOSS_WAVES.filter((w) => w <= waves + 1 && (win || w < WAVES)).length || (win && bosses < 1)) return 'Боссов не сходится.';
   return '';
 }
 

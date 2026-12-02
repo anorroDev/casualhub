@@ -331,3 +331,28 @@ test('источник не ответил: без AniList играем игра
   const none = await call('POST /games/hilo/start', {}, null, NOW + 10e3);
   assert.equal(none.status, 503);
 });
+
+test('новая неделя: прошлая серия недели остаётся (pwk) — ответ в понедельник раньше раскладки наград её не стирает', async () => {
+  const { WEEK_GAMES } = await import('../functions/_lib/games-week.js');
+  const { env, call, rightPick } = setup();
+  const pts = (uid, wk, to) => { const r = env.DB.raw.prepare(WEEK_GAMES.find((g) => g.id === 'hilo').points).all(wk, to).find((x) => x.user_id === uid); return r ? r.pts : 0; };
+  // четверг 3 декабря: серия 3 (неделя с 30 ноября)
+  const s = await call('POST /games/hilo/start', {}, 'u1');
+  for (let i = 1; i <= 3; i++) await call('POST /games/hilo/answer', { run: s.run, pick: rightPick(s.run) }, 'u1', NOW + i * 2000);
+  await call('POST /games/hilo/lose', { run: s.run }, 'u1', NOW + 9000);
+  assert.equal(pts('u1', '2026-11-30', '2026-12-07'), 3);
+  // понедельник 7 декабря, награды за прошлую неделю ещё никто не разложил: новый верный ответ
+  const MON = NOW + 4 * DAY;
+  const s2 = await call('POST /games/hilo/start', {}, 'u1', MON);
+  await call('POST /games/hilo/answer', { run: s2.run, pick: rightPick(s2.run) }, 'u1', MON + 2000);
+  const row = env.DB.raw.prepare("SELECT wk, wk_best, pwk, pwk_best FROM hilo_best WHERE user_id = 'u1'").get();
+  assert.deepEqual({ ...row }, { wk: '2026-12-07', wk_best: 1, pwk: '2026-11-30', pwk_best: 3 });
+  assert.equal(pts('u1', '2026-11-30', '2026-12-07'), 3, 'очки прошлой недели — на месте');
+  assert.equal(pts('u1', '2026-12-07', '2026-12-14'), 1);
+  // строка, которую «Неделя игр» ещё не трогала (wk пустой): серия её дня на прошлой неделе тоже остаётся
+  env.DB.raw.prepare("INSERT INTO hilo_best (user_id, best, day, day_best, day_ok, runs, updated_at) VALUES ('u2', 7, '2026-12-04', 7, 7, 1, 1)").run();
+  const s3 = await call('POST /games/hilo/start', {}, 'u2', MON);
+  await call('POST /games/hilo/answer', { run: s3.run, pick: rightPick(s3.run) }, 'u2', MON + 2000);
+  assert.equal(pts('u2', '2026-11-30', '2026-12-07'), 7);
+  assert.equal(pts('u2', '2026-12-07', '2026-12-14'), 1);
+});

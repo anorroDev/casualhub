@@ -11,11 +11,14 @@
   const token = () => { const u = read('ocenshik.user.v1'); return (u && (read('casualhub.tokens.v1') || {})[u.id]) || ''; };
   const ICON = (id) => `/games/${encodeURIComponent(id)}/logo.svg`;
   let data = null, tick = 0, seq = 0;
+  let skew = 0, endSeen = 0; // насколько часы сервера впереди часов устройства; конец недели, после которого таблицу уже перечитали
 
   // сколько до конца недели: дни и часы, в последний день — часы и минуты
   function left() {
     if (!data || !leftEl) return;
-    const ms = Math.max(0, data.ends - Date.now());
+    const ms = Math.max(0, data.ends - (Date.now() + skew));
+    // неделя кончилась, пока страница открыта: таблица и срок — уже новой недели (один раз на конец недели)
+    if (!ms && endSeen !== data.ends) { endSeen = data.ends; load(); return; }
     const d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), m = Math.floor((ms % 36e5) / 6e4);
     leftEl.textContent = d ? `до конца: ${d} д ${h} ч` : h ? `до конца: ${h} ч ${m} мин` : `до конца: ${m} мин`;
   }
@@ -34,7 +37,7 @@
     body.innerHTML = `<ol class="gw-list">${data.board.map((r) => `<li class="gw-row${r.me ? ' me' : ''}" data-top="${r.place}">`
       + `<span class="gw-pl">${r.place}</span>`
       + `<span class="gw-who"><b translate="no">${esc(r.username || r.handle || '—')}</b>`
-      + `<span class="gw-by">${games.filter((g) => r.by && r.by[g.id]).map((g) => `<span class="gw-g" title="${esc(g.title)}"><img src="${ICON(g.id)}" width="16" height="16" alt="">${r.by[g.id]}</span>`).join('')}</span></span>`
+      + `<span class="gw-by">${games.filter((g) => r.by && r.by[g.id]).map((g) => `<span class="gw-g" title="${esc(g.title)}"><img src="${ICON(g.id)}" width="16" height="16" alt="${esc(g.title)}">${r.by[g.id]}</span>`).join('')}</span></span>`
       + `<span class="gw-sum">${r.total}</span></li>`).join('')}</ol>`;
   }
   async function load() {
@@ -45,7 +48,12 @@
     if (my !== seq) return; // пока ждали, вход поменялся — ответ уже не для этой таблицы
     if (r.status === 401) { guest(); return; }
     if (!r.ok) { box.hidden = true; return; }
-    try { data = await r.json(); } catch (e) { return; }
+    let d;
+    try { d = await r.json(); } catch (e) { return; }
+    if (my !== seq) return;
+    data = d;
+    // срок считается по часам сервера: у кого часы устройства спешат или отстают, «до конца» не врёт
+    skew = +data.now ? +data.now - Date.now() : 0;
     box.hidden = false;
     paint();
   }

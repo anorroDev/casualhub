@@ -31,9 +31,10 @@ export const WEEK_GAMES = [
   { id: 'chrono', title: 'Хронология', table: 'chrono_days',
     points: 'SELECT user_id, SUM(score) AS pts FROM chrono_days WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM chrono_days WHERE user_id = ?1 AND day = ?2' },
-  // лучшая серия недели (hilo_best.wk_best; у строки, которую неделя ещё не трогала, — лучшая серия её дня), не больше 40
+  // лучшая серия недели (hilo_best.wk_best; у строки, которую неделя ещё не трогала, — лучшая серия её дня), не больше 40.
+  // Прошлая неделя — pwk и pwk_best: сыграл в понедельник раньше, чем разложили награды, — её очки на месте
   { id: 'hilo', title: 'Выше или ниже', table: 'hilo_best',
-    points: 'SELECT user_id, MIN(40, MAX(CASE WHEN wk = ?1 THEN wk_best ELSE 0 END, CASE WHEN day >= ?1 AND day < ?2 THEN day_best ELSE 0 END)) AS pts FROM hilo_best GROUP BY user_id',
+    points: 'SELECT user_id, MIN(40, MAX(CASE WHEN wk = ?1 THEN wk_best ELSE 0 END, CASE WHEN pwk = ?1 THEN pwk_best ELSE 0 END, CASE WHEN day >= ?1 AND day < ?2 THEN day_best ELSE 0 END)) AS pts FROM hilo_best GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM hilo_runs WHERE user_id = ?1 AND created_at >= ?3 LIMIT 1' },
   // «Васян Арена»: больше всего пройденных волн за день недели — по 2 очка за волну, победа — ещё 10; не больше 40
   { id: 'arena', title: 'Васян Арена', table: 'arena_days',
@@ -58,8 +59,8 @@ export const WEEK_GAMES = [
 ];
 
 // колонки «Недели игр» в таблицах, созданных раньше: перенесённые попытки «Пикселей» (pixel_tries.guest) и лучшая серия
-// недели «Выше или ниже» (hilo_best.wk, wk_best). Новые таблицы игры создают уже с ними; это зовут и игры, и «Неделя игр»
-const COLS = { pixel_tries: [['guest', 'INTEGER NOT NULL DEFAULT 0']], hilo_best: [['wk', 'TEXT'], ['wk_best', 'INTEGER NOT NULL DEFAULT 0']] };
+// недели «Выше или ниже» (hilo_best.wk, wk_best и прошлая неделя — pwk, pwk_best). Новые таблицы игры создают уже с ними; это зовут и игры, и «Неделя игр»
+const COLS = { pixel_tries: [['guest', 'INTEGER NOT NULL DEFAULT 0']], hilo_best: [['wk', 'TEXT'], ['wk_best', 'INTEGER NOT NULL DEFAULT 0'], ['pwk', 'TEXT'], ['pwk_best', 'INTEGER NOT NULL DEFAULT 0']] };
 const colsDone = new WeakSet(); // по базе: в тестах их несколько, в Worker'е одна
 export async function weekColumns(env) {
   if (colsDone.has(env.DB)) return;
@@ -133,11 +134,8 @@ export async function gamesTop(env, wk) {
     .map((r, i) => ({ id: r.id, total: +r.total || 0, place: i + 1, prize: GW_PRIZE[i] }));
 }
 
-const range = (wk) => {
-  const f = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-  const a = f(wk), b = f(shiftDay(wk, 6));
-  return a.split(' ')[1] === b.split(' ')[1] ? `${a.split(' ')[0]}–${b}` : `${a} – ${b}`;
-};
+// неделя в письме — числами («30.11–6.12»): письмо переводится шаблоном (lang-*.js), а название месяца в нём осталось бы русским
+const range = (wk) => { const f = (d) => `${+d.slice(8)}.${d.slice(5, 7)}`; return `${f(wk)}–${f(shiftDay(wk, 6))}`; };
 // разложить награды за прошлую неделю, если ещё не разложены. Сколько писем ушло (0 — уже было или неделя до запуска)
 let settled = '';
 export async function settleGamesWeek(env, now = Date.now()) {
@@ -154,7 +152,8 @@ export async function settleGamesWeek(env, now = Date.now()) {
       // сначала письма (повтор ничего не удвоит), потом «Король игр», последней — отметка, что неделя разложена
       await env.DB.batch(top.map((t) => env.DB.prepare("INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at, until, by_id) VALUES (?, ?, 'roflans', ?, ?, ?, ?, NULL, NULL)").bind(
         `gtop:${prev}:${t.id}`, t.id, `Неделя игр: ${t.place}-е место`,
-        `За неделю ${range(prev)} ты набрал ${t.total} очков в Играх Казуала и занял ${t.place}-е место на сайте. Награда — ${t.prize} рофланов${t.place === 1 ? ' и достижение «Король игр»' : ''}.`,
+        // без «набрал N очков»: число после двоеточия не склоняется ни в одном из трёх языков
+        `Очки за неделю ${range(prev)} в Играх Казуала: ${t.total}. Это ${t.place}-е место на сайте. Награда — ${t.prize} рофланов${t.place === 1 ? ' и достижение «Король игр»' : ''}.`,
         t.prize, now,
       )));
       await award(env, top[0].id, 'games_king', prev, { now });

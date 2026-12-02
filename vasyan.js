@@ -2464,7 +2464,9 @@
   // кусочком у миски (вылетает дугой, как рассыпанное, — и Васян идёт есть)
   const GUESTS_KEY = 'casualhub.vasyan.guests', GUEST_EVERY = 120e3;
   function checkGuests() {
-    if (!alive || !cat || !own()) return;
+    // вкладка в фоне (открыли средней кнопкой) — не спрашиваем: новости отдаются один раз, и надпись на 7 секунд
+    // показалась бы там, где её никто не видит. Вернутся на вкладку — спросит visibilitychange ниже
+    if (!alive || !cat || !own() || document.hidden) return;
     try {
       const { id, tk } = tokenNow();
       if (!tk) return;
@@ -2472,7 +2474,7 @@
       if (last <= now && now - last < GUEST_EVERY) return;
       localStorage.setItem(GUESTS_KEY, JSON.stringify({ u: id, at: now }));
       fetch('/api/vasyan/guests', { method: 'POST', headers: { authorization: 'Bearer ' + tk } })
-        .then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && Array.isArray(d.guests) && d.guests.length) guestsCame(d.guests); }, () => {});
+        .then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && Array.isArray(d.guests) && d.guests.length && tokenNow().id === id) guestsCame(d.guests); }, () => {}); // пока ждали, вошёл другой аккаунт — гости не его
     } catch (e) {}
   }
   function guestsCame(list) {

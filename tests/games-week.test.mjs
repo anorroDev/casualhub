@@ -121,7 +121,7 @@ test('weekColumns: старым таблицам добавляет колонк
   await weekColumns(env);
   const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
   assert.ok(cols('pixel_tries').includes('guest'));
-  assert.ok(cols('hilo_best').includes('wk') && cols('hilo_best').includes('wk_best'));
+  for (const c of ['wk', 'wk_best', 'pwk', 'pwk_best']) assert.ok(cols('hilo_best').includes(c), c);
 });
 
 test('топ недели всего сайта: от GW_MIN очков, без скрывших себя из рейтинга и заблокированных', async () => {
@@ -146,11 +146,14 @@ test('конец недели: письма с рофланами топ-3, «К
   const MON = Date.UTC(2026, 11, 7, 10, 0);
   forgetGamesWeek();
   assert.equal(await settleGamesWeek(env, MON), 3);
-  const letters = db.prepare("SELECT id, to_id, kind, xp, title FROM gifts WHERE id LIKE 'gtop:%' ORDER BY xp DESC").all();
+  const letters = db.prepare("SELECT id, to_id, kind, xp, title, body FROM gifts WHERE id LIKE 'gtop:%' ORDER BY xp DESC").all();
   assert.deepEqual(letters.map((l) => [l.id, l.to_id, l.kind, l.xp]), [
     [`gtop:${WK}:u1`, 'u1', 'roflans', 50], [`gtop:${WK}:f1`, 'f1', 'roflans', 35], [`gtop:${WK}:s1`, 's1', 'roflans', 25],
   ]);
   assert.match(letters[0].title, /1-е место/);
+  // текст письма — по шаблонам из словарей (lang-en.js, lang-uk.js): неделя — числами, без названия месяца
+  assert.equal(letters[0].body, 'Очки за неделю 30.11–6.12 в Играх Казуала: 69. Это 1-е место на сайте. Награда — 50 рофланов и достижение «Король игр».');
+  assert.equal(letters[2].body, 'Очки за неделю 30.11–6.12 в Играх Казуала: 40. Это 3-е место на сайте. Награда — 25 рофланов.');
   const king = db.prepare("SELECT user_id, ref, xp FROM xp_log WHERE kind = 'games_king'").all();
   assert.deepEqual(king.map((r) => [r.user_id, r.ref, r.xp > 0]), [['u1', WK, true]]);
   assert.equal(db.prepare("SELECT tier FROM achievements WHERE user_id = 'u1' AND code = 'gamesking'").get().tier, 1);
@@ -159,6 +162,16 @@ test('конец недели: письма с рофланами топ-3, «К
   assert.equal(await settleGamesWeek(env, MON + 1000), 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM gifts WHERE id LIKE 'gtop:%'").get().n, 3);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM xp_log WHERE kind = 'games_king'").get().n, 1);
+});
+
+test('«Выше или ниже» в топе прошлой недели: сыграл в понедельник до раскладки — серия прошлой недели (pwk) в счёте', async () => {
+  const { env, db, q } = await setup();
+  await fill(env, db, q);
+  // Чужой: 40 за «Васян ловит еду»; его серия 14 прошлой недели уже переехала в pwk — в понедельник он сыграл снова
+  q("UPDATE hilo_best SET wk = '2026-12-07', wk_best = 2, day = '2026-12-07', day_best = 2, pwk = '2026-11-30', pwk_best = 14 WHERE user_id = 's1'");
+  const top = await gamesTop(env, WK);
+  assert.deepEqual(plain(top).map((t) => [t.id, t.total]), [['u1', 69], ['s1', 54], ['f1', 51]]);
+  assert.deepEqual(plain(await gamesTop(env, '2026-12-07')), [], 'на новой неделе у него 2 очка — меньше GW_MIN');
 });
 
 test('«Игроман»: строка games_all, только когда сегодня сыграны все игры недели', async () => {
