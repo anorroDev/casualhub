@@ -141,6 +141,9 @@ export const RULES = {
   // волной и победа над финальным боссом
   arena_play: { xp: 10, day: 1 },
   arena_win: { xp: 30, day: 1 },
+  // «Тыгыдык» (games/tygydyk/, functions/_lib/game-tygydyk.js), ref — день по Киеву: забег от PLAY_MIN метров и от HIGH метров
+  tygydyk_play: { xp: 10, day: 1 },
+  tygydyk_high: { xp: 15, day: 1 },
   visit: { xp: 5, day: 1 }, // зашёл на сайт сегодня
   invite: { xp: 100 }, // друг пришёл по ссылке и дошёл до 3-го уровня (обоим; у новичка ref 'joined')
   mentor: { xp: 150 }, // друг, пришедший по твоей ссылке, дошёл до 10-го уровня (пригласившему)

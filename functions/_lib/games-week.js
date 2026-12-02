@@ -39,6 +39,10 @@ export const WEEK_GAMES = [
   { id: 'arena', title: 'Васян Арена', table: 'arena_days',
     points: 'SELECT user_id, MIN(40, MAX(waves) * 2 + MAX(win) * 10) AS pts FROM arena_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM arena_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
+  // «Тыгыдык»: лучшая высота недели (любой режим) — очко за 25 м, не больше 40
+  { id: 'tygydyk', title: 'Тыгыдык', table: 'tygydyk_days',
+    points: 'SELECT user_id, MIN(40, MAX(MAX(best, best_free)) / 25) AS pts FROM tygydyk_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM tygydyk_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
 ];
 
 // колонки «Недели игр» в таблицах, созданных раньше: перенесённые попытки «Пикселей» (pixel_tries.guest) и лучшая серия

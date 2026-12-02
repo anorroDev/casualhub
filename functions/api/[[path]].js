@@ -18,6 +18,7 @@ import { makeCatchRoutes } from '../_lib/game-catch.js';
 import { makePixelRoutes, PIXEL_PUBLIC } from '../_lib/game-pixel.js';
 import { makeHiloRoutes, HILO_PUBLIC } from '../_lib/game-hilo.js';
 import { makeArenaRoutes } from '../_lib/game-arena.js';
+import { makeTygydykRoutes } from '../_lib/game-tygydyk.js';
 import { makeGamesWeekRoutes } from '../_lib/games-week.js';
 import { makeVasyanVisitRoutes } from '../_lib/vasyan-visit.js';
 import { makeGuessRoutes } from '../_lib/guess.js';
@@ -572,7 +573,7 @@ const USER_DROP = [
   ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear',
     'tg_links', 'tg_codes', 'tg_sent', 'mail_prefs', 'mailout_queue', 'recs', 'ann_seen', 'guess_days', 'riddle_tries',
     // мини-игры (/games/): рекорды, попытки и начатые игры
-    'catch_days', 'catch_runs', 'pixel_tries', 'chrono_days', 'hilo_runs', 'hilo_best', 'arena_days', 'arena_runs', 'vasyan_gone', 'vasyan_given', 'vasyan_bond', 'vasyan_look'].map((t) => [[t], `DELETE FROM ${t} WHERE user_id = ?1`]),
+    'catch_days', 'catch_runs', 'pixel_tries', 'chrono_days', 'hilo_runs', 'hilo_best', 'arena_days', 'arena_runs', 'tygydyk_days', 'tygydyk_runs', 'vasyan_gone', 'vasyan_given', 'vasyan_bond', 'vasyan_look'].map((t) => [[t], `DELETE FROM ${t} WHERE user_id = ?1`]),
   [['vasyan_given'], 'DELETE FROM vasyan_given WHERE to_id = ?1'], // кому он подарил Васяна: уйдёт человек — отдавший снова может вернуть котика за рофланы
   // «Васян в гостях»: отношения и новости его Васяна и те, где он гость у чужого
   [['vasyan_guests'], 'DELETE FROM vasyan_guests WHERE owner_id = ?1 OR from_id = ?1'],
@@ -3550,6 +3551,8 @@ Object.assign(routes, makeChronoRoutes({ json, fail, readBody, burst, clientIp, 
 Object.assign(routes, makeHiloRoutes({ json, fail, readBody, burst, lvGive, currentUser, clientIp }));
 // мини-игра «Васян Арена» (/api/games/arena…, только со входом; гость играет без сохранения) — functions/_lib/game-arena.js, страница /games/arena/
 Object.assign(routes, makeArenaRoutes({ json, fail, readBody, burst, lvGive }));
+// мини-игра «Тыгыдык» (/api/games/tygydyk…, только со входом; гость прыгает без сохранения) — functions/_lib/game-tygydyk.js, страница /games/tygydyk/
+Object.assign(routes, makeTygydykRoutes({ json, fail, readBody, burst, lvGive }));
 // «Неделя игр» (/api/games/week, только со входом): очки недели по всем Играм Казуала, таблица с друзьями, награды топ-3 —
 // functions/_lib/games-week.js, блок на странице /games/ (games/week.js)
 Object.assign(routes, makeGamesWeekRoutes({ json, fail }));
