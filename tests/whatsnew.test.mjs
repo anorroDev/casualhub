@@ -1,5 +1,5 @@
 // «Что нового» (whatsnew.html, whatsnew-en.html, whatsnew-uk.html): английский и украинский журналы повторяют русский — те же дни, абзацы и смайлики;
-// смайлик у абзаца свой — в одном дне и у соседних абзацев не повторяется, файл стикера на месте.
+// смайлик у абзаца свой — во всём журнале ни один не повторяется, файл стикера на месте.
 // node --test tests/whatsnew.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,17 +33,14 @@ test('английский и украинский журналы повторя
   }
 });
 
-test('смайлик у абзаца свой: в одном дне не повторяется, у соседних абзацев разный', () => {
-  let prev = null;
+test('смайлик у абзаца свой: ни один не повторяется во всём журнале', () => {
+  const first = new Map(); // смайлик → день, где он уже стоит
   for (const d of ru) {
-    const seen = new Set();
     for (const s of d.emo) {
-      if (!s) { prev = null; continue; }
+      if (!s) continue;
       assert.ok(existsSync(new URL('.' + s, ROOT)), `${d.date}: нет файла ${s}`);
-      if (seen.has(s)) assert.fail(`${d.date}: ${s} уже есть в этом дне. Свободные: ${free()}`);
-      if (s === prev) assert.fail(`${d.date}: ${s} — как у абзаца рядом. Свободные: ${free()}`);
-      seen.add(s);
-      prev = s;
+      if (first.has(s)) assert.fail(`${d.date}: ${s} уже стоит в журнале (${first.get(s)}). Бери новый, свободные: ${free()}`);
+      first.set(s, d.date);
     }
   }
 });
