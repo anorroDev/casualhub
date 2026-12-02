@@ -468,7 +468,7 @@
     $('tyAll').textContent = d.all.best;
     $('tyTodayN').textContent = d.today.games ? 'Забегов сегодня: ' + d.today.games : '';
     const list = d.board || [];
-    $('tyBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who"><b translate="no">${x.me ? '<span translate="yes">Ты</span>' : esc(x.username || x.handle)}</b>${x.handle ? `<small translate="no">@${esc(x.handle)}</small>` : ''}</span><b class="pts">${+x.score || 0}</b></li>`).join('');
+    $('tyBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}${x.handle ? `<small translate="no">@${esc(x.handle)}</small>` : ''}</span><b class="pts">${+x.score || 0}</b></li>`).join('');
     $('tyBoard').hidden = !list.length;
     $('tyNoFriends').hidden = !!d.friends;
     $('tyNoGames').hidden = !d.friends || list.some((x) => !x.me);

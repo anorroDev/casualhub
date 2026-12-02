@@ -905,7 +905,7 @@
     $('arTodayN').textContent = d.today.games ? 'Забегов сегодня: ' + d.today.games : '';
     $('arWins').textContent = d.all.wins ? 'Побед: ' + d.all.wins : '';
     const list = d.board || [];
-    $('arBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who"><b translate="no">${x.me ? '<span translate="yes">Ты</span>' : esc(x.username || x.handle)}</b><small><span>волн: ${x.waves}</span>${x.handle ? ` · <span translate="no">@${esc(x.handle)}</span>` : ''}</small></span><b class="pts">${+x.score || 0}</b></li>`).join('');
+    $('arBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}<small><span>волн: ${x.waves}</span>${x.handle ? ` · <span translate="no">@${esc(x.handle)}</span>` : ''}</small></span><b class="pts">${+x.score || 0}</b></li>`).join('');
     $('arBoard').hidden = !list.length;
     $('arNoFriends').hidden = !!d.friends;
     $('arNoGames').hidden = !d.friends || list.some((x) => !x.me);

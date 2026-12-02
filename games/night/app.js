@@ -538,7 +538,7 @@
     $('nvTodayN').textContent = d.today.games ? 'Ночей сегодня: ' + d.today.games : '';
     $('nvWins').textContent = d.all.wins ? 'Пережито ночей: ' + d.all.wins : '';
     const list = d.board || [];
-    $('nvBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who"><b translate="no">${x.me ? '<span translate="yes">Ты</span>' : esc(x.username || x.handle)}</b>${x.handle ? `<small translate="no">@${esc(x.handle)}</small>` : ''}</span><b class="pts">${X.mmss(x.ms / 1000)}</b></li>`).join('');
+    $('nvBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}${x.handle ? `<small translate="no">@${esc(x.handle)}</small>` : ''}</span><b class="pts">${X.mmss(x.ms / 1000)}</b></li>`).join('');
     $('nvBoard').hidden = !list.length;
     $('nvNoFriends').hidden = !!d.friends;
     $('nvNoGames').hidden = !d.friends || list.some((x) => !x.me);

@@ -104,13 +104,13 @@
     $('lgTabDay').setAttribute('aria-selected', String(g.tab === 'day'));
     $('lgTabLv').setAttribute('aria-selected', String(g.tab === 'lv'));
     if (g.tab === 'day') {
-      nameEl.innerHTML = `<span translate="yes">Задача №${g.dayN}</span>`;
+      nameEl.innerHTML = `<span>Задача №${g.dayN}</span>`;
       const solved = g.day && g.day.mine && g.day.mine.solved;
       starsEl.innerHTML = solved ? starsHTML(starsOf(g.day.mine.items, g.level.par)) : '';
       starsEl.setAttribute('aria-label', solved ? 'Решено' : '');
     } else {
       const L = g.level, s = bestStars(L.id);
-      nameEl.innerHTML = `<span>${g.lvIdx + 1}.</span> <span translate="yes">${esc(L.name)}</span>`;
+      nameEl.innerHTML = `<span>${g.lvIdx + 1}.</span> <span>${esc(L.name)}</span>`;
       starsEl.innerHTML = starsHTML(s);
       starsEl.setAttribute('aria-label', 'Звёзд: ' + s);
     }
@@ -139,7 +139,7 @@
     $('lgGuest').hidden = !!t;
     const list = (d && d.board) || [];
     const boardEl = $('lgBoard');
-    boardEl.innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who"><b translate="no">${x.me ? '<span translate="yes">Ты</span>' : esc(x.username || x.handle)}</b><small>${x.solved ? `<span>решил с ${x.tries}-й попытки</span> · ${X.mmss(x.ms / 1000)}` : `<span>пока не решил, попыток: ${x.tries}</span>`}</small></span><b class="pts">${x.solved ? '✓' : '·'}</b></li>`).join('');
+    boardEl.innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}<small>${x.solved ? `<span>решил с ${x.tries}-й попытки</span> · ${X.mmss(x.ms / 1000)}` : `<span>пока не решил, попыток: ${x.tries}</span>`}</small></span><b class="pts">${x.solved ? '✓' : '·'}</b></li>`).join('');
     boardEl.hidden = !list.length;
     $('lgNoFriends').hidden = !t || !d || !!d.friends;
     // уровни
