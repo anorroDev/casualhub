@@ -532,7 +532,12 @@
 .vy-cat.shaking .vy-body { animation: vy-shake .36s steps(4, jump-none) 3; }
 @keyframes vy-shake { 25% { rotate: -14deg; } 50% { rotate: 0deg; } 75% { rotate: 14deg; } }
 @media (prefers-reduced-motion: reduce) { .vy-cat.wet .vy-body, .vy-cat.shaking .vy-body { animation: none; } }
-.vy-cat:has(> .vy-bub) .vy-card, .vy-cat.drag .vy-card { opacity: 0; visibility: hidden; }
+.vy-cat:has(> .vy-bub) .vy-card, .vy-cat:has(> .vy-guest) .vy-card, .vy-cat.drag .vy-card { opacity: 0; visibility: hidden; }
+/* «Васян в гостях»: кто гладил и угощал, пока тебя не было — надпись над котиком, держится несколько секунд */
+.vy-guest { position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(calc(-50% + var(--dx, 0px))); display: grid; gap: 2px; padding: 7px 11px; border-radius: 12px; background: var(--panel, #1b1d24); color: var(--ink, #f3f4f6); border: 1px solid var(--line, #2b2e38); box-shadow: 0 12px 30px -14px rgb(0 0 0 / .55); font: 600 12.5px/1.35 system-ui, -apple-system, sans-serif; text-align: center; white-space: nowrap; pointer-events: none; animation: vy-guest 7s linear forwards; }
+.vy-guest b { color: var(--accent, #8C9BFF); }
+@keyframes vy-guest { 0% { opacity: 0; } 4%, 88% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .vy-guest { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .vy-card { transition: none; } }
 .vy-spill svg { display: block; }
 /* лоток — за котиком; пока он в лотке, поверх него — только передняя стенка (.vy-box-front) */
@@ -748,6 +753,9 @@
     comeIn = 0;
     lastT = performance.now();
     raf = requestAnimationFrame(loop);
+    // «Васян в гостях»: друзья видят его в этом окрасе и наряде; кто гладил и угощал, пока тебя не было, — через пару секунд
+    sendLook();
+    setTimeout(checkGuests, 2000);
   }
   function unmount() {
     alive = false; cancelAnimationFrame(raf);
@@ -2276,7 +2284,7 @@
     if (!owned('food', st.food)) { st.food = FOODS[0].id; changed = true; drawBowl(); }
     if (!owned('bowl', bowlSkin.id)) { bowlSkin = BOWLS[0]; st.bowlSkin = bowlSkin.id; changed = true; drawBowl(); }
     if (!owned('box', boxSkin.id)) { boxSkin = BOXES[0]; st.boxSkin = boxSkin.id; changed = true; drawBox(); }
-    if (changed) { save(); shown = null; }
+    if (changed) { save(); shown = null; sendLook(); }
   }
   const LOCK = '<svg class="vy-lock" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
   function paintSkins(box) {
@@ -2305,7 +2313,7 @@
       + '</div>';
   }
   const repaintSkins = () => document.querySelectorAll('[data-vasyan-skins]').forEach(paintSkins);
-  function applyLook() { shown = null; drawBowl(); repaintSkins(); }
+  function applyLook() { shown = null; drawBowl(); repaintSkins(); sendLook(); }
   function setSkin(id) { if (!owned('skin', id)) return false; coat = coatOf(id); st.skin = coat.id; save(); applyLook(); return true; }
   function setOutfit(id) { if (!owned('outfit', id)) return false; outfit = outfitOf(id); st.outfit = outfit.id; save(); applyLook(); return true; }
   // насыпать другую еду: что было в миске, то и остаётся по количеству, но уже новая
@@ -2428,6 +2436,70 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) resync(); });
   addEventListener('pageshow', (e) => { if (e.persisted) resync(); });
 
+  // ---------- «Васян в гостях» (functions/_lib/vasyan-visit.js, у друзей — vasyan-visit.js в профиле) ----------
+  // друзья видят Васяна в профиле в том окрасе и наряде, что надет здесь: сервер узнаёт надетое (POST /api/vasyan/look),
+  // когда оно поменялось. Что уже отправлено — casualhub.vasyan.look («аккаунт|окрас|наряд», общее для вкладок, не в st);
+  // не дошло — ключ стирается, и уйдёт снова
+  const LOOK_KEY = 'casualhub.vasyan.look';
+  const tokenNow = () => { const u = JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null'); return u ? { id: u.id, tk: (JSON.parse(localStorage.getItem('casualhub.tokens.v1') || 'null') || {})[u.id] } : {}; };
+  // через секунду после последней смены: окрас и наряд, выбранные подряд, уходят одним запросом (два вдогонку могли бы
+  // прийти на сервер в обратном порядке)
+  let lookT = 0;
+  function sendLook() { clearTimeout(lookT); lookT = setTimeout(sendLookNow, 1000); }
+  function sendLookNow() {
+    try {
+      const { id, tk } = tokenNow();
+      if (!tk || !own()) return;
+      const sig = id + '|' + coat.id + '|' + outfit.id;
+      if (localStorage.getItem(LOOK_KEY) === sig) return;
+      localStorage.setItem(LOOK_KEY, sig);
+      const forget = () => { try { if (localStorage.getItem(LOOK_KEY) === sig) localStorage.removeItem(LOOK_KEY); } catch (e) {} };
+      fetch('/api/vasyan/look', { method: 'POST', headers: { authorization: 'Bearer ' + tk, 'content-type': 'application/json' }, body: JSON.stringify({ skin: coat.id, outfit: outfit.id }) })
+        .then((r) => { if (!r.ok) forget(); }, forget);
+    } catch (e) {}
+  }
+  // друзья гладили и угощали Васяна у себя в профиле: новости забираются с сервера один раз (POST /api/vasyan/guests) —
+  // при заходе и когда вкладка снова на виду, не чаще раза в GUEST_EVERY на все вкладки (когда и за какой аккаунт
+  // спрашивали — casualhub.vasyan.guests { u, at }). Над котиком — надпись «@ник гладил Васяна», угощение ложится
+  // кусочком у миски (вылетает дугой, как рассыпанное, — и Васян идёт есть)
+  const GUESTS_KEY = 'casualhub.vasyan.guests', GUEST_EVERY = 120e3;
+  function checkGuests() {
+    if (!alive || !cat || !own()) return;
+    try {
+      const { id, tk } = tokenNow();
+      if (!tk) return;
+      const now = Date.now(), was = JSON.parse(localStorage.getItem(GUESTS_KEY) || 'null'), last = was && was.u === id ? +was.at || 0 : 0;
+      if (last <= now && now - last < GUEST_EVERY) return;
+      localStorage.setItem(GUESTS_KEY, JSON.stringify({ u: id, at: now }));
+      fetch('/api/vasyan/guests', { method: 'POST', headers: { authorization: 'Bearer ' + tk } })
+        .then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && Array.isArray(d.guests) && d.guests.length) guestsCame(d.guests); }, () => {});
+    } catch (e) {}
+  }
+  function guestsCame(list) {
+    if (!alive || !cat) return;
+    let k = 0;
+    for (const g of list) for (const f of g.treats || []) if (FOODS.some((x) => x.id === f)) makeSpill(1, f, undefined, k++, true);
+    if (k) save();
+    const pets = list.filter((g) => +g.pets > 0), fed = list.filter((g) => (g.treats || []).length);
+    if (!pets.length && !fed.length) return;
+    // ники — текст людей: без перевода; подпись — отдельно, её переводит движок
+    const who = (arr) => arr.slice(0, 3).map((g) => `<b translate="no">@${escH(String(g.handle || g.name || '').slice(0, 32))}</b>`).join(', ')
+      + (arr.length > 3 ? ` <span>и ещё ${arr.length - 3}</span>` : '');
+    const line = (arr, one, many) => `<span class="vy-gl">${who(arr)} <span>${arr.length > 1 ? many : one}</span></span>`;
+    cat.querySelectorAll(':scope > .vy-guest').forEach((n) => n.remove());
+    const note = document.createElement('span');
+    note.className = 'vy-guest';
+    note.setAttribute('role', 'status');
+    note.innerHTML = (pets.length ? line(pets, 'гладил Васяна', 'гладили Васяна') : '') + (fed.length ? line(fed, 'угостил Васяна', 'угостили Васяна') : '');
+    cat.appendChild(note);
+    // у края окна — сдвинуть внутрь, как карточку
+    const r = note.getBoundingClientRect(), dx = r.left < 8 ? 8 - r.left : r.right > innerWidth - 8 ? innerWidth - 8 - r.right : 0;
+    if (dx) note.style.setProperty('--dx', Math.round(dx) + 'px');
+    setTimeout(() => note.remove(), 7000);
+    if (!BUSY.includes(mode) && mode !== 'sleep') { hop(); hearts(3); }
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkGuests(); });
+
   // ---------- включение и выключение ----------
   // хозяин и вошёл в аккаунт: флаг ставит levels-ui.js по ответу /levels/me
   const own = () => {
@@ -2544,16 +2616,21 @@
   // для игр на холсте (games/catch): кадр Васяна или еда пиксельной сеткой — { w, h, px }, px[y][x] — цвет CSS или null.
   // name — кадр из PIX или id еды из FOODS («food.» в начале можно); { coat, outfit } — id окраса и наряда, без них —
   // «Классика» без наряда (свой окрас и наряд страница берёт из skin() и outfit(), если own()). Только чтение: сетка каждый раз новая
-  const PIX = { walkA: WALK_A, walkB: WALK_B, jump: JUMP, sit: SIT, blink: BLINK, purr: PURR, eatA: EAT_A, eatB: EAT_B, scared: SCARED, hang: HANG, hangB: HANG_B, heart: HEART };
-  function pixels(name, o) {
+  const PIX = { walkA: WALK_A, walkB: WALK_B, jump: JUMP, sit: SIT, blink: BLINK, purr: PURR, purrB: PURR_B, eatA: EAT_A, eatB: EAT_B, scared: SCARED, hang: HANG, hangB: HANG_B, heart: HEART };
+  const pixRows = (name) => {
     const id = String(name || '').replace(/^food\./, '');
-    const rows = Object.prototype.hasOwnProperty.call(PIX, id) ? PIX[id] : FOODS.some((f) => f.id === id) ? foodOf(id).rows : null;
+    return Object.prototype.hasOwnProperty.call(PIX, id) ? PIX[id] : FOODS.some((f) => f.id === id) ? foodOf(id).rows : null;
+  };
+  function pixels(name, o) {
+    const rows = pixRows(name);
     if (!rows) return null;
     const { g, W, H } = cells(rows, true, coatOf(o && o.coat), outfitOf(o && o.outfit));
     return { w: W, h: H, px: g };
   }
+  // тот же кадр svg-строкой (k — размер «пикселя»): чужой Васян в профиле друга (vasyan-visit.js), окрас и наряд — его
+  const svgOf = (name, o, k = 3) => { const rows = pixRows(name); return rows ? sprite(rows, k, true, coatOf(o && o.coat).id, outfitOf(o && o.outfit).id).svg : ''; };
   window.CasualVasyan = {
-    pixels,
+    pixels, svg: svgOf,
     on: () => !st.off, own,
     skins: [...COATS.map((c) => ({ id: c.id, kind: 'skin', name: c.name })), ...OUTFITS.map((o) => ({ id: o.id, kind: 'outfit', name: o.name })),
       ...BOWLS.map((b) => ({ id: b.id, kind: 'bowl', name: b.name })), ...BOXES.map((b) => ({ id: b.id, kind: 'box', name: b.name })),

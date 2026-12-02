@@ -37,7 +37,7 @@ html[data-ui="arena"]:root body :not(.hub, .knob, .lv-pring, .lv-bigring, [class
 }
 
 /* ---------- карточки и окна: тонкая рамка, угловые метки акцентом, без теней ---------- */
-html[data-ui="arena"]:root :is(.card, .sheet-card, .app, .fd, .tile, .fr-card, .stat, .st-card, .fp-card, .wn-card, .howto, .lv-card, .hm-panel) {
+html[data-ui="arena"]:root :is(.card, .sheet-card, .app, .fd, .tile, .fr-card, .stat, .st-card, .fp-card, .wn-card, .howto, .lv-card, .hm-panel, .vv-pop) {
   border: 1px solid var(--ar-line) !important; background: var(--ar-marks), var(--panel, #1b1d24) !important; box-shadow: none !important;
 }
 html[data-ui="arena"]:root :is(.lv-box, .st-box, .kpi-card, .mcard, .pod, .tl-tile, .tl-go, .lots-list li, .hist-list li, .lv-bi, .lv-ach) {

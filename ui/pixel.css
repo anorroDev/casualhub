@@ -34,7 +34,7 @@ html[data-ui="pixel"]:root .mnav::before { box-shadow: 2px 2px 0 var(--px-sh); }
 html[data-ui="pixel"]:root :is(.card, .app, .fd, .kpi-card, .mcard, .tl-go, .tl-tile, .stat, .pod, .tile, .fr-card, .lots-list li, .hist-list li, .lv-box, .st-box, .site-ann) {
   border-width: 2px; border-style: solid; border-color: var(--px-line); box-shadow: var(--px-shadow);
 }
-html[data-ui="pixel"]:root :is(.sheet-card, .st-card, .fp-card, .wn-card, .howto, .lv-card, .hm-panel) {
+html[data-ui="pixel"]:root :is(.sheet-card, .st-card, .fp-card, .wn-card, .howto, .lv-card, .hm-panel, .vv-pop) {
   border: 2px solid var(--px-line) !important; box-shadow: var(--px-shadow-lg) !important;
 }
 html[data-ui="pixel"]:root .st-box > * + * { border-top-width: 2px; }

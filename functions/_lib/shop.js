@@ -164,6 +164,20 @@ export async function markVasyanGone(env, uid, now = Date.now()) {
 }
 // забрал ли письмо «Первой десятки» с котиком (gift_box, gift_id vasyan:<uid>)
 export const vasyanClaim = (env, uid) => env.DB.prepare('SELECT 1 AS ok FROM gift_box WHERE gift_id = ? AND user_id = ? AND claimed = 1').bind('vasyan:' + uid, uid);
+// есть ли у человека Васян сейчас (не ушёл) — то же, что vasyan в shopState, но одной пачкой без баланса и каталога:
+// для «Васяна в гостях» (vasyan-visit.js), где спрашивают про чужого котика
+export async function vasyanNow(env, uid) {
+  await ensureLevels(env);
+  await ensureShop(env);
+  const [lv, gift, pet, gone] = await env.DB.batch([
+    env.DB.prepare('SELECT level FROM user_level WHERE user_id = ?').bind(uid),
+    vasyanClaim(env, uid),
+    env.DB.prepare("SELECT 1 AS ok FROM shop_owned WHERE user_id = ? AND item = 'look.pet'").bind(uid),
+    env.DB.prepare('SELECT 1 AS ok FROM vasyan_gone WHERE user_id = ?').bind(uid),
+  ]);
+  const row = (lv.results || [])[0];
+  return !(gone.results || []).length && hasVasyan((gift.results || []).length, row ? +row.level || 1 : 1, (pet.results || []).length);
+}
 // какая еда открылась, когда уровень вырос с from до to (для письма о новом уровне)
 export const foodsUnlocked = (from, to) => FOODS.filter((f) => f.unlock > (+from || 0) && f.unlock <= (+to || 0));
 export const SLOTS = ['frame', 'badge', 'nick', 'wheel', 'confetti', 'tier', 'bg', 'cursor'];

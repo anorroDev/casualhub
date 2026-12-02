@@ -65,7 +65,7 @@ html[data-ui="minimal"] .st-box > :last-child { border-radius: 0 0 15px 15px; }
 html[data-ui="minimal"] .st-box > :only-child { border-radius: 15px; }
 
 /* ---------- окна: крупные радиусы, тонкая рамка, мягкая тень; меню — матовое стекло ---------- */
-html[data-ui="minimal"] :is(.st-card, .fp-card, .howto, .wn-card, .lv-card, .hm-panel, .t-pop, .ban-menu, .hist-menu) { border-radius: 22px; border-color: var(--v-hair); box-shadow: var(--v-float); }
+html[data-ui="minimal"] :is(.st-card, .fp-card, .howto, .wn-card, .lv-card, .hm-panel, .t-pop, .ban-menu, .hist-menu, .vv-pop) { border-radius: 22px; border-color: var(--v-hair); box-shadow: var(--v-float); }
 html[data-ui="minimal"] .hm-panel { background: color-mix(in srgb, var(--panel) 80%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); }
 html[data-ui="minimal"] :is(.lv-toast, .site-ann, .site-note, .st-toast) { border-radius: 16px; border-color: var(--v-hair); box-shadow: var(--v-float); }
 html[data-ui="minimal"] :is(.lv-ov, .st-sheet, .fp-sheet, .howto-modal, .wn-sheet, .sheet, .tm-sheet, .rv-sheet) { background-color: color-mix(in srgb, #000 26%, transparent) !important; -webkit-backdrop-filter: blur(10px) !important; backdrop-filter: blur(10px) !important; }

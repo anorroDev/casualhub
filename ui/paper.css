@@ -54,7 +54,7 @@ html[data-ui="paper"] :is(.fd, .rt, .pv-row, .pv-tier b):hover, html[data-ui="pa
 html[data-ui="paper"] .st-box > :is(:first-child, :last-child, :only-child) { border-radius: 0; }
 
 /* ---------- окна: в рамке, сверху двойная линейка; подложка — светлая, как лист поверх газеты ---------- */
-html[data-ui="paper"] :is(.st-card, .fp-card, .howto, .wn-card, .lv-card, .hm-panel, .t-pop, .ban-menu, .hist-menu) { border-radius: 4px; border: 1px solid var(--v-frame); border-top: 3px double var(--v-rule); }
+html[data-ui="paper"] :is(.st-card, .fp-card, .howto, .wn-card, .lv-card, .hm-panel, .t-pop, .ban-menu, .hist-menu, .vv-pop) { border-radius: 4px; border: 1px solid var(--v-frame); border-top: 3px double var(--v-rule); }
 html[data-ui="paper"] :is(.lv-toast, .site-ann, .site-note, .st-toast) { border-radius: 3px; border: 1px solid var(--v-frame); }
 html[data-ui="paper"] :is(.lv-ov, .st-sheet, .fp-sheet, .howto-modal, .wn-sheet, .sheet, .tm-sheet, .rv-sheet) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: color-mix(in srgb, var(--bg) 70%, transparent) !important; }
 html[data-ui="paper"] :is(.st-nav, .wn-head, .lv-tabs) { border-color: var(--v-rule); }

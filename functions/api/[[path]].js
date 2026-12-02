@@ -18,6 +18,7 @@ import { makeCatchRoutes } from '../_lib/game-catch.js';
 import { makePixelRoutes, PIXEL_PUBLIC } from '../_lib/game-pixel.js';
 import { makeHiloRoutes, HILO_PUBLIC } from '../_lib/game-hilo.js';
 import { makeGamesWeekRoutes } from '../_lib/games-week.js';
+import { makeVasyanVisitRoutes } from '../_lib/vasyan-visit.js';
 import { makeGuessRoutes } from '../_lib/guess.js';
 import { makeChronoRoutes, CHRONO_PUBLIC } from '../_lib/game-chrono.js';
 import { makeTgRoutes, tgNotify } from '../_lib/tg.js';
@@ -570,8 +571,11 @@ const USER_DROP = [
   ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear',
     'tg_links', 'tg_codes', 'tg_sent', 'mail_prefs', 'mailout_queue', 'recs', 'ann_seen', 'guess_days', 'riddle_tries',
     // мини-игры (/games/): рекорды, попытки и начатые игры
-    'catch_days', 'catch_runs', 'pixel_tries', 'chrono_days', 'hilo_runs', 'hilo_best', 'vasyan_gone', 'vasyan_given', 'vasyan_bond'].map((t) => [[t], `DELETE FROM ${t} WHERE user_id = ?1`]),
+    'catch_days', 'catch_runs', 'pixel_tries', 'chrono_days', 'hilo_runs', 'hilo_best', 'vasyan_gone', 'vasyan_given', 'vasyan_bond', 'vasyan_look'].map((t) => [[t], `DELETE FROM ${t} WHERE user_id = ?1`]),
   [['vasyan_given'], 'DELETE FROM vasyan_given WHERE to_id = ?1'], // кому он подарил Васяна: уйдёт человек — отдавший снова может вернуть котика за рофланы
+  // «Васян в гостях»: отношения и новости его Васяна и те, где он гость у чужого
+  [['vasyan_guests'], 'DELETE FROM vasyan_guests WHERE owner_id = ?1 OR from_id = ?1'],
+  [['vasyan_news'], 'DELETE FROM vasyan_news WHERE owner_id = ?1 OR from_id = ?1'],
   [['gifts'], 'DELETE FROM gifts WHERE to_id = ?1'], // письма лично ему; общие (to_id пустой) остаются
   [['users'], 'DELETE FROM users WHERE id = ?1'],
 ];
@@ -3546,6 +3550,9 @@ Object.assign(routes, makeHiloRoutes({ json, fail, readBody, burst, lvGive, curr
 // «Неделя игр» (/api/games/week, только со входом): очки недели по всем Играм Казуала, таблица с друзьями, награды топ-3 —
 // functions/_lib/games-week.js, блок на странице /games/ (games/week.js)
 Object.assign(routes, makeGamesWeekRoutes({ json, fail }));
+// «Васян в гостях» (/api/vasyan/…, только со входом): Васян друга в его профиле — погладить и угостить, отношения к гостю,
+// новости хозяину — functions/_lib/vasyan-visit.js, страница — /vasyan-visit.js (профиль), у хозяина — vasyan.js
+Object.assign(routes, makeVasyanVisitRoutes({ json, fail, readBody, burst, adminCandidate, isAdmin }));
 // «Угадай оценку друга» (/api/guess) — functions/_lib/guess.js
 Object.assign(routes, makeGuessRoutes({ json, fail, readBody, burst, lvGive }));
 // уведомления в Telegram (/api/tg…, вебхук /api/tg/hook — в PUBLIC) — functions/_lib/tg.js
