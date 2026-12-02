@@ -144,6 +144,10 @@ export const RULES = {
   // «Тыгыдык» (games/tygydyk/, functions/_lib/game-tygydyk.js), ref — день по Киеву: забег от PLAY_MIN метров и от HIGH метров
   tygydyk_play: { xp: 10, day: 1 },
   tygydyk_high: { xp: 15, day: 1 },
+  // «Логика Васяна» (games/logic/, functions/_lib/game-logic.js): решил задачу дня (ref — день по Киеву) и впервые прошёл
+  // уровень кампании (ref — id уровня: у каждого — один раз)
+  logic_day: { xp: 15, day: 1 },
+  logic_level: { xp: 5 },
   visit: { xp: 5, day: 1 }, // зашёл на сайт сегодня
   invite: { xp: 100 }, // друг пришёл по ссылке и дошёл до 3-го уровня (обоим; у новичка ref 'joined')
   mentor: { xp: 150 }, // друг, пришедший по твоей ссылке, дошёл до 10-го уровня (пригласившему)

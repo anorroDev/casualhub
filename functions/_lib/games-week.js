@@ -43,6 +43,10 @@ export const WEEK_GAMES = [
   { id: 'tygydyk', title: 'Тыгыдык', table: 'tygydyk_days',
     points: 'SELECT user_id, MIN(40, MAX(MAX(best, best_free)) / 25) AS pts FROM tygydyk_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM tygydyk_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
+  // «Логика Васяна»: за решённую задачу дня — 10 минус попытки (не меньше 2), не больше 40
+  { id: 'logic', title: 'Логика Васяна', table: 'logic_days',
+    points: 'SELECT user_id, MIN(40, SUM(CASE WHEN solved = 1 THEN MAX(2, 10 - tries) ELSE 0 END)) AS pts FROM logic_days WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM logic_days WHERE user_id = ?1 AND day = ?2 AND tries > 0' },
 ];
 
 // колонки «Недели игр» в таблицах, созданных раньше: перенесённые попытки «Пикселей» (pixel_tries.guest) и лучшая серия
