@@ -1,7 +1,9 @@
 /* Казуал Хаб: правила «Васян ловит еду» — что, когда и как быстро падает. Лежат отдельно от игры (app.js), потому что по
-   этим числам сервер проверяет счёт: SPAWN и POINTS — копия из functions/_lib/game-catch.js. tests/game-catch.test.mjs
-   сверяет их и прогоняет pick много раз: очков по этим правилам не бывает больше, чем пропускает сервер (maxScore).
-   Время — секунды игры без пауз. Мир — 180×120 пикселей спрайтов, скорости — в них же. */
+   этим числам сервер проверяет счёт: SPAWN, POINTS и частота появления по сложности (DIFF[].gap) — копия из
+   functions/_lib/game-catch.js. tests/game-catch.test.mjs сверяет их и прогоняет pick много раз на каждой сложности: очков
+   по этим правилам не бывает больше, чем пропускает сервер (maxScore).
+   Время — секунды игры без пауз. Мир — 180×120 пикселей спрайтов, скорости — в них же.
+   Сложность d — номер 0–4, как в games/diff.js (там же названия и множитель очков, его считает сервер). Без d — «Дефолтный». */
 (() => {
   // первая штука — на first, следующая — через max(gapMin, gap0 − gapK·t) после предыдущей; тортик, сосиска и рыбка —
   // [с какой секунды, не чаще чем раз в столько секунд]
@@ -15,20 +17,32 @@
   const CLOUD = { from: 40, every: [9, 14], late: 90, everyLate: [7, 11] };
   // скорость падения, пикселей в секунду: от v0 растёт на k каждую секунду, до max; у капель — в drop раз быстрее
   const FALL = { v0: 44, k: 0.9, max: 120, drop: 1.5 };
+  // сложность: fall — множитель скорости падения; gap — перерыва между появлениями (меньше — чаще: огурцов больше, а еды в
+  // секунду столько же — её доля меньше); haz — доли огурцов; cloud — перерыва до тучки и между тучками; lives — жизни.
+  // «Дефолтный» — прежняя игра. desc — подпись на кнопке. gap сервер берёт из своей копии (GAP в game-catch.js)
+  const DIFF = [
+    { id: 'casual', desc: 'Медленнее, огурцов меньше, жизней — пять', fall: 0.8, gap: 1, haz: 0.5, cloud: 1.5, lives: 5 },
+    { id: 'default', desc: 'Как задумано', fall: 1, gap: 1, haz: 1, cloud: 1, lives: 3 },
+    { id: 'hard', desc: 'Быстрее и чаще, огурцов больше', fall: 1.12, gap: 0.92, haz: 1.2, cloud: 0.85, lives: 3 },
+    { id: 'cruel', desc: 'Ещё быстрее, тучки чаще, жизней — две', fall: 1.25, gap: 0.85, haz: 1.4, cloud: 0.72, lives: 2 },
+    { id: 'hardcore', desc: 'Одна жизнь, а падает всё очень быстро', fall: 1.35, gap: 0.8, haz: 1.5, cloud: 0.65, lives: 1 },
+  ].map((x) => Object.freeze(x));
+  const dif = (d) => DIFF[d] || DIFF[1];
 
-  const gapAt = (t) => Math.max(SPAWN.gapMin, SPAWN.gap0 - SPAWN.gapK * t);
-  const fallAt = (t) => Math.min(FALL.max, FALL.v0 + FALL.k * t);
-  const hazardAt = (t) => (t < HAZ.from ? 0 : Math.min(HAZ.max, HAZ.p0 + HAZ.k * t));
-  const cloudGap = (t, rnd) => { const [a, b] = t >= CLOUD.late ? CLOUD.everyLate : CLOUD.every; return a + (b - a) * rnd(); };
+  const gapAt = (t, d) => Math.max(SPAWN.gapMin, SPAWN.gap0 - SPAWN.gapK * t) * dif(d).gap;
+  const fallAt = (t, d) => Math.min(FALL.max, FALL.v0 + FALL.k * t) * dif(d).fall;
+  const hazardAt = (t, d) => (t < HAZ.from ? 0 : Math.min(HAZ.max, HAZ.p0 + HAZ.k * t) * dif(d).haz);
+  const cloudFrom = (d) => CLOUD.from * dif(d).cloud;
+  const cloudGap = (t, rnd, d) => { const [a, b] = t >= CLOUD.late ? CLOUD.everyLate : CLOUD.every; return (a + (b - a) * rnd()) * dif(d).cloud; };
   // что появится на секунде s (время по цепочке gapAt, а не кадра). last — когда последний раз выпадали тортик, сосиска
   // и рыбка ({ cake, sausage, fish }), обновляется здесь; rnd — случай от 0 до 1
-  function pick(s, last, rnd) {
-    if (rnd() < hazardAt(s)) return 'cucumber';
+  function pick(s, last, rnd, d) {
+    if (rnd() < hazardAt(s, d)) return 'cucumber';
     for (const k of ['cake', 'sausage', 'fish']) {
       const [from, gap] = SPAWN[k], l = last[k];
       if (s >= from && (l == null || s - l >= gap) && rnd() < CHANCE[k]) { last[k] = s; return k; }
     }
     return 'kibble';
   }
-  window.CasualCatchRules = Object.freeze({ SPAWN, POINTS, CHANCE, HAZ, CLOUD, FALL, gapAt, fallAt, hazardAt, cloudGap, pick });
+  window.CasualCatchRules = Object.freeze({ SPAWN, POINTS, CHANCE, HAZ, CLOUD, FALL, DIFF: Object.freeze(DIFF), gapAt, fallAt, hazardAt, cloudFrom, cloudGap, pick });
 })();

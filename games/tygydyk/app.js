@@ -10,9 +10,12 @@
    CasualPix.rng с зерном дня, по порядку, от действий игрока не зависит), свободная игра — случайная. Линии каждые 100 м
    и линия своего рекорда. Управление: ← → или A D, мышью — вести над полем; пальцем — держать слева или справа.
    P или Esc — пауза; вкладку спрятали или окно потеряло фокус — тоже. Слов на холсте нет — только цифры.
-   Вошёл в аккаунт — start в начале, score в конце (высота и время без пауз); гость прыгает без сохранения. */
+   Вошёл в аккаунт — start в начале, score в конце (высота и время без пауз); гость прыгает без сохранения.
+   Сложность (R.DIFF, кнопки — /games/diff.js) выбирается перед забегом и уходит в start: огурцы, пылесосы, ловушки,
+   плашки, мокрые полки, ширина полок, коробки; прыжок, промежутки и корм — одни на всех. Башня дня — одна на сложность.
+   «Казуальный» — тренировка: забег засчитан как сыгранный, но в рекорды, список друзей и «Неделю игр» не идёт. */
 (() => {
-  const U = window.CasualUtil || {}, R = window.CasualTygydykRules, X = window.CasualPix;
+  const U = window.CasualUtil || {}, R = window.CasualTygydykRules, X = window.CasualPix, CD = window.CasualDiff;
   const $ = (id) => document.getElementById(id);
   const cv = $('tyCanvas'), frame = $('tyFrame'), box = $('tyBox'), over = $('tyOver');
   if (!cv || !R || !X) return;
@@ -72,8 +75,14 @@
 
   // ---------- состояние ----------
   // state: load → ready → play ⇄ pause → over → play …
+  // diff — сложность, выбранная для следующего забега (запоминается для игры в CasualDiff); runDiff — сложность идущего
+  // забега; runTok — вход, с которым он начался (вход сменился посреди забега — счёт чужим токеном не шлём)
   const g = { state: 'load', mode: pref.mode === 'free' ? 'free' : 'day', seed: '', rng: null, t: 0, camY: 0, nextY: 0, plats: [], loot: [], foes: [], clouds: [], drops: [], fx: [], pops: [],
-    maxH: 0, zoom: 0, rocket: 0, shield: false, wet: 0, slip: 0, cloudAt: 0, runP: null, overT: 0, guard: 0, idle: 0, why: '', beat: false };
+    maxH: 0, zoom: 0, rocket: 0, shield: false, wet: 0, slip: 0, cloudAt: 0, runP: null, runTok: '', overT: 0, guard: 0, idle: 0, why: '', beat: false,
+    diff: CD ? CD.get('tygydyk') : 1, runDiff: 1 };
+  if (!R.DIFF[g.diff]) g.diff = 1;
+  const dif = () => R.DIFF[g.runDiff] || R.DIFF[1];
+  const rated = () => !!(CD ? CD.LIST[g.runDiff] || CD.LIST[1] : { rated: true }).rated; // «Казуальный» — не в рекорды
   const cat = { x: W / 2, y: 0, vx: 0, vy: 0, face: 1, landT: 0 };
   const keys = { l: false, r: false };
   let ptr = null, mouseX = null, best = 0, guestBest = 0, seenToken = null;
@@ -81,33 +90,36 @@
   function newRun() {
     g.seed = g.mode === 'day' ? 'tygydyk:' + X.kyivDay() : 'tygydyk:free:' + Math.random().toString(36).slice(2);
     g.rng = X.rng(g.seed);
+    g.runDiff = g.diff;
     Object.assign(g, { t: 0, camY: -H + 22, nextY: 0, plats: [{ type: 'floor', w: W, x: 0, y: 0, vx: 0, t: 0, press: 0 }], loot: [], foes: [], clouds: [], drops: [], fx: [], pops: [],
       maxH: 0, zoom: 0, rocket: 0, shield: false, wet: 0, slip: 0, cloudAt: 0, overT: 0, why: '', beat: false });
     Object.assign(cat, { x: W / 2, y: 0, vx: 0, vy: -J.v, face: 1, landT: 0 });
     gen();
     hudAll();
   }
-  // башня строится вверх по зерну: ряд за рядом, по одному и тому же порядку случайных чисел
+  // башня строится вверх по зерну: ряд за рядом, по одному и тому же порядку случайных чисел. Сложность (D) меняет только
+  // пороги и множители — промежутки между полками и корм на них от неё не зависят
+  const widthOf = (type, D) => Math.round(R.WIDTH[type] * D.width);
   function gen() {
-    const rnd = g.rng;
+    const rnd = g.rng, D = dif();
     if (g.nextY <= g.camY - 30) return; // строить нечего — и убирать рано: ушедшее вниз чистится вместе с новым рядом
     while (g.nextY > g.camY - 30) {
       const h = -g.nextY, d = Math.min(1, h / R.GAP.grow);
       const gap = R.GAP.min + (R.GAP.max - R.GAP.min) * d * (0.55 + 0.45 * rnd());
       g.nextY -= gap;
-      const o = R.odds(d), r = rnd();
-      const type = r < o.pill ? 'pill' : r < o.pill + o.wet ? 'wet' : r < o.pill + o.wet + o.button ? 'button' : 'card';
-      const w = R.WIDTH[type];
-      const p = { type, w, x: 2 + rnd() * (W - w - 4), y: g.nextY, vx: type === 'pill' ? (rnd() < 0.5 ? -1 : 1) * (14 + 26 * d) : 0, t: 0, press: 0 };
+      const o = R.odds(d), r = rnd(), wet = o.wet * D.wet;
+      const type = r < o.pill ? 'pill' : r < o.pill + wet ? 'wet' : r < o.pill + wet + o.button ? 'button' : 'card';
+      const w = widthOf(type, D);
+      const p = { type, w, x: 2 + rnd() * (W - w - 4), y: g.nextY, vx: type === 'pill' ? (rnd() < 0.5 ? -1 : 1) * (14 + 26 * d) * D.pill : 0, t: 0, press: 0 };
       g.plats.push(p);
-      const lr = rnd(), L = R.LOOT;
-      const k = lr < L.fish ? 'fish' : lr < L.fish + L.box ? 'box' : lr < L.fish + L.box + L.food ? 'kibble' : '';
+      const lr = rnd(), L = R.LOOT, box = L.box * D.box;
+      const k = lr < L.fish ? 'fish' : lr < L.fish + box ? 'box' : lr < L.fish + box + L.food ? 'kibble' : '';
       const ox = 3 + rnd() * (w - 6);
       if (k) g.loot.push({ k, plat: p, ox, taken: false });
       // ловушка рядом: «уведомление» или карточка с огурцом — с другой стороны экрана
       const dr = rnd(), side = rnd(), dy = (rnd() - 0.5) * gap * 0.5, cr = rnd(), cox = rnd();
-      if (dr < R.DECOY.p0 + R.DECOY.pK * d) {
-        const cuke = h >= R.DECOY.cukeFrom && cr < R.DECOY.cuke, dt = cuke ? 'card' : 'toast', dw = R.WIDTH[dt];
+      if (dr < (R.DECOY.p0 + R.DECOY.pK * d) * D.decoy) {
+        const cuke = h >= R.DECOY.cukeFrom * D.from && cr < R.DECOY.cuke * D.cuke, dt = cuke ? 'card' : 'toast', dw = widthOf(dt, D);
         const left = p.x + p.w / 2 >= W / 2;
         const dx = left ? 2 + side * (W / 2 - dw - 4) : W / 2 + side * (W / 2 - dw - 2);
         const q = { type: dt, w: dw, x: dx, y: g.nextY + dy, vx: 0, t: 0, press: 0, decoy: true };
@@ -115,9 +127,9 @@
         if (cuke) g.foes.push({ k: 'cuke', plat: q, ox: 4 + cox * (dw - 8), x: 0, yy: 0 });
       }
       const zr = rnd(), zx = rnd(), zv = rnd(), zs = rnd();
-      if (h >= R.HAZ.droneFrom && zr < R.HAZ.drone0 + R.HAZ.droneK * d) {
+      if (h >= R.HAZ.droneFrom * D.from && zr < (R.HAZ.drone0 + R.HAZ.droneK * d) * D.drone) {
         const s = R.HAZ.droneSpd;
-        g.foes.push({ k: 'drone', x: zx * W, y: g.nextY - gap * 0.5, vx: (zs < 0.5 ? -1 : 1) * (s[0] + (s[1] - s[0]) * zv), t: zx * 6 });
+        g.foes.push({ k: 'drone', x: zx * W, y: g.nextY - gap * 0.5, vx: (zs < 0.5 ? -1 : 1) * (s[0] + (s[1] - s[0]) * zv) * D.droneSpd, t: zx * 6 });
       }
     }
     const cut = g.camY + H + 40;
@@ -173,7 +185,8 @@
       g.maxH = -cat.y;
       const m = Math.floor(g.maxH / PX);
       if (m !== shownM) hudScore();
-      if (!g.beat && best > 0 && m > best) { g.beat = true; snd('win'); newEl.hidden = false; clearTimeout(newT); newT = setTimeout(() => { newEl.hidden = true; }, 2500); }
+      // «Казуальный» в рекорды не идёт — и «Новый рекорд!» на нём не показываем
+      if (!g.beat && best > 0 && m > best && rated()) { g.beat = true; snd('win'); newEl.hidden = false; clearTimeout(newT); newT = setTimeout(() => { newEl.hidden = true; }, 2500); }
     }
     gen();
     g.wet = Math.max(0, g.wet - dt); g.slip = Math.max(0, g.slip - dt); cat.landT -= dt;
@@ -208,7 +221,7 @@
   // тучки: с высоты HAZ.cloudFrom — над Васяном, мигает и роняет три капли; капля делает мокрым
   function clouds(dt) {
     const H0 = R.HAZ;
-    if (g.maxH >= H0.cloudFrom) {
+    if (g.maxH >= H0.cloudFrom * dif().from) {
       if (!g.cloudAt) g.cloudAt = g.t + 2;
       if (g.t >= g.cloudAt && !g.clouds.length) { g.clouds.push({ x: clamp(cat.x, 12, W - 12), st: 'warn', t: 0, n: 0 }); const e = H0.cloudEvery; g.cloudAt = g.t + e[0] + (e[1] - e[0]) * Math.random(); }
     }
@@ -352,11 +365,11 @@
   let newT = 0, shownM = -1, saveN = 0;
   const meters = () => Math.floor(g.maxH / PX);
   function hudScore() {
-    const m = meters();
+    const m = meters(), r = rated(); // на «Казуальном» рекорд за высотой не растёт
     shownM = m;
     scoreEl.textContent = m;
-    bestEl.textContent = Math.max(best, m);
-    bestBox.classList.toggle('up', best > 0 && m > best);
+    bestEl.textContent = Math.max(best, r ? m : 0);
+    bestBox.classList.toggle('up', r && best > 0 && m > best);
   }
   function hudZoom() {
     pips.innerHTML = Array.from({ length: R.ZOOM }, (_, i) => `<i class="${i < g.zoom ? 'on' : ''}"></i>`).join('');
@@ -375,23 +388,40 @@
     if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden) btn.focus({ preventScroll: true }); }, focus);
   }
   const modesHTML = () => `<div class="ty-modes" role="group" aria-label="Режим">${[['day', 'Забег дня'], ['free', 'Свободная игра']].map(([k, t]) => `<button type="button" data-mode="${k}" aria-pressed="${g.mode === k}">${t}</button>`).join('')}</div>`;
+  const MODE_NOTE = { day: 'Забег дня: у всех одна башня, лучший — в списке друзей', free: 'Свободная игра: башня каждый раз новая' };
+  // сложность: кнопки — CasualDiff (games/diff.js). Перед забегом под ними — что меняет выбранная и (у «Казуального») что
+  // это тренировка; в окне итога — одни кнопки, как и режимы
+  const diffHTML = (full) => (!CD ? '' : CD.html(g.diff, null, { noScore: true })
+    + (full ? `<p class="cg-o-note ty-dnote">${esc(R.DIFF[g.diff].desc)}</p><div class="ty-dcas"${g.diff ? ' hidden' : ''}>${CD.note(0)}</div>` : ''));
+  // выбор режима и сложности меняет окно на месте, а не перерисовывает его: фокус остаётся на нажатой кнопке
+  function syncPick() {
+    over.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.mode === g.mode)));
+    over.querySelectorAll('[data-diff]').forEach((x) => x.setAttribute('aria-pressed', String(+x.dataset.diff === g.diff)));
+    const mn = over.querySelector('.ty-mnote'), dn = over.querySelector('.ty-dnote'), dc = over.querySelector('.ty-dcas');
+    if (mn) mn.textContent = MODE_NOTE[g.mode];
+    if (dn) dn.textContent = R.DIFF[g.diff].desc;
+    if (dc) dc.hidden = g.diff !== 0;
+  }
   function showReady() {
     g.state = 'ready';
     overlay(`<p class="cg-o-title">Тыгыдык</p><p class="cg-o-text">Прыгай вверх по карточкам сайта. Собери восемь кусочков корма — и жми «Тыгыдык!»</p>
-      ${modesHTML()}<p class="cg-o-note">${g.mode === 'day' ? 'Забег дня: у всех одна башня, лучший — в списке друзей' : 'Свободная игра: башня каждый раз новая'}</p>
+      ${modesHTML()}<p class="cg-o-note ty-mnote">${MODE_NOTE[g.mode]}</p>
+      ${diffHTML(true)}
       <button type="button" class="btn primary" data-act="start">Прыгать</button>${X.token() ? '' : `<p class="cg-o-note">${GUEST}</p>`}`);
   }
   const WHY = { fall: 'Васян упал', cuke: 'Огурец!', vacuum: 'Засосал пылесос' };
   function showOver(score, ms, rec) {
     overlay(`<p class="cg-o-title${rec ? ' rec' : ''}" id="tyOverT">${rec ? 'Новый рекорд!' : WHY[g.why] || 'Игра окончена'}</p>
       <p class="cg-o-score">${score}</p>
-      <p class="cg-o-meta"><span><span>метров</span></span><span><span>Время</span> <b>${X.mmss(ms / 1000)}</b></span></p>
+      <p class="cg-o-meta"><span><span>метров</span></span><span><span>Время</span> <b>${X.mmss(ms / 1000)}</b></span>${CD ? `<span><span>Сложность</span> <b>${esc(CD.name(g.runDiff))}</b></span>${rated() ? '' : '<span>тренировка, не в рекордах</span>'}` : ''}</p>
       <p class="cg-o-status" id="tyStatus" role="status">${X.token() ? '' : GUEST}</p>
-      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё раз</button></div>${modesHTML()}`, 700);
+      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё раз</button></div>${modesHTML()}${diffHTML(false)}`, 700);
   }
   over.addEventListener('click', (e) => {
     const m = e.target.closest('[data-mode]');
-    if (m) { g.mode = m.dataset.mode; try { localStorage.setItem(KEY, JSON.stringify({ mode: g.mode })); } catch (x) {} snd('tap'); over.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.mode === g.mode))); if (g.state === 'ready') showReady(); return; }
+    if (m) { g.mode = m.dataset.mode; try { localStorage.setItem(KEY, JSON.stringify({ mode: g.mode })); } catch (x) {} snd('tap'); syncPick(); return; }
+    const d = e.target.closest('[data-diff]');
+    if (d) { if (!d.disabled) { g.diff = +d.dataset.diff; if (CD) CD.set('tygydyk', g.diff); snd('tap'); syncPick(); } return; }
     const a = e.target.closest('[data-act]');
     if (!a) return;
     if (a.dataset.act === 'start') start();
@@ -411,7 +441,8 @@
     pauseBtn.disabled = false;
     pauseIcon(false);
     hudZoom();
-    g.runP = X.token() ? X.api('POST', '/games/tygydyk/start', { mode: g.mode }).catch((e) => ({ error: e.message })) : null;
+    g.runTok = X.token();
+    g.runP = g.runTok ? X.api('POST', '/games/tygydyk/start', { mode: g.mode, diff: g.runDiff }).catch((e) => ({ error: e.message })) : null;
     const r = frame.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
     loop.run(60);
@@ -441,26 +472,30 @@
     frame.classList.remove('playing');
     pauseBtn.disabled = true;
     pauseIcon(false); hudZoom();
-    const score = meters(), ms = Math.round(g.t * 1000), rec = best > 0 && score > best;
+    // «Казуальный» — тренировка: ни «Нового рекорда», ни рекорда гостя
+    const score = meters(), ms = Math.round(g.t * 1000), rec = rated() && best > 0 && score > best;
     snd(rec ? 'win' : 'lose');
-    if (!X.token()) { guestBest = Math.max(guestBest, score); best = guestBest; }
+    if (!X.token() && rated()) { guestBest = Math.max(guestBest, score); best = guestBest; }
     showOver(score, ms, rec);
-    save(score, ms, g.runP);
+    save(score, ms, g.runP, g.runTok);
     loop.run(20);
   }
-  async function save(score, ms, runP) {
+  async function save(score, ms, runP, tok) {
     // my — номер сохранения: ответ про прошлый забег не пишет в окно итога следующего
-    const my = ++saveN, tok = X.token();
+    const my = ++saveN;
     const say = (html, bad) => { const el = $('tyStatus'); if (el && my === saveN) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
-    if (!runP) { if (tok) say('<span>Этот забег начался без входа — счёт не сохранился</span>', true); return; }
-    if (!tok) return; // вышел из аккаунта посреди забега: в окне итога уже «Войди…», запрос без входа не шлём
+    if (!runP) { if (X.token()) say('<span>Этот забег начался без входа — счёт не сохранился</span>', true); return; }
+    // забег начинал другой вход (вышел или сменил аккаунт посреди забега): чужим токеном счёт не шлём — раньше уходил
+    // запрос с новым входом и чужим номером забега, и вместо понятного ответа было «уже сохранён или не начинался»
+    const moved = () => { if (X.token() === tok) return false; say('<span>Вход сменился посреди забега — счёт не сохранился</span>', true); return true; };
+    if (moved()) return;
     say('<span>Сохраняю…</span>');
     const run = await runP;
+    if (moved()) return;
     if (!run || !run.run) { say(`<span>${esc((run && run.error) || 'Нет связи с сервером. Счёт не сохранился')}</span>`, true); return; }
     try {
       const d = await X.api('POST', '/games/tygydyk/score', { run: run.run, score, ms });
-      if (X.token() !== tok) return; // пока шёл ответ, вход сменился: чужие рекорды в панель не пишем
-      applyTop(d);
+      if (X.token() === tok) applyTop(d); // пока шёл ответ, вход сменился: чужие рекорды в панель не пишем
       say(`<span>Сохранено</span>${d.xp ? ` · <span class="xp">+${d.xp} опыта</span>` : ''}`);
     } catch (e) { say(`<span>${esc(e.message)}</span>`, true); }
   }
@@ -474,7 +509,9 @@
     $('tyAll').textContent = d.all.best;
     $('tyTodayN').textContent = d.today.games ? 'Забегов сегодня: ' + d.today.games : '';
     const list = d.board || [];
-    $('tyBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}${x.handle ? `<small translate="no">@${esc(x.handle)}</small>` : ''}</span><b class="pts">${+x.score || 0}</b></li>`).join('');
+    // у лучшего «Забега дня» — его сложность
+    const sub = (x) => [CD ? `<span>${esc(CD.name(x.diff))}</span>` : '', x.handle ? `<span translate="no">@${esc(x.handle)}</span>` : ''].filter(Boolean).join(' · ');
+    $('tyBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}${sub(x) ? `<small>${sub(x)}</small>` : ''}</span><b class="pts">${+x.score || 0}</b></li>`).join('');
     $('tyBoard').hidden = !list.length;
     $('tyNoFriends').hidden = !!d.friends;
     $('tyNoGames').hidden = !d.friends || list.some((x) => !x.me);

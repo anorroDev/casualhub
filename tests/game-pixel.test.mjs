@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { POOL, loadPool, riddleOf, norm, isRight } from '../functions/_lib/riddle.js';
-import { makePixelRoutes, candidatesOf, numberOf, replay, statsOf, stripMeta, coverFor, nextDay, namesOf, PIXEL_PUBLIC, STEPS, MAX_TRIES } from '../functions/_lib/game-pixel.js';
+import { readFileSync } from 'node:fs';
+import { makePixelRoutes, candidatesOf, numberOf, replay, statsOf, stripMeta, coverFor, nextDay, namesOf, PIXEL_PUBLIC, STEPS, MAX_TRIES, LEVELS, triesOf } from '../functions/_lib/game-pixel.js';
+import { DIFF } from '../functions/_lib/game-diff.js';
 import { ANSWERS_KEY, NO_KEY } from './answers-key.mjs';
 if (ANSWERS_KEY) await loadPool({ ANSWERS_KEY }); // тайтлы — в зашифрованных ответах (answers.js)
 
@@ -306,7 +308,7 @@ test('игра: обложка ищется один раз в день, до к
   assert.equal(f.solved, true);
   assert.deepEqual(given[1], { uid: 'f1', items: [{ kind: 'pixel', ref: day }, { kind: 'pixel_fast', ref: day }] });
   const mine = await at(T, () => call('GET /games/pixel', { user: u1 }));
-  assert.deepEqual(mine.friends, [{ name: 'Боря', handle: 'borya', tries: 1, solved: true }]);
+  assert.deepEqual(mine.friends, [{ name: 'Боря', handle: 'borya', tries: 1, solved: true, diff: 1 }]);
   // шесть раз мимо — игра окончена, ответ открыт, опыта нет
   const u9 = { id: 'u9' };
   for (let i = 0; i < 6; i++) x = await at(T, () => call('POST /games/pixel/guess', { user: u9, body: { day, guess: wrongFor(r, i), at: i } }));
@@ -415,4 +417,100 @@ test('нет обложки — следующий тайтл и пометка;
   for (const dd of days) await at(noon(dd), () => e.call('GET /games/pixel'));
   const idxs = days.map((dd) => pickRow(e.env, dd).idx);
   assert.equal(new Set(idxs).size, idxs.length, 'пять дней — пять разных тайтлов');
+});
+
+// ---------- сложность ----------
+const src = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+// подписи кнопок сложности на странице (DESC в games/pixel/app.js)
+const pageDesc = (f) => JSON.parse('[' + /const DESC = \[([^\]]*)\]/.exec(src(f))[1].replace(/'/g, '"') + ']');
+
+test('сложность: «Дефолтный» — прежняя игра; чем сложнее, тем меньше попыток и крупнее пиксели; первая картинка у всех одна', () => {
+  assert.equal(LEVELS.length, DIFF.length);
+  assert.equal(LEVELS[1], STEPS, '«Дефолтный» — те же шаги');
+  assert.deepEqual(LEVELS.map((s) => s.length), [8, 6, 5, 4, 3]);
+  assert.deepEqual([triesOf(0), triesOf(4), triesOf(9), triesOf('2'), triesOf(undefined)], [8, 3, 6, 6, 6]);
+  // 0 — картинка целиком: чётче любой
+  const sharp = (v) => (v === 0 ? Infinity : v);
+  for (let d = 1; d < LEVELS.length; d++) {
+    for (let k = 0; k < LEVELS[d].length; k++) assert.ok(sharp(LEVELS[d][k]) <= sharp(LEVELS[d - 1][k]), `${DIFF[d].id}: попытка ${k + 1} не чётче, чем у уровня легче`);
+  }
+  assert.ok(LEVELS.every((s) => s[0] === STEPS[0]), 'до первой попытки картинка у всех сложностей одна: подсмотреть на лёгкой и сыграть на тяжёлой нельзя');
+  assert.ok(LEVELS.slice(2).every((s) => !s.includes(0)), 'на «Сложном» и выше целиком картинку не показывают');
+  // подписи кнопок на странице — с теми же числами попыток
+  pageDesc('games/pixel/app.js').forEach((t, d) => assert.ok(t.startsWith(LEVELS[d].length + ' '), `подпись «${t}»: попыток — ${LEVELS[d].length}`));
+  assert.ok(src('games/pixel/index.html').indexOf('/games/diff.js') < src('games/pixel/index.html').indexOf('/games/pixel/app.js'), 'diff.js — раньше app.js');
+  // рекорды: «Казуальный» не в них, законченный день на своей сложности — по числу её попыток
+  const rows = [
+    { day: '2026-12-10', n: 2, solved: 1, diff: 0 }, { day: '2026-12-09', n: 3, solved: 0, diff: 4 }, { day: '2026-12-08', n: 3, solved: 0, diff: 2 },
+    { day: '2026-12-07', n: 1, solved: 1, diff: 3 },
+  ];
+  assert.deepEqual(statsOf(rows, '2026-12-10'), { played: 2, won: 1, streak: 0, best: 1, dist: [1, 0, 0, 0, 0, 0] });
+  assert.equal(statsOf([{ day: '2026-12-08', n: 3, solved: 0, diff: 2, done: 1 }], '2026-12-10').played, 1, 'кончился по done_at');
+  assert.deepEqual(replay({ a: 'x', en: '' }, ['a', 'b', 'c', 'd'], 3), { tries: ['a', 'b', 'c'], solved: false, over: true });
+});
+
+test('сложность на сервере: выбирается до первой попытки, потом закрыта; попытки и пиксели — по ней; «Казуальный» без опыта, рекордов и друзей', { skip: NO_KEY }, async () => {
+  const day = dayOf('movie'), T = noon(day);
+  const { env, call, given } = setup();
+  const g = (user, d) => call('GET /games/pixel', { user, url: 'https://casualhub.test/api/games/pixel' + (d == null ? '' : '?d=' + d) });
+  const u1 = { id: 'u1' }, f1 = { id: 'f1' };
+  let s = await at(T, () => g(u1, 4));
+  assert.deepEqual([s.diff, s.max, s.steps, s.lock, s.levels.length], [4, 3, [6, 8, 10], false, 5]);
+  assert.deepEqual(s.levels.map((l) => l.max), [8, 6, 5, 4, 3]);
+  assert.deepEqual([(await at(T, () => g(u1, 'x'))).diff, (await at(T, () => g(u1, 7))).diff, (await at(T, () => g(u1))).diff], [1, 1, 1], 'чужое и пустое — «Дефолтный»');
+  const r = POOL[pickRow(env, day).idx], w = (k) => wrongFor(r, k);
+  // первая попытка на «Хардкорщике» — сложность дня записана; страница с другой сложностью её уже не поменяет
+  let x = await at(T, () => call('POST /games/pixel/guess', { user: u1, body: { day, guess: w(0), at: 0, diff: 4 } }));
+  assert.deepEqual([x.right, x.diff, x.lock, x.max], [false, 4, true, 3]);
+  s = await at(T, () => g(u1, 0));
+  assert.deepEqual([s.diff, s.lock, s.max], [4, true, 3], 'после первой попытки — та, что записана');
+  x = await at(T, () => call('POST /games/pixel/guess', { user: u1, body: { day, skip: true, at: 1, diff: 0 } }));
+  assert.equal(x.diff, 4);
+  x = await at(T, () => call('POST /games/pixel/guess', { user: u1, body: { day, guess: w(1), at: 2, diff: 0 } }));
+  assert.deepEqual([x.over, x.solved, x.tries.length, x.answer && x.answer.title], [true, false, 3, r.a], 'на «Хардкорщике» три попытки');
+  assert.equal((await at(T, () => call('POST /games/pixel/guess', { user: u1, body: { day, guess: r.a, at: 3, diff: 0 } }))).right, null, 'после конца — ничего');
+  // друг угадал на «Казуальном»: опыта нет, в списке друзей его нет, в его рекорды день не идёт
+  x = await at(T, () => call('POST /games/pixel/guess', { user: f1, body: { day, guess: r.a, at: 0, diff: 0 } }));
+  assert.deepEqual([x.solved, x.diff, x.max], [true, 0, 8]);
+  assert.deepEqual(given, [], 'на «Казуальном» — без опыта (и «Игромана» здесь нет: сыграны не все игры)');
+  assert.deepEqual(x.stats, { played: 0, won: 0, streak: 0, best: 0, dist: [0, 0, 0, 0, 0, 0] });
+  assert.deepEqual((await at(T, () => g(u1))).friends, [], '«Казуальный» друга — не в списке');
+  // на «Сложном» со 2-й попытки: опыт и за скорость; в списке друзей — его сложность
+  const u2 = { id: 'u2' };
+  env.DB.raw.prepare("INSERT INTO users (id, username, uname) VALUES ('u2', 'Гена', 'gena')").run();
+  env.DB.raw.prepare("INSERT INTO friendships (a, b, status) VALUES ('u1', 'u2', 'accepted')").run();
+  await at(T, () => call('POST /games/pixel/guess', { user: u2, body: { day, skip: true, at: 0, diff: 2 } }));
+  x = await at(T, () => call('POST /games/pixel/guess', { user: u2, body: { day, guess: r.en || r.a, at: 1, diff: 1 } }));
+  assert.deepEqual([x.solved, x.diff, x.max], [true, 2, 5]);
+  assert.deepEqual(given, [{ uid: 'u2', items: [{ kind: 'pixel', ref: day }, { kind: 'pixel_fast', ref: day }] }]);
+  assert.deepEqual(x.stats.played, 1);
+  assert.deepEqual((await at(T, () => g(u1))).friends, [{ name: 'Гена', handle: 'gena', tries: 2, solved: true, diff: 2 }]);
+  // две вкладки с разной сложностью делают первую попытку разом: засчитана одна, вторая видит сложность первой
+  const u3 = { id: 'u3' };
+  const both = await at(T, () => Promise.all([3, 0].map((d, k) => call('POST /games/pixel/guess', { user: u3, body: { day, guess: w(2 + k), at: 0, diff: d } }))));
+  assert.equal(both.filter((y) => y.right === false).length, 1);
+  assert.equal(both.filter((y) => y.stale).length, 1);
+  const row = env.DB.raw.prepare("SELECT n, diff FROM pixel_tries WHERE user_id = 'u3'").get();
+  assert.equal(row.n, 1);
+  assert.ok(both.every((y) => y.diff === row.diff), 'обе вкладки видят записанную сложность');
+});
+
+test('сложность у гостя: попытки по его сложности, перенос в аккаунт — с ней', { skip: NO_KEY }, async () => {
+  const day = dayOf('anime'), T = noon(day);
+  const { env, call, given } = setup();
+  await at(T, () => call('GET /games/pixel'));
+  const r = POOL[pickRow(env, day).idx], w = (k) => wrongFor(r, k);
+  let g = await at(T, () => call('POST /games/pixel/guess', { body: { day, guess: w(0), diff: 3 } }));
+  assert.deepEqual([g.guest, g.diff, g.lock, g.max, g.over], [true, 3, true, 4, false]);
+  g = await at(T, () => call('POST /games/pixel/guess', { body: { day, prev: [w(0), '', w(1)], skip: true, diff: 3 } }));
+  assert.deepEqual([g.over, g.tries.length, g.answer && g.answer.title], [true, 4, r.a], 'на «Жестоком» четыре попытки');
+  g = await at(T, () => call('POST /games/pixel/guess', { body: { day, prev: [w(0), '', w(1), ''], peek: true, diff: 0 } }));
+  assert.deepEqual([g.over, g.diff, g.max], [false, 0, 8], 'на «Казуальном» те же четыре — ещё не конец');
+  // перенос: сверяется по попыткам сложности гостя; без опыта, guest = 1
+  const a = await at(T, () => call('POST /games/pixel/claim', { user: { id: 'u5' }, body: { day, tries: [w(0), w(1), r.a], diff: 4 } }));
+  assert.deepEqual([a.solved, a.tries.length, a.diff, a.lock], [true, 3, 4, true]);
+  const b = await at(T, () => call('POST /games/pixel/claim', { user: { id: 'u6' }, body: { day, tries: [w(0), w(1), w(2), r.a], diff: 4 } }));
+  assert.deepEqual([b.solved, b.over, b.tries.length], [false, true, 3], 'четвёртой попытки у «Хардкорщика» нет');
+  assert.deepEqual(env.DB.raw.prepare("SELECT user_id, diff, guest FROM pixel_tries ORDER BY user_id").all().map((x) => ({ ...x })), [{ user_id: 'u5', diff: 4, guest: 1 }, { user_id: 'u6', diff: 4, guest: 1 }]);
+  assert.equal(given.length, 0);
 });

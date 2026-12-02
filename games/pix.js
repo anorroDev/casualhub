@@ -148,7 +148,9 @@
     if (window.ResizeObserver) new ResizeObserver(soon).observe(box);
     addEventListener('resize', soon);
     (function watchDpr() {
-      const mq = matchMedia(`(resolution: ${devicePixelRatio || 1}dppx)`);
+      // при размере сайта не 100 % devicePixelRatio подменён (util.js, sizeShim), а @media смотрит на настоящую плотность
+      const z = (U.size && U.size.get ? U.size.get() : 100) / 100 || 1;
+      const mq = matchMedia(`(resolution: ${(devicePixelRatio || 1) / z}dppx)`);
       const f = () => { soon(); if (mq.removeEventListener) mq.removeEventListener('change', f); watchDpr(); };
       if (mq.addEventListener) mq.addEventListener('change', f);
     })();

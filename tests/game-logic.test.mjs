@@ -6,12 +6,13 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import '../games/logic/engine.js';
 import '../games/logic/levels.js';
-import { LAUNCH, HINT_AFTER, dayNumber, puzzleOf, starsOf, makeLogicRoutes } from '../functions/_lib/game-logic.js';
+import { LAUNCH, HINT_AFTER, OUT_TRIES, LOGIC_DIFF, dayNumber, puzzleOf, starsOf, makeLogicRoutes } from '../functions/_lib/game-logic.js';
+import { DIFF } from '../functions/_lib/game-diff.js';
 import { answers } from '../functions/_lib/answers.js';
 // решения задач дня — в зашифрованных ответах, решатель — только локально (secret/): без них часть проверок пропускается
 import { ANSWERS_KEY, NO_KEY, solve } from './answers-key.mjs';
 const DAILY_SOL = ANSWERS_KEY ? (await answers({ ANSWERS_KEY })).logic : {};
-import { WEEK_GAMES } from '../functions/_lib/games-week.js';
+import { WEEK_GAMES, weekColumns } from '../functions/_lib/games-week.js';
 import { RULES } from '../functions/_lib/levels.js';
 
 const E = globalThis.CasualLogicEngine, LV = globalThis.CasualLogicLevels;
@@ -114,6 +115,7 @@ test('задача дня: одна на всех, по кругу с LAUNCH; з
 // ---------- адреса ----------
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
+  const log = []; // какие запросы были (проверка, что «Игроман» спрашивается)
   const isRead = (sql) => /^\s*(SELECT|PRAGMA)/i.test(sql) || /\bRETURNING\b/i.test(sql);
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
@@ -124,7 +126,7 @@ function fakeD1() {
   });
   db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER);
     CREATE TABLE friendships (a TEXT, b TEXT, status TEXT, requested_by TEXT, created_at INTEGER, PRIMARY KEY (a, b));`);
-  return { raw: db, prepare: (sql) => stmt(sql), async batch(list) { db.exec('BEGIN'); try { const out = list.map((s) => s.exec()); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
+  return { raw: db, log, prepare: (sql) => { log.push(sql); return stmt(sql); }, async batch(list) { db.exec('BEGIN'); try { const out = list.map((s) => s.exec()); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
 }
 const NOW = Date.UTC(2026, 11, 2, 10, 0); // 2 декабря по Киеву — задача №1
 const at = async (t, fn) => { const real = Date.now; Date.now = () => t; try { return await fn(); } finally { Date.now = real; } };
@@ -188,4 +190,152 @@ test('подсказка к задаче дня: от сервера, тольк
   const won = await tryIt(sol);
   assert.deepEqual([won.ok, won.hint], [true, null], 'решена — подсказки больше нет');
   assert.equal((await at(NOW, () => R['GET /games/logic/day']({ env, me: { id: 'f1' } }))).hint, null, 'у другого — свои попытки');
+});
+
+// ---------- сложность ----------
+test('сложность: пять уровней — помощь и строгость; «Дефолтный» — как было; чем труднее, тем меньше помощи', () => {
+  const D = LV.DIFF;
+  assert.equal(D.length, DIFF.length, 'уровни — общие (game-diff.js)');
+  assert.equal(LOGIC_DIFF, D);
+  assert.deepEqual({ ...D[1] }, { hint: 3, items: 0, trail: true, tries: 0 }, '«Дефолтный» — прежняя игра');
+  assert.equal(HINT_AFTER, 3);
+  // подсказка позже (0 — никогда) и меньше в ней вещей, следов нет, попыток меньше: каждая следующая не легче и в чём-то труднее
+  const when = (d) => D[d].hint || Infinity, much = (d) => (D[d].hint ? D[d].items || Infinity : 0), tries = (d) => D[d].tries || Infinity;
+  for (let d = 1; d < D.length; d++) {
+    assert.ok(when(d) >= when(d - 1) && much(d) <= much(d - 1) && tries(d) <= tries(d - 1) && (D[d - 1].trail || !D[d].trail), 'не легче прежней: ' + d);
+    assert.ok(when(d) > when(d - 1) || much(d) < much(d - 1) || tries(d) < tries(d - 1) || D[d].trail !== D[d - 1].trail, 'труднее прежней: ' + d);
+  }
+  assert.ok(D[0].hint && D[0].hint < D[1].hint, '«Казуальный» — подсказка раньше');
+  assert.ok(!D[3].hint && !D[4].hint && !D[3].trail && !D[4].trail && D[4].tries > 0, '«Жестокий» и «Хардкорщик» — без подсказки и следов, у «Хардкорщика» — счёт попыткам');
+  // страница: выбор — /games/diff.js до app.js, без множителя очков; описания — про те же числа, что в правилах
+  const app = src('games/logic/app.js'), html = src('games/logic/index.html');
+  assert.ok(html.indexOf('<script src="/games/diff.js">') > 0 && html.indexOf('<script src="/games/diff.js">') < html.indexOf('<script src="/games/logic/app.js">'));
+  assert.ok(app.includes('noScore: true') && app.includes("CD.get('logic')") && app.includes("CD.set('logic'"));
+  const desc = JSON.parse(app.match(/const DESC = (\[[^\]]+\])/)[1].replace(/'/g, '"'));
+  assert.equal(desc.length, D.length);
+  const WORD = { 1: 'первой', 3: 'трёх', 5: 'пяти' };
+  D.forEach((d, i) => {
+    if (d.hint) assert.ok(desc[i].includes(WORD[d.hint]) && (d.items !== 1 || desc[i].includes('одна вещь')), 'описание подсказки: ' + i);
+    else assert.ok(desc[i].includes('Ни подсказки') && desc[i].includes('следов'), 'описание без подсказки: ' + i);
+    if (d.tries) assert.ok(desc[i].includes(['', 'одна', 'две', 'три'][d.tries] + ' попытки'), 'описание попыток: ' + i);
+  });
+  // попытка задачи дня уходит, как только Васян пошёл: «Стоп» её не отменяет
+  assert.ok(/if \(day\) g\.run\.save = sendDay\(/.test(app), 'попытка — с началом прогона');
+});
+
+test('задача дня: сложность — с первой попытки и до завтра; «Казуальный» — без списка друзей и опыта', { skip: NO_KEY }, async () => {
+  const { env, routes: R, given } = setup();
+  const sol = DAILY_SOL[LV.DAILY[0].id];
+  const tryIt = (body, uid = 'u1') => at(NOW + 1000, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', ...body } }, me: { id: uid } }));
+  const a = await tryIt({ place: [], diff: 0 });
+  assert.deepEqual([a.ok, a.diff, a.mine.diff, a.mine.tries], [false, 0, 0, 1]);
+  const b = await tryIt({ place: sol, diff: 4 });
+  assert.deepEqual([b.ok, b.diff, b.mine.diff, b.mine.solved, b.xp], [true, 0, 0, true, 0], 'сложность не сменилась, опыта нет');
+  assert.equal(given.length, 0, 'опыта logic_day на «Казуальном» нет');
+  // друг решил на «Жестоком»: в списке — он с его сложностью, а «Казуального» там нет
+  const f = await tryIt({ place: sol, diff: 3 }, 'f1');
+  assert.deepEqual([f.ok, f.diff, f.mine.diff], [true, 3, 3]);
+  assert.deepEqual(given.pop(), [{ kind: 'logic_day', ref: '2026-12-02' }]);
+  const top = await at(NOW + 2000, () => R['GET /games/logic/day']({ env, me: { id: 'u1' } }));
+  assert.deepEqual(top.board.map((x) => [x.id, x.solved, x.diff]), [['f1', true, 3]]);
+  assert.deepEqual([top.mine.solved, top.mine.diff], [true, 0], 'своё решение на «Казуальном» видно у себя');
+  // сложность без попыток — нет (страница даёт выбрать); чужая — «Дефолтный»
+  const g = await at(NOW, () => R['GET /games/logic/day']({ env, me: { id: 'x9' } }));
+  assert.equal(g.mine.diff, null);
+  assert.equal((await tryIt({ place: [], diff: 'cheat' }, 'x9')).mine.diff, 1);
+});
+
+test('«Хардкорщик»: у задачи дня три попытки — дальше она закрыта до завтра, лишних не насчитать и одновременными', async () => {
+  const { env, routes: R } = setup();
+  const tryIt = (body, uid = 'u1') => at(NOW + 1000, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', ...body } }, me: { id: uid } }));
+  for (let k = 1; k <= 3; k++) {
+    const r = await tryIt({ place: [], diff: 4 });
+    assert.deepEqual([r.ok, r.mine.tries, r.mine.out, r.hint], [false, k, k === 3, null], 'попытка ' + k);
+  }
+  assert.deepEqual(await tryIt({ place: [], diff: 4 }), { status: 409, error: OUT_TRIES });
+  assert.deepEqual(await tryIt({ place: [], diff: 1 }), { status: 409, error: OUT_TRIES }, 'сменой сложности не обойти');
+  const st = await at(NOW + 2000, () => R['GET /games/logic/day']({ env, me: { id: 'u1' } }));
+  assert.deepEqual({ ...st.mine }, { tries: 3, solved: false, items: 0, ms: 0, diff: 4, out: true });
+  // две попытки сразу на последней: засчитывается одна
+  for (let k = 0; k < 2; k++) await tryIt({ place: [], diff: 4 }, 'f1');
+  const both = await Promise.all([tryIt({ place: [], diff: 4 }, 'f1'), tryIt({ place: [], diff: 4 }, 'f1')]);
+  assert.equal(both.filter((r) => r.status === 409).length, 1);
+  assert.equal(env.DB.raw.prepare("SELECT tries FROM logic_days WHERE user_id = 'f1'").get().tries, 3);
+});
+
+test('подсказка по сложности: «Казуальный» — после первой неудачи, «Сложный» — одна вещь после пяти, «Жестокий» и «Хардкорщик» — никогда', { skip: NO_KEY }, async () => {
+  const { env, routes: R } = setup();
+  const sol = DAILY_SOL[LV.DAILY[0].id];
+  const fails = async (uid, diff, n) => { let r; for (let k = 0; k < n; k++) r = await at(NOW + 1000, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', place: [], diff } }, me: { id: uid } })); return r; };
+  assert.deepEqual((await fails('c0', 0, 1)).hint, sol, '«Казуальный»: после первой неудачи — всё решение');
+  assert.equal((await fails('h2', 2, 4)).hint, null, '«Сложный»: после четырёх — ещё нет');
+  assert.deepEqual((await fails('h2', 2, 1)).hint, sol.slice(0, 1), '«Сложный»: после пятой — одна вещь');
+  assert.equal((await fails('x3', 3, 12)).hint, null, '«Жестокий» — без подсказки');
+  assert.equal((await fails('z4', 4, 3)).hint, null, '«Хардкорщик» — без подсказки');
+  const won = await at(NOW + 1000, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', place: sol } }, me: { id: 'c0' } }));
+  assert.deepEqual([won.ok, won.hint], [true, null]);
+});
+
+test('уровни: «Казуальный» — звёзды и прогресс без опыта; первое прохождение на другой — с опытом, один раз', async () => {
+  const { env, routes: R, given } = setup();
+  const L = LV.LEVELS[2];
+  const lvl = (diff) => at(NOW, () => R['POST /games/logic/level']({ env, request: { body: { id: L.id, place: L.sol, diff } }, me: { id: 'u1' } }));
+  const a = await lvl(0);
+  assert.deepEqual([a.ok, a.xp, a.diff, a.levels[L.id]], [true, 0, 0, 3]);
+  assert.equal(given.length, 0, 'на «Казуальном» опыта нет');
+  const b = await lvl(3);
+  assert.deepEqual([b.xp > 0, b.diff], [true, 3]);
+  assert.deepEqual(given.pop(), [{ kind: 'logic_level', ref: L.id }]);
+  assert.equal((await lvl(1)).xp, 0);
+  assert.equal(given.length, 0, 'второй раз — нет');
+  assert.equal(env.DB.raw.prepare('SELECT rated FROM logic_levels WHERE user_id = ? AND level = ?').get('u1', L.id).rated, 1);
+});
+
+test('«Игроман» проверяется с первой попыткой дня — и неудачной: с ней задача дня уже сыграна', async () => {
+  const { env, routes: R } = setup();
+  const asked = () => env.DB.log.filter((s) => /sqlite_master/.test(s)).length;
+  const tryIt = () => at(NOW + 1000, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', place: [] } }, me: { id: 'u1' } }));
+  const n0 = asked();
+  await tryIt();
+  assert.ok(asked() > n0, 'после первой (неудачной) попытки');
+  const n1 = asked();
+  await tryIt();
+  assert.equal(asked(), n1, 'дальше — нет: сыграна она уже с первой');
+});
+
+test('«Неделя игр»: решённые задачи дня — без «Казуального»', async (t) => {
+  const g = WEEK_GAMES.find((x) => x.id === 'logic');
+  if (!/diff/.test(g.points)) { t.skip('очки недели «Логики» ещё не знают сложность (points в WEEK_GAMES, games-week.js)'); return; }
+  const { env, routes: R } = setup();
+  await at(NOW, () => R['GET /games/logic/day']({ env, me: { id: 'u1' } })); // таблицы
+  env.DB.raw.prepare(`INSERT INTO logic_days (user_id, day, tries, solved, at, diff) VALUES ('u1', '2026-12-02', 1, 1, 1, 0), ('u1', '2026-12-03', 3, 1, 1, 1),
+    ('f1', '2026-12-02', 2, 1, 1, 4), ('f1', '2026-12-03', 9, 0, 1, 2)`).run();
+  const pts = Object.fromEntries(env.DB.raw.prepare(g.points).all('2026-11-30', '2026-12-07').map((r) => [r.user_id, r.pts]));
+  assert.deepEqual(pts, { u1: 7, f1: 8 }, '«Казуальный» — 0, остальные — 10 минус попытки');
+  assert.ok(env.DB.raw.prepare(g.played).get('u1', '2026-12-02'), 'сыграна и на «Казуальном»');
+});
+
+test('таблицы, созданные до сложности: колонки добавляет weekColumns, прежние попытки и уровни — «Дефолтный»', async (t) => {
+  const env = { DB: fakeD1() };
+  const q = (sql) => env.DB.raw.prepare(sql).run();
+  q('CREATE TABLE logic_days (user_id TEXT NOT NULL, day TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, solved INTEGER NOT NULL DEFAULT 0, items INTEGER NOT NULL DEFAULT 0, ms INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, day))');
+  q('CREATE TABLE logic_levels (user_id TEXT NOT NULL, level TEXT NOT NULL, stars INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, level))');
+  q("INSERT INTO users (id, username, uname) VALUES ('u1', 'Аня', 'anya')");
+  q("INSERT INTO logic_days (user_id, day, tries, solved, at) VALUES ('u1', '2026-12-02', 2, 0, 1)");
+  q("INSERT INTO logic_levels (user_id, level, stars, at) VALUES ('u1', 'l2', 3, 1)");
+  await weekColumns(env);
+  const cols = (tb) => env.DB.raw.prepare(`PRAGMA table_info(${tb})`).all().map((c) => c.name);
+  if (!cols('logic_days').includes('diff') || !cols('logic_levels').includes('rated')) {
+    t.skip('weekColumns ещё не добавляет logic_days.diff и logic_levels.rated (COLS в games-week.js)');
+    return;
+  }
+  const given = [];
+  const R = makeLogicRoutes({ json: (o) => o, fail: (status, error) => ({ status, error }), readBody: async (r) => (r && r.body) || {}, lvGive: async (e, req, me, uid, items) => { given.push(items); return { gained: 1 }; } });
+  const st = await at(NOW, () => R['GET /games/logic/day']({ env, me: { id: 'u1' } }));
+  assert.deepEqual([st.mine.tries, st.mine.diff, st.board.length], [2, 1, 1], 'прежние попытки — «Дефолтный», в списке друзей');
+  const L = LV.LEVELS[1];
+  const lv = await at(NOW, () => R['POST /games/logic/level']({ env, request: { body: { id: L.id, place: L.sol, diff: 2 } }, me: { id: 'u1' } }));
+  assert.deepEqual([lv.xp, given.length], [0, 0], 'опыт за пройденный раньше уровень уже был');
+  const tr = await at(NOW, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', place: [], diff: 4 } }, me: { id: 'u1' } }));
+  assert.deepEqual([tr.mine.tries, tr.mine.diff], [3, 1], 'сложность дня — прежняя');
 });

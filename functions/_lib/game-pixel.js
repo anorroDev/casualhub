@@ -2,8 +2,8 @@
 // на всех: игра, фильм, сериал или аниме из списка «Загадки дня» (POOL и сравнение ответов — riddle.js, поэтому написание
 // не важно: регистр, «ё», знаки, одна опечатка у длинных названий). Порядок дней — свой (своё зерно), а тайтл загадки дня
 // в тот же день пропускается. Номер — №1 с 26 ноября 2026.
-// Обложка крупными пикселями; каждая неверная попытка или «Пропустить» делает её чётче: 6 попыток, STEPS — сколько пикселей
-// в ширину на каждой (0 — картинка целиком). Пиксели рисует браузер на холсте, а картинку берёт только с нашего адреса
+// Обложка крупными пикселями; каждая неверная попытка или «Пропустить» делает её чётче: у «Дефолтного» 6 попыток, STEPS —
+// сколько пикселей в ширину на каждой (0 — картинка целиком), у других сложностей — LEVELS. Пиксели рисует браузер на холсте, а картинку берёт только с нашего адреса
 // (GET /games/pixel/img?d=день): настоящий адрес (в нём название или код Steam) и название до конца игры на страницу не
 // уходят, метаданные файла вырезаются (stripMeta: в EXIF и XMP бывает название).
 // Обложку дня сервер ищет один раз помощниками поиска works.js и API (Steam, IMDb, AniList, Wikidata, Википедия) и
@@ -11,21 +11,43 @@
 // тайтл по тому же порядку. Ответы источников и сама картинка лежат в Cache API, своих таблиц-кэшей нет. На поиск у запроса —
 // не больше LOOKUP подзапросов (бесплатный план — до 50 на запрос): не хватило — следующий запрос продолжит с кэша.
 // Попытки — pixel_tries (строка на человека и день). Запись — условным UPDATE с n = n + 1 при том n, которое видела
-// страница: параллельные запросы не дадут больше 6 попыток, а двойное нажатие не засчитается дважды.
+// страница: параллельные запросы не дадут больше попыток, чем у сложности, а двойное нажатие не засчитается дважды.
 // Без входа играть можно (адреса PIXEL_PUBLIC): попытки гостя живут в его браузере и приходят списком prev — сервер только
 // сверяет ответ; рекордов и опыта нет. Вошёл в тот же день — сыгранное переносится в аккаунт (POST /games/pixel/claim):
 // в рекорды, но без опыта. Попытки гостя сервер не видел — гость мог подсмотреть ответ (шесть пропусков) и перенести
 // его «с первой попытки». Опыт — только за попытки из аккаунта.
 // Опыт — правила pixel (угадал) и pixel_fast (с 1-й или 2-й попытки) в levels.js, раз в день; ref — день.
+// Сложность (game-diff.js, номер 0–4): сколько попыток и как быстро картинка становится чётче (LEVELS); картинка дня одна на
+// всех. Выбирается до первой попытки и с ней запоминается в pixel_tries.diff — до конца дня её не поменять (у гостя — в его
+// браузере, перенос — с ней). «Казуальный» — тренировка: день засчитан как сыгранный («Игроман»), но без опыта, рекордов и
+// серии, не в списке друзей и не в «Неделе игр».
 import { dayKey, shiftDay } from './levels.js';
 import { POOL, norm, isRight, riddleOf, streakOf, withPool } from './riddle.js';
 import { findWorks } from './works.js';
 import { weekColumns, allPlayedItem } from './games-week.js';
+import { DIFF_DEF, diffOf, isRated } from './game-diff.js';
 
 export const PIXEL_TZ = 'Europe/Kiev';
-export const MAX_TRIES = 6;
-// сколько пикселей в ширину на 1-й…6-й попытке; 0 — картинка целиком
+export const MAX_TRIES = 6; // у «Дефолтного»
+// сколько пикселей в ширину на 1-й…6-й попытке «Дефолтного»; 0 — картинка целиком
 export const STEPS = [6, 9, 14, 22, 36, 0];
+// по сложности: сколько пикселей в ширину на каждой попытке (попыток — сколько чисел). Первая картинка у всех одна — 6:
+// иначе до первой попытки можно было бы рассмотреть её на «Казуальном», а играть на «Хардкорщике». Дальше чем сложнее, тем
+// крупнее пиксели и меньше попыток, а целиком картинку показывают только «Казуальный» (с 5-й) и «Дефолтный» (на 6-й)
+export const LEVELS = [
+  [6, 12, 20, 36, 0, 0, 0, 0], // «Казуальный»
+  STEPS, // «Дефолтный» — как было до сложностей
+  [6, 8, 12, 18, 28], // «Сложный»
+  [6, 8, 11, 15], // «Жестокий»
+  [6, 8, 10], // «Хардкорщик»
+];
+export const triesOf = (d) => LEVELS[diffOf(d)].length;
+// уровень из адреса запроса (?d=2): нет или чужое — «Дефолтный»
+const diffQ = (request) => {
+  let s = null;
+  try { s = new URL(request.url).searchParams.get('d'); } catch (e) {}
+  return /^\d$/.test(s || '') ? diffOf(+s) : DIFF_DEF;
+};
 // эти адреса открыты без входа: гость тоже играет (API добавляет их в PUBLIC)
 export const PIXEL_PUBLIC = ['GET /games/pixel', 'GET /games/pixel/names', 'GET /games/pixel/img', 'POST /games/pixel/guess'];
 const LAUNCH = Date.UTC(2026, 10, 26); // №1
@@ -76,23 +98,25 @@ export function nextDay(now) {
 // ---------- попытки ----------
 const cleanGuess = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 80);
 const parse = (s) => { try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v.map((x) => String(x == null ? '' : x)) : []; } catch (e) { return []; } };
-// попытки по порядку ('' — «Пропустить»): первый верный ответ заканчивает игру, после него ничего не считается
-export function replay(r, list) {
+// попытки по порядку ('' — «Пропустить»): первый верный ответ заканчивает игру, после него ничего не считается; max —
+// попыток у сложности
+export function replay(r, list, max = MAX_TRIES) {
   const tries = [];
   let solved = false;
-  for (const raw of (Array.isArray(list) ? list : []).slice(0, MAX_TRIES)) {
+  for (const raw of (Array.isArray(list) ? list : []).slice(0, max)) {
     const g = cleanGuess(raw);
     tries.push(g);
     if (g && isRight(r, g)) { solved = true; break; }
   }
-  return { tries, solved, over: !solved && tries.length >= MAX_TRIES };
+  return { tries, solved, over: !solved && tries.length >= max };
 }
-// рекорды по своим законченным дням ({ day, n, solved }): сыграно, угадано, серия (до сегодня или до вчера), лучшая серия,
-// сколько раз угадано с 1-й…6-й попытки
+// рекорды по своим законченным дням ({ day, n, solved, diff, done }): сыграно, угадано, серия (до сегодня или до вчера),
+// лучшая серия, сколько раз угадано с 1-й…6-й попытки. «Казуальный» (diff 0) — не в рекордах; без diff — «Дефолтный»;
+// done — день кончился (done_at): так и после правки LEVELS законченный день останется законченным
 export function statsOf(rows, today) {
-  const done = (rows || []).filter((x) => x && (x.solved || +x.n >= MAX_TRIES));
+  const done = (rows || []).filter((x) => x && isRated(x.diff) && (x.solved || x.done || +x.n >= triesOf(x.diff)));
   const won = done.filter((x) => x.solved);
-  const dist = Array(MAX_TRIES).fill(0);
+  const dist = Array(MAX_TRIES).fill(0); // у сложностей «в зачёт» попыток не больше, чем у «Дефолтного»
   for (const x of won) dist[Math.min(MAX_TRIES, Math.max(1, +x.n || 1)) - 1]++;
   const days = won.map((x) => x.day).sort();
   let best = 0, run = 0, prev = '';
@@ -318,10 +342,11 @@ async function ensure(env) {
     // картинка дня: какой тайтл (номер в POOL) и откуда картинка (alt — запасной адрес); пишется один раз
     env.DB.prepare("CREATE TABLE IF NOT EXISTS pixel_days (day TEXT PRIMARY KEY, idx INTEGER NOT NULL, art TEXT NOT NULL, alt TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)"),
     // попытки: tries — список ответов ('' — пропуск), n — сколько их; guest — перенесено из игры без входа (claim):
-    // такие дни без опыта и не в очках «Недели игр»
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS pixel_tries (user_id TEXT NOT NULL, day TEXT NOT NULL, tries TEXT NOT NULL DEFAULT '[]', n INTEGER NOT NULL DEFAULT 0, solved INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, done_at INTEGER, guest INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day))"),
+    // такие дни без опыта и не в очках «Недели игр»; diff — сложность дня (с первой попытки; 0 «Казуальный» — не в
+    // рекордах, списке друзей и «Неделе игр»), у строк до сложностей — 1 «Дефолтный»
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS pixel_tries (user_id TEXT NOT NULL, day TEXT NOT NULL, tries TEXT NOT NULL DEFAULT '[]', n INTEGER NOT NULL DEFAULT 0, solved INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, done_at INTEGER, guest INTEGER NOT NULL DEFAULT 0, diff INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (user_id, day))"),
   ]);
-  await weekColumns(env); // у таблицы, созданной раньше, колонки guest ещё нет
+  await weekColumns(env); // у таблицы, созданной раньше, колонок guest и diff ещё нет
   ready.add(env.DB);
 }
 // картинка дня: из pixel_days, а если её ещё нет — найти и запомнить (кто записал первым, тот и прав: параллельный запрос
@@ -361,28 +386,35 @@ async function pickOf(env, day, dep) {
 
 // ---------- ответы страницы ----------
 const answerOf = (r) => ({ title: r.a, en: r.en && r.en !== r.a ? r.en : '', year: r.y, type: r.t });
-const baseView = (day, now) => ({ day, n: numberOf(day), max: MAX_TRIES, steps: STEPS, now, next: nextDay(now) });
-// адрес картинки — наш, без названия; ответ — только когда игра кончилась
-function playView(day, pick, st, now, extra) {
+// diff — сложность, по которой показывается игра (сегодняшняя у того, кто уже начал, иначе — выбранная), max и steps — её
+// попытки и пиксели; levels — то же для всех сложностей (страница переключает их до первой попытки без запроса)
+const LEVELS_VIEW = LEVELS.map((s) => ({ max: s.length, steps: s }));
+const baseView = (day, now, diff) => ({ day, n: numberOf(day), diff, max: triesOf(diff), steps: LEVELS[diff], levels: LEVELS_VIEW, now, next: nextDay(now) });
+// адрес картинки — наш, без названия; ответ — только когда игра кончилась. lock — сложность дня уже не поменять (была попытка)
+function playView(day, pick, st, now, diff, extra) {
   const done = st.solved || st.over;
-  return { ...baseView(day, now), ready: true, img: '/api/games/pixel/img?d=' + day, tries: st.tries, solved: st.solved, over: st.over, answer: done ? answerOf(POOL[pick.idx]) : null, ...extra };
+  return { ...baseView(day, now, diff), lock: st.tries.length > 0, ready: true, img: '/api/games/pixel/img?d=' + day, tries: st.tries, solved: st.solved, over: st.over, answer: done ? answerOf(POOL[pick.idx]) : null, ...extra };
 }
-async function userView(env, uid, day, pick, now, extra) {
+// want — сложность, которую выбрала страница: в силе, пока сегодня не было ни одной попытки
+async function userView(env, uid, day, pick, now, extra, want = DIFF_DEF) {
   const [row, past, fr] = await env.DB.batch([
-    env.DB.prepare('SELECT tries, n, solved FROM pixel_tries WHERE user_id = ? AND day = ?').bind(uid, day),
-    env.DB.prepare('SELECT day, n, solved FROM pixel_tries WHERE user_id = ? AND (solved = 1 OR n >= ?) ORDER BY day DESC LIMIT 400').bind(uid, MAX_TRIES),
-    // друзья, которые сегодня уже доиграли: сколько попыток (без их ответов)
-    env.DB.prepare(`SELECT u.username AS name, u.uname AS handle, t.n AS n, t.solved AS solved FROM friendships f
+    env.DB.prepare('SELECT tries, n, solved, diff, done_at FROM pixel_tries WHERE user_id = ? AND day = ?').bind(uid, day),
+    // рекорды — без «Казуального»; законченный день — угадан или done_at (попытки кончились)
+    env.DB.prepare('SELECT day, n, solved, diff, done_at IS NOT NULL AS done FROM pixel_tries WHERE user_id = ? AND diff <> 0 AND (solved = 1 OR done_at IS NOT NULL) ORDER BY day DESC LIMIT 4000').bind(uid),
+    // друзья, которые сегодня уже доиграли не на «Казуальном»: сколько попыток и на какой сложности (без их ответов)
+    env.DB.prepare(`SELECT u.username AS name, u.uname AS handle, t.n AS n, t.solved AS solved, t.diff AS diff FROM friendships f
       JOIN pixel_tries t ON t.user_id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END AND t.day = ?2
-      JOIN users u ON u.id = t.user_id WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' AND (t.solved = 1 OR t.n >= ?3) LIMIT 50`).bind(uid, day, MAX_TRIES),
+      JOIN users u ON u.id = t.user_id WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' AND t.diff <> 0 AND (t.solved = 1 OR t.done_at IS NOT NULL) LIMIT 50`).bind(uid, day),
   ]);
-  const cur = (row.results || [])[0];
-  const st = cur ? { tries: parse(cur.tries), solved: !!cur.solved, over: !cur.solved && +cur.n >= MAX_TRIES } : { tries: [], solved: false, over: false };
-  const friends = (fr.results || []).map((x) => ({ name: x.name || '', handle: x.handle || '', tries: +x.n || 0, solved: !!x.solved }))
-    .sort((a, b) => (b.solved - a.solved) || (a.tries - b.tries));
-  return playView(day, pick, st, now, { guest: false, stats: statsOf(past.results || [], day), friends, ...extra });
+  const cur = (row.results || [])[0], n = cur ? +cur.n || 0 : 0;
+  const diff = n > 0 ? diffOf(cur.diff) : diffOf(want);
+  const st = cur ? { tries: parse(cur.tries), solved: !!cur.solved, over: !cur.solved && (cur.done_at != null || n >= triesOf(diff)) } : { tries: [], solved: false, over: false };
+  // выше — кто угадал, потом с меньшего числа попыток, при равных — на сложности повыше
+  const friends = (fr.results || []).map((x) => ({ name: x.name || '', handle: x.handle || '', tries: +x.n || 0, solved: !!x.solved, diff: diffOf(x.diff) }))
+    .sort((a, b) => (b.solved - a.solved) || (a.tries - b.tries) || (b.diff - a.diff));
+  return playView(day, pick, st, now, diff, { guest: false, stats: statsOf(past.results || [], day), friends, ...extra });
 }
-const guestView = (day, pick, st, now, extra) => playView(day, pick, st, now, { guest: true, stats: null, friends: [], ...extra });
+const guestView = (day, pick, st, now, diff, extra) => playView(day, pick, st, now, diff, { guest: true, stats: null, friends: [], ...extra });
 
 export function makePixelRoutes(h) {
   const { json, fail } = h;
@@ -400,11 +432,12 @@ export function makePixelRoutes(h) {
     return u && !u.banned ? u : null;
   };
   const slow = (key, max) => !!(h.burst && h.burst(key, max, 60e3));
-  // после засчитанной попытки из аккаунта: угадал — опыт (с n-й попытки), и «Игроман», если сегодня сыграны все игры
-  async function giveXp(env, request, me, day, n, ok, now) {
+  // после засчитанной попытки из аккаунта: угадал — опыт (с n-й попытки; на «Казуальном» — нет), и «Игроман», если сегодня
+  // сыграны все игры (и на «Казуальном»: день сыгран)
+  async function giveXp(env, request, me, day, n, ok, now, diff) {
     if (!h.lvGive) return;
     try {
-      const items = ok ? [{ kind: 'pixel', ref: day }, ...(n <= 2 ? [{ kind: 'pixel_fast', ref: day }] : [])] : [];
+      const items = ok && isRated(diff) ? [{ kind: 'pixel', ref: day }, ...(n <= 2 ? [{ kind: 'pixel_fast', ref: day }] : [])] : [];
       items.push(...(await allPlayedItem(env, me.id, now)));
       if (items.length) await h.lvGive(env, request, me, me.id, items);
     } catch (e) { console.error('pixel xp', e && e.message); }
@@ -419,13 +452,15 @@ export function makePixelRoutes(h) {
   const NOT_READY = 'Картинка дня ещё не готова, попробуй через минуту.';
   const NEW_DAY = 'Наступил новый день — обнови страницу: там уже новая картинка.';
   return withPool({
-    // сегодняшняя игра: номер, готова ли картинка; у вошедшего — его попытки, рекорды и друзья, у гостя попытки в браузере
+    // сегодняшняя игра: номер, готова ли картинка; у вошедшего — его попытки, рекорды и друзья, у гостя попытки в браузере.
+    // ?d= — выбранная сложность (пока сегодня не было попыток)
     async 'GET /games/pixel'({ env, request }) {
       const me = await userOf(env, request);
       if (slow('pixel:' + (me ? me.id : 'ip:' + ipOf(request)), 60)) return fail(429, 'Слишком часто. Подожди немного.');
+      const want = diffQ(request);
       const { now, day, pick } = await today(env);
-      if (!pick) return json({ ...baseView(day, now), ready: false, guest: !me });
-      return json(me ? await userView(env, me.id, day, pick, now) : guestView(day, pick, { tries: [], solved: false, over: false }, now));
+      if (!pick) return json({ ...baseView(day, now, want), ready: false, guest: !me });
+      return json(me ? await userView(env, me.id, day, pick, now, {}, want) : guestView(day, pick, { tries: [], solved: false, over: false }, now, want));
     },
     async 'GET /games/pixel/names'() { return json({ items: namesOf() }); },
     // картинка дня — байты с нашего адреса, без метаданных. Завтрашнюю заранее не отдаём
@@ -449,7 +484,8 @@ export function makePixelRoutes(h) {
       return new Response(img.bytes, { headers: { 'content-type': img.type, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } });
     },
     // { day, guess } или { day, skip: true }; at — сколько попыток видела страница (двойное нажатие и вторая вкладка не
-    // засчитаются ещё раз); у гостя ещё prev — его прошлые попытки; peek — только узнать состояние (гость после обновления)
+    // засчитаются ещё раз); diff — выбранная сложность (в силе только для первой попытки дня, потом — та, что записана); у
+    // гостя ещё prev — его прошлые попытки (и diff — его сложность дня); peek — только узнать состояние (гость после обновления)
     async 'POST /games/pixel/guess'({ env, request }) {
       const me = await userOf(env, request);
       if (slow('pixelg:' + (me ? me.id : 'ip:' + ipOf(request)), 30)) return fail(429, 'Слишком часто. Подожди немного.');
@@ -457,48 +493,52 @@ export function makePixelRoutes(h) {
       const { now, day, pick } = await today(env);
       if (b.day && b.day !== day) return fail(409, NEW_DAY);
       if (!pick) return fail(503, NOT_READY);
-      const r = POOL[pick.idx], skip = b.skip === true, g = skip ? '' : cleanGuess(b.guess);
+      const r = POOL[pick.idx], skip = b.skip === true, g = skip ? '' : cleanGuess(b.guess), want = diffOf(b.diff);
       if (!me) {
-        const prev = replay(r, Array.isArray(b.prev) ? b.prev : []);
-        if (prev.solved || prev.over || b.peek === true) return json(guestView(day, pick, prev, now, { right: null }));
+        const max = triesOf(want), prev = replay(r, Array.isArray(b.prev) ? b.prev : [], max);
+        if (prev.solved || prev.over || b.peek === true) return json(guestView(day, pick, prev, now, want, { right: null }));
         if (!skip && !norm(g)) return fail(400, 'Напиши ответ или нажми «Пропустить».');
         if (g && prev.tries.some((t) => t && norm(t) === norm(g))) return fail(400, 'Этот ответ уже был.');
-        const st = replay(r, [...prev.tries, g]);
-        return json(guestView(day, pick, st, now, { right: !!g && st.solved }));
+        const st = replay(r, [...prev.tries, g], max);
+        return json(guestView(day, pick, st, now, want, { right: !!g && st.solved }));
       }
-      if (b.peek === true) return json(await userView(env, me.id, day, pick, now, { right: null }));
+      if (b.peek === true) return json(await userView(env, me.id, day, pick, now, { right: null }, want));
       if (!skip && !norm(g)) return fail(400, 'Напиши ответ или нажми «Пропустить».');
-      await env.DB.prepare("INSERT OR IGNORE INTO pixel_tries (user_id, day, tries, n, solved, at) VALUES (?, ?, '[]', 0, 0, ?)").bind(me.id, day, now).run();
-      const cur = await env.DB.prepare('SELECT tries, n, solved FROM pixel_tries WHERE user_id = ? AND day = ?').bind(me.id, day).first();
+      await env.DB.prepare("INSERT OR IGNORE INTO pixel_tries (user_id, day, tries, n, solved, at, diff) VALUES (?, ?, '[]', 0, 0, ?, ?)").bind(me.id, day, now, want).run();
+      const cur = await env.DB.prepare('SELECT tries, n, solved, diff, done_at FROM pixel_tries WHERE user_id = ? AND day = ?').bind(me.id, day).first();
       const n = +cur.n || 0;
-      if (cur.solved || n >= MAX_TRIES) return json(await userView(env, me.id, day, pick, now, { right: null }));
-      if (Number.isInteger(b.at) && b.at !== n) return json(await userView(env, me.id, day, pick, now, { right: null, stale: true }));
+      // сложность дня: до первой попытки — выбранная, после — записанная
+      const diff = n > 0 ? diffOf(cur.diff) : want, max = triesOf(diff);
+      if (cur.solved || cur.done_at != null || n >= max) return json(await userView(env, me.id, day, pick, now, { right: null }, want));
+      if (Number.isInteger(b.at) && b.at !== n) return json(await userView(env, me.id, day, pick, now, { right: null, stale: true }, want));
       if (g && parse(cur.tries).some((t) => t && norm(t) === norm(g))) return fail(400, 'Этот ответ уже был.');
-      const ok = !!g && isRight(r, g), fin = ok || n + 1 >= MAX_TRIES;
-      // попытка засчитывается, только если с чтения её никто не добавил: n то же, игра не кончилась
-      const w = await env.DB.prepare("UPDATE pixel_tries SET tries = json_insert(tries, '$[#]', ?1), n = n + 1, solved = ?2, at = ?3, done_at = ?4 WHERE user_id = ?5 AND day = ?6 AND solved = 0 AND n = ?7 AND n < ?8")
-        .bind(g, ok ? 1 : 0, now, fin ? now : null, me.id, day, n, MAX_TRIES).run();
+      const ok = !!g && isRight(r, g), fin = ok || n + 1 >= max;
+      // попытка засчитывается, только если с чтения её никто не добавил: n то же, игра не кончилась. С первой попыткой
+      // записывается и сложность: две вкладки с разной сложностью — пройдёт только одна, вторая получит stale
+      const w = await env.DB.prepare("UPDATE pixel_tries SET tries = json_insert(tries, '$[#]', ?1), n = n + 1, solved = ?2, at = ?3, done_at = ?4, diff = ?9 WHERE user_id = ?5 AND day = ?6 AND solved = 0 AND n = ?7 AND n < ?8")
+        .bind(g, ok ? 1 : 0, now, fin ? now : null, me.id, day, n, max, diff).run();
       const counted = !!(w.meta && w.meta.changes);
-      if (counted) await giveXp(env, request, me, day, n + 1, ok, now);
-      return json(await userView(env, me.id, day, pick, now, counted ? { right: ok } : { right: null, stale: true }));
+      if (counted) await giveXp(env, request, me, day, n + 1, ok, now, diff);
+      return json(await userView(env, me.id, day, pick, now, counted ? { right: ok } : { right: null, stale: true }, want));
     },
-    // сыгранное сегодня без входа — в аккаунт, если в нём сегодня ещё ни одной попытки: { day, tries }. Ответы сверяются заново.
-    // Опыта за перенесённое нет: эти попытки сервер не видел (гость мог подсмотреть ответ и прислать его первой попыткой)
+    // сыгранное сегодня без входа — в аккаунт, если в нём сегодня ещё ни одной попытки: { day, tries, diff }. Ответы
+    // сверяются заново, по попыткам той сложности, на которой играл гость. Опыта за перенесённое нет: эти попытки сервер не
+    // видел (гость мог подсмотреть ответ и прислать его первой попыткой)
     async 'POST /games/pixel/claim'({ env, request, me }) {
       if (slow('pixelc:' + me.id, 10)) return fail(429, 'Слишком часто. Подожди немного.');
       const b = await h.readBody(request);
       const { now, day, pick } = await today(env);
       if (b.day !== day) return fail(409, NEW_DAY);
       if (!pick) return fail(503, NOT_READY);
-      const st = replay(POOL[pick.idx], Array.isArray(b.tries) ? b.tries : []);
+      const diff = diffOf(b.diff), st = replay(POOL[pick.idx], Array.isArray(b.tries) ? b.tries : [], triesOf(diff));
       if (st.tries.length) {
         const fin = st.solved || st.over;
         // guest = 1: попытки из игры без входа — в рекорды, но без опыта и мимо очков «Недели игр»
-        await env.DB.prepare(`INSERT INTO pixel_tries (user_id, day, tries, n, solved, at, done_at, guest) VALUES (?, ?, ?, ?, ?, ?, ?, 1)
-          ON CONFLICT(user_id, day) DO UPDATE SET tries = excluded.tries, n = excluded.n, solved = excluded.solved, at = excluded.at, done_at = excluded.done_at, guest = 1 WHERE pixel_tries.n = 0`)
-          .bind(me.id, day, JSON.stringify(st.tries), st.tries.length, st.solved ? 1 : 0, now, fin ? now : null).run();
+        await env.DB.prepare(`INSERT INTO pixel_tries (user_id, day, tries, n, solved, at, done_at, guest, diff) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+          ON CONFLICT(user_id, day) DO UPDATE SET tries = excluded.tries, n = excluded.n, solved = excluded.solved, at = excluded.at, done_at = excluded.done_at, guest = 1, diff = excluded.diff WHERE pixel_tries.n = 0`)
+          .bind(me.id, day, JSON.stringify(st.tries), st.tries.length, st.solved ? 1 : 0, now, fin ? now : null, diff).run();
       }
-      return json(await userView(env, me.id, day, pick, now));
+      return json(await userView(env, me.id, day, pick, now, {}, diff));
     },
   });
 }

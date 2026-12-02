@@ -381,6 +381,15 @@ button, label, summary, input, a { touch-action: manipulation; }
 .hl-guest { font-size: 13.5px; color: var(--ink-2); }
 .hl-guest a { color: var(--accent); font-weight: 700; }
 .hl-over .btn { min-width: 180px; }
+/* сложность: выбор перед игрой (кнопки — /games/diff.js), название над парой, подпись у лучшей серии */
+.hl-diff { display: grid; gap: 4px; }
+.hl-diff h3 { font-size: 14px; color: var(--ink-2); }
+.hl-lvl { align-self: center; min-width: 0; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 7%, transparent); font-size: 12.5px; font-weight: 700; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-dl { display: block; font-size: 11.5px; font-weight: 600; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; }
+.hl-stat .hl-dl { margin-top: -2px; }
+.hl-again { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.hl-over .cd-note { max-width: 46ch; text-wrap: pretty; }
+@media (max-width: 560px) { .hl-over .btn { min-width: 0; flex: 1 1 140px; } }
 /* рекорды и друзья */
 .hl-side { display: grid; gap: 16px; }
 .hl-side h2 { font-size: 18px; line-height: 1.25; }
@@ -485,6 +494,7 @@ html.unslop .hl-rules li::before { border-radius: 6px; }
 
 <script src="/themes.js"></script>
 <script src="/games/sound.js"></script>
+<script src="/games/diff.js"></script>
 <script src="/games/hilo/app.js"></script>
 </body>
 </html>

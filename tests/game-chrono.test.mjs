@@ -2,7 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { chronoOf, setOf, scoreOf, numberOf, nextDayAt, coverPick, coverQuery, makeChronoRoutes, CHRONO_N, CHRONO_MAX } from '../functions/_lib/game-chrono.js';
+import { readFileSync } from 'node:fs';
+import { chronoOf, setOf, scoreOf, numberOf, nextDayAt, coverPick, coverQuery, makeChronoRoutes, CHRONO_N, CHRONO_MAX, LEVELS, maxOf, COVER_GETS } from '../functions/_lib/game-chrono.js';
+import { DIFF } from '../functions/_lib/game-diff.js';
 import { POOL, loadPool, riddleOf } from '../functions/_lib/riddle.js';
 import { ANSWERS_KEY, NO_KEY } from './answers-key.mjs';
 if (ANSWERS_KEY) await loadPool({ ANSWERS_KEY }); // тайтлы и годы — в зашифрованных ответах (answers.js)
@@ -154,7 +156,7 @@ test('вошедший: ответ один раз в день, повтор —
   assert.equal(r2.result.perfect, true);
   assert.deepEqual(given[1], { uid: 'u1', items: [{ kind: 'chrono', ref: '2026-12-04' }, { kind: 'chrono_perfect', ref: '2026-12-04' }] });
   assert.equal(r2.streak, 2);
-  assert.deepEqual(r2.history, [{ day: '2026-12-03', n: 8, score: 6, perfect: false }]);
+  assert.deepEqual(r2.history, [{ day: '2026-12-03', n: 8, score: 6, perfect: false, diff: 1, max: 9 }]);
   // пропустил день — серия заново
   const s4 = await at(NOW + 3 * DAY, () => routes['GET /games/chrono']({ env, request: req() }));
   assert.equal(s4.streak, 0);
@@ -230,4 +232,104 @@ test('обложки: с IMDb того же вида и года; не нашл�
   const before = calls;
   await at(NOW, () => ok['GET /games/chrono/covers']({ env, request: {} }));
   assert.equal(calls, before, 'второй раз за день — из памяти');
+});
+
+// ---------- сложность ----------
+const src = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+const pageDesc = (f) => JSON.parse('[' + /const DESC = \[([^\]]*)\]/.exec(src(f))[1].replace(/'/g, '"') + ']');
+
+test('сложность: «Дефолтный» — прежний набор; у каждой свой набор дня — больше карточек и годы ближе', { skip: NO_KEY }, () => {
+  assert.equal(LEVELS.length, DIFF.length);
+  assert.deepEqual(LEVELS.map((l) => l.n), [4, 5, 6, 7, 8]);
+  assert.deepEqual(LEVELS.map((l) => maxOf(l.n)), [7, 9, 11, 13, 15]);
+  assert.equal(LEVELS[1].n, CHRONO_N);
+  pageDesc('games/chrono/app.js').forEach((t, d) => assert.ok(t.startsWith(LEVELS[d].n + ' '), `подпись «${t}»: карточек — ${LEVELS[d].n}`));
+  assert.ok(src('games/chrono/index.html').indexOf('/games/diff.js') < src('games/chrono/index.html').indexOf('/games/chrono/app.js'), 'diff.js — раньше app.js');
+  const spans = LEVELS.map(() => 0);
+  for (let d = 0; d < LEVELS.length; d++) {
+    const L = LEVELS[d];
+    let prev = [], prev2 = [];
+    for (let i = 0; i < 400; i++) {
+      const day = dayOf(i), { ids } = chronoOf(day, d), set = setOf(ids), ys = set.map((x) => x.y).sort((a, b) => a - b);
+      if (d === 1) assert.deepEqual(ids, chronoOf(day).ids, `${day}: «Дефолтный» — тот же набор, что без сложности`);
+      assert.equal(new Set(ids).size, L.n, `${DIFF[d].id} ${day}: карточек`);
+      assert.equal(new Set(ys).size, L.n, `${DIFF[d].id} ${day}: годы разные`);
+      for (let k = 1; k < ys.length; k++) assert.ok(ys[k] - ys[k - 1] >= L.gap, `${DIFF[d].id} ${day}: годы не ближе ${L.gap}`);
+      const span = ys[ys.length - 1] - ys[0];
+      assert.ok(span >= L.span && (!L.within || span <= L.within), `${DIFF[d].id} ${day}: разброс лет ${span}`);
+      const kinds = {};
+      set.forEach((x) => { kinds[x.t] = (kinds[x.t] || 0) + 1; });
+      assert.ok(Object.values(kinds).every((k) => k <= L.kind), `${DIFF[d].id} ${day}: одного вида не больше ${L.kind}`);
+      assert.ok(!ids.includes(POOL.indexOf(riddleOf(day).r)), `${DIFF[d].id} ${day}: без загадки дня`);
+      assert.ok(scoreOf(set, ids).score <= L.start, `${DIFF[d].id} ${day}: перемешаны`);
+      if (i % 28 >= 2) assert.ok(!ids.some((x) => prev.includes(x) || prev2.includes(x)), `${DIFF[d].id} ${day}: без карточек двух прошлых дней`);
+      prev2 = prev; prev = ids;
+      spans[d] += span;
+    }
+  }
+  // в среднем: «Казуальный» — годы дальше всего, дальше — всё ближе
+  for (let d = 2; d < LEVELS.length; d++) assert.ok(spans[d] < spans[d - 1], `${DIFF[d].id}: годы ближе, чем у ${DIFF[d - 1].id}`);
+  assert.notDeepEqual(chronoOf('2026-12-03', 2).ids, chronoOf('2026-12-03', 3).ids.slice(0, 6), 'наборы сложностей разные');
+  const best = scoreOf(setOf(chronoOf('2026-12-03', 4).ids), sorted(chronoOf('2026-12-03', 4).ids));
+  assert.deepEqual([best.score, best.max, best.perfect], [15, 15, true], 'счёт из 2n − 1');
+});
+
+test('сложность на сервере: набор по ?d=, ответ запоминает сложность до конца дня; «Казуальный» — без опыта и серии', { skip: NO_KEY }, async () => {
+  const { env, routes, given } = setup({ t1: { id: 'u1' }, t2: { id: 'u2' } });
+  const get = (token, d) => at(NOW, () => routes['GET /games/chrono']({ env, request: { token, url: 'https://casualhub.test/api/games/chrono' + (d == null ? '' : '?d=' + d) } }));
+  const post = (token, body, t = NOW) => at(t, () => routes['POST /games/chrono']({ env, request: { token, body } }));
+  let s = await get('t1', 4);
+  assert.deepEqual([s.diff, s.size, s.max, s.items.length, s.lock, s.levels.length], [4, 8, 15, 8, false, 5]);
+  assert.deepEqual(s.items.map((x) => x.id), chronoOf('2026-12-03', 4).ids);
+  assert.ok(!/"(y|year|years)"/.test(JSON.stringify(s)), 'годы до ответа не уходят');
+  assert.deepEqual([(await get('t1', 'x')).diff, (await get('t1', 9)).diff, (await get(null)).diff], [1, 1, 1], 'чужое и пустое — «Дефолтный»');
+  // порядок другой сложности — 400; ответ на «Хардкорщике» — счёт из 15, опыт
+  assert.equal((await post('t1', { order: s.items.map((x) => x.id), day: s.day, diff: 1 })).status, 400);
+  const r = await post('t1', { order: sorted(s.items.map((x) => x.id)), day: s.day, diff: 4 });
+  assert.deepEqual([r.saved, r.again, r.diff, r.lock, r.result.score, r.result.max, r.result.perfect], [true, false, 4, true, 15, 15, true]);
+  assert.deepEqual(given, [{ uid: 'u1', items: [{ kind: 'chrono', ref: '2026-12-03' }, { kind: 'chrono_perfect', ref: '2026-12-03' }] }]);
+  assert.equal(env.DB.raw.prepare("SELECT diff FROM chrono_days WHERE user_id = 'u1'").get().diff, 4);
+  // сменить сложность до конца дня нельзя: и набор, и новый ответ — тот, что записан
+  s = await get('t1', 0);
+  assert.deepEqual([s.diff, s.lock, s.size, s.result && s.result.score], [4, true, 8, 15]);
+  const d0 = chronoOf('2026-12-03', 0).ids;
+  const again = await post('t1', { order: d0, day: s.day, diff: 0 });
+  assert.deepEqual([again.again, again.diff, again.result.max], [true, 4, 15]);
+  assert.equal(given.length, 1);
+  // «Казуальный»: ответ записан (день сыгран), но без опыта, серии; в прошлых днях — с его сложностью
+  const c = await post('t2', { order: sorted(d0), day: '2026-12-03', diff: 0 });
+  assert.deepEqual([c.saved, c.diff, c.result.max, c.result.perfect, c.streak], [true, 0, 7, true, 0]);
+  assert.equal(given.length, 1, 'на «Казуальном» опыта нет');
+  const next = await at(NOW + DAY, () => routes['GET /games/chrono']({ env, request: { token: 't2' } }));
+  assert.deepEqual([next.streak, next.history], [0, [{ day: '2026-12-03', n: 8, score: 7, perfect: true, diff: 0, max: 7 }]]);
+  // гость: ответ на выбранной сложности, с годами, без записи
+  const g = await post(null, { order: d0, day: '2026-12-03', diff: 0 });
+  assert.deepEqual([g.signed, g.saved, g.diff, g.lock, g.result.max, Object.keys(g.result.years).length], [false, false, 0, true, 7, 4]);
+});
+
+test('обложки по сложности: свой набор; у восьми карточек — не больше COVER_GETS запросов к IMDb', { skip: NO_KEY }, async () => {
+  let calls = 0;
+  const R = makeChronoRoutes({
+    json: (o) => o, fail: (status, error) => ({ status, error }),
+    cachedJson: async () => { calls++; return { d: [] }; }, // IMDb ничего не находит — у каждой карточки два запроса
+  });
+  const env = { DB: fakeD1() };
+  const covers = (t, d) => at(t, () => R['GET /games/chrono/covers']({ env, request: { url: 'https://casualhub.test/api/games/chrono/covers?d=' + d } }));
+  const named = (day, d) => setOf(chronoOf(day, d).ids).filter((x) => coverQuery(x)).length;
+  await covers(NOW, 0);
+  assert.equal(calls, named('2026-12-03', 0) * 2, '«Казуальный»: по два запроса на карточку');
+  calls = 0;
+  await covers(NOW, 0);
+  assert.equal(calls, 0, 'второй раз — из памяти');
+  // день, когда у всех восьми карточек «Хардкорщика» есть английское название: запросов было бы 16
+  let k = 0;
+  while (named(dayOf(k), 4) < 8) k++;
+  const t = Date.UTC(2026, 10, 26, 10) + k * DAY;
+  calls = 0;
+  await covers(t, 4);
+  assert.equal(calls, COVER_GETS, '«Хардкорщик»: не больше COVER_GETS');
+  calls = 0;
+  await covers(t, 4);
+  assert.equal(calls, COVER_GETS, 'не все карточки спрошены — набор не запоминается, следующий запрос спросит ещё раз');
+  assert.ok(COVER_GETS * 3 + 2 <= 50, 'с чтением и записью кэша — в пределах 50 подзапросов');
 });

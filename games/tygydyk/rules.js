@@ -1,7 +1,8 @@
 /* Казуал Хаб: правила «Тыгыдыка» — прыжок, полки, что где лежит (игра — app.js). Потолок высоты по времени (CLIMB,
    maxScore) — копия из functions/_lib/game-tygydyk.js: по нему сервер проверяет счёт; tests/game-tygydyk.test.mjs сверяет
    их и проверяет, что даже «идеальный» Васян с этими прыжками, кормом и тыгыдыком не поднимается быстрее потолка. Мир — 120×180 пикселей (вертикально),
-   y растёт вниз, высота — минус y; скорости — пикселей в секунду. */
+   y растёт вниз, высота — минус y; скорости — пикселей в секунду. Сложность (DIFF) меняет только опасности, плашки,
+   мокрые полки, ширину полок и коробки. */
 (() => {
   const W = 120, H = 180;
   const CLIMB = { px: 10, vmax: 250, lead: 2 };
@@ -23,5 +24,18 @@
   // пылесосы-дроны — с высоты droneFrom, шанс на ряд полок; тучки с каплями — с высоты cloudFrom, раз в cloudEvery секунд
   const HAZ = { droneFrom: 1500, drone0: 0.06, droneK: 0.06, droneSpd: [24, 46], cloudFrom: 3000, cloudEvery: [6, 10], wetSec: 2.5 };
   const ZOOM = 8; // сколько корма до «тыгыдыка»
-  window.CasualTygydykRules = Object.freeze({ W, H, CLIMB, MAX_MS, maxScore, JUMP, GAP, WIDTH, odds, DECOY, LOOT, HAZ, ZOOM });
+  // сложность: 0 «Казуальный» … 4 «Хардкорщик» (названия — games/diff.js, «в зачёт» — functions/_lib/game-diff.js). Множители
+  // к числам выше: from — высоты, с которых начинаются огурцы, пылесосы и тучки (DECOY.cukeFrom, HAZ.droneFrom, cloudFrom);
+  // cuke — доля ловушек с огурцом, decoy — шанс ловушки рядом с полкой; drone и droneSpd — шанс пылесоса на ряд и его
+  // скорость; pill — скорость плашек; wet — доля мокрых полок; width — ширина полок; box — доля коробок. Прыжок, промежутки
+  // между полками, корм, рыбки и кнопки — одни на всех: на них стоит потолок высоты по времени (CLIMB), и «идеальный» Васян
+  // из tests/game-tygydyk.test.mjs на любой сложности поднимается одинаково. У «Дефолтного» всё ×1 — прежняя игра
+  const DIFF = Object.freeze([
+    { id: 'casual', desc: 'Огурцов и пылесосов меньше, полки шире, плашки медленнее', from: 1.7, cuke: 0.5, decoy: 0.8, drone: 0.5, droneSpd: 0.8, pill: 0.75, wet: 0.6, width: 1.2, box: 1.5 },
+    { id: 'default', desc: 'Как задумано', from: 1, cuke: 1, decoy: 1, drone: 1, droneSpd: 1, pill: 1, wet: 1, width: 1, box: 1 },
+    { id: 'hard', desc: 'Огурцов и пылесосов больше, плашки быстрее', from: 0.75, cuke: 1.3, decoy: 1.15, drone: 1.35, droneSpd: 1.12, pill: 1.15, wet: 1.3, width: 0.92, box: 0.8 },
+    { id: 'cruel', desc: 'Ловушек ещё больше, полки уже, коробок меньше', from: 0.55, cuke: 1.6, decoy: 1.3, drone: 1.7, droneSpd: 1.24, pill: 1.3, wet: 1.6, width: 0.85, box: 0.6 },
+    { id: 'hardcore', desc: 'Огурцы почти с самого низа, узкие полки, быстрые пылесосы', from: 0.35, cuke: 2, decoy: 1.45, drone: 2.1, droneSpd: 1.36, pill: 1.45, wet: 1.9, width: 0.78, box: 0.4 },
+  ].map((d) => Object.freeze(d)));
+  window.CasualTygydykRules = Object.freeze({ W, H, CLIMB, MAX_MS, maxScore, JUMP, GAP, WIDTH, odds, DECOY, LOOT, HAZ, ZOOM, DIFF });
 })();

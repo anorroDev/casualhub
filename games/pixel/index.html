@@ -291,7 +291,8 @@ html::after {
   border-radius: 14px; background: var(--cell); box-shadow: 0 0 0 1px var(--line), 0 24px 48px -30px rgb(0 0 0 / .55);
 }
 .px-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 20px; text-align: center; font-size: 14px; color: var(--ink-2); text-wrap: pretty; }
-.px-cells { list-style: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; width: min(100%, 372px); margin: 0 auto; padding: 0; }
+/* клеток — сколько попыток у сложности (--n ставит app.js: от 3 до 8) */
+.px-cells { list-style: none; display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 6px; width: min(100%, calc(var(--n, 6) * 62px)); margin: 0 auto; padding: 0; }
 .px-cells li {
   aspect-ratio: 1; display: grid; place-items: center; border-radius: 9px;
   background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-3);
@@ -361,6 +362,14 @@ html::after {
 .px-fr li > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); text-decoration: none; }
 .px-fr li a:hover { color: var(--accent); }
 .px-fr b { font-variant-numeric: tabular-nums; }
+/* друзья: имя, сложность дня, попытки */
+.px-fr li > :first-child { flex: 1 1 auto; }
+.px-fl { flex: none; align-self: center; font-size: 12.5px; color: var(--ink-2); }
+/* сложность — над полем ответа (кнопки — /games/diff.js); итог — на какой сложности играл */
+.px-diff { display: grid; gap: 6px; }
+.px-diff .cd-diff { margin: 0; }
+.px-lvl { font-size: 13.5px; color: var(--ink-2); text-wrap: pretty; }
+.px-lvl b { color: var(--ink); }
 /* конфетти на победе — квадратики цветами обложки (util.js → confetti) */
 .px-fx { position: fixed; inset: 0; z-index: 70; width: 100%; height: 100%; pointer-events: none; }
 /* телефон: картинка ниже, чтобы под ней было видно клетки попыток */
@@ -451,6 +460,7 @@ html[data-ui="pixel"] .px-cv { border-radius: 0; }
     </section>
 
     <section class="card px-play" id="pxPlay">
+      <div class="px-diff" id="pxDiff" hidden></div>
       <div id="pxGame">
         <h2 class="px-q">Что это?</h2>
         <p class="px-sub">Игра, фильм, сериал или аниме — по-русски или по-английски, написание не важно.</p>
@@ -478,6 +488,7 @@ html[data-ui="pixel"] .px-cv { border-radius: 0; }
 
 <script src="/themes.js"></script>
 <script src="/games/sound.js"></script>
+<script src="/games/diff.js"></script>
 <script src="/games/pixel/app.js"></script>
 </body>
 </html>

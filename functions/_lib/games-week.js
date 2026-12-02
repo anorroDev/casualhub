@@ -21,15 +21,15 @@ export const GW_MIN = 10; // меньше очков за неделю — не 
 export const WEEK_GAMES = [
   // лучший счёт недели: очко за каждые 10, не больше 40
   { id: 'catch', title: 'Васян ловит еду', table: 'catch_days',
-    points: 'SELECT user_id, MIN(40, MAX(best) / 10) AS pts FROM catch_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
+    points: 'SELECT user_id, MIN(40, MAX(rated_best) / 10) AS pts FROM catch_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM catch_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
   // за угаданный день — 10 минус номер попытки (с 1-й — 9, с 6-й — 4); перенесённое из игры без входа (guest) — не в счёт
   { id: 'pixel', title: 'Угадай по пикселям', table: 'pixel_tries',
-    points: 'SELECT user_id, SUM(CASE WHEN solved = 1 AND guest = 0 THEN 10 - n ELSE 0 END) AS pts FROM pixel_tries WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
+    points: 'SELECT user_id, SUM(CASE WHEN solved = 1 AND guest = 0 AND diff <> 0 THEN 10 - n ELSE 0 END) AS pts FROM pixel_tries WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM pixel_tries WHERE user_id = ?1 AND day = ?2 AND n > 0' },
   // счёт каждого дня (места и пары соседей, до 9)
   { id: 'chrono', title: 'Хронология', table: 'chrono_days',
-    points: 'SELECT user_id, SUM(score) AS pts FROM chrono_days WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
+    points: 'SELECT user_id, MIN(63, SUM(CASE WHEN diff <> 0 THEN score ELSE 0 END)) AS pts FROM chrono_days WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM chrono_days WHERE user_id = ?1 AND day = ?2' },
   // лучшая серия недели (hilo_best.wk_best; у строки, которую неделя ещё не трогала, — лучшая серия её дня), не больше 40.
   // Прошлая неделя — pwk и pwk_best: сыграл в понедельник раньше, чем разложили награды, — её очки на месте
@@ -47,7 +47,7 @@ export const WEEK_GAMES = [
     played: 'SELECT 1 AS ok FROM tygydyk_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
   // «Логика Васяна»: за решённую задачу дня — 10 минус попытки (не меньше 2), не больше 40
   { id: 'logic', title: 'Логика Васяна', table: 'logic_days',
-    points: 'SELECT user_id, MIN(40, SUM(CASE WHEN solved = 1 THEN MAX(2, 10 - tries) ELSE 0 END)) AS pts FROM logic_days WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
+    points: 'SELECT user_id, MIN(40, SUM(CASE WHEN solved = 1 AND diff > 0 THEN MAX(2, 10 - tries) ELSE 0 END)) AS pts FROM logic_days WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM logic_days WHERE user_id = ?1 AND day = ?2 AND tries > 0' },
   // «Не-Васян»: 10 очков за каждую пережитую ночь недели, не больше 40
   { id: 'night', title: 'Не-Васян', table: 'night_days',
@@ -55,7 +55,7 @@ export const WEEK_GAMES = [
     played: 'SELECT 1 AS ok FROM night_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
   // «Огуречная оборона»: лучший счёт недели — очко за каждые 10, не больше 40
   { id: 'cukes', title: 'Огуречная оборона', table: 'cukes_days',
-    points: 'SELECT user_id, MIN(40, MAX(best) / 10) AS pts FROM cukes_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
+    points: 'SELECT user_id, MIN(40, MAX(rated_best) / 10) AS pts FROM cukes_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM cukes_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
 ];
 
@@ -63,7 +63,18 @@ export const WEEK_GAMES = [
 // недели «Выше или ниже» (hilo_best.wk, wk_best и прошлая неделя — pwk, pwk_best). Новые таблицы игры создают уже с ними; это зовут и игры, и «Неделя игр»
 // и сложность «Васян Арены» (arena_runs.diff, arena_days.best_diff; rated_waves и rated_win — волны и победы без «Казуального»:
 // у старых строк сложности не было, поэтому при добавлении они копируются из waves и win — третий элемент, SQL после колонки)
-const COLS = { pixel_tries: [['guest', 'INTEGER NOT NULL DEFAULT 0']], hilo_best: [['wk', 'TEXT'], ['wk_best', 'INTEGER NOT NULL DEFAULT 0'], ['pwk', 'TEXT'], ['pwk_best', 'INTEGER NOT NULL DEFAULT 0']],
+// Сложность остальных игр (functions/_lib/game-diff.js): у строк, записанных до неё, — «Дефолтный» (DEFAULT 1).
+const COLS = { pixel_tries: [['guest', 'INTEGER NOT NULL DEFAULT 0'], ['diff', 'INTEGER NOT NULL DEFAULT 1']], chrono_days: [['diff', 'INTEGER NOT NULL DEFAULT 1']], hilo_best: [['wk', 'TEXT'], ['wk_best', 'INTEGER NOT NULL DEFAULT 0'], ['pwk', 'TEXT'], ['pwk_best', 'INTEGER NOT NULL DEFAULT 0'], ['best_diff', 'INTEGER NOT NULL DEFAULT 1']],
+  hilo_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
+  logic_days: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
+  logic_levels: [['rated', 'INTEGER NOT NULL DEFAULT 1']],
+  // best_diff — раньше rated_best: на него опирается заполнение (казуальный рекорд, записанный в миг добавления, не в зачёт)
+  catch_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
+  catch_days: [['best_diff', 'INTEGER NOT NULL DEFAULT 1'], ['rated_best', 'INTEGER NOT NULL DEFAULT 0', 'UPDATE catch_days SET rated_best = best WHERE best_diff <> 0']],
+  tygydyk_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']], tygydyk_days: [['best_diff', 'INTEGER NOT NULL DEFAULT 1']],
+  night_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']], night_days: [['best_diff', 'INTEGER NOT NULL DEFAULT 1']],
+  cukes_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
+  cukes_days: [['best_diff', 'INTEGER NOT NULL DEFAULT 1'], ['rated_best', 'INTEGER NOT NULL DEFAULT 0', 'UPDATE cukes_days SET rated_best = best WHERE best_diff <> 0']],
   arena_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
   arena_days: [['best_diff', 'INTEGER NOT NULL DEFAULT 1'], ['rated_win', 'INTEGER NOT NULL DEFAULT 0'], ['rated_waves', 'INTEGER NOT NULL DEFAULT 0', 'UPDATE arena_days SET rated_waves = waves, rated_win = win']] };
 const colsDone = new WeakSet(); // по базе: в тестах их несколько, в Worker'е одна

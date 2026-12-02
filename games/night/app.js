@@ -10,15 +10,18 @@
    «без скримеров» и «меньше движения» — без вспышек и тряски, тише).
    Звук — главное: сердце чаще, когда он близко; дыхание; шаги за стенкой (слева или справа); мяуканье голосом Васяна из
    другой комнаты; скрежет; пылесос гудит в темноте; телевизор сам включается с шипением и светом. Всё синтезом, без файлов.
-   Счёт — время: собрал весь корм и вернулся на лежанку. Ночь дня одна на всех; вошёл — start в начале, finish в конце. */
+   Счёт — время: собрал весь корм и вернулся на лежанку. Ночь дня одна на всех; вошёл — start в начале, finish в конце.
+   Сложность (NM.DIFF, кнопки — /games/diff.js) выбирается перед ночью и уходит в start: скорость, зрение и слух Не-Васяна,
+   сколько он ещё не ищет, «глаза» и силы на бег. «Казуальный» — тренировка: ночь засчитана как сыгранная, но в рекорды,
+   список друзей и «Неделю игр» не идёт. */
 (() => {
-  const U = window.CasualUtil || {}, NM = window.CasualNightMaps, X = window.CasualPix;
+  const U = window.CasualUtil || {}, NM = window.CasualNightMaps, X = window.CasualPix, CD = window.CasualDiff;
   const $ = (id) => document.getElementById(id);
   const cv = $('nvCanvas'), frame = $('nvFrame'), box = $('nvBox'), over = $('nvOver'), tipEl = $('nvTip');
   if (!cv || !NM || !X) return;
   const ctx = cv.getContext('2d');
   const esc = U.esc || ((s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const motion = matchMedia('(prefers-reduced-motion: reduce)'), finePtr = matchMedia('(pointer: fine)');
   let calm = motion.matches;
   if (motion.addEventListener) motion.addEventListener('change', (e) => { calm = e.matches; });
   const KEY = 'casualhub.night.v1';
@@ -88,6 +91,12 @@
     } catch (e) { A.ctx = null; }
   }
   function audioStop() { try { if (A.ctx) A.ctx.close(); } catch (e) {} A.ctx = null; A.master = null; }
+  // ночь кончилась: когда доиграют скример или рассвет, звук засыпает — иначе гул квартиры тянулся бы под окном итога и
+  // в фоновой вкладке. Новая ночь будит его в start()
+  function audioIdle() {
+    const c = A.ctx;
+    if (c) setTimeout(() => { if (A.ctx === c && g.state !== 'play' && g.state !== 'caught') c.suspend().catch(() => {}); }, 1500);
+  }
   // кнопка «Звук» посреди ночи: выключили — тишина (и гул тоже), включили — звук появляется
   function audioSync() {
     const on = soundOn();
@@ -141,11 +150,16 @@
   };
 
   // ---------- состояние ----------
-  // state: load → ready → play ⇄ pause → over
+  // state: load → ready → play ⇄ pause → over (поймал — caught, пока идёт скример)
+  // diff — сложность, выбранная перед ночью (запоминается для игры в CasualDiff); runDiff — сложность идущей ночи
   const g = { state: 'load', n: null, t: 0, food: new Set(), got: 0, eyes: 1, eyesOn: false, run: 1, running: false, hidden: null, breath: 1, holding: false, heartT: 0, breathT: 0,
-    stepT: 0, nextEvent: 0, tvT: 0, tvOn: false, flash: 0, shake: 0, scare: 0, why: '', runP: null, overT: 0, guard: 0, tip: '', caughtT: 0, seenHide: false, found: 0 };
+    stepT: 0, nextEvent: 0, tvT: 0, tvOn: false, flash: 0, shake: 0, scare: 0, why: '', runP: null, overT: 0, guard: 0, tip: '', caughtT: 0, seenHide: false, found: 0,
+    diff: CD ? CD.get('night') : 1, runDiff: 1, nightN: 0 };
+  if (!NM.DIFF[g.diff]) g.diff = 1;
+  const dif = () => NM.DIFF[g.runDiff] || NM.DIFF[1];
+  const rated = () => !!(CD ? CD.LIST[g.runDiff] || CD.LIST[1] : { rated: true }).rated; // «Казуальный» — не в рекорды
   const pl = { x: 0, y: 0, a: 0 };
-  const mon = { x: 0, y: 0, a: 0, path: [], st: 'patrol', t: 0, wait: 0, target: -1, seen: 0, lastX: 0, lastY: 0, stepT: 0, anim: 0, speed: 1.15 };
+  const mon = { x: 0, y: 0, a: 0, path: [], st: 'patrol', t: 0, wait: 0, target: -1, seen: 0, lastX: 0, lastY: 0, stepT: 0, anim: 0, speed: NM.MON.patrol };
   const keys = {};
   let touch = null, best = 0, seenToken = null;
   const tileOf = (x, y) => Math.floor(y) * g.n.w + Math.floor(x);
@@ -155,14 +169,14 @@
   function newNight() {
     g.n = NM.nightOf(X.kyivDay());
     Object.assign(g, { t: 0, food: new Set(g.n.food), got: 0, eyes: 1, eyesOn: false, run: 1, running: false, hidden: null, breath: 1, holding: false, heartT: 0, breathT: 0, stepT: 0,
-      nextEvent: 14 + Math.random() * 10, tvT: 0, tvOn: false, flash: 0, shake: 0, scare: 0, why: '', overT: 0, caughtT: 0, found: 0, near: null, seenHide: false, tip: '' });
+      nextEvent: 14 + Math.random() * 10, tvT: 0, tvOn: false, flash: 0, shake: 0, scare: 0, why: '', overT: 0, caughtT: 0, found: 0, near: null, seenHide: false, tip: '', runDiff: g.diff });
     const [bx, by] = center(g.n.bed);
     // лицом к открытой стороне
     let a = 0;
     for (const [dx, dy, aa] of [[1, 0, 0], [0, 1, Math.PI / 2], [-1, 0, Math.PI], [0, -1, -Math.PI / 2]]) if (!solidAt(bx + dx, by + dy)) { a = aa; break; }
     Object.assign(pl, { x: bx, y: by, a });
     const [mx, my] = center(g.n.monster);
-    Object.assign(mon, { x: mx, y: my, a: 0, path: [], st: 'patrol', t: 0, wait: 6, target: -1, seen: 0, lastX: mx, lastY: my, stepT: 0, anim: 0, speed: 1.15 });
+    Object.assign(mon, { x: mx, y: my, a: 0, path: [], st: 'patrol', t: 0, wait: 6, target: -1, seen: 0, lastX: mx, lastY: my, stepT: 0, anim: 0, speed: NM.MON.patrol * dif().spd });
   }
 
   // ---------- путь ----------
@@ -185,14 +199,17 @@
     for (let k = 1; k < steps; k++) { const x = ax + dx * k / steps, y = ay + dy * k / steps; if (g.n.wall[tileOf(x, y)]) return false; }
     return true;
   }
+  // шум на r клеток: Не-Васян слышит его на r × hear (сложность) и идёт посмотреть
   function noise(x, y, r) {
     if (mon.st === 'chase') return;
-    if (Math.hypot(mon.x - x, mon.y - y) <= r) { mon.st = 'hunt'; mon.path = pathTo(tileOf(mon.x, mon.y), tileOf(x, y)); mon.speed = 1.6; }
+    const D = dif();
+    if (Math.hypot(mon.x - x, mon.y - y) <= r * D.hear) { mon.st = 'hunt'; mon.path = pathTo(tileOf(mon.x, mon.y), tileOf(x, y)); mon.speed = NM.MON.hunt * D.spd; }
   }
 
   // ---------- шаг ----------
   function step(dt) {
     g.t += dt;
+    const D = dif();
     // ходьба и поворот
     let fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
     let turn = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
@@ -200,7 +217,7 @@
     g.running = (keys.ShiftLeft || keys.ShiftRight || touchRun) && fwd > 0 && g.run > 0.05 && !g.hidden;
     if (!g.hidden) {
       pl.a += turn * 2.4 * dt;
-      const sp = (g.running ? NM.RUN : 1.35) * fwd * dt;
+      const sp = (g.running ? NM.RUN : NM.WALK) * fwd * dt;
       const nx = pl.x + Math.cos(pl.a) * sp, ny = pl.y + Math.sin(pl.a) * sp, r = 0.22;
       let bumped = false;
       if (!solidAt(nx + Math.sign(nx - pl.x) * r, pl.y) && !solidAt(nx, pl.y + r) && !solidAt(nx, pl.y - r)) pl.x = nx; else bumped = sp !== 0;
@@ -211,15 +228,19 @@
       }
       if (bumped && g.running && Math.random() < dt * 3) { noise(pl.x, pl.y, 3.5); SFX.knock(0); }
     }
-    g.run = clamp(g.run + (g.running ? -dt / 3 : dt / 5), 0, 1);
-    // кошачьи глаза
-    if (g.eyesOn) { g.eyes -= dt / 11; if (g.eyes <= 0) { g.eyes = 0; g.eyesOn = false; touchSync(); } } else g.eyes = Math.min(1, g.eyes + dt / 28);
+    // силы на бег: хватает на D.run[0] секунд, восстанавливаются за D.run[1]
+    g.run = clamp(g.run + (g.running ? -dt / D.run[0] : dt / D.run[1]), 0, 1);
+    // кошачьи глаза: светят D.eyes[0] секунд, заряжаются за D.eyes[1]
+    if (g.eyesOn) { g.eyes -= dt / D.eyes[0]; if (g.eyes <= 0) { g.eyes = 0; g.eyesOn = false; touchSync(); } } else g.eyes = Math.min(1, g.eyes + dt / D.eyes[1]);
     // корм и лежанка
-    for (const i of g.food) { const [fx, fy] = center(i); if (Math.hypot(fx - pl.x, fy - pl.y) < 0.42) { g.food.delete(i); g.got++; SFX.crunch(); noise(pl.x, pl.y, 2.5); hudFood(); if (g.got === 3) tvOn(); if (!g.food.size) { mon.speed = 1.35; say('Весь корм собран. Теперь — на лежанку'); } } }
+    for (const i of g.food) { const [fx, fy] = center(i); if (Math.hypot(fx - pl.x, fy - pl.y) < 0.42) { g.food.delete(i); g.got++; SFX.crunch(); noise(pl.x, pl.y, 2.5); hudFood(); if (g.got === 3) tvOn(); if (!g.food.size) { if (mon.st === 'patrol') mon.speed = NM.MON.late * D.spd; say('Весь корм собран. Теперь — на лежанку'); } } }
     if (!g.food.size && tileOf(pl.x, pl.y) === g.n.bed && !g.hidden) { win(); return; }
     // прятки: рядом диван или коробка
     const hideNear = g.hidden ? null : g.n.hides.find((h) => { const [hx, hy] = center(h.i); return Math.hypot(hx - pl.x, hy - pl.y) < 1.05; });
-    g.tip = g.hidden ? (mon && Math.hypot(mon.x - pl.x, mon.y - pl.y) < 2.6 ? 'Он рядом. Не дыши (пробел)' : 'Ты спрятался. E — вылезти') : hideNear ? (hideNear.k === 'S' ? 'E — спрятаться под диван' : 'E — спрятаться в коробку') : '';
+    // подсказки — под то, чем играют: с клавиатуры — клавиши, пальцем — кнопки поверх поля (их видно, когда мыши нет)
+    const kb = finePtr.matches, near2 = Math.hypot(mon.x - pl.x, mon.y - pl.y) < 2.6;
+    g.tip = g.hidden ? (near2 ? (kb ? 'Он рядом. Не дыши (пробел)' : 'Он рядом. Не дыши — держи кнопку') : (kb ? 'Ты спрятался. E — вылезти' : 'Ты спрятался. Ещё раз «Спрятаться» — вылезти'))
+      : hideNear ? (hideNear.k === 'S' ? (kb ? 'E — спрятаться под диван' : '«Спрятаться» — под диван') : (kb ? 'E — спрятаться в коробку' : '«Спрятаться» — в коробку')) : '';
     g.near = hideNear;
     // дыхание
     if (g.hidden) {
@@ -244,15 +265,16 @@
   }
   // Не-Васян
   function monster(dt) {
-    const n = g.n, mt = tileOf(mon.x, mon.y), d = Math.hypot(pl.x - mon.x, pl.y - mon.y);
+    const n = g.n, mt = tileOf(mon.x, mon.y), d = Math.hypot(pl.x - mon.x, pl.y - mon.y), D = dif();
     mon.t += dt;
-    // видит? впереди (±60°) до 5,5 шага, или совсем рядом; спрятанного не видит; первые 8 секунд ночи — ещё не ищет
-    const ang = Math.atan2(pl.y - mon.y, pl.x - mon.x), diff = Math.abs(((ang - mon.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    const visible = g.t > 8 && !g.hidden && (d < 1.2 || (d < 5.5 && diff < 1.05)) && sees(mon.x, mon.y, pl.x, pl.y);
+    // видит? впереди (на «Дефолтном» ±60°) до 5,5 шага, или совсем рядом; спрятанного не видит; первые 8 секунд ночи — ещё
+    // не ищет (сколько видит, насколько рядом и сколько не ищет — от сложности)
+    const ang = Math.atan2(pl.y - mon.y, pl.x - mon.x), off = Math.abs(((ang - mon.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+    const visible = g.t > D.grace && !g.hidden && (d < D.near || (d < D.see && off < D.cone)) && sees(mon.x, mon.y, pl.x, pl.y);
     if (visible) {
       if (mon.st !== 'chase') { g.scare = 1; SFX.scream(true); }
-      mon.st = 'chase'; mon.seen = 0; mon.lastX = pl.x; mon.lastY = pl.y; mon.speed = 2.0;
-    } else if (mon.st === 'chase') { mon.seen += dt; if (mon.seen > 3.5) { mon.st = 'search'; mon.wait = 2.5; mon.speed = 1.3; mon.path = pathTo(mt, tileOf(mon.lastX, mon.lastY)); } }
+      mon.st = 'chase'; mon.seen = 0; mon.lastX = pl.x; mon.lastY = pl.y; mon.speed = NM.MON.chase * D.spd;
+    } else if (mon.st === 'chase') { mon.seen += dt; if (mon.seen > 3.5) { mon.st = 'search'; mon.wait = 2.5; mon.speed = NM.MON.search * D.spd; mon.path = pathTo(mt, tileOf(mon.lastX, mon.lastY)); } }
     if (mon.st === 'chase') {
       if (mon.t > 0.35 || !mon.path.length) { mon.t = 0; mon.path = pathTo(mt, g.hidden ? tileOf(mon.lastX, mon.lastY) : tileOf(pl.x, pl.y)); }
       if (!g.hidden && d < 0.55) { caught(); return; }
@@ -264,7 +286,7 @@
         const pts = n.points.filter((i) => i !== mt);
         const target = !g.food.size && Math.random() < 0.5 ? n.bed : pts[Math.floor(Math.random() * pts.length)];
         mon.path = pathTo(mt, target);
-        mon.st = 'patrol'; mon.speed = g.food.size ? 1.15 : 1.35;
+        mon.st = 'patrol'; mon.speed = (g.food.size ? NM.MON.patrol : NM.MON.late) * D.spd;
         mon.wait = Math.random() < 0.35 ? 3 + Math.random() * 4 : 0.6 + Math.random() * 1.4;
       }
     } else {
@@ -452,44 +474,78 @@
   function overlay(html, focus) {
     over.innerHTML = `<div class="cg-card">${html}</div>`;
     over.hidden = false;
-    if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && !over.hidden) btn.focus({ preventScroll: true }); }, focus);
+    if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden) btn.focus({ preventScroll: true }); }, focus);
+  }
+  // сложность: кнопки — CasualDiff (games/diff.js), под ними — что меняет выбранная; у «Казуального» — что это тренировка.
+  // Выбор меняет окно на месте (не перерисовывает: фокус остаётся на нажатой кнопке)
+  const dname = (i) => (CD ? CD.name(i) : '');
+  const diffHTML = () => (CD ? `${CD.html(g.diff, null, { noScore: true })}<p class="cg-o-note nv-dnote">${esc(NM.DIFF[g.diff].desc)}</p><div class="nv-dcas"${g.diff ? ' hidden' : ''}>${CD.note(0)}</div>` : '');
+  function syncDiff() {
+    over.querySelectorAll('[data-diff]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.diff === g.diff)));
+    const n = over.querySelector('.nv-dnote'), c = over.querySelector('.nv-dcas');
+    if (n) n.textContent = NM.DIFF[g.diff].desc;
+    if (c) c.hidden = g.diff !== 0;
   }
   function showReady() {
     g.state = 'ready';
     overlay(`<p class="cg-o-title">Не-Васян</p>
       <p class="nv-warn">Страшно: темнота, скримеры и резкие звуки. Сделай звук потише</p>
       <p class="cg-o-text">Собери весь корм и вернись на лежанку. Кто-то ходит по квартире</p>
+      ${diffHTML()}
       <label class="nv-soft"><input type="checkbox" id="nvSoft"${soft ? ' checked' : ''}> <span>Без скримеров и вспышек</span></label>
       <button type="button" class="btn primary" data-act="start">Начать ночь</button>${X.token() ? '' : `<p class="cg-o-note">${GUEST}</p>`}`);
     const c = $('nvSoft');
     if (c) c.addEventListener('change', () => { soft = c.checked; try { localStorage.setItem(KEY, JSON.stringify({ soft })); } catch (e) {} });
   }
+  // итог сохранения ночи: окно итога рисует его, когда откроется (ответ сервера может прийти и раньше, ещё во время скримера)
+  let status = null;
+  function setStatus(night, html, bad) {
+    if (night !== g.nightN) return; // ответ про прошлую ночь в окно новой не пишем
+    status = [html, !!bad];
+    const el = g.state === 'over' && $('nvStatus');
+    if (el) { el.innerHTML = html; el.classList.toggle('bad', !!bad); }
+  }
   function showOver() {
     g.state = 'over';
+    g.guard = performance.now() + 700;
     clearTimeout(say.t); say.t = 0; lastTip = null; tipEl.textContent = ''; // «Он рядом. Не дыши» под итогом ночи не остаётся
     loop.run(20);
+    audioIdle();
     const won = g.why === 'win';
     overlay(`<p class="cg-o-title${won ? ' rec' : ''}">${won ? 'Утро!' : 'Не-Васян тебя нашёл'}</p>
       ${won ? `<p class="cg-o-score">${X.mmss(g.t)}</p>` : `<p class="cg-o-text"><span>Собрано корма:</span> <b>${g.got}/${NM.FOOD}</b></p>`}
-      <p class="cg-o-status" id="nvStatus" role="status">${X.token() ? '' : GUEST}</p>
-      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё ночь</button></div>`, 600);
+      ${CD ? `<p class="cg-o-meta"><span><span>Сложность</span> <b>${esc(dname(g.runDiff))}</b></span>${rated() ? '' : '<span>тренировка, не в рекордах</span>'}</p>` : ''}
+      <p class="cg-o-status${status && status[1] ? ' bad' : ''}" id="nvStatus" role="status">${status ? status[0] : X.token() ? '' : GUEST}</p>
+      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё ночь</button>${CD ? '<button type="button" class="btn ghost" data-act="ready">Сменить сложность</button>' : ''}</div>`, 600);
   }
-  over.addEventListener('click', (e) => { const a = e.target.closest('[data-act]'); if (!a) return; if (a.dataset.act === 'start') start(); else if (a.dataset.act === 'resume') resume(); });
+  over.addEventListener('click', (e) => {
+    const d = e.target.closest('[data-diff]');
+    if (d) { if (!d.disabled && g.state === 'ready') { g.diff = +d.dataset.diff; if (CD) CD.set('night', g.diff); syncDiff(); } return; }
+    const a = e.target.closest('[data-act]');
+    if (!a) return;
+    if (a.dataset.act === 'start') start();
+    else if (a.dataset.act === 'resume') resume();
+    else if (a.dataset.act === 'ready' && g.state === 'over') showReady();
+  });
 
   // ---------- игра ----------
+  function pauseIcon(paused) { pauseBtn.innerHTML = paused ? PLAY_ICON : PAUSE_ICON; pauseBtn.setAttribute('aria-label', paused ? 'Продолжить' : 'Пауза'); pauseBtn.title = paused ? 'Продолжить' : 'Пауза'; }
   function start() {
     if (g.state === 'load') return;
     audioStart();
+    if (A.ctx && A.ctx.state === 'suspended') A.ctx.resume().catch(() => {}); // после прошлой ночи звук усыплён (audioIdle)
     newNight();
     g.state = 'play';
+    g.nightN++; status = null;
     over.hidden = true;
     frame.classList.add('playing');
     pauseBtn.disabled = false;
     touchEl.hidden = false;
-    pauseBtn.innerHTML = PAUSE_ICON;
+    touchRun = false; touchSync(); // «Бег» и «Глаза» с прошлой ночи не остаются нажатыми
+    pauseIcon(false);
     hudFood();
     g.runTok = X.token();
-    g.runP = g.runTok ? X.api('POST', '/games/night/start', {}).catch((e) => ({ error: e.message })) : null;
+    g.runP = g.runTok ? X.api('POST', '/games/night/start', { diff: g.runDiff }).catch((e) => ({ error: e.message })) : null;
     lastBar = ''; hudT = 0;
     fit();
     const r = frame.getBoundingClientRect();
@@ -501,10 +557,12 @@
     if (g.state !== 'play') return;
     g.state = 'pause';
     for (const k in keys) keys[k] = false;
-    touch = null;
+    touch = null; g.holding = false;
     frame.classList.remove('playing');
+    touchEl.hidden = true; // кнопки для пальца лежат поверх окна паузы и закрывали бы «Продолжить»
     if (A.ctx) A.ctx.suspend().catch(() => {});
-    pauseBtn.innerHTML = PLAY_ICON;
+    pauseIcon(true);
+    loop.run(20); // под окном паузы картинка стоит — 60 раз в секунду её перерисовывать незачем
     overlay(`<p class="cg-o-title">Пауза</p><div class="cg-o-acts"><button type="button" class="btn primary" data-act="resume">Продолжить</button></div>`, 60);
   }
   function resume() {
@@ -512,8 +570,10 @@
     g.state = 'play';
     over.hidden = true;
     frame.classList.add('playing');
+    touchEl.hidden = false;
     if (A.ctx) A.ctx.resume().catch(() => {});
-    pauseBtn.innerHTML = PAUSE_ICON;
+    pauseIcon(false);
+    loop.run(60);
   }
   function caught() {
     g.state = 'caught'; g.caughtT = 0; g.why = 'caught';
@@ -534,18 +594,20 @@
     loop.run(20);
   }
   async function finish(won) {
-    const ms = Math.round(g.t * 1000), food = g.got, runP = g.runP, tok = g.runTok;
+    const ms = Math.round(g.t * 1000), food = g.got, runP = g.runP, tok = g.runTok, night = g.nightN;
     g.runP = null;
-    if (!runP) return;
+    if (!runP) { if (X.token()) setStatus(night, '<span>Эта ночь началась без входа — время не сохранилось</span>', true); return; }
+    // ночь начинал другой вход (вышел или сменил аккаунт посреди ночи): чужим токеном итог не шлём
+    const moved = () => { if (X.token() === tok) return false; setStatus(night, '<span>Вход сменился посреди ночи — она не сохранилась</span>', true); return true; };
+    if (moved()) return;
     const run = await runP;
-    if (X.token() !== tok) return; // вошли под другим аккаунтом — это не его ночь
-    const say2 = (html, bad) => { const el = $('nvStatus'); if (el) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
-    if (!run || !run.run) { setTimeout(() => say2(`<span>${esc((run && run.error) || 'Нет связи с сервером. Время не сохранилось')}</span>`, true), 1300); return; }
+    if (moved()) return;
+    if (!run || !run.run) { setStatus(night, `<span>${esc((run && run.error) || 'Нет связи с сервером. Время не сохранилось')}</span>`, true); return; }
     try {
       const d = await X.api('POST', '/games/night/finish', { run: run.run, won, ms, food });
-      applyTop(d);
-      setTimeout(() => say2(`<span>Сохранено</span>${d.xp ? ` · <span class="xp">+${d.xp} опыта</span>` : ''}`), won ? 0 : 1300);
-    } catch (e) { setTimeout(() => say2(`<span>${esc(e.message)}</span>`, true), 1300); }
+      if (X.token() === tok) applyTop(d);
+      setStatus(night, `<span>Сохранено</span>${d.xp ? ` · <span class="xp">+${d.xp} опыта</span>` : ''}`);
+    } catch (e) { setStatus(night, `<span>${esc(e.message)}</span>`, true); }
   }
 
   // ---------- справа ----------
@@ -557,7 +619,9 @@
     $('nvTodayN').textContent = d.today.games ? 'Ночей сегодня: ' + d.today.games : '';
     $('nvWins').textContent = d.all.wins ? 'Пережито ночей: ' + d.all.wins : '';
     const list = d.board || [];
-    $('nvBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}${x.handle ? `<small translate="no">@${esc(x.handle)}</small>` : ''}</span><b class="pts">${X.mmss(x.ms / 1000)}</b></li>`).join('');
+    // у лучшего времени — сложность, на которой его поставили
+    const sub = (x) => [CD ? `<span>${esc(dname(x.diff))}</span>` : '', x.handle ? `<span translate="no">@${esc(x.handle)}</span>` : ''].filter(Boolean).join(' · ');
+    $('nvBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}${sub(x) ? `<small>${sub(x)}</small>` : ''}</span><b class="pts">${X.mmss(x.ms / 1000)}</b></li>`).join('');
     $('nvBoard').hidden = !list.length;
     $('nvNoFriends').hidden = !!d.friends;
     $('nvNoGames').hidden = !d.friends || list.some((x) => !x.me);
@@ -605,10 +669,16 @@
       else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); pause(); }
       return;
     }
+    // зажатый пробел («не дыши», когда поймали) или Enter: пока идёт скример, страница не листается, а «Ещё ночь», как
+    // только на ней окажется фокус, не нажимается сама — и новая ночь не начинается мимо итога
+    if (e.repeat || g.state === 'caught') { if (c === 'Space' || c === 'Enter') e.preventDefault(); return; }
     const onCtl = !!(e.target.closest && e.target.closest('button, a, [role="button"], summary, label'));
     if (g.state === 'pause' && (c === 'KeyP' || c === 'Escape' || ((c === 'Space' || c === 'Enter') && !onCtl))) { e.preventDefault(); resume(); }
   });
-  addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'Space') g.holding = false; });
+  addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+    if (e.code === 'Space') { g.holding = false; if (g.state !== 'play' && performance.now() < g.guard) e.preventDefault(); }
+  });
   // палец: левая половина — «джойстик» (вверх — идти, вбок — поворот)
   cv.addEventListener('pointerdown', (e) => {
     if (g.state !== 'play' || e.pointerType === 'mouse') return;

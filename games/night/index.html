@@ -332,7 +332,15 @@ svg { flex: none; }
 .nv-soft { display: inline-flex; align-items: center; gap: 8px; font-size: clamp(12px, 4.2cqh, 14px); color: var(--ink-2); cursor: pointer; }
 .nv-tips { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; color: var(--ink-2); }
 @media (pointer: fine) { .nv-touch { display: none; } }
-@media (max-width: 560px) { .nv-hud { flex-wrap: wrap; row-gap: 6px; } }
+/* окно поверх поля не помещается (телефон, крупный размер сайта) — прокручивается с начала, а не обрезается сверху */
+.cg-over { place-items: start center; }
+.cg-over > .cg-card { margin-block: auto; }
+/* сложность в окне перед ночью (кнопки — /games/diff.js): таблетки с названием, что меняет выбранная — строкой под ними */
+.cg-card .cd-diff { justify-content: center; gap: 5px; margin: 0; }
+.cg-card .cd-diff button { flex: 0 1 auto; display: inline-flex; align-items: center; padding: 5px 11px; border-radius: 999px; background: var(--panel); }
+.cg-card .cd-diff button b { font-size: clamp(12px, 4.4cqh, 13.5px); font-weight: 600; }
+.cg-card .cd-note { margin: 0; max-width: 44ch; font-size: clamp(11.5px, 4.2cqh, 12.5px); }
+@media (max-width: 560px) { .cg-hud.nv-hud { flex-wrap: wrap; row-gap: 6px; } } /* .cg-hud ниже ставит nowrap — перебиваем точнее */
 
 @media (max-width: 560px) {
   :root { --pad: 16px; }
@@ -470,7 +478,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
           <li>Кошачьи глаза видят дальше, но быстро садятся</li>
           <li>Мяукнуло в другой комнате? Это не Васян</li>
         </ul>
-        <p class="cg-note">Опыт — за пережитую ночь, раз в день</p>
+        <p class="cg-note">Опыт — за пережитую ночь, раз в день. На «Казуальном» — без опыта и рекордов</p>
       </section>
     </aside>
   </main>
@@ -480,6 +488,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
 <script src="/games/pix.js"></script>
 <script src="/games/night/maps.js"></script>
 <script src="/games/sound.js"></script>
+<script src="/games/diff.js"></script>
 <script src="/games/night/app.js"></script>
 </body>
 </html>

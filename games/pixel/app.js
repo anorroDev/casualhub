@@ -3,6 +3,8 @@
 // клеток в ширину столько, сколько говорит steps с сервера (с каждой попыткой больше), на последней — картинка целиком.
 // Название страница узнаёт только в конце игры. Без входа попытки живут в этом браузере (casualhub.pixel.v1) и уходят на
 // сервер списком prev — он только сверяет ответ; вошёл в тот же день — сыгранное переносится в аккаунт (/games/pixel/claim).
+// Сложность (/games/diff.js, CasualDiff) выбирается над полем ответа до первой попытки: сколько попыток и пикселей у каждой —
+// levels с сервера (LEVELS в game-pixel.js); с первой попыткой сервер её запоминает (у гостя — этот браузер), выбор закрыт.
 // Тексты пишутся по-русски целыми фразами: перевод (lang-core.js) меняет их в разметке и в скопированном итоге.
 (() => {
   const U = window.CasualUtil || {};
@@ -12,8 +14,13 @@
   const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
   const token = () => { const u = read('ocenshik.user.v1'); return (u && (read('casualhub.tokens.v1') || {})[u.id]) || ''; };
   const $ = (id) => document.getElementById(id);
-  const GUEST = 'casualhub.pixel.v1'; // { day, tries, solved, over, answer } — игра без входа
+  const GUEST = 'casualhub.pixel.v1'; // { day, tries, solved, over, answer, diff } — игра без входа
   const TYPE = { game: 'Игра', movie: 'Фильм', series: 'Сериал', anime: 'Аниме' };
+  // сложность: подписи кнопок (числа — как LEVELS в functions/_lib/game-pixel.js, сверяет tests/game-pixel.test.mjs)
+  const CD = window.CasualDiff || null, DEF = 1;
+  const DESC = ['8 попыток, картинка целиком с 5-й', '6 попыток, как задумано', '5 попыток, пиксели крупнее', '4 попытки, пиксели ещё крупнее', '3 попытки, самые крупные пиксели'];
+  const CASUAL_NOTE = '«Казуальный» — для тренировки: без опыта и рекордов, в список друзей и «Неделю игр» не идёт';
+  const diffName = (i) => (CD ? CD.name(i) : '');
   // как norm в functions/_lib/riddle.js: без регистра, «ё» = «е», без знаков
   const nrm = (s) => String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/&/g, 'and').replace(/[^a-zа-я0-9]+/g, '');
   const HANDLE_RE = /^[a-z0-9_][a-z0-9_.]{1,18}[a-z0-9_]$/;
@@ -25,32 +32,42 @@
 
   const cv = $('pxCv'), wait = $('pxWait'), cells = $('pxCells'), no = $('pxNo'), res = $('pxRes');
   const game = $('pxGame'), form = $('pxForm'), inp = $('pxIn'), sug = $('pxSug'), go = $('pxGo'), skipBtn = $('pxSkip');
-  const msgEl = $('pxMsg'), triesEl = $('pxTries'), endEl = $('pxEnd'), guestEl = $('pxGuest'), statsEl = $('pxStats'), frEl = $('pxFriends');
+  const msgEl = $('pxMsg'), triesEl = $('pxTries'), endEl = $('pxEnd'), guestEl = $('pxGuest'), statsEl = $('pxStats'), frEl = $('pxFriends'), diffEl = $('pxDiff');
   let S = null; // состояние с сервера
   let names = []; // все названия: { a, en, al }
   let pic = null; // { day, bmp, w, h, ww, wh, data, cache } — картинка дня и её уменьшенная копия для средних цветов
-  let picDay = '', shownN = null, anim = 0, busy = false, loadN = 0, retryT = 0, clockT = 0, sugIdx = -1, sugList = [];
+  let picDay = '', shownN = null, anim = 0, busy = false, loadN = 0, retryT = 0, clockT = 0, dayT = 0, sugIdx = -1, sugList = [];
   let skew = 0; // часы сервера минус часы браузера
+  let cur = CD ? CD.get('pixel') : DEF; // сложность, выбранная до первой попытки (помнится для игры в этом браузере)
 
+  // ответ сервера приходит тому входу, с которым ушёл запрос: вход сменился, пока он шёл, — e.auth, ответ не применяется
   async function api(method, path, body) {
     const t = token();
     const r = await fetch('/api' + path, { method, cache: 'no-store', headers: { ...(t ? { authorization: 'Bearer ' + t } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const d = await r.json().catch(() => ({}));
+    if (token() !== t) { const e = new Error(''); e.auth = true; throw e; }
     if (!r.ok) { const e = new Error(d.error || 'Не получилось, попробуй ещё раз'); e.status = r.status; throw e; }
     return d;
   }
   const guestRead = () => { const g = read(GUEST); return g && typeof g.day === 'string' && Array.isArray(g.tries) ? g : null; };
-  const guestSave = () => { try { localStorage.setItem(GUEST, JSON.stringify({ day: S.day, tries: S.tries, solved: S.solved, over: S.over, answer: S.answer })); } catch (e) {} };
+  const guestSave = () => { try { localStorage.setItem(GUEST, JSON.stringify({ day: S.day, tries: S.tries, solved: S.solved, over: S.over, answer: S.answer, diff: S.diff })); } catch (e) {} };
   const guestDrop = () => { try { localStorage.removeItem(GUEST); } catch (e) {} };
   const done = () => !!(S && (S.solved || S.over));
+  // сложность игры: с первой попытки — та, что запомнил сервер (у гостя — этот браузер), до неё — выбранная
+  const lv = () => (S && S.lock && Number.isInteger(S.diff) ? S.diff : cur);
+  const level = (k = lv()) => (S && S.levels && S.levels[k]) || { max: S ? S.max : 6, steps: S ? S.steps : [] };
+  // название тайтла на языке сайта: по-английски и по-украински — английское, если есть (второй строкой — другое)
+  const titleOf = (a) => (lang() !== 'ru' && a.en ? a.en : a.title);
+  const otherOf = (a) => (lang() !== 'ru' ? (a.en ? a.title : '') : a.en);
 
   // ---------- состояние ----------
-  async function load() {
+  // why: 'day' — наступил новый день (страница сама перешла на новую картинку и скажет об этом)
+  async function load(why) {
     const my = ++loadN;
     clearTimeout(retryT);
     let d;
-    try { d = await api('GET', '/games/pixel'); }
-    catch (e) { if (my === loadN) { showWait(e.message, true); } return; }
+    try { d = await api('GET', '/games/pixel?d=' + cur); }
+    catch (e) { if (my === loadN && !e.auth) { showWait(e.message, true); } return; }
     if (my !== loadN) return;
     skew = (+d.now || Date.now()) - Date.now();
     if (!d.ready) {
@@ -64,21 +81,27 @@
     load.tries = 0;
     const g = guestRead(), mine = !!(g && g.day === d.day && g.tries.length);
     if (d.guest) {
-      // гость: попытки в браузере — сервер сверит их и скажет, кончилась ли игра (и ответ, если да). Не ответил — как было
+      // гость: попытки в браузере — сервер сверит их (по сложности гостя) и скажет, кончилась ли игра (и ответ, если да).
+      // Не ответил — как было
       if (mine) {
-        try { d = await api('POST', '/games/pixel/guess', { day: d.day, prev: g.tries, peek: true }); }
-        catch (e) { d = { ...d, tries: g.tries, solved: !!g.solved, over: !!g.over, answer: g.answer || null }; }
+        try { d = await api('POST', '/games/pixel/guess', { day: d.day, prev: g.tries, diff: g.diff, peek: true }); }
+        catch (e) {
+          if (e.auth) return; // вошёл или вышел, пока ждали: игру перечитает authChanged
+          const k = Number.isInteger(g.diff) && d.levels && d.levels[g.diff] ? g.diff : DEF;
+          d = { ...d, tries: g.tries, solved: !!g.solved, over: !!g.over, answer: g.answer || null, diff: k, lock: true };
+        }
         if (my !== loadN) return;
       }
     } else if (mine && !d.tries.length) {
-      // сыграл сегодня без входа, а потом вошёл: сыгранное — в аккаунт, пока там сегодня пусто
-      try { d = await api('POST', '/games/pixel/claim', { day: d.day, tries: g.tries }); guestDrop(); } catch (e) {}
+      // сыграл сегодня без входа, а потом вошёл: сыгранное — в аккаунт (с той сложностью, на которой играл), пока там сегодня пусто
+      try { d = await api('POST', '/games/pixel/claim', { day: d.day, tries: g.tries, diff: g.diff }); guestDrop(); } catch (e) { if (e.auth) return; }
       if (my !== loadN) return;
     } else if (g) guestDrop(); // вчерашнее или аккаунт уже играл сегодня
-    const newDay = !S || S.day !== d.day;
+    const was = S && S.day, newDay = !S || S.day !== d.day;
     S = d;
-    if (S.guest) guestSave();
-    if (newDay) { setMsg(''); inp.value = ''; }
+    if (S.guest && S.tries.length) guestSave(); // пока попыток нет, хранить нечего (сложность ещё можно поменять)
+    // наступил новый день, пока страница была открыта, — новая картинка; строку под полем — о ней
+    if (newDay) { setMsg(why === 'day' && was ? 'Наступил новый день — вот новая картинка.' : ''); inp.value = ''; }
     paint();
     loadPic();
   }
@@ -187,8 +210,13 @@
     const dpr = Math.min(3, window.devicePixelRatio || 1), W = Math.round(w * dpr), H = Math.round(h * dpr);
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; paintCanvas(shownN); }
   }
-  // сколько клеток сейчас: попытка k — steps[k], игра кончилась — картинка целиком
-  const target = () => (!S || !S.ready ? null : done() ? 0 : S.steps[Math.min(S.tries.length, S.steps.length - 1)]);
+  // сколько клеток сейчас: попытка k — steps[k] сложности игры, игра кончилась — картинка целиком
+  const target = () => {
+    if (!S || !S.ready) return null;
+    if (done()) return 0;
+    const st = level().steps || [];
+    return st.length ? st[Math.min(S.tries.length, st.length - 1)] : 0;
+  };
   // к новой резкости — в три коротких шага (клетки делятся), без «меньше движения» — сразу
   function draw() {
     const to = target();
@@ -255,9 +283,10 @@
   // ---------- разметка ----------
   function setMsg(text, cls) { msgEl.textContent = text || ''; msgEl.className = 'px-msg' + (cls ? ' ' + cls : ''); }
   const profUrl = (f) => (HANDLE_RE.test(f.handle || '') ? '/profile/' + f.handle : '');
+  // итог для «поделиться»: сложность (кроме «Дефолтного») — после номера, клеток — сколько попыток у сложности
   function shareLines() {
-    const n = S.tries.length;
-    return [S.solved ? `Пиксели №${S.n}: с ${n}-й попытки` : `Пиксели №${S.n}: не угадал`, Array.from({ length: S.max }, (_, i) => (i < n ? '■' : '□')).join('')];
+    const n = S.tries.length, k = lv(), tag = `Пиксели №${S.n}${k !== DEF && diffName(k) ? ' · ' + diffName(k) : ''}`;
+    return [S.solved ? `${tag}: с ${n}-й попытки` : `${tag}: не угадал`, Array.from({ length: level().max }, (_, i) => (i < n ? '■' : '□')).join('')];
   }
   function clock() {
     const el = $('pxNext');
@@ -267,16 +296,33 @@
     const s = Math.floor(left / 1000);
     el.textContent = `Новая картинка через ${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
   }
+  // выбор сложности — над полем ответа, пока игра идёт: до первой попытки открыт, потом закрыт (видно, на какой играешь).
+  // Перерисовывается, только когда что-то поменялось: фокус с клавиатуры остаётся на кнопке
+  let diffKey = '';
+  function paintDiff() {
+    if (!diffEl) return;
+    const k = lv(), lock = !!(S && S.lock), show = !!(S && S.ready && CD && !done());
+    const key = show ? [k, lock].join('|') : '';
+    if (key === diffKey) return;
+    diffKey = key;
+    if (!show) { diffEl.hidden = true; diffEl.innerHTML = ''; return; }
+    const had = diffEl.contains(document.activeElement);
+    diffEl.innerHTML = `<p class="label">Сложность</p>${CD.html(k, lock ? null : DESC, { noScore: true, lock })}${k === 0 ? `<p class="cd-note">${esc(CASUAL_NOTE)}</p>` : ''}`;
+    diffEl.hidden = false;
+    if (had) { const b = diffEl.querySelector(`[data-diff="${k}"]`); if (b) b.focus(); }
+  }
   function paint() {
     if (!S) return;
-    const over = done(), n = S.tries.length;
+    const over = done(), n = S.tries.length, L = level(), k = lv();
     no.textContent = `Картинка дня №${S.n}`;
-    res.textContent = !over ? `Попытка ${n + 1} из ${S.max}` : S.solved ? 'Угадано' : 'Не угадано';
-    cv.setAttribute('aria-label', over && S.answer ? `Обложка: ${S.answer.title}` : 'Обложка крупными пикселями');
-    // клетки попыток: были — мимо, пропуск или верно; текущая — рамкой
-    cells.innerHTML = Array.from({ length: S.max }, (_, i) => {
+    res.textContent = !over ? `Попытка ${n + 1} из ${L.max}` : S.solved ? 'Угадано' : 'Не угадано';
+    cv.setAttribute('aria-label', over && S.answer ? `Обложка: ${titleOf(S.answer)}` : 'Обложка крупными пикселями');
+    paintDiff();
+    // клетки попыток: были — мимо, пропуск или верно; текущая — рамкой. Сколько клеток — у сложности
+    cells.style.setProperty('--n', String(L.max));
+    cells.innerHTML = Array.from({ length: L.max }, (_, i) => {
       const t = S.tries[i];
-      if (i < n) { const k = S.solved && i === n - 1 ? 'good' : t ? 'bad' : 'skip'; return `<li class="${k}">${ICON[k]}</li>`; }
+      if (i < n) { const c = S.solved && i === n - 1 ? 'good' : t ? 'bad' : 'skip'; return `<li class="${c}">${ICON[c]}</li>`; }
       return `<li class="${i === n && !over ? 'now' : ''}">${i + 1}</li>`;
     }).join('');
     game.hidden = over;
@@ -284,38 +330,45 @@
     skipBtn.disabled = busy;
     // попытки: свежие первыми; верный ответ — в итогах
     const shown = S.tries.map((t, i) => ({ t, i })).filter((x) => !(S.solved && x.i === n - 1)).reverse();
-    triesEl.innerHTML = shown.map((x) => (x.t ? `<li>${esc(x.t)}</li>` : '<li class="skip">Пропуск</li>')).join('');
+    // свои ответы — текст человека: перевод их не трогает («Игра» в ответе — не подпись сайта)
+    triesEl.innerHTML = shown.map((x) => (x.t ? `<li translate="no">${esc(x.t)}</li>` : '<li class="skip">Пропуск</li>')).join('');
     triesEl.hidden = !shown.length;
-    // итог
+    // итог: название — на языке сайта, второй строкой — другое; сложность дня
     if (over && S.answer) {
-      const a = S.answer, lines = shareLines();
+      const a = S.answer, lines = shareLines(), other = otherOf(a);
       endEl.innerHTML = `<p class="px-verdict ${S.solved ? 'ok' : 'bad'}">${S.solved ? `Угадал с ${n}-й попытки!` : 'Попытки кончились'}</p>
-        <div class="px-ans"><span class="label">Ответ</span><p class="px-title">${esc(a.title)}</p>${a.en ? `<p class="px-en">${esc(a.en)}</p>` : ''}<p class="px-meta">${esc(a.year)} · ${esc(TYPE[a.type] || '')}</p></div>
+        <div class="px-ans"><span class="label">Ответ</span><p class="px-title" translate="no">${esc(titleOf(a))}</p>${other ? `<p class="px-en" translate="no">${esc(other)}</p>` : ''}<p class="px-meta">${esc(a.year)} · ${esc(TYPE[a.type] || '')}</p></div>
+        ${diffName(k) ? `<p class="px-lvl"><span>Сложность</span> <b>${esc(diffName(k))}</b>${k === 0 ? ' · <span>тренировка, не в рекордах</span>' : ''}</p>` : ''}
         <div class="px-share"><div class="px-share-t">${lines.map((l) => `<div>${esc(l)}</div>`).join('')}</div><button type="button" class="btn ghost small" data-px-copy>Скопировать результат</button><span class="px-copied" id="pxCopied" role="status"></span></div>
         <p class="px-next" id="pxNext"></p>`;
       endEl.hidden = false;
       clock();
     } else { endEl.hidden = true; endEl.innerHTML = ''; }
     guestEl.hidden = !S.guest;
-    // рекорды — у вошедшего
+    // рекорды — у вошедшего, без «Казуального»: сегодняшняя полоска отмечена, только если день в них попал
     const st = S.stats;
     if (st && st.played) {
-      const max = Math.max(1, ...st.dist), mine = S.solved ? n : 0;
+      const max = Math.max(1, ...st.dist), mine = S.solved && k !== 0 ? n : 0;
       statsEl.innerHTML = `<h3 class="label">Твои рекорды</h3>
         <div class="px-stats">${[[st.played, 'Сыграно'], [st.won, 'Угадано'], [st.streak, 'Серия'], [st.best, 'Лучшая серия']].map(([v, l]) => `<div class="px-stat"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
         <div class="px-dist" role="img" aria-label="С какой попытки угадано">${st.dist.map((v, i) => `<div><span>${i + 1}</span><i class="${mine === i + 1 ? 'me' : ''}" style="width:${Math.max(8, Math.round((v / max) * 100))}%">${v}</i></div>`).join('')}</div>`;
       statsEl.hidden = false;
     } else { statsEl.hidden = true; statsEl.innerHTML = ''; }
+    // друзья, которые сегодня доиграли: сложность и попытки из попыток своей сложности
     const fr = S.friends || [];
     if (fr.length) {
       frEl.innerHTML = `<h3 class="label">Друзья сегодня</h3><ul>${fr.map((f) => {
-        const u = profUrl(f), name = u ? `<a href="${esc(u)}">${esc(f.name)}</a>` : `<span>${esc(f.name)}</span>`;
-        return `<li>${name}<b>${f.solved ? `${f.tries}/${S.max}` : 'X'}</b></li>`;
+        const u = profUrl(f), name = u ? `<a href="${esc(u)}" translate="no">${esc(f.name)}</a>` : `<span translate="no">${esc(f.name)}</span>`;
+        const fl = Number.isInteger(f.diff) ? f.diff : DEF, fm = level(fl).max;
+        return `<li>${name}<span class="px-fl">${esc(diffName(fl))}</span><b>${f.solved ? `${f.tries}/${fm}` : 'X'}</b></li>`;
       }).join('')}</ul>`;
       frEl.hidden = false;
     } else { frEl.hidden = true; frEl.innerHTML = ''; }
     clearInterval(clockT);
-    if (over) clockT = setInterval(() => { clock(); if (S && S.next - (Date.now() + skew) <= 0) { clearInterval(clockT); setTimeout(load, 1500); } }, 1000);
+    if (over) clockT = setInterval(clock, 1000);
+    // полночь по Киеву: новая картинка — и посреди игры (вчерашнюю уже не засчитают), и после неё
+    clearTimeout(dayT);
+    if (S.next) dayT = setTimeout(() => load('day'), Math.max(1000, Math.min(2 ** 31 - 1, S.next - (Date.now() + skew) + 1500)));
   }
 
   const snd = (n, p) => { if (window.CasualSound) window.CasualSound.play(n, p); }; // звуки — /games/sound.js
@@ -328,9 +381,12 @@
     closeSug();
     busy = true;
     paint();
-    const body = { day: S.day, at: S.tries.length, ...(skip ? { skip: true } : { guess: g }), ...(S.guest ? { prev: S.tries } : {}) };
+    // diff — сложность: для первой попытки дня — выбранная, дальше сервер (и гость — этот браузер) держит записанную
+    const body = { day: S.day, at: S.tries.length, diff: lv(), ...(skip ? { skip: true } : { guess: g }), ...(S.guest ? { prev: S.tries } : {}) };
+    const my = loadN;
     try {
       const d = await api('POST', '/games/pixel/guess', body);
+      if (my !== loadN) { busy = false; paint(); return; } // пока ждали, игру перечитали (новый день, вход) — этот ответ уже не про неё
       S = d;
       if (S.guest) guestSave();
       if (d.right != null) snd(S.solved && d.right ? 'win' : done() ? 'lose' : skip ? 'skip' : 'bad');
@@ -339,8 +395,11 @@
       else setMsg('');
       if (d.right != null) inp.value = '';
     } catch (e) {
+      busy = false;
+      if (e.auth) { paint(); return; } // вошёл или вышел, пока ждали: игру перечитает authChanged
+      // наступил новый день (вкладка со вчерашней картинкой): сразу новая картинка и строка об этом
+      if (e.status === 409) { load('day'); return; }
       setMsg(e.message, 'err');
-      if (e.status === 409) { busy = false; load(); return; }
     }
     busy = false;
     paint();
@@ -364,7 +423,8 @@
   });
 
   // ---------- подсказки при вводе: все названия, по любому написанию ----------
-  const labelOf = (it) => (lang() === 'en' ? [it.en || it.a, ''] : [it.a, it.en]);
+  // по-английски и по-украински — английское название (как в «Хронологии»), по-русски — русское и под ним английское
+  const labelOf = (it) => (lang() !== 'ru' ? [it.en || it.a, ''] : [it.a, it.en]);
   function suggest(q) {
     const k = nrm(q);
     if (k.length < 2) return [];
@@ -383,7 +443,7 @@
     sugIdx = -1;
     inp.removeAttribute('aria-activedescendant');
     if (!sugList.length) { closeSug(); return; }
-    sug.innerHTML = sugList.map((it, i) => { const [main, sub] = labelOf(it); return `<li role="option" id="pxOpt${i}" aria-selected="false"><b>${esc(main)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</li>`; }).join('');
+    sug.innerHTML = sugList.map((it, i) => { const [main, sub] = labelOf(it); return `<li role="option" id="pxOpt${i}" aria-selected="false" translate="no"><b>${esc(main)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</li>`; }).join('');
     sug.hidden = false;
     inp.setAttribute('aria-expanded', 'true');
   }
@@ -428,13 +488,35 @@
     setTimeout(() => document.documentElement.classList.remove('intro'), 1400);
   })();
 
+  // сложность: до первой попытки — любая (первая картинка у всех одна, перерисовывать нечего, меняются клетки попыток);
+  // запоминается для этой игры в браузере
+  if (diffEl) diffEl.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-diff]');
+    if (!b || b.disabled || busy || !S || S.lock || done()) return;
+    const k = +b.dataset.diff;
+    if (!Number.isInteger(k) || k === cur) return;
+    cur = k;
+    if (CD) CD.set('pixel', k);
+    snd('tap');
+    paint();
+    draw();
+  });
+
   // вход и выход — в этой вкладке (friends.js) или в соседней: перечитать игру под новый аккаунт
   let who = token();
   const authChanged = () => { const t = token(); if (t === who) return; who = t; load(); };
-  addEventListener('storage', (e) => { if (e.key === 'casualhub.tokens.v1' || e.key === 'ocenshik.user.v1') authChanged(); });
+  addEventListener('storage', (e) => {
+    if (e.key === 'casualhub.tokens.v1' || e.key === 'ocenshik.user.v1') authChanged();
+    // гость сыграл в соседней вкладке: здесь — то же, иначе следующая попытка отсюда затёрла бы ту (те же попытки — не перечитываем)
+    else if (e.key === GUEST && S && S.guest && !busy) {
+      let v = null;
+      try { v = JSON.parse(e.newValue || 'null'); } catch (x) {}
+      if (!(v && v.day === S.day && JSON.stringify(v.tries) === JSON.stringify(S.tries))) load();
+    }
+  });
   document.addEventListener('casualhub:auth', authChanged);
   // вкладка пролежала до следующего дня — новая картинка
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S && S.next && Date.now() + skew > S.next) load(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S && S.next && Date.now() + skew > S.next) load('day'); });
   api('GET', '/games/pixel/names').then((d) => { names = Array.isArray(d.items) ? d.items : []; }, () => {});
   load();
 })();

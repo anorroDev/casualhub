@@ -271,6 +271,9 @@ svg { flex: none; }
 .cg-o-note a, .cg-o-status a { color: var(--accent); font-weight: 600; }
 .cg-hint { font-size: 12.5px; line-height: 1.4; color: var(--ink-3); text-align: center; text-wrap: pretty; }
 .cg-hint-touch { display: none; }
+/* под полем — сложность (кнопки и их стили — /games/diff.js): до игры выбирается, во время игры видна выбранная */
+.cg-diffbox { display: grid; gap: 2px; min-width: 0; }
+.cg-diffbox .cd-diff { margin: 2px 0 0; }
 @media (pointer: coarse) { .cg-hint-keys { display: none; } .cg-hint-touch { display: block; } }
 
 /* справа: рекорды, лучшие сегодня, что ловить */
@@ -325,7 +328,9 @@ svg { flex: none; }
 .cu-pow { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; font-size: 13px; font-weight: 700; color: var(--accent); }
 .cu-pow:empty { display: none; }
 .cg-frame.playing canvas { cursor: crosshair; }
-@media (max-width: 560px) { .cu-hud { flex-wrap: wrap; row-gap: 6px; } }
+/* на узком экране — в два ряда: счёт, рекорд и волна, под ними корм и пауза. Два класса — иначе общее .cg-hud { flex-wrap:
+   nowrap } ниже перебивало это правило, и на 320 px пауза уезжала за край */
+@media (max-width: 560px) { .cg-hud.cu-hud { flex-wrap: wrap; row-gap: 6px; } }
 
 @media (max-width: 560px) {
   :root { --pad: 16px; }
@@ -343,7 +348,7 @@ svg { flex: none; }
   .cg-lives { gap: 3px; }
   .cg-lives svg { width: 14px; height: auto; }
   .cg-pause { width: 36px; height: 36px; }
-  .cg-hint { padding: 0 6px; }
+  .cg-hint, .cg-diffbox { padding: 0 6px; }
   .ml-text, .wn-text { display: none; }
   #opinionLink, #whatsNewBtn { width: 36px; padding: 0; }
   #githubLink { display: none; }
@@ -429,6 +434,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
           <div class="cg-over" id="cuOver"><div class="cg-card"><p class="cg-o-text">Загружаю…</p></div></div>
         </div>
       </div>
+      <div class="cg-diffbox" id="cuDiff" hidden></div>
       <p class="cg-hint cg-hint-keys">Целься мышью, жми или держи кнопку — стрелять. Или ← → — прицел, пробел — огонь. P — пауза</p>
       <p class="cg-hint cg-hint-touch">Коснись поля там, куда стрелять; держи палец — стреляет очередью</p>
     </section>
@@ -470,6 +476,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
 <script src="/games/pix.js"></script>
 <script src="/games/cukes/rules.js"></script>
 <script src="/games/sound.js"></script>
+<script src="/games/diff.js"></script>
 <script src="/games/cukes/app.js"></script>
 </body>
 </html>

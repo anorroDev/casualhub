@@ -2,14 +2,20 @@
    levels.js, сервер — functions/_lib/game-logic.js, пиксельный набор — /games/pix.js). Игрок выбирает вещь из запаса
    (огурец, коробка, клубок, рыбка) и ставит её на пустой пол, поставленную — убирает нажатием; «Пустить Васяна» —
    прогон в движке, а на поле — по ходу: шаги, развороты, толчки, мостики, скольжение. Не вышло — видно, где он ходил
-   (следы), после трёх неудач открывается подсказка (вещи решения по одной; к задаче дня её присылает сервер и только
-   вошедшему — решений задач дня в коде страницы нет). Вышло — звёзды (вещей не больше par — три).
+   (следы), после нескольких неудач открывается подсказка (сколько их нужно — по сложности; вещи решения по одной; к
+   задаче дня её присылает сервер и только вошедшему — решений задач дня в коде страницы нет). Вышло — звёзды (вещей
+   не больше par — три).
    Вкладки: «Задача дня» (одна на всех, номер — с LAUNCH; каждая попытка уходит на сервер, он прогоняет её сам; время —
    с первого открытия задачи сегодня) и «Уровни» (кампания по порядку: следующий открывается, когда пройден предыдущий;
    звёзды — с сервера и из этого браузера, casualhub.logic.v1). Управление и с клавиатуры: стрелки — по клеткам, Enter
-   или пробел — поставить или убрать, 1–4 — выбрать вещь, R — пустить. Слов на холсте нет. */
+   или пробел — поставить или убрать, 1–4 — выбрать вещь, R — пустить. Слов на холсте нет.
+   Сложность (/games/diff.js, выбор помнится; правила — LV.DIFF в levels.js): когда открывается подсказка и сколько в ней
+   вещей, остаются ли следы, сколько попыток у задачи дня. У задачи дня сложность закрывается с первой попытки (сервер
+   помнит её, у гостя — этот браузер), у уровней — меняется когда угодно. Попытка задачи дня тратится, как только Васян
+   пошёл: «Стоп» тогда не отменяет её, а сразу показывает итог (иначе путь можно было бы подсмотреть без попытки). */
 (() => {
   const U = window.CasualUtil || {}, E = window.CasualLogicEngine, LV = window.CasualLogicLevels, X = window.CasualPix;
+  const CD = window.CasualDiff || null; // без /games/diff.js — «Дефолтный», выбора нет
   const $ = (id) => document.getElementById(id);
   const cv = $('lgCanvas'), frame = $('lgFrame'), box = $('lgBox'), over = $('lgOver');
   if (!cv || !E || !LV || !X) return;
@@ -19,7 +25,7 @@
   let calm = motion.matches;
   if (motion.addEventListener) motion.addEventListener('change', (e) => { calm = e.matches; });
   const snd = (n, p) => { if (window.CasualSound) window.CasualSound.play(n, p); };
-  const KEY = 'casualhub.logic.v1'; // { stars: { id: 0–3 }, day: { [день]: { at, tries } } }
+  const KEY = 'casualhub.logic.v1'; // { stars: { id: 0–3 }, day: { [день]: { at, tries, solved?, diff? } } } (solved и diff — у гостя)
   const store = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } })();
   store.stars = store.stars || {}; store.day = store.day || {};
   const keep = () => { try { const days = Object.keys(store.day).sort().slice(-7); store.day = Object.fromEntries(days.map((d) => [d, store.day[d]])); localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
@@ -65,14 +71,45 @@
   };
 
   // ---------- состояние ----------
-  const g = { tab: 'day', level: null, p: null, place: [], sel: '', run: null, cursor: -1, trail: [], hint: -1, fails: {}, speed: 1, day: null, dayN: 0, levels: {}, guestTries: 0 };
+  // diff — выбранная сложность (для уровней и для задачи дня до первой попытки); pend — сложность задачи дня, отправленная
+  // с первой попыткой, пока сервер не ответил; srv — день сервера при этом дне устройства (часы устройства могут врать)
+  const g = { tab: 'day', level: null, p: null, place: [], sel: '', run: null, cursor: -1, trail: [], hint: -1, fails: {}, speed: 1, day: null, dayN: 0, levels: {}, guestTries: 0,
+    diff: CD ? CD.get('logic') : 1, pend: null, srv: null };
   const today = () => X.kyivDay();
   const dayNumber = (day) => Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(LV.LAUNCH + 'T00:00:00Z')) / 864e5) + 1;
-  const dayPuzzle = () => { const n = dayNumber(today()), L = LV.DAILY; return { n, level: L[(((n - 1) % L.length) + L.length) % L.length] }; };
+  const dayPuzzle = (day = today()) => { const n = dayNumber(day), L = LV.DAILY; return { n, level: L[(((n - 1) % L.length) + L.length) % L.length] }; };
   const starsOf = (n, par) => (n <= par ? 3 : n === par + 1 ? 2 : 1);
   const starsHTML = (k, max = 3) => Array.from({ length: max }, (_, i) => `<i class="${i < k ? 'on' : ''}"></i>`).join('');
   const bestStars = (id) => Math.max(+store.stars[id] || 0, +g.levels[id] || 0);
   const unlocked = (idx) => idx === 0 || bestStars(LV.LEVELS[idx - 1].id) > 0;
+
+  // задача дня с сервера — только если она про тот день, что открыт на странице (после полуночи там уже другой)
+  const dayState = () => (g.day && g.day.day === g.dayKey ? g.day : null);
+  const dayMine = () => { const d = dayState(); return d && d.mine ? d.mine : null; };
+  const dayLocal = () => store.day[g.dayKey] || null;
+  // сложность задачи дня закрывается с первой попытки: у вошедшего её помнит сервер (пока он не ответил — отправленная),
+  // у гостя — этот браузер. null — попыток ещё не было, сложность можно выбрать
+  function dayLock() {
+    if (X.token()) {
+      const m = dayMine();
+      if (m && m.tries > 0) return Number.isInteger(m.diff) ? m.diff : 1;
+      return g.pend && g.pend.day === g.dayKey ? g.pend.diff : null;
+    }
+    const st = dayLocal();
+    return st && st.tries > 0 ? (Number.isInteger(st.diff) ? st.diff : 1) : null;
+  }
+  const dayDiff = () => { const k = dayLock(); return k != null ? k : g.diff; };
+  const curDiff = () => (g.tab === 'day' ? dayDiff() : g.diff);
+  const rules = () => LV.DIFF[curDiff()] || LV.DIFF[1];
+  const daySolved = () => { if (X.token()) { const m = dayMine(); return !!(m && m.solved); } const st = dayLocal(); return !!(st && st.solved); };
+  // попытки задачи дня кончились («Хардкорщик»): у вошедшего — по ответу сервера, у гостя — по этому браузеру
+  function dayOut() {
+    const D = LV.DIFF[dayDiff()];
+    if (!D || !D.tries) return false;
+    if (X.token()) { const m = dayMine(); return !!(m && !m.solved && (m.out || m.tries >= D.tries)); }
+    const st = dayLocal();
+    return !!(st && !st.solved && (st.tries || 0) >= D.tries);
+  }
 
   function setLevel(L) {
     g.level = L; g.p = E.parse(L); g.place = []; g.run = null; g.after = null; g.trail = []; g.hint = -1; g.cursor = -1;
@@ -81,17 +118,23 @@
     over.hidden = true;
     msg('');
     fit();
-    paintTop(); paintInv(); paintSide();
+    paintTop(); paintInv(); paintSide(); // paintSide рисует и выбор сложности
     draw();
   }
-  function openDay() {
+  // задача дня: день — по часам устройства, а у вошедшего — по серверу, пока на устройстве тот же день, что был при его
+  // ответе (часы устройства спешат или отстают — иначе задача была бы не та, и попытки сервер отклонял бы)
+  function openDay(day) {
     g.tab = 'day';
-    const { n, level } = dayPuzzle();
-    g.dayN = n; g.dayKey = today();
+    const local = today();
+    const key = day || (g.srv && g.srv.local === local && X.token() ? g.srv.day : local);
+    const { n, level } = dayPuzzle(key);
+    g.dayN = n; g.dayKey = key;
     const st = store.day[g.dayKey] || (store.day[g.dayKey] = { at: Date.now(), tries: 0 });
     keep();
     g.guestTries = st.tries || 0;
     setLevel(level);
+    // ответ сервера — про другой день (страница пережила полночь): спросить заново
+    if (X.token() && g.day && g.day.day !== g.dayKey) loadDay();
   }
   function openLevel(idx) {
     if (!unlocked(idx)) return;
@@ -106,9 +149,9 @@
     $('lgTabLv').setAttribute('aria-selected', String(g.tab === 'lv'));
     if (g.tab === 'day') {
       nameEl.innerHTML = `<span>Задача №${g.dayN}</span>`;
-      const solved = g.day && g.day.mine && g.day.mine.solved;
-      starsEl.innerHTML = solved ? starsHTML(starsOf(g.day.mine.items, g.level.par)) : '';
-      starsEl.setAttribute('aria-label', solved ? 'Решено' : '');
+      const m = dayMine(), solved = !!(m && m.solved);
+      starsEl.innerHTML = solved ? starsHTML(starsOf(m.items, g.level.par)) : '';
+      if (solved) starsEl.setAttribute('aria-label', 'Решено'); else starsEl.removeAttribute('aria-label');
     } else {
       const L = g.level, s = bestStars(L.id);
       nameEl.innerHTML = `<span>${g.lvIdx + 1}.</span> <span>${esc(L.name)}</span>`;
@@ -117,9 +160,14 @@
     }
   }
   const left = (k) => ((g.level.items || {})[k] || 0) - g.place.filter((q) => q.k === k).length;
-  // решение для подсказки: у уровня кампании — своё (levels.js); у задачи дня решения на странице нет — его присылает сервер
-  // (g.day.hint) после трёх неудачных попыток вошедшего, и только для той задачи, что открыта на странице
-  const hintSol = () => (g.tab === 'day' ? (g.day && g.day.day === g.dayKey && g.day.hint) || [] : g.level.sol || []);
+  // решение для подсказки: у уровня кампании — своё (levels.js; на «Сложном» — только первая вещь); у задачи дня решения
+  // на странице нет — его (или его часть) присылает сервер (g.day.hint), когда неудач столько, сколько велит сложность,
+  // и только для той задачи, что открыта на странице
+  function hintSol() {
+    if (g.tab === 'day') { const d = dayState(); return (d && d.hint) || []; }
+    const D = rules(), s = g.level.sol || [];
+    return D.items ? s.slice(0, D.items) : s;
+  }
   function paintInv() {
     const ks = Object.keys(g.level.items || {}).filter((k) => g.level.items[k] > 0);
     inv.innerHTML = ks.length ? ks.map((k, i) => `<button type="button" data-k="${k}" aria-pressed="${g.sel === k}" title="${esc(KINDS[k])}: клавиша ${i + 1}" aria-label="${esc(KINDS[k])}: осталось ${left(k)}"><span class="ic">${iconOf(k, 2)}</span><span>${esc(KINDS[k])}</span><b>${left(k)}</b></button>`).join('')
@@ -127,29 +175,73 @@
     const busy = !!g.run;
     inv.querySelectorAll('button').forEach((x) => { x.disabled = busy; });
     clearBtn.disabled = busy || !g.place.length;
-    runBtn.textContent = busy ? 'Стоп' : 'Пустить Васяна';
-    // у уровня кампании — после трёх неудач здесь; у задачи дня подсказку присылает сервер, когда неудач уже три
-    const fails = g.fails[g.level.id] || 0;
-    hintBtn.hidden = !(hintSol().length && (g.tab === 'day' || fails >= 3));
+    // у задачи дня попытка уже потрачена, пока Васян идёт: кнопка не отменяет её, а сразу показывает итог
+    runBtn.textContent = busy ? (g.run.save ? 'Сразу итог' : 'Стоп') : 'Пустить Васяна';
+    // у уровня кампании — после стольких неудач здесь, сколько велит сложность (на «Жестоком» и «Хардкорщике» — никогда);
+    // у задачи дня подсказку присылает сервер, когда неудач уже достаточно
+    const D = rules(), fails = g.fails[g.level.id] || 0;
+    hintBtn.hidden = !(hintSol().length && (g.tab === 'day' || (D.hint > 0 && fails >= D.hint)));
     hintBtn.disabled = busy;
     speedBtn.textContent = g.speed + '×';
+    paintDiffLock();
   }
   function msg(text, kind) { msgEl.textContent = text || ''; msgEl.className = 'lg-msg' + (kind ? ' ' + kind : ''); }
+  const dname = (i) => (CD ? CD.name(i) : '');
   function paintSide() {
-    // задача дня
-    const d = g.day, t = X.token(), dayEl = $('lgDay');
+    // задача дня (с сервера — только про открытый день; у гостя — этот браузер)
+    const d = dayState(), t = X.token(), dayEl = $('lgDay');
     const mine = d && d.mine;
-    const tries = mine ? mine.tries : g.guestTries;
-    dayEl.innerHTML = `<span><span>Задача №${g.dayN || dayPuzzle().n}</span> · <span>${mine && mine.solved ? 'решена' : 'не решена'}</span></span><span><span>Попыток:</span> <b>${tries}</b>${mine && mine.solved ? ` · <span>вещей:</span> <b>${mine.items}</b> · <span>время:</span> <b>${X.mmss(mine.ms / 1000)}</b>` : ''}</span>`;
+    const tries = mine ? mine.tries : g.guestTries, solved = daySolved();
+    const D = LV.DIFF[dayDiff()], lock = dayLock();
+    // на «Хардкорщике» попыток — «1 из 3»; сложность — когда уже выбрана первой попыткой
+    const triesTxt = D && D.tries ? `<b>${tries} из ${D.tries}</b>` : `<b>${tries}</b>`;
+    dayEl.innerHTML = `<span><span>Задача №${g.dayN || dayPuzzle().n}</span> · <span>${solved ? 'решена' : 'не решена'}</span>${CD && lock != null ? ` · <span>${esc(dname(lock))}</span>` : ''}</span><span><span>Попыток:</span> ${triesTxt}${mine && mine.solved ? ` · <span>вещей:</span> <b>${mine.items}</b> · <span>время:</span> <b>${X.mmss(mine.ms / 1000)}</b>` : ''}</span>${dayOut() ? '<span class="lg-out">Попытки кончились — новая задача завтра</span>' : ''}`;
     $('lgGuest').hidden = !!t;
     const list = (d && d.board) || [];
     const boardEl = $('lgBoard');
-    boardEl.innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}<small>${x.solved ? `<span>решил с ${x.tries}-й попытки</span> · ${X.mmss(x.ms / 1000)}` : `<span>пока не решил, попыток: ${x.tries}</span>`}</small></span><b class="pts">${x.solved ? '✓' : '·'}</b></li>`).join('');
+    // у каждого — сложность, на которой он решал («Казуальный» в список не попадает)
+    boardEl.innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}<small>${x.solved ? `<span>решил с ${x.tries}-й попытки</span> · ${X.mmss(x.ms / 1000)}` : `<span>пока не решил, попыток: ${x.tries}</span>`}${CD ? ` · <span>${esc(dname(Number.isInteger(x.diff) ? x.diff : 1))}</span>` : ''}</small></span><b class="pts">${x.solved ? '✓' : '·'}</b></li>`).join('');
     boardEl.hidden = !list.length;
-    $('lgNoFriends').hidden = !t || !d || !!d.friends;
+    $('lgNoFriends').hidden = !t || !g.day || !!g.day.friends;
     // уровни
     $('lgLevels').innerHTML = LV.LEVELS.map((L, i) => `<button type="button" class="lg-lv" data-lv="${i}"${unlocked(i) ? '' : ' disabled'}${g.tab === 'lv' && g.lvIdx === i ? ' aria-current="true"' : ''} title="${esc(L.name)}"><b>${i + 1}</b><span class="lg-stars">${starsHTML(bestStars(L.id))}</span></button>`).join('');
+    paintDiff();
   }
+
+  // ---------- сложность ----------
+  // описания уровней — по LV.DIFF (сверяет tests/game-logic.test.mjs)
+  const DESC = ['Подсказка — после первой неудачи', 'Подсказка — после трёх неудач', 'Подсказка — одна вещь и только после пяти неудач',
+    'Ни подсказки, ни следов после неудачи', 'Ни подсказки, ни следов, а у задачи дня — три попытки'];
+  const diffEl = $('lgDiff'), diffBox = $('lgDiffBox');
+  // выбор: у задачи дня после первой попытки — закрыт (видна только своя), у уровней — открыт
+  function paintDiff() {
+    if (!CD || !diffEl || !diffBox) { if (diffEl) diffEl.hidden = true; return; }
+    const cur = curDiff(), lock = g.tab === 'day' && dayLock() != null;
+    $('lgDiffName').textContent = CD.name(cur);
+    $('lgDiffDesc').textContent = DESC[cur] || '';
+    const a = document.activeElement, back = a && diffBox.contains(a) && a.dataset.diff != null ? a.dataset.diff : null;
+    diffBox.innerHTML = CD.html(cur, DESC, { noScore: true, lock }) + CD.note(cur)
+      + (lock ? '<p class="cd-note">Сложность задачи дня выбирается до первой попытки — до завтра она не меняется</p>' : '');
+    paintDiffLock();
+    if (back != null) { const f = diffBox.querySelector(`[data-diff="${back}"]`); if (f && !f.disabled) f.focus({ preventScroll: true }); }
+  }
+  // пока Васян идёт, сложность не меняется
+  function paintDiffLock() {
+    if (!diffBox) return;
+    const lock = g.tab === 'day' && dayLock() != null, cur = curDiff();
+    diffBox.querySelectorAll('[data-diff]').forEach((b) => { b.disabled = !!g.run || (lock && +b.dataset.diff !== cur); });
+  }
+  if (diffBox) diffBox.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-diff]');
+    if (!b || b.disabled || g.run || !CD) return;
+    if (g.tab === 'day' && dayLock() != null) return;
+    g.diff = +b.dataset.diff; CD.set('logic', g.diff);
+    // без следов или подсказки на новой сложности — прежних следов и мигающей клетки тоже нет
+    if (!rules().trail) g.trail = [];
+    if (!rules().hint) g.hint = -1;
+    snd('tap');
+    paintInv(); paintSide(); draw(); // paintSide рисует и выбор сложности
+  });
 
   // ---------- поле ----------
   const cellAt = (e) => { const r = cv.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / (r.width || 1) * g.p.w), y = Math.floor((e.clientY - r.top) / (r.height || 1) * g.p.h); return x >= 0 && y >= 0 && x < g.p.w && y < g.p.h ? y * g.p.w + x : -1; };
@@ -203,20 +295,33 @@
   runBtn.addEventListener('click', () => (g.run ? stop() : run()));
   function run() {
     if (g.run || !g.level) return;
+    const day = g.tab === 'day';
+    // «Хардкорщик»: попытки задачи дня кончились — до завтра она закрыта
+    if (day && dayOut()) { msg('Попытки задачи дня кончились. Завтра будет новая', 'bad'); snd('bad', 1.4); return; }
     const res = E.simulate(g.level, g.place);
     if (res.why === 'bad') { msg(res.error, 'bad'); return; }
-    // живой мир для показа: что съедено, где коробки, какие клетки стали мостиком
+    // живой мир для показа: что съедено, где коробки, какие клетки стали мостиком; diff — сложность этого прогона
     const p = g.p;
     g.run = { res, k: 0, t: 0, from: p.start.i, d: p.start.d, food: new Set(p.food), fish: new Set([...p.fish, ...g.place.filter((q) => q.k === 'r').map((q) => q.i)]),
-      boxes: new Set([...p.boxes, ...g.place.filter((q) => q.k === 'X').map((q) => q.i)]), sunk: new Set(), ev: '', trail: [p.start.i], hearts: 0 };
+      boxes: new Set([...p.boxes, ...g.place.filter((q) => q.k === 'X').map((q) => q.i)]), sunk: new Set(), ev: '', trail: [p.start.i], hearts: 0, diff: curDiff(), n: g.place.length };
+    // попытка задачи дня тратится сразу, как только Васян пошёл: «Стоп» её уже не отменит (итог известен с первого шага —
+    // иначе путь можно было бы подсмотреть и остановить без попытки)
+    if (day) g.run.save = sendDay(res.ok, g.place.slice(), g.run.diff);
     g.trail = []; g.hint = -1; g.cursor = -1; g.after = null;
     over.hidden = true;
     msg('');
     snd('tap');
     paintInv();
+    if (day) paintSide(); // попытки и закрытая сложность — сразу
     loop.run(60);
   }
-  function stop() { if (!g.run) return; g.run = null; msg('Остановил. Переставь вещи и пусти снова'); paintInv(); draw(); }
+  // уровень — остановить; задача дня — попытка уже ушла: сразу итог (дойти до конца без показа)
+  function stop() {
+    const r = g.run;
+    if (!r) return;
+    if (r.save) { r.quiet = true; while (g.run === r) apply(r); return; }
+    g.run = null; msg('Остановил. Переставь вещи и пусти снова'); paintInv(); draw();
+  }
   const STEP = 0.24;
   function tick(dt) {
     const r = g.run;
@@ -229,10 +334,11 @@
   function apply(r) {
     const f = r.res.frames[r.k];
     if (!f) { finish(r); return; }
-    if (f.push) { r.boxes.delete(f.push.from); if (f.push.sink) { r.sunk.add(f.push.to); snd('skip', 0.8); } else r.boxes.add(f.push.to); }
-    if (f.eat === 'food') { r.food.delete(f.i); snd('coin'); }
-    if (f.eat === 'fish') { r.fish.delete(f.i); snd('coin', 1.2); }
-    if (f.ev === 'scare') snd('bad', 1.3);
+    const s = r.quiet ? () => {} : snd;
+    if (f.push) { r.boxes.delete(f.push.from); if (f.push.sink) { r.sunk.add(f.push.to); s('skip', 0.8); } else r.boxes.add(f.push.to); }
+    if (f.eat === 'food') { r.food.delete(f.i); s('coin'); }
+    if (f.eat === 'fish') { r.fish.delete(f.i); s('coin', 1.2); }
+    if (f.ev === 'scare') s('bad', 1.3);
     r.from = r.k ? r.res.frames[r.k - 1].i : g.p.start.i;
     r.ev = f.ev;
     r.trail.push(f.i);
@@ -241,12 +347,13 @@
   }
   async function finish(r) {
     if (g.run !== r) return;
-    const ok = r.res.ok, L = g.level, n = g.place.length;
+    const ok = r.res.ok, L = g.level, n = r.n, D = LV.DIFF[r.diff] || LV.DIFF[1];
     g.run = null; g.after = r;
     if (!ok) {
-      g.trail = r.trail;
+      // следы — только если сложность их оставляет
+      g.trail = D.trail ? r.trail : [];
       g.fails[L.id] = (g.fails[L.id] || 0) + 1;
-      msg(r.res.why === 'loop' ? 'Васян ходит по кругу — до лежанки так не дойти. Следы показывают, где он был' : 'Васян устал бродить — переставь вещи', 'bad');
+      msg(r.res.why === 'loop' ? (D.trail ? 'Васян ходит по кругу — до лежанки так не дойти. Следы показывают, где он был' : 'Васян ходит по кругу — до лежанки так не дойти') : 'Васян устал бродить — переставь вещи', 'bad');
       snd('lose');
     } else {
       snd('win');
@@ -254,47 +361,63 @@
     }
     paintInv();
     const cur = () => g.after === r; // всё ещё этот прогон на экране: не переставляли вещи, не пускали снова, не ушли на другой уровень
-    if (g.tab === 'day') await saveDay(ok, n, cur);
-    else if (ok) await saveLevel(n, cur);
+    if (r.save) await showDay(r, ok, n, cur);
+    else if (ok) await saveLevel(n, cur, r.diff);
     paintTop(); paintSide(); paintInv(); // paintInv — после ответа: с ним может прийти подсказка к задаче дня
     if (g.run) return;
     draw();
     loop.run(20);
   }
-  async function saveDay(ok, n, cur) {
+  // попытка задачи дня: в этом браузере (у гостя — всё, что есть) и, у вошедшего, на сервер. Ответ — { d } (состояние с
+  // сервера), { err } или null (гость; или пока шёл запрос, вошли под другим аккаунтом)
+  function sendDay(ok, place, diff) {
     const day = g.dayKey || today();
     const st = store.day[day] || (store.day[day] = { at: Date.now(), tries: 0 });
-    if (!(g.day && g.day.mine && g.day.mine.solved)) { st.tries = (st.tries || 0) + 1; g.guestTries = st.tries; }
+    if (!daySolved()) {
+      st.tries = (st.tries || 0) + 1; g.guestTries = st.tries;
+      if (st.tries === 1 || !Number.isInteger(st.diff)) st.diff = diff;
+      if (ok) st.solved = 1;
+    }
     keep();
-    const stars = starsOf(n, g.level.par);
-    if (ok) showWin(stars, 'day');
     const t = X.token();
-    if (!t) { if (ok) msg('Решено! Войди, чтобы решение сохранилось и пошло в список друзей', 'good'); return; }
-    try {
-      const d = await X.api('POST', '/games/logic/try', { day, place: g.place.slice(), ms: Math.max(0, Date.now() - (st.at || Date.now())) });
-      if (X.token() !== t) return; // пока шёл запрос, вошли под другим аккаунтом — ответ не его
-      g.day = d; g.levels = d.levels || g.levels;
-      if (ok && cur()) msg(d.already ? 'Решено (засчитана первая победа сегодня)' : `Решено с ${d.mine.tries}-й попытки${d.xp ? ` · +${d.xp} опыта` : ''}`, 'good');
-    } catch (e) { if (cur()) msg(e.message, 'bad'); }
+    if (!t) return Promise.resolve(null);
+    if (!(dayMine() && dayMine().tries > 0)) g.pend = { day, diff };
+    return X.api('POST', '/games/logic/try', { day, place, ms: Math.max(0, Date.now() - (st.at || Date.now())), diff })
+      .then((d) => (X.token() !== t ? null : (gotDay(d), { d })), (e) => {
+        // задача дня сменилась (полночь, часы устройства) или попытки кончились — спросить сервер, что сейчас
+        if (e.status === 409 && X.token() === t) loadDay();
+        return { err: e };
+      });
   }
-  async function saveLevel(n, cur) {
+  async function showDay(r, ok, n, cur) {
+    if (ok) showWin(starsOf(n, g.level.par), 'day', r.diff);
+    const res = await r.save;
+    if (!X.token()) { if (ok && cur()) msg('Решено! Войди, чтобы решение сохранилось и пошло в список друзей', 'good'); return; }
+    if (!res || !cur()) return;
+    if (res.err) { msg(res.err.message, 'bad'); return; }
+    const d = res.d;
+    if (ok) msg(d.already ? 'Решено (засчитана первая победа сегодня)' : `Решено с ${d.mine.tries}-й попытки${d.xp ? ` · +${d.xp} опыта` : ''}`, 'good');
+  }
+  async function saveLevel(n, cur, diff) {
     const L = g.level, stars = starsOf(n, L.par);
     store.stars[L.id] = Math.max(+store.stars[L.id] || 0, stars);
     keep();
-    showWin(stars, 'lv');
+    showWin(stars, 'lv', diff);
     const t = X.token();
     if (!t) return;
     try {
-      const d = await X.api('POST', '/games/logic/level', { id: L.id, place: g.place.slice() });
+      const d = await X.api('POST', '/games/logic/level', { id: L.id, place: g.place.slice(), diff });
       if (X.token() !== t) return;
-      g.levels = d.levels || g.levels; g.day = d;
+      gotDay(d);
       if (d.xp && cur()) msg(`Уровень пройден · +${d.xp} опыта`, 'good');
     } catch (e) { if (cur()) msg(e.message, 'bad'); }
   }
-  function showWin(stars, kind) {
+  // итог: звёзды, сложность; у «Казуального» — что это тренировка
+  function showWin(stars, kind, diff) {
     const last = kind === 'lv' && g.lvIdx >= LV.LEVELS.length - 1;
     over.innerHTML = `<div class="cg-card"><p class="cg-o-title rec">Ура!</p><p class="lg-stars" role="img" aria-label="Звёзд: ${stars}">${starsHTML(stars)}</p>
       <p class="cg-o-text">${stars < 3 ? `<span>Можно обойтись меньшим числом вещей: ${g.level.par}</span>` : '<span>Меньшим числом вещей не решить</span>'}</p>
+      ${CD ? `<p class="cg-o-meta"><span><span>Сложность</span> <b>${esc(dname(diff))}</b></span></p>${CD.note(diff)}` : ''}
       <div class="cg-o-acts">${kind === 'lv' && !last ? '<button type="button" class="btn primary" data-act="next">Дальше</button>' : ''}<button type="button" class="btn ${kind === 'lv' && !last ? 'ghost' : 'primary'}" data-act="close">Ещё раз</button></div></div>`;
     over.hidden = false;
     setTimeout(() => { const bt = over.querySelector('.btn.primary'); if (bt && !over.hidden) bt.focus({ preventScroll: true }); }, 400);
@@ -394,14 +517,38 @@
   });
 
   // ---------- сервер ----------
+  // ответ сервера: задача дня и уровни. День сервера — главный: страница пережила полночь или часы устройства спешат
+  // (отстают) — задача дня переключается на его день, если Васян сейчас не идёт (иначе — при следующем открытии вкладки)
+  function gotDay(d) {
+    g.day = d; g.levels = d.levels || g.levels;
+    if (!d.day) return;
+    g.srv = { local: today(), day: d.day };
+    if (d.day !== g.dayKey && g.tab === 'day' && !g.run && g.level) {
+      const lost = g.place.length > 0;
+      openDay(d.day);
+      if (lost) msg('Задача дня сменилась — вот новая');
+    }
+  }
+  function loadDay() {
+    const t = X.token();
+    if (!t) return;
+    X.api('GET', '/games/logic/day').then((d) => {
+      if (X.token() !== t) return; // пока шёл запрос, вошли под другим аккаунтом — ответ не его
+      gotDay(d);
+      paintTop(); paintSide();
+      if (g.level && !g.run) paintInv();
+    }).catch(() => {});
+  }
   let seenToken = null;
   function auth() {
     const t = X.token();
     if (t === seenToken) return;
     seenToken = t;
-    g.day = null; g.levels = {};
-    if (t) X.api('GET', '/games/logic/day').then((d) => { if (X.token() !== t) return; g.day = d; g.levels = d.levels || {}; paintTop(); paintSide(); if (g.level && !g.run) paintInv(); }).catch(() => {});
-    paintSide();
+    // вход сменился: всё серверное — прошлого аккаунта (и закрытая первой попыткой сложность тоже)
+    g.day = null; g.levels = {}; g.pend = null; g.srv = null;
+    loadDay();
+    paintTop(); paintSide();
+    if (g.level && !g.run) paintInv();
   }
   document.addEventListener('casualhub:auth', auth);
   addEventListener('storage', (e) => { if (e.key === null || e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') auth(); });

@@ -7,6 +7,8 @@
 // и проверка document.hasFocus() раз в 0,4 с: окно рядом с другим, без фокуса, тоже не годится. Обложки и названия не
 // выделяются, не перетаскиваются, меню и долгое нажатие на них не работают. Срок хода и балл второй карточки знает только
 // сервер. Гость играет без рекордов и опыта.
+// Сложность (/games/diff.js, выбор помнится) — перед игрой: срок хода и то, насколько близки баллы пары, сервер берёт по
+// ней сам (HILO_DIFF в game-hilo.js); «Казуальный» — тренировка: серия не в рекорды, «Неделю игр» и опыт.
 (() => {
   const U = window.CasualUtil || {};
   const esc = U.esc || ((s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
@@ -21,7 +23,10 @@
   const API = '/api/games/hilo';
   async function api(method, path, body, keepalive) {
     const t = token();
-    const r = await fetch(API + path, { method, cache: 'no-store', keepalive: !!keepalive, headers: { ...(t ? { authorization: 'Bearer ' + t } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    let r;
+    // нет сети — своё сообщение (его переводит словарь), а не «Failed to fetch» браузера
+    try { r = await fetch(API + path, { method, cache: 'no-store', keepalive: !!keepalive, headers: { ...(t ? { authorization: 'Bearer ' + t } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); }
+    catch (e) { throw new Error('Нет связи с сервером, проверь интернет и попробуй ещё раз'); }
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { const er = new Error(d.error || 'Не получилось, попробуй ещё раз'); er.status = r.status; throw er; }
     return d;
@@ -29,8 +34,19 @@
   // гость: тот же код, что у счётчика «на сайте» (online.js), — по нему сервер закрывает прежнюю незаконченную игру
   const guestId = () => { try { const g = localStorage.getItem('casualhub.guestId.v1'); return g && /^[a-z0-9]{12,40}$/.test(g) ? g : ''; } catch (e) { return ''; } };
 
+  // сложность: 0 «Казуальный» … 4 «Хардкорщик» (без /games/diff.js — «Дефолтный», выбора нет). SEC — секунд на ход, копия
+  // HILO_DIFF из game-hilo.js (сверяет tests/game-hilo.test.mjs): срок всё равно считает сервер, это — для подписей
+  const CD = window.CasualDiff || null;
+  const SEC = [30, 15, 10, 7, 5];
+  const DESC = [`${SEC[0]} секунд на ход, баллы пары заметно разные`, `${SEC[1]} секунд на ход, баллы пары любые`, `${SEC[2]} секунд на ход, баллы пары ближе`,
+    `${SEC[3]} секунд на ход, баллы пары почти рядом`, `${SEC[4]} секунд на ход, баллы пары почти равны`];
+  const dname = (i) => (CD ? CD.name(i) : '');
+  const rated = (i) => !CD || !CD.LIST[i] || CD.LIST[i].rated;
+
   // phase: intro (правила) → loading → play (ход) → wait (верно: балл второй виден) → play … → over (итог)
-  const S = { info: null, phase: 'intro', err: '', run: '', a: null, b: null, ms: 15000, end: 0, raf: 0, poll: 0, wait: 0, live: false, busy: false, streak: 0, xp: 0, best: 0, over: null, reveal: null, next: null };
+  // diff — выбранная сложность, runDiff — сложность идущей (или последней) игры
+  const S = { info: null, phase: 'intro', err: '', run: '', a: null, b: null, ms: 15000, end: 0, raf: 0, poll: 0, wait: 0, live: false, busy: false, streak: 0, xp: 0, best: 0, over: null, reveal: null, next: null,
+    diff: CD ? CD.get('hilo') : 1, runDiff: 1 };
 
   // ---------- вид ----------
   const num = (v) => { const s = (Math.round(+v * 10) / 10).toFixed(1); return lang() === 'en' ? s : s.replace('.', ','); };
@@ -63,21 +79,24 @@
   function top() {
     const sec = Math.round((S.ms || 15000) / 1000);
     return `<div class="hl-top"><div class="hl-streak"><span class="label">Серия</span><b id="hlStreak">${S.streak}</b></div>
+      ${CD ? `<span class="hl-lvl" title="Сложность">${esc(dname(S.runDiff))}</span>` : ''}
       <div class="hl-time${S.phase === 'over' ? ' off' : ''}" id="hlTime"><span class="vh">Осталось секунд</span><b id="hlSec" role="timer">${sec}</b><span class="hl-meter" aria-hidden="true"><i id="hlMeter"></i></span></div></div>`;
   }
   function intro() {
     const i = S.info || {};
     const movies = (i.srcs || []).includes('IMDb');
+    const off = S.phase === 'loading';
     return `<div class="hl-intro">
       <h2>Как играть</h2>
       <ol class="hl-rules">
         <li>У первой карточки балл открыт. Угадай, у второй он выше или ниже.</li>
         <li>Угадал — вторая становится первой и приходит новая. Ошибся — игра окончена.</li>
-        <li>На ответ ${+i.round || 15} секунд. Одинаковых баллов в паре не бывает.</li>
+        <li>На ответ ${SEC[S.diff] || +i.round || 15} секунд. Одинаковых баллов в паре не бывает.</li>
         <li>${movies ? 'Баллы — от 0 до 10: у игр — доля положительных отзывов в Steam (93 % — это 9,3), у аниме — средний балл AniList, у фильмов — рейтинг IMDb.' : 'Баллы — от 0 до 10: у игр — доля положительных отзывов в Steam (93 % — это 9,3), у аниме — средний балл AniList.'}</li>
       </ol>
+      ${CD ? `<div class="hl-diff"><h3>Сложность</h3>${CD.html(S.diff, DESC, { noScore: true, lock: off })}${CD.note(S.diff)}</div>` : ''}
       <div class="hl-warn" role="note">${WARN}<strong>Уйдёшь со страницы — проиграешь</strong><span>Другая вкладка, другое окно, свёрнутый браузер или другое приложение на телефоне — и игра сразу окончена. Погуглить не выйдет.</span></div>
-      <div class="hl-go"><button type="button" class="btn primary" data-act="start"${S.phase === 'loading' ? ' disabled' : ''}>${S.phase === 'loading' ? 'Загружаю…' : 'Начать'}</button><small>Клавиши: ↑ — выше, ↓ — ниже</small></div>
+      <div class="hl-go"><button type="button" class="btn primary" data-act="start"${off ? ' disabled' : ''}>${off ? 'Загружаю…' : 'Начать'}</button><small>Клавиши: ↑ — выше, ↓ — ниже</small></div>
       <p class="hl-msg" role="alert">${esc(S.err)}</p>
     </div>`;
   }
@@ -90,8 +109,11 @@
     if (o.why === 'wrong') why = b ? `Мимо: у «${esc(nameOf(b))}» ${num(b.s)}` : 'Мимо';
     if (o.why === 'gone') why = esc(o.msg || WHY.error);
     const signed = o.best != null;
+    // сложность игры — с сервера (у итога, пришедшего с ответом), иначе та, с которой игра начиналась
+    const dl = Number.isInteger(o.diff) ? o.diff : S.runDiff;
     const tags = [
       o.record ? '<span class="rec">Новый рекорд!</span>' : '',
+      CD ? `<span><span>Сложность</span> <b>${esc(dname(dl))}</b></span>` : '',
       signed ? `<span><span>Сегодня</span> <b>${+o.today || 0}</b></span><span><span>Рекорд</span> <b>${+o.best || 0}</b></span>` : '',
       S.xp ? `<span class="xp">+${S.xp} опыта</span>` : '',
     ].join('');
@@ -100,8 +122,9 @@
       <p class="hl-why">${why}</p>
       <div class="hl-final"><span class="label">Серия</span><b>${+o.streak || 0}</b></div>
       ${tags ? `<div class="hl-tags">${tags}</div>` : ''}
+      ${CD ? CD.note(dl) : ''}
       ${!signed && !i.signed ? '<p class="hl-guest">Войди, чтобы сохранять рекорды и получать опыт</p>' : ''}
-      <button type="button" class="btn primary" data-act="start"${o.pending ? ' disabled' : ''}>Ещё раз</button>
+      <div class="hl-again"><button type="button" class="btn primary" data-act="start"${o.pending ? ' disabled' : ''}>Ещё раз</button>${CD ? `<button type="button" class="btn ghost" data-act="intro"${o.pending ? ' disabled' : ''}>Сменить сложность</button>` : ''}</div>
     </div>`;
   }
   // how: start — обе карточки въезжают, next — въезжает новая вторая, иначе без анимации
@@ -120,10 +143,13 @@
     if (!i) { side.innerHTML = '<p class="hl-empty">Загружаю…</p>'; return; }
     let h = '<h2>Рекорды</h2>';
     if (i.signed && i.me) {
-      h += `<div class="hl-stats"><div class="hl-stat"><span>Сегодня</span><b>${+i.me.today || 0}</b></div><div class="hl-stat"><span>За всё время</span><b>${+i.me.best || 0}</b></div><div class="hl-stat"><span>Сыграно</span><b>${+i.me.runs || 0}</b></div></div>`;
+      // у лучшей серии — сложность, на которой она сыграна («Казуальный» в рекорды не идёт)
+      const lvl = (d) => (CD ? `<small class="hl-dl">${esc(dname(Number.isInteger(d) ? d : 1))}</small>` : '');
+      h += `<div class="hl-stats"><div class="hl-stat"><span>Сегодня</span><b>${+i.me.today || 0}</b></div><div class="hl-stat"><span>За всё время</span><b>${+i.me.best || 0}</b>${+i.me.best ? lvl(i.me.diff) : ''}</div><div class="hl-stat"><span>Сыграно</span><b>${+i.me.runs || 0}</b></div></div>`;
       h += '<h3>Среди друзей</h3>';
+      // ник — текст человека: переводчик его не трогает (translate="no")
       h += i.friends && i.friends.length
-        ? `<table class="hl-table"><thead><tr><th></th><th></th><th>Лучшая</th><th>Сегодня</th></tr></thead><tbody>${i.friends.map((f, k) => `<tr${f.me ? ' class="me"' : ''}><td>${k + 1}</td><td><a href="${esc(profUrl(f))}">${esc(f.username || f.handle)}</a></td><td>${+f.best || 0}</td><td>${+f.today || '—'}</td></tr>`).join('')}</tbody></table>`
+        ? `<table class="hl-table"><thead><tr><th></th><th></th><th>Лучшая</th><th>Сегодня</th></tr></thead><tbody>${i.friends.map((f, k) => `<tr${f.me ? ' class="me"' : ''}><td>${k + 1}</td><td><a href="${esc(profUrl(f))}" translate="no">${esc(f.username || f.handle)}</a>${lvl(f.diff)}</td><td>${+f.best || 0}</td><td>${+f.today || '—'}</td></tr>`).join('')}</tbody></table>`
         : '<p class="hl-note">Друзья ещё не играли. Позови их и сравните серии.</p>';
     } else {
       h += `<div class="hl-stats one"><div class="hl-stat"><span>Лучшая серия за этот заход</span><b>${S.best}</b></div></div>`;
@@ -193,7 +219,8 @@
     stopTimer();
     const step = () => {
       if (!S.live || S.phase !== 'play' || S.busy) return;
-      const left = Math.max(0, S.end - performance.now());
+      // не больше срока хода: при «меньше движения» новая пара приходит раньше конца показа балла, а срок — от его конца
+      const left = Math.max(0, Math.min(S.ms || 15000, S.end - performance.now()));
       const sec = String(Math.ceil(left / 1000));
       const el = document.getElementById('hlSec'), m = document.getElementById('hlMeter'), box = document.getElementById('hlTime');
       if (el && el.textContent !== sec) { el.textContent = sec; if (left > 0 && +sec <= 3) snd('tick'); }
@@ -241,7 +268,7 @@
   function finish(over, run) {
     if (run && S.run !== run) return;
     S.over = over;
-    S.best = Math.max(S.best, +over.streak || 0);
+    if (rated(S.runDiff)) S.best = Math.max(S.best, +over.streak || 0); // серия «Казуального» — не рекорд и за заход
     S.phase = 'over';
     showOver();
     loadInfo();
@@ -271,9 +298,11 @@
     S.phase = 'loading'; S.err = ''; S.a = S.b = null;
     renderBoard();
     let d;
-    try { d = await api('POST', '/start', guestId() && !token() ? { guest: guestId() } : {}); }
+    try { d = await api('POST', '/start', { ...(guestId() && !token() ? { guest: guestId() } : {}), diff: S.diff }); }
     catch (e) { S.phase = 'intro'; S.err = e.message; renderBoard(); return; }
-    Object.assign(S, { run: d.run, a: d.a, b: d.b, ms: d.ms || 15000, streak: 0, xp: 0, over: null, reveal: null, next: null, busy: false, phase: 'play', live: true });
+    // сложность и срок хода — те, что записал сервер (страница со старым ответом — «Дефолтный»)
+    const runDiff = Number.isInteger(d.diff) ? d.diff : 1;
+    Object.assign(S, { run: d.run, a: d.a, b: d.b, ms: d.ms || 15000, runDiff, streak: 0, xp: 0, over: null, reveal: null, next: null, busy: false, phase: 'play', live: true });
     S.end = performance.now() + S.ms;
     renderBoard('start');
     snd('tap');
@@ -313,7 +342,8 @@
       return;
     }
     // верно: балл второй виден, потом новая пара
-    S.streak = d.streak; S.xp += d.xp || 0; S.best = Math.max(S.best, d.streak);
+    S.streak = d.streak; S.xp += d.xp || 0;
+    if (rated(S.runDiff)) S.best = Math.max(S.best, d.streak);
     S.phase = 'wait'; S.reveal = d.score; S.next = d;
     openB(d.score, 'good');
     snd('good');
@@ -345,6 +375,20 @@
     if (!b || b.disabled) return;
     if (b.dataset.pick) answer(b.dataset.pick);
     else if (b.dataset.act === 'start') start();
+    else if (b.dataset.diff != null && S.phase === 'intro' && CD) {
+      // выбор сложности: запоминается для этой игры; фокус остаётся на нажатой кнопке (доска перерисовывается целиком)
+      S.diff = +b.dataset.diff; CD.set('hilo', S.diff);
+      snd('tap');
+      renderBoard();
+      const f = board.querySelector(`[data-diff="${S.diff}"]`);
+      if (f) f.focus({ preventScroll: true });
+    } else if (b.dataset.act === 'intro' && !S.live) {
+      // «Сменить сложность» после игры: назад к правилам и выбору
+      S.phase = 'intro'; S.over = null; S.err = '';
+      renderBoard();
+      const f = board.querySelector(`[data-diff="${S.diff}"]`);
+      if (f) f.focus({ preventScroll: true });
+    }
   });
   document.addEventListener('keydown', (e) => {
     // зажатая стрелка повторяет нажатие — это не ответ на следующий ход

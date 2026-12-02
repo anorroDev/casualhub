@@ -7,12 +7,15 @@
    ловится выстрелом или само, когда долетит до миски.
    Волны идут по часам (rules.js: spawnTimes), а не по убитым — огурцы не ждут. Управление: мышь — целиться, нажать или
    держать — стрелять; палец — коснуться, куда стрелять, держать — очередь; ← → — прицел, пробел — огонь. P или Esc —
-   пауза. Слов на холсте нет. Вошёл — start в начале, score в конце (очки и время без пауз). */
+   пауза. Слов на холсте нет. Вошёл — start в начале (со сложностью), score в конце (очки без множителя и время без пауз).
+   Сложность (games/diff.js, CasualDiff; что меняет — R.DIFF): выбирается под полем до игры, помнится для этой игры; во
+   время игры видна выбранная, остальные недоступны. Счёт над полем и в итоге — с множителем сложности (так его сохранит
+   сервер), «+2» над огурцом — очки самого огурца. */
 (() => {
-  const U = window.CasualUtil || {}, R = window.CasualCukesRules, X = window.CasualPix;
+  const U = window.CasualUtil || {}, R = window.CasualCukesRules, X = window.CasualPix, DF = window.CasualDiff;
   const $ = (id) => document.getElementById(id);
   const cv = $('cuCanvas'), frame = $('cuFrame'), box = $('cuBox'), over = $('cuOver');
-  if (!cv || !R || !X) return;
+  if (!cv || !R || !X || !DF) return;
   const ctx = cv.getContext('2d');
   const esc = U.esc || ((s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -86,27 +89,39 @@
 
   // ---------- состояние ----------
   // state: load → ready → play ⇄ pause → over
-  const g = { state: 'load', t: 0, next: 0, wave: 1, foes: [], shots: [], beams: [], drops: [], fx: [], pops: [], score: 0, lives: R.LIVES, fireT: 0, aim: -Math.PI / 2,
-    pow: null, powT: 0, cold: 0, runP: null, overT: 0, guard: 0, beat: false, bossN: 0, banner: 0, times: [], ti: 0, idle: 0, hitT: 0, flash: 0 };
+  // score — очки без множителя (их проверяет и умножает сервер), на экране — shown(); diff — сложность, выбранная для
+  // следующей игры (CasualDiff, помнится для 'cukes'), runDiff — сложность идущей (или последней) игры, runTok — кто её начал
+  const GAME = 'cukes';
+  const g = { state: 'load', t: 0, next: 0, wave: 1, foes: [], shots: [], beams: [], drops: [], fx: [], pops: [], score: 0, lives: 0, fireT: 0, aim: -Math.PI / 2,
+    pow: null, powT: 0, cold: 0, runP: null, runTok: '', overT: 0, guard: 0, beat: false, bossN: 0, banner: 0, times: [], ti: 0, idle: 0, hitT: 0, flash: 0,
+    diff: DF.get(GAME), runDiff: DF.get(GAME) };
+  const dif = () => R.DIFF[g.runDiff] || R.DIFF[DF.DEF];
+  g.lives = dif().lives;
+  // счёт с множителем сложности — как его посчитает сервер (scoreIn в functions/_lib/game-diff.js)
+  const scoreIn = (raw, d) => Math.round(raw * (DF.LIST[d] || DF.LIST[DF.DEF]).score);
+  const shown = () => scoreIn(g.score, g.runDiff);
+  // кто вошёл (id аккаунта; без входа — ''): счёт уходит только от того же входа, что начинал игру
+  const who = () => { if (!X.token()) return ''; try { return String((JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null') || {}).id || ''); } catch (e) { return ''; } };
   const keys = { l: false, r: false, fire: false };
   let ptr = null, mouse = null, best = 0, guestBest = 0, seenToken = null, spaceHeld = false, spaceOver = false, saveN = 0;
 
   function reset() {
-    Object.assign(g, { t: 0, wave: 1, foes: [], shots: [], beams: [], drops: [], fx: [], pops: [], score: 0, lives: R.LIVES, fireT: 0, aim: -Math.PI / 2, pow: null, powT: 0, cold: 0, overT: 0, beat: false, bossN: 0, banner: 1.2, times: R.spawnTimes(1), ti: 0, hitT: 0, flash: 0 });
+    Object.assign(g, { t: 0, wave: 1, foes: [], shots: [], beams: [], drops: [], fx: [], pops: [], score: 0, lives: dif().lives, fireT: 0, aim: -Math.PI / 2, pow: null, powT: 0, cold: 0, overT: 0, beat: false, bossN: 0, banner: 1.2, times: R.spawnTimes(1, g.runDiff), ti: 0, hitT: 0, flash: 0, runP: null, runTok: '' });
     keys.l = keys.r = keys.fire = false; ptr = null;
     hud(true);
   }
   // огурцы по расписанию волн; в начале каждой пятой — гигант
   const typesFor = (w) => Object.entries(R.FOES).filter(([, d]) => d.from && d.from <= w);
   function pickType() { const l = typesFor(g.wave), s = l.reduce((a, [, d]) => a + d.w, 0); let x = Math.random() * s; for (const [k, d] of l) { x -= d.w; if (x < 0) return k; } return 'cuke'; }
+  // скорость — от волны и сложности (гигант — только от волны), здоровье гиганта — от его номера и сложности
   function spawn(k, x, y) {
-    const d = R.FOES[k], sp = 1 + R.SPEED_UP * (g.wave - 1);
-    const hp = k === 'boss' ? d.hp * (1 + 0.5 * (g.bossN - 1)) : d.hp;
+    const d = R.FOES[k], boss = k === 'boss', sp = (1 + R.SPEED_UP * (g.wave - 1)) * (boss ? 1 : dif().spd);
+    const hp = boss ? R.bossHp(g.bossN, g.runDiff) : d.hp;
     g.foes.push({ k, x, y, x0: x, hp, max: hp, vy: d.vy * sp, r: d.r, t: Math.random() * 6, vx: d.fly ? (Math.random() < 0.5 ? -1 : 1) * d.fly * sp : 0, flash: 0 });
   }
   function waveTick() {
     const w = Math.floor(g.t / R.WAVE.sec + 1e-9) + 1;
-    if (w !== g.wave) { g.wave = w; g.times = R.spawnTimes(w); g.ti = 0; g.banner = 1.2; snd('good', 0.9); hud(); }
+    if (w !== g.wave) { g.wave = w; g.times = R.spawnTimes(w, g.runDiff); g.ti = 0; g.banner = 1.2; snd('good', 0.9); hud(); }
     if (g.wave % R.WAVE.bossEvery === 0 && g.bossN < g.wave / R.WAVE.bossEvery) { g.bossN++; spawn('boss', 90, -12); snd('bad', 0.6); }
     while (g.ti < g.times.length && g.t >= g.times[g.ti]) { spawn(pickType(), 12 + Math.random() * (W - 24), -6); g.ti++; }
   }
@@ -142,16 +157,16 @@
     bits(f.x, f.y, ['#43A047', '#8BCF7A', '#2E7D32'], f.k === 'boss' ? 16 : 5);
     snd('coin', f.k === 'boss' ? 1.6 : 1 + R.POINTS[f.k] * 0.08);
     if (f.k === 'split') { spawn('mini', f.x - 5, f.y); spawn('mini', f.x + 5, f.y); }
-    if (f.k !== 'mini' && Math.random() < R.POWER.chance) g.drops.push({ k: POWERS[Math.floor(Math.random() * POWERS.length)], x: f.x, y: f.y, got: false });
-    if (!g.beat && best > 0 && g.score > best) { g.beat = true; snd('win'); newEl.hidden = false; clearTimeout(newT); newT = setTimeout(() => { newEl.hidden = true; }, 2500); }
+    if (f.k !== 'mini' && Math.random() < R.POWER.chance * dif().power) g.drops.push({ k: POWERS[Math.floor(Math.random() * POWERS.length)], x: f.x, y: f.y, got: false });
+    if (!g.beat && best > 0 && shown() > best) { g.beat = true; snd('win'); newEl.hidden = false; clearTimeout(newT); newT = setTimeout(() => { newEl.hidden = true; }, 2500); }
     hud();
   }
-  // усиления: тройной клубок, лазер и холод — на время; банка корма и «Бах!» — сразу
+  // усиления: тройной клубок, лазер и холод — на время; банка корма (до полной миски своей сложности) и «Бах!» — сразу
   function take(p) {
     if (p.got) return;
     p.got = true;
     snd('good', 1.3);
-    if (p.k === 'can') { g.lives = Math.min(R.LIVES, g.lives + 1); pop('+1', X.rgb(C.good), CX + 22, CY - 8); }
+    if (p.k === 'can') { g.lives = Math.min(dif().lives, g.lives + 1); pop('+1', X.rgb(C.good), CX + 22, CY - 8); }
     else if (p.k === 'bomb') { for (const f of g.foes) if (!f.dead) { if (f.k === 'boss') hit(f, 10); else { f.hp = 0.0001; hit(f, 1); } } if (!calm) g.flash = 0.2; }
     else if (p.k === 'cold') g.cold = R.POWER.cold;
     else { g.pow = p.k; g.powT = R.POWER[p.k]; }
@@ -274,11 +289,12 @@
   const PAUSE_ICON = pauseBtn.innerHTML, PLAY_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"/></svg>';
   let newT = 0, powLast = '';
   function hud() {
-    scoreEl.textContent = g.score;
-    bestEl.textContent = Math.max(best, g.score);
-    bestBox.classList.toggle('up', best > 0 && g.score > best);
+    const s = shown();
+    scoreEl.textContent = s;
+    bestEl.textContent = Math.max(best, s);
+    bestBox.classList.toggle('up', best > 0 && s > best);
     waveEl.textContent = g.wave;
-    foodEl.innerHTML = Array.from({ length: R.LIVES }, (_, i) => `<i class="${i < g.lives ? '' : 'off'}"></i>`).join('');
+    foodEl.innerHTML = Array.from({ length: dif().lives }, (_, i) => `<i class="${i < g.lives ? '' : 'off'}"></i>`).join('');
     foodEl.setAttribute('aria-label', 'Корм в миске: ' + Math.max(0, g.lives));
     hudPow();
   }
@@ -295,22 +311,53 @@
   }
   const pauseIcon = (p) => { pauseBtn.innerHTML = p ? PLAY_ICON : PAUSE_ICON; pauseBtn.setAttribute('aria-label', p ? 'Продолжить' : 'Пауза'); pauseBtn.title = p ? 'Продолжить' : 'Пауза'; };
 
+  // ---------- под полем: сложность ----------
+  // до игры и после — выбор (помнится для этой игры), во время игры и на паузе видна выбранная, остальные недоступны.
+  // Перерисовка не теряет фокус: с клавиатуры можно идти по кнопкам дальше
+  const diffBox = $('cuDiff');
+  const DESC = R.DIFF.map((x) => x.desc);
+  function diffUI() {
+    if (!diffBox) return;
+    const a = document.activeElement, f = a && diffBox.contains(a) ? a.dataset.diff : undefined;
+    const lock = g.state === 'play' || g.state === 'pause';
+    diffBox.innerHTML = `<span class="label" aria-hidden="true">Сложность</span>${DF.html(g.diff, DESC, { lock })}${DF.note(g.diff)}`;
+    diffBox.hidden = false;
+    if (f != null) { const btn = diffBox.querySelector(`[data-diff="${f}"]`); if (btn && !btn.disabled) btn.focus({ preventScroll: true }); }
+  }
+  if (diffBox) diffBox.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-diff]');
+    if (!t || t.disabled || g.state === 'play' || g.state === 'pause') return;
+    const i = +t.dataset.diff;
+    if (!R.DIFF[i] || i === g.diff) return;
+    g.diff = i;
+    DF.set(GAME, i);
+    snd('tap');
+    // до первой игры над полем — корм новой сложности; после игры там остаётся её итог, до «Ещё раз»
+    if (g.state === 'ready' || g.state === 'load') { g.runDiff = i; g.lives = dif().lives; hud(); draw(); }
+    diffUI();
+  });
+
   // ---------- поверх поля ----------
   const GUEST = '<span>Войди, чтобы сохранять рекорды и получать опыт</span> · <a href="/opinion/#login">Войти</a>';
+  // фокус и клавиши игры — только пока они не в другом окне или меню: друзья, «Что нового» и ☰ открываются поверх и ставят
+  // фокус себе. Иначе кнопка паузы забирала его через 60 мс, а Esc, которым закрывали окно, продолжал игру под ним
+  const stage = frame.closest('.cg-stage') || frame;
+  const here = (el) => !el || el === document.body || el === document.documentElement || stage.contains(el);
   function overlay(html, focus) {
     over.innerHTML = `<div class="cg-card">${html}</div>`;
     over.hidden = false;
-    if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden) btn.focus({ preventScroll: true }); }, focus);
+    if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden && here(document.activeElement)) btn.focus({ preventScroll: true }); }, focus);
   }
   function showReady() {
     g.state = 'ready';
+    diffUI();
     overlay(`<p class="cg-o-title">Огуречная оборона</p><p class="cg-o-text">Огурцы идут к миске Васяна. Целься и стреляй клубками. Каждые пять волн — огурец-гигант</p>
       <button type="button" class="btn primary" data-act="start">Обороняться</button>${X.token() ? '' : `<p class="cg-o-note">${GUEST}</p>`}`);
   }
   function showOver(score, ms, rec) {
     overlay(`<p class="cg-o-title${rec ? ' rec' : ''}">${rec ? 'Новый рекорд!' : 'Огурцы всё съели'}</p>
       <p class="cg-o-score">${score}</p>
-      <p class="cg-o-meta"><span><span>Волна</span> <b>${g.wave}</b></span><span><span>Время</span> <b>${X.mmss(ms / 1000)}</b></span></p>
+      <p class="cg-o-meta"><span><span>Волна</span> <b>${g.wave}</b></span><span><span>Время</span> <b>${X.mmss(ms / 1000)}</b></span><span><span>Сложность</span> <b>${esc(DF.name(g.runDiff))}</b></span></p>
       <p class="cg-o-status" id="cuStatus" role="status">${X.token() ? '' : GUEST}</p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё раз</button></div>`, 700);
   }
@@ -321,14 +368,17 @@
     if (!S || g.state === 'load') return;
     sprites();
     fit();
+    g.runDiff = g.diff; // сложность — та, что выбрана под полем; до конца игры она не меняется
     reset();
     g.state = 'play';
+    diffUI();
     snd('tap');
     over.hidden = true;
     frame.classList.add('playing');
     pauseBtn.disabled = false;
     pauseIcon(false);
-    g.runP = X.token() ? X.api('POST', '/games/cukes/start', {}).catch((e) => ({ error: e.message })) : null;
+    g.runTok = who();
+    g.runP = g.runTok ? X.api('POST', '/games/cukes/start', { diff: g.runDiff }).catch((e) => ({ error: e.message })) : null;
     const r = frame.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
     loop.run(60);
@@ -360,26 +410,34 @@
     frame.classList.remove('playing');
     pauseBtn.disabled = true;
     pauseIcon(false);
-    const score = g.score, ms = Math.round(g.t * 1000), rec = best > 0 && score > best;
+    diffUI(); // сложность снова можно выбрать — для следующей игры
+    // на сервер — очки без множителя (он проверит их потолком своей сложности и умножит сам), на экран — с ним
+    const raw = g.score, score = shown(), ms = Math.round(g.t * 1000), rec = best > 0 && score > best;
     snd(rec ? 'win' : 'lose');
     if (!X.token()) { guestBest = Math.max(guestBest, score); best = guestBest; }
     showOver(score, ms, rec);
-    save(score, ms, g.runP);
+    save(raw, ms, g.runP, g.runTok);
     loop.run(20);
   }
-  async function save(score, ms, runP) {
-    // my — номер сохранения: ответ про прошлую игру не пишет в окно итога следующей
-    const my = ++saveN, tok = X.token();
+  // tok — кто начинал игру (who()): вышел или сменил аккаунт посреди игры — чужим входом счёт не шлём, а пришедшие
+  // рекорды в панель не пишем. my — номер сохранения: ответ про прошлую игру не пишет в окно итога следующей
+  async function save(raw, ms, runP, tok) {
+    const my = ++saveN;
     const say = (html, bad) => { const el = $('cuStatus'); if (el && my === saveN) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
-    if (!runP) { if (tok) say('<span>Эта игра началась без входа — счёт не сохранился</span>', true); return; }
-    if (!tok) return; // вышел из аккаунта посреди игры: в окне итога уже «Войди…», запрос без входа не шлём
+    if (!runP) { if (X.token()) say('<span>Эта игра началась без входа — счёт не сохранился</span>', true); return; }
+    const moved = () => {
+      if (who() === tok) return false;
+      if (X.token()) say('<span>Вход сменился посреди игры — счёт не сохранился</span>', true); else say(GUEST);
+      return true;
+    };
+    if (moved()) return;
     say('<span>Сохраняю…</span>');
     const run = await runP;
+    if (moved()) return;
     if (!run || !run.run) { say(`<span>${esc((run && run.error) || 'Нет связи с сервером. Счёт не сохранился')}</span>`, true); return; }
     try {
-      const d = await X.api('POST', '/games/cukes/score', { run: run.run, score, ms });
-      if (X.token() !== tok) return; // пока шёл ответ, вход сменился: чужие рекорды в панель не пишем
-      applyTop(d);
+      const d = await X.api('POST', '/games/cukes/score', { run: run.run, score: raw, ms });
+      if (who() === tok) applyTop(d); // счёт сохранён тому, кто играл; пока шёл ответ, вход сменился — его рекорды в панель не пишем
       say(`<span>Сохранено</span>${d.xp ? ` · <span class="xp">+${d.xp} опыта</span>` : ''}`);
     } catch (e) { say(`<span>${esc(e.message)}</span>`, true); }
   }
@@ -393,7 +451,8 @@
     $('cuAll').textContent = d.all.best;
     $('cuTodayN').textContent = d.today.games ? 'Игр сегодня: ' + d.today.games : '';
     const list = d.board || [];
-    $('cuBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}${x.handle ? `<small translate="no">@${esc(x.handle)}</small>` : ''}</span><b class="pts">${+x.score || 0}</b></li>`).join('');
+    // под ником — сложность лучшей игры дня
+    $('cuBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}<small><span>${esc(DF.name(x.diff))}</span>${x.handle ? ` · <span translate="no">@${esc(x.handle)}</span>` : ''}</small></span><b class="pts">${+x.score || 0}</b></li>`).join('');
     $('cuBoard').hidden = !list.length;
     $('cuNoFriends').hidden = !!d.friends;
     $('cuNoGames').hidden = !d.friends || list.some((x) => !x.me);
@@ -424,6 +483,7 @@
       else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); if (!e.repeat) pause(); }
       return;
     }
+    if (!here(e.target)) return; // клавиши в окне друзей, «Что нового» или меню (и Esc, который его закрыл) — им, а не игре под ними
     // зажатая клавиша (автоповтор): P не мигает паузой, а пробел, которым стреляли до последнего огурца, не начинает
     // новую игру мимо итога и не прокручивает страницу
     if (e.repeat) { if (c === 'Space') e.preventDefault(); return; }
@@ -460,6 +520,8 @@
   document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { keys.l = keys.r = keys.fire = spaceHeld = spaceOver = false; pause(); });
+  // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза
+  document.addEventListener('focusin', (e) => { if (g.state === 'play' && !here(e.target)) pause(); });
 
   const recolor = () => { colors(); draw(); };
   new MutationObserver(recolor).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-ui', 'class'] });
@@ -470,6 +532,7 @@
   // ---------- запуск ----------
   colors();
   fit();
+  diffUI(); // выбрать сложность можно, пока грузится котик
   const ready = () => !!(window.CasualVasyan && typeof window.CasualVasyan.pixels === 'function');
   (U.script ? U.script('/vasyan.js', ready) : Promise.resolve()).catch(() => {}).then(() => {
     if (!ready()) { overlay('<p class="cg-o-text">Не загрузился котик. Обнови страницу</p>'); return; }

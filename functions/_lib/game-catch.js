@@ -1,42 +1,54 @@
 // Казуал Хаб: мини-игра «Васян ловит еду» (страница /games/catch/, игра на холсте — games/catch/app.js). Васян бегает
-// по низу и ловит еду: корм — 1 очко, рыбка — 3, сосиска — 5, тортик — 10; огурец и капли из тучки отнимают жизнь, жизней три.
+// по низу и ловит еду: корм — 1 очко, рыбка — 3, сосиска — 5, тортик — 10; огурец и капли из тучки отнимают жизнь.
 // Сервер помнит лучший счёт человека за каждый день (день по Киеву) и отдаёт лучших за сегодня среди друзей; рекорд за всё
 // время — лучший из его дней. Сохраняют только вошедшие; гость играет без рекордов.
-// Счёт проверяется: игру начинает POST /games/catch/start (номер забега и время начала остаются на сервере), счёт —
-// один на забег, время игры — не больше, чем прошло с начала, очков — не больше, чем можно поймать за это время по правилам
-// появления еды (maxScore по SPAWN; те же числа — в games/catch/app.js, их сверяет tests/game-catch.test.mjs).
+// Сложность (game-diff.js: 0 «Казуальный» … 4 «Хардкорщик») выбирается перед игрой и приходит в start: она остаётся у забега.
+// По ней — частота появления (GAP, копия из games/catch/rules.js) и множитель счёта: страница присылает очки без множителя,
+// сервер проверяет их потолком своей сложности и сам умножает (scoreIn). Скорость падения, доля огурцов, тучки и жизни на
+// сервере не нужны: потолок считает, будто всё, что появилось, — еда.
+// Счёт проверяется: игру начинает POST /games/catch/start (номер забега, сложность и время начала остаются на сервере),
+// счёт — один на забег, время игры — не больше, чем прошло с начала, очков — не больше, чем можно поймать за это время по
+// правилам появления еды (maxScore по SPAWN и GAP; те же числа — в games/catch/rules.js, их сверяет tests/game-catch.test.mjs).
 // Опыт — правила catch_play (первая игра дня хотя бы с одним очком; ref — день) и catch_record (побил свой рекорд; ref —
 // «день:счёт», опыт — за первый рекорд дня), functions/_lib/levels.js. Рекорд за всё время уходит в мерку @catch
 // (достижение «Ловкие лапы»): строка рекорда всегда новая, поэтому ступень видна сразу, а не со следующей игрой.
-// «Неделя игр» (games-week.js) берёт лучший счёт недели из catch_days, «Игроман» — строку games_all (allPlayedItem).
+// «Казуальный» — тренировка: счёт (×0,5) сохраняется и виден в рекордах и у друзей, но рекорд для опыта и «Ловких лап» и
+// «Неделя игр» считаются без него (rated_best); опыт — только catch_play.
+// «Неделя игр» (games-week.js) берёт лучший счёт недели без «Казуального» из catch_days.rated_best, «Игроман» — строку
+// games_all (allPlayedItem).
 import { dayKey } from './levels.js';
-import { allPlayedItem } from './games-week.js';
+import { allPlayedItem, weekColumns } from './games-week.js';
+import { diffOf, isRated, scoreIn } from './game-diff.js';
 
 export const CATCH_TZ = 'Europe/Kiev';
 // Правила появления, секунды игрового времени (паузы не идут): первая штука — на first; следующая — через
-// max(gapMin, gap0 − gapK·t) после предыдущей; среди них тортик, сосиска и рыбка — с какой секунды можно и не чаще чем раз в столько
+// max(gapMin, gap0 − gapK·t)·GAP[сложность] после предыдущей; среди них тортик, сосиска и рыбка — с какой секунды можно и
+// не чаще чем раз в столько
 export const SPAWN = { first: 0.8, gap0: 1.05, gapK: 0.0078, gapMin: 0.34, fish: [0, 1.2], sausage: [5, 3], cake: [12, 9] };
 export const POINTS = { kibble: 1, fish: 3, sausage: 5, cake: 10 };
+// множитель перерыва между появлениями по сложности (0 «Казуальный» … 4 «Хардкорщик»): чем меньше, тем чаще
+export const GAP = [1, 1, 0.92, 0.85, 0.8];
 export const MAX_MS = 2 * 3600e3; // игра дольше двух часов — не верим
 const RUN_TTL = 6 * 3600e3; // начатая игра ждёт счёт столько, потом забывается
 const RUN_KEEP = 5; // начатых и не сохранённых игр у человека — не больше (несколько вкладок)
 const SLACK_MS = 10e3; // запрос start доходит до сервера позже, чем начинается игра на странице
 const BOARD_N = 20;
 
-export const gapAt = (t) => Math.max(SPAWN.gapMin, SPAWN.gap0 - SPAWN.gapK * t);
+export const gapAt = (t, d = 1) => Math.max(SPAWN.gapMin, SPAWN.gap0 - SPAWN.gapK * t) * GAP[diffOf(d)];
 // сколько штук появится к секунде t: та же цепочка, что у страницы (следующая — через gapAt от времени предыдущей)
-export function spawnsBy(t) {
+export function spawnsBy(t, d = 1) {
   let n = 0;
-  for (let s = SPAWN.first; s <= t; s += gapAt(s)) n++;
+  for (let s = SPAWN.first; s <= t; s += gapAt(s, d)) n++;
   return n;
 }
 // сколько раз за t секунд может появиться еда с правилом [с какой секунды, перерыв]
 const upTo = (t, [from, gap]) => (t < from ? 0 : Math.floor((t - from) / gap) + 1);
-// больше этого за ms не поймать: как будто всё, что появилось, — еда, а тортики, сосиски и рыбки выпадают так часто,
-// как позволяет их перерыв (огурцы и тучки места не занимают). Четверть секунды — запас на округление
-export function maxScore(ms) {
+// больше этого (очков без множителя) за ms на сложности d не поймать: как будто всё, что появилось, — еда, а тортики,
+// сосиски и рыбки выпадают так часто, как позволяет их перерыв (огурцы и тучки места не занимают). Четверть секунды — запас
+// на округление
+export function maxScore(ms, d = 1) {
   const t = Math.max(0, Math.min(MAX_MS, +ms || 0)) / 1000 + 0.25;
-  let left = spawnsBy(t), sum = 0;
+  let left = spawnsBy(t, d), sum = 0;
   for (const k of ['cake', 'sausage', 'fish']) {
     const n = Math.min(left, upTo(t, SPAWN[k]));
     sum += n * POINTS[k];
@@ -50,26 +62,30 @@ const ready = new WeakSet(); // по базе: в тестах их нескол
 async function ensure(env) {
   if (ready.has(env.DB)) return;
   await env.DB.batch([
-    // лучший счёт за день: best_ms — сколько длилась та игра, best_at — когда (при равном счёте выше тот, кто раньше)
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS catch_days (user_id TEXT NOT NULL, day TEXT NOT NULL, best INTEGER NOT NULL DEFAULT 0, best_ms INTEGER NOT NULL DEFAULT 0, best_at INTEGER NOT NULL DEFAULT 0, games INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, day))'),
+    // лучший счёт за день (с множителем сложности): best_ms — сколько длилась та игра, best_at — когда (при равном счёте
+    // выше тот, кто раньше), best_diff — её сложность; rated_best — лучший счёт дня без «Казуального» (по нему — «Неделя
+    // игр» и рекорд для опыта). У таблиц, созданных раньше, новые колонки добавляет weekColumns
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS catch_days (user_id TEXT NOT NULL, day TEXT NOT NULL, best INTEGER NOT NULL DEFAULT 0, best_ms INTEGER NOT NULL DEFAULT 0, best_at INTEGER NOT NULL DEFAULT 0, games INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, '
+      + 'best_diff INTEGER NOT NULL DEFAULT 1, rated_best INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day))'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS catch_days_day ON catch_days(day, best)'),
-    // начатые игры: счёт принимается один раз на игру и не раньше, чем она могла кончиться
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS catch_runs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at INTEGER NOT NULL)'),
+    // начатые игры: счёт принимается один раз на игру и не раньше, чем она могла кончиться; diff — сложность
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS catch_runs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at INTEGER NOT NULL, diff INTEGER NOT NULL DEFAULT 1)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS catch_runs_user ON catch_runs(user_id, at)'),
   ]);
+  await weekColumns(env); // сложность и «без Казуального» у таблиц, созданных до неё
   ready.add(env.DB);
 }
 const n0 = (v) => +v || 0;
 const runId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-// свои рекорды (сегодня и за всё время) и лучшие за сегодня — я и друзья
+// свои рекорды (сегодня и за всё время) и лучшие за сегодня — я и друзья, у каждого — сложность его лучшей игры
 async function stateOf(env, uid, now) {
   await ensure(env);
   const day = dayKey(now, CATCH_TZ);
   const [today, all, board, fr] = await env.DB.batch([
     env.DB.prepare('SELECT best, games FROM catch_days WHERE user_id = ? AND day = ?').bind(uid, day),
     env.DB.prepare('SELECT MAX(best) AS best, SUM(games) AS games FROM catch_days WHERE user_id = ?').bind(uid),
-    env.DB.prepare(`SELECT d.user_id AS id, d.best AS score, u.username, u.uname FROM catch_days d JOIN users u ON u.id = d.user_id
+    env.DB.prepare(`SELECT d.user_id AS id, d.best AS score, d.best_diff AS diff, u.username, u.uname FROM catch_days d JOIN users u ON u.id = d.user_id
       WHERE d.day = ?2 AND d.games > 0 AND (d.user_id = ?1 OR d.user_id IN (SELECT CASE WHEN f.a = ?1 THEN f.b ELSE f.a END FROM friendships f WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted'))
       ORDER BY d.best DESC, d.best_at ASC LIMIT ${BOARD_N}`).bind(uid, day),
     env.DB.prepare("SELECT COUNT(*) AS n FROM friendships WHERE (a = ?1 OR b = ?1) AND status = 'accepted'").bind(uid),
@@ -79,7 +95,7 @@ async function stateOf(env, uid, now) {
     day,
     today: { best: n0(t.best), games: n0(t.games) },
     all: { best: n0(a.best), games: n0(a.games) },
-    board: (board.results || []).map((x) => ({ id: x.id, username: x.username || '', handle: x.uname || '', score: n0(x.score), me: x.id === uid })),
+    board: (board.results || []).map((x) => ({ id: x.id, username: x.username || '', handle: x.uname || '', score: n0(x.score), diff: diffOf(x.diff), me: x.id === uid })),
     friends: n0(((fr.results || [])[0] || {}).n),
   };
 }
@@ -90,20 +106,23 @@ export function makeCatchRoutes(h) {
   return {
     // рекорды и лучшие за сегодня среди друзей
     async 'GET /games/catch/top'({ env, me }) { return json(await stateOf(env, me.id, Date.now())); },
-    // новая игра: номер забега. Страница не ждёт ответа и сразу начинает играть, счёт потом приходит с этим номером
-    async 'POST /games/catch/start'({ env, me }) {
+    // новая игра: { diff: 0–4 } → номер забега и сложность (чужая или без неё — «Дефолтный»). Страница не ждёт ответа и
+    // сразу начинает играть, счёт потом приходит с этим номером
+    async 'POST /games/catch/start'({ env, request, me }) {
       if (h.burst && h.burst('catch-start:' + me.id, 40, 60e3)) return fail(429, 'Слишком часто. Подожди немного.');
+      const b = await h.readBody(request);
       await ensure(env);
-      const now = Date.now(), id = runId();
+      const now = Date.now(), id = runId(), diff = diffOf(b.diff);
       await env.DB.batch([
         env.DB.prepare('DELETE FROM catch_runs WHERE user_id = ? AND at < ?').bind(me.id, now - RUN_TTL),
-        env.DB.prepare('INSERT INTO catch_runs (id, user_id, at) VALUES (?, ?, ?)').bind(id, me.id, now),
+        env.DB.prepare('INSERT INTO catch_runs (id, user_id, at, diff) VALUES (?, ?, ?, ?)').bind(id, me.id, now, diff),
         env.DB.prepare(`DELETE FROM catch_runs WHERE user_id = ?1 AND id NOT IN (SELECT id FROM catch_runs WHERE user_id = ?1 ORDER BY at DESC LIMIT ${RUN_KEEP})`).bind(me.id),
       ]);
       if (Math.random() < 0.02) await env.DB.prepare('DELETE FROM catch_runs WHERE at < ?').bind(now - RUN_TTL).run(); // чужие брошенные
-      return json({ run: id });
+      return json({ run: id, diff });
     },
-    // { run, score, ms } — счёт закончившейся игры: ms — сколько она шла без пауз
+    // { run, score, ms } — счёт закончившейся игры: score — очки без множителя сложности, ms — сколько она шла без пауз.
+    // В ответе score — уже с множителем (так он и сохранён), diff — сложность забега
     async 'POST /games/catch/score'({ env, request, me }) {
       if (h.burst && h.burst('catch:' + me.id, 40, 60e3)) return fail(429, 'Слишком часто. Подожди немного.');
       const b = await h.readBody(request);
@@ -113,37 +132,40 @@ export function makeCatchRoutes(h) {
       if (!run) return fail(409, BAD_RUN);
       await ensure(env);
       const now = Date.now();
-      const r = await env.DB.prepare('SELECT at FROM catch_runs WHERE id = ? AND user_id = ?').bind(run, me.id).first();
+      const r = await env.DB.prepare('SELECT at, diff FROM catch_runs WHERE id = ? AND user_id = ?').bind(run, me.id).first();
       if (!r) return fail(409, BAD_RUN);
       // одна игра — один счёт: забег удаляется, и второй такой же запрос (двойное нажатие, повтор) уже не пройдёт
       const del = await env.DB.prepare('DELETE FROM catch_runs WHERE id = ? AND user_id = ?').bind(run, me.id).run();
       if (!(del.meta && del.meta.changes)) return fail(409, BAD_RUN);
       if (now - r.at > RUN_TTL) return fail(409, BAD_RUN);
       if (ms > MAX_MS || ms > now - r.at + SLACK_MS) return fail(400, 'Время игры не сходится с часами сервера.');
-      if (score > maxScore(ms)) return fail(400, 'Такой счёт за это время не набрать.');
-      const day = dayKey(now, CATCH_TZ);
-      const prev = await env.DB.prepare('SELECT MAX(best) AS best FROM catch_days WHERE user_id = ?').bind(me.id).first();
-      const was = n0(prev && prev.best);
-      // в SET все выражения видят строку до записи: best справа — прежний
-      await env.DB.prepare(`INSERT INTO catch_days (user_id, day, best, best_ms, best_at, games, at) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?5)
+      const diff = diffOf(r.diff), rated = isRated(diff);
+      if (score > maxScore(ms, diff)) return fail(400, 'Такой счёт за это время не набрать.');
+      const total = scoreIn(score, diff), day = dayKey(now, CATCH_TZ);
+      const prev = await env.DB.prepare('SELECT MAX(best) AS best, MAX(rated_best) AS rated FROM catch_days WHERE user_id = ?').bind(me.id).first();
+      const was = n0(prev && prev.best), wasRated = n0(prev && prev.rated);
+      // в SET все выражения видят строку до записи: best справа — прежний (best_diff меняется вместе с best)
+      await env.DB.prepare(`INSERT INTO catch_days (user_id, day, best, best_ms, best_at, games, at, best_diff, rated_best) VALUES (?1, ?2, ?3, ?4, ?5, 1, ?5, ?6, ?7)
         ON CONFLICT(user_id, day) DO UPDATE SET games = games + 1, at = excluded.at,
           best_ms = CASE WHEN excluded.best > best THEN excluded.best_ms ELSE best_ms END,
           best_at = CASE WHEN excluded.best > best THEN excluded.best_at ELSE best_at END,
-          best = MAX(best, excluded.best)`).bind(me.id, day, score, ms, now).run();
-      // рекорд — только если было что побить: первая игра на сайте рекордом не считается
-      const record = was > 0 && score > was;
+          best_diff = CASE WHEN excluded.best > best THEN excluded.best_diff ELSE best_diff END,
+          best = MAX(best, excluded.best), rated_best = MAX(rated_best, excluded.rated_best)`).bind(me.id, day, total, ms, now, diff, rated ? total : 0).run();
+      // рекорд — только если было что побить: первая игра на сайте рекордом не считается. record — для страницы (побил
+      // свой лучший счёт, какой виден в «Рекордах»); опыт и «Ловкие лапы» — только без «Казуального» и по лучшему без него
+      const record = was > 0 && total > was;
       const items = [];
       if (score > 0) items.push({ kind: 'catch_play', ref: day });
       // строка на каждый рекорд (опыт — за первый за день): с ней достижения пересчитываются сразу
-      if (record) items.push({ kind: 'catch_record', ref: `${day}:${score}` });
+      if (rated && wasRated > 0 && total > wasRated) items.push({ kind: 'catch_record', ref: `${day}:${total}` });
       let xp = 0;
       if (h.lvGive) {
         try {
           items.push(...(await allPlayedItem(env, me.id, now))); // «Игроман»: сегодня сыграны все игры
-          if (items.length) { const res = await h.lvGive(env, request, me, me.id, items, { metrics: { catch: Math.max(was, score) } }); xp = n0(res && res.gained); }
+          if (items.length) { const res = await h.lvGive(env, request, me, me.id, items, rated ? { metrics: { catch: Math.max(wasRated, total) } } : {}); xp = n0(res && res.gained); }
         } catch (e) { console.error('catch xp', e && e.message); }
       }
-      return json({ ...(await stateOf(env, me.id, now)), saved: true, score, record, xp });
+      return json({ ...(await stateOf(env, me.id, now)), saved: true, score: total, diff, record, xp });
     },
   };
 }

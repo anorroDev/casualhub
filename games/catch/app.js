@@ -1,5 +1,8 @@
 /* Казуал Хаб: «Васян ловит еду» — аркада на холсте (/games/catch/; что и когда падает — rules.js, сервер — functions/_lib/game-catch.js).
-   Васян бегает по низу и ловит еду; огурцы и капли из тучки отнимают жизнь, жизней три. Промах по еде жизни не стоит.
+   Васян бегает по низу и ловит еду; огурцы и капли из тучки отнимают жизнь. Промах по еде жизни не стоит.
+   Сложность (games/diff.js, CasualDiff; что меняет — R.DIFF): выбирается под полем до игры, помнится для этой игры и уходит в
+   start; во время игры видна выбранная, остальные недоступны. Счёт над полем и в итоге — с множителем сложности (так его
+   сохранит сервер: страница шлёт очки без множителя), «+3» над Васяном — очки самой еды.
    Управление: ← → или A D; мышью — нажать или зажать и вести (бежит к курсору); пальцем — держать слева или справа от
    середины поля (бежит туда), повёл пальцем — следует за ним. P или Esc — пауза; вкладку спрятали, окно потеряло фокус,
    нажали мимо поля — тоже пауза.
@@ -11,14 +14,16 @@
    за сегодня среди друзей. Гость играет без сохранения. */
 (() => {
   const U = window.CasualUtil || {};
-  const R = window.CasualCatchRules;
+  const R = window.CasualCatchRules, DF = window.CasualDiff;
   const $ = (id) => document.getElementById(id);
   const cv = $('cgCanvas'), frame = $('cgFrame'), box = $('cgBox'), over = $('cgOver');
-  if (!cv || !R) return;
+  if (!cv || !R || !DF) return;
   const ctx = cv.getContext('2d');
   const esc = U.esc || ((s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const read = U.read || ((k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } });
   const token = () => { const u = read('ocenshik.user.v1'); return (u && (read('casualhub.tokens.v1') || {})[u.id]) || ''; };
+  // кто вошёл (id аккаунта; без входа — ''): по нему счёт уходит только тому, кто начинал игру
+  const who = () => { if (!token()) return ''; const u = read('ocenshik.user.v1'); return String((u && u.id) || ''); };
   const onMq = (mq, f) => { if (mq.addEventListener) mq.addEventListener('change', f); else if (mq.addListener) mq.addListener(f); };
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let calm = motion.matches;
@@ -26,8 +31,9 @@
 
   // ---------- мир ----------
   const W = 180, H = 120, FLOOR = 110; // мир в пикселях спрайтов; с FLOOR начинается пол
-  // Васян: пикселей в секунду; жизни; сколько секунд после удара не бьют; ближе к краю не бегает и ничего не падает
-  const SPEED = 155, LIVES = 3, INV = 1.3, EDGE = 10;
+  // Васян: пикселей в секунду; сколько секунд после удара не бьют; ближе к краю не бегает и ничего не падает (жизни — по
+  // сложности, R.DIFF[].lives)
+  const SPEED = 155, INV = 1.3, EDGE = 10;
   const buf = document.createElement('canvas');
   buf.width = W; buf.height = H;
   const b = buf.getContext('2d');
@@ -209,15 +215,25 @@
 
   // ---------- состояние игры ----------
   // state: load → ready → play ⇄ pause → over → play …
-  const g = { state: 'load', t: 0, next: 0, cloudAt: 0, cloud: null, items: [], fx: [], pops: [], score: 0, caught: 0, lives: LIVES, inv: 0, last: {}, runP: null, idleT: 0, overT: 0, guard: 0, beat: false };
+  // score — очки без множителя (их проверяет и умножает сервер), на экране — shown(); diff — сложность, выбранная для
+  // следующей игры (CasualDiff, помнится для 'catch'), runDiff — сложность идущей (или последней) игры
+  const GAME = 'catch';
+  const g = { state: 'load', t: 0, next: 0, cloudAt: 0, cloud: null, items: [], fx: [], pops: [], score: 0, caught: 0, lives: 0, inv: 0, last: {}, runP: null, runTok: '', idleT: 0, overT: 0, guard: 0, beat: false,
+    diff: DF.get(GAME), runDiff: DF.get(GAME) };
+  const dif = () => R.DIFF[g.runDiff] || R.DIFF[DF.DEF];
+  g.lives = dif().lives;
+  // счёт с множителем сложности — как его посчитает сервер (scoreIn в functions/_lib/game-diff.js)
+  const scoreIn = (raw, d) => Math.round(raw * (DF.LIST[d] || DF.LIST[DF.DEF]).score);
+  const shown = () => scoreIn(g.score, g.runDiff);
   const cat = { x: W / 2, face: 1, moving: false, walkT: 0, eatT: 0, hitT: 0, joyT: 0 };
   const keys = { l: false, r: false };
   let ptr = null, target = null;
-  // best — рекорд для строки над полем: у вошедшего — за всё время с сервера, у гостя — лучший за этот заход на страницу
-  let best = 0, guestBest = 0, seenToken = null;
+  // best — рекорд для строки над полем: у вошедшего — за всё время с сервера, у гостя — лучший за этот заход на страницу;
+  // saveN — номер сохранения: ответ про прошлую игру не пишет в итог следующей
+  let best = 0, guestBest = 0, seenToken = null, saveN = 0;
 
   function reset() {
-    Object.assign(g, { t: 0, next: R.SPAWN.first, cloudAt: R.CLOUD.from, cloud: null, items: [], fx: [], pops: [], score: 0, caught: 0, lives: LIVES, inv: 0, last: {}, runP: null, overT: 0, beat: false });
+    Object.assign(g, { t: 0, next: R.SPAWN.first, cloudAt: R.cloudFrom(g.runDiff), cloud: null, items: [], fx: [], pops: [], score: 0, caught: 0, lives: dif().lives, inv: 0, last: {}, runP: null, runTok: '', overT: 0, beat: false });
     Object.assign(cat, { x: W / 2, face: 1, moving: false, walkT: 0, eatT: 0, hitT: 0, joyT: 0 });
     keys.l = keys.r = false;
     ptr = null; target = null;
@@ -228,9 +244,9 @@
 
   // появление — по цепочке правил (rules.js), по времени из расписания, а не кадра: так же считает сервер
   function spawn(s) {
-    const k = R.pick(s, g.last, Math.random);
+    const k = R.pick(s, g.last, Math.random, g.runDiff);
     const spr = k === 'cucumber' ? S.cuke[0] : S.food[k];
-    g.items.push({ k, x: EDGE + Math.random() * (W - 2 * EDGE), y: -spr.hh, vy: R.fallAt(s) * (0.9 + Math.random() * 0.2), t: Math.random() * 4, spr });
+    g.items.push({ k, x: EDGE + Math.random() * (W - 2 * EDGE), y: -spr.hh, vy: R.fallAt(s, g.runDiff) * (0.9 + Math.random() * 0.2), t: Math.random() * 4, spr });
   }
   // огурец кувыркается ступеньками по 90°; при «меньше движения» — летит ровно
   const sprOf = (it) => (it.k === 'cucumber' ? S.cuke[calm ? 0 : Math.floor(it.t * 6) % 4] : it.spr);
@@ -272,7 +288,7 @@
     pop('+' + p, it.k === 'cake' ? C.accent : C.good, cat.x, FLOOR - 17);
     bits(it.x, FLOOR - 11, S.crumb[it.k], 3);
     // побил свой рекорд посреди игры — подпрыгнул от радости и плашка «Новый рекорд!» на пару секунд (один раз за игру)
-    if (!g.beat && best > 0 && g.score > best) {
+    if (!g.beat && best > 0 && shown() > best) {
       g.beat = true; cat.joyT = 0.4;
       snd('win');
       newEl.hidden = false;
@@ -312,12 +328,12 @@
     } else if (c.st === 'rain') {
       while (c.n < 4 && c.t >= c.n * 0.11) {
         c.n++;
-        g.items.push({ k: 'drop', x: c.x + (Math.random() - 0.5) * 10, y: c.y + 5, vy: R.fallAt(g.t) * R.FALL.drop * (0.95 + Math.random() * 0.1), t: 0, spr: S.drop });
+        g.items.push({ k: 'drop', x: c.x + (Math.random() - 0.5) * 10, y: c.y + 5, vy: R.fallAt(g.t, g.runDiff) * R.FALL.drop * (0.95 + Math.random() * 0.1), t: 0, spr: S.drop });
       }
       if (c.n >= 4 && c.t > 0.5) { c.st = 'out'; c.t = 0; }
     } else {
       c.x -= c.side * 90 * dt;
-      if (c.x < -S.cloud.w || c.x > W + S.cloud.w) { g.cloud = null; g.cloudAt = g.t + R.cloudGap(g.t, Math.random); }
+      if (c.x < -S.cloud.w || c.x > W + S.cloud.w) { g.cloud = null; g.cloudAt = g.t + R.cloudGap(g.t, Math.random, g.runDiff); }
     }
   }
 
@@ -343,7 +359,7 @@
 
   function step(dt) {
     g.t += dt; g.idleT += dt;
-    while (g.t >= g.next) { spawn(g.next); g.next += R.gapAt(g.next); }
+    while (g.t >= g.next) { spawn(g.next); g.next += R.gapAt(g.next, g.runDiff); }
     moveCat(dt);
     updCloud(dt);
     updItems(dt);
@@ -448,9 +464,12 @@
   const fitSoon = () => { clearTimeout(fitT); fitT = setTimeout(fit, 40); };
   if (window.ResizeObserver) new ResizeObserver(fitSoon).observe(box);
   addEventListener('resize', fitSoon);
-  // экран сменился (окно перетащили на другой монитор) — другая плотность точек
+  // экран сменился (окно перетащили на другой монитор) — другая плотность точек. При размере сайта не 100 % devicePixelRatio
+  // подменён (util.js, sizeShim: умножен на размер), а @media смотрит на настоящую плотность — запрос строится по ней,
+  // иначе он не совпадал бы никогда и смену монитора поле не замечало
   (function watchDpr() {
-    const mq = matchMedia(`(resolution: ${devicePixelRatio || 1}dppx)`);
+    const z = (U.size && U.size.get ? U.size.get() : 100) / 100 || 1;
+    const mq = matchMedia(`(resolution: ${(devicePixelRatio || 1) / z}dppx)`);
     const f = () => { fitSoon(); if (mq.removeEventListener) mq.removeEventListener('change', f); watchDpr(); };
     onMq(mq, f);
   })();
@@ -461,14 +480,18 @@
   const PLAY_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"/></svg>';
   let heartOn = '', heartOff = '', newT = 0;
   function hudScore(bump) {
-    scoreEl.textContent = g.score;
-    bestEl.textContent = Math.max(best, g.score);
-    bestBox.classList.toggle('up', best > 0 && g.score > best); // рекорд бьётся прямо сейчас — цветом акцента
+    const s = shown();
+    scoreEl.textContent = s;
+    bestEl.textContent = Math.max(best, s);
+    bestBox.classList.toggle('up', best > 0 && s > best); // рекорд бьётся прямо сейчас — цветом акцента
     if (bump && !calm) { scoreEl.classList.remove('bump'); void scoreEl.offsetWidth; scoreEl.classList.add('bump'); }
   }
+  // сердечки — сколько жизней даёт сложность этой игры; больше трёх — на узком экране помельче (строка счёта не переносится)
   function hudLives(lost) {
     if (!heartOn) return;
-    livesEl.innerHTML = Array.from({ length: LIVES }, (_, i) => `<span class="cg-heart${lost && i === g.lives ? ' lost' : ''}">${i < g.lives ? heartOn : heartOff}</span>`).join('');
+    const n = dif().lives;
+    livesEl.innerHTML = Array.from({ length: n }, (_, i) => `<span class="cg-heart${lost && i === g.lives ? ' lost' : ''}">${i < g.lives ? heartOn : heartOff}</span>`).join('');
+    livesEl.classList.toggle('many', n > 3);
     livesEl.setAttribute('aria-label', 'Жизни: ' + Math.max(0, g.lives));
   }
   function pauseIcon(paused) {
@@ -477,24 +500,55 @@
     pauseBtn.title = paused ? 'Продолжить' : 'Пауза';
   }
 
+  // ---------- под полем: сложность ----------
+  // до игры и после — выбор (помнится для этой игры), во время игры и на паузе видна выбранная, остальные недоступны.
+  // Перерисовка не теряет фокус: с клавиатуры можно идти по кнопкам дальше
+  const diffBox = $('cgDiff');
+  const DESC = R.DIFF.map((x) => x.desc);
+  function diffUI() {
+    if (!diffBox) return;
+    const a = document.activeElement, f = a && diffBox.contains(a) ? a.dataset.diff : undefined;
+    const lock = g.state === 'play' || g.state === 'pause';
+    diffBox.innerHTML = `<span class="label" aria-hidden="true">Сложность</span>${DF.html(g.diff, DESC, { lock })}${DF.note(g.diff)}`;
+    diffBox.hidden = false;
+    if (f != null) { const btn = diffBox.querySelector(`[data-diff="${f}"]`); if (btn && !btn.disabled) btn.focus({ preventScroll: true }); }
+  }
+  if (diffBox) diffBox.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-diff]');
+    if (!t || t.disabled || g.state === 'play' || g.state === 'pause') return;
+    const i = +t.dataset.diff;
+    if (!R.DIFF[i] || i === g.diff) return;
+    g.diff = i;
+    DF.set(GAME, i);
+    snd('tap');
+    // до первой игры над полем — жизни новой сложности; после игры там остаётся её итог, до «Сыграть ещё»
+    if (g.state === 'ready' || g.state === 'load') { g.runDiff = i; g.lives = dif().lives; hudLives(); hudScore(); }
+    if (g.state === 'ready') showReady(); else diffUI();
+  });
+
   // ---------- поверх поля ----------
   const GUEST = '<span>Войди, чтобы сохранять рекорды и получать опыт</span> · <a href="/opinion/#login">Войти</a>';
   const guestNote = () => (token() ? '' : `<p class="cg-o-note">${GUEST}</p>`);
+  // фокус и клавиши игры — только пока они не в другом окне или меню: друзья, «Что нового» и ☰ открываются поверх и ставят
+  // фокус себе. Иначе кнопка паузы забирала его через 60 мс, и пробел в окне друзей продолжал игру под ним
+  const stage = frame.closest('.cg-stage') || frame;
+  const here = (el) => !el || el === document.body || el === document.documentElement || stage.contains(el);
   function overlay(html, focus) {
     over.innerHTML = `<div class="cg-card">${html}</div>`;
     over.hidden = false;
-    if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden) btn.focus({ preventScroll: true }); }, focus);
+    if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden && here(document.activeElement)) btn.focus({ preventScroll: true }); }, focus);
   }
   function showReady() {
     g.state = 'ready';
-    overlay(`<p class="cg-o-text">Лови еду и не попадай под огурцы и капли. Жизней — три</p>
+    diffUI();
+    overlay(`<p class="cg-o-text"><span>Лови еду и не попадай под огурцы и капли</span>. <span>Жизни: ${dif().lives}</span></p>
       <button type="button" class="btn primary" data-act="start">Играть</button>${guestNote()}`);
   }
   const mmss = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   function showOver(score, ms, rec) {
     overlay(`<p class="cg-o-title${rec ? ' rec' : ''}" id="cgOverT">${rec ? 'Новый рекорд!' : 'Игра окончена'}</p>
       <p class="cg-o-score">${score}</p>
-      <p class="cg-o-meta"><span><span>Время</span> <b>${mmss(ms)}</b></span><span><span>Поймано</span> <b>${g.caught}</b></span></p>
+      <p class="cg-o-meta"><span><span>Время</span> <b>${mmss(ms)}</b></span><span><span>Поймано</span> <b>${g.caught}</b></span><span><span>Сложность</span> <b>${esc(DF.name(g.runDiff))}</b></span></p>
       <p class="cg-o-status" id="cgStatus" role="status">${token() ? '' : GUEST}</p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Сыграть ещё</button></div>`, 700);
   }
@@ -511,15 +565,18 @@
     if (!S || g.state === 'load') return;
     sprites(); // окрас могли сменить, пока шла прошлая игра
     fit(); // окно могли поменять, пока вкладка была в фоне (там нет ни кадров, ни событий resize)
+    g.runDiff = g.diff; // сложность — та, что выбрана под полем; до конца игры она не меняется
     reset();
     g.state = 'play';
+    diffUI();
     snd('tap');
     over.hidden = true;
     frame.classList.add('playing');
     pauseBtn.disabled = false;
     pauseIcon(false);
-    // номер забега — сразу, не дожидаясь ответа: счёт уйдёт с ним в конце
-    g.runP = token() ? api('POST', '/games/catch/start', {}).catch((e) => ({ error: e.message })) : null;
+    // номер забега — сразу, не дожидаясь ответа: счёт уйдёт с ним в конце (и только от того же входа — runTok)
+    g.runTok = who();
+    g.runP = g.runTok ? api('POST', '/games/catch/start', { diff: g.runDiff }).catch((e) => ({ error: e.message })) : null;
     const r = frame.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
     runLoop(60);
@@ -551,25 +608,37 @@
     frame.classList.remove('playing');
     pauseBtn.disabled = true;
     pauseIcon(false);
-    const score = g.score, ms = Math.round(g.t * 1000);
+    diffUI(); // сложность снова можно выбрать — для следующей игры
+    // на сервер — очки без множителя (он проверит их потолком своей сложности и умножит сам), на экран — с ним
+    const raw = g.score, score = shown(), ms = Math.round(g.t * 1000);
     const rec = best > 0 && score > best;
     snd(rec ? 'win' : 'lose');
     if (!token()) { guestBest = Math.max(guestBest, score); best = guestBest; }
     showOver(score, ms, rec);
-    save(score, ms, g.runP);
+    save(raw, ms, g.runP, g.runTok);
     runLoop(20);
   }
-  // счёт — на сервер (только вошедшим и только с номером забега); ответ — свежие рекорды и лучшие за сегодня
-  async function save(score, ms, runP) {
-    const say = (html, bad) => { const el = $('cgStatus'); if (el) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
+  // счёт — на сервер (только вошедшим, только с номером забега и только от того же входа, что начинал игру); ответ — свежие
+  // рекорды и лучшие за сегодня. my — номер сохранения: поздний ответ про прошлую игру не пишет в итог следующей
+  async function save(raw, ms, runP, tok) {
+    const my = ++saveN;
+    const say = (html, bad) => { const el = $('cgStatus'); if (el && my === saveN) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
     if (!runP) { if (token()) say('<span>Эта игра началась без входа — счёт не сохранился</span>', true); return; }
+    // вышел или сменил аккаунт посреди игры: чужим входом счёт не шлём, а пришедшие рекорды в панель не пишем
+    const moved = () => {
+      if (who() === tok) return false;
+      if (token()) say('<span>Вход сменился посреди игры — счёт не сохранился</span>', true); else say(GUEST);
+      return true;
+    };
+    if (moved()) return;
     say('<span>Сохраняю…</span>');
     const run = await runP;
+    if (moved()) return;
     if (!run || !run.run) { say(`<span>${esc((run && run.error) || 'Нет связи с сервером. Счёт не сохранился')}</span>`, true); return; }
     try {
-      const d = await api('POST', '/games/catch/score', { run: run.run, score, ms });
-      applyTop(d);
-      if (d.record) { const t = $('cgOverT'); if (t) { t.textContent = 'Новый рекорд!'; t.classList.add('rec'); } }
+      const d = await api('POST', '/games/catch/score', { run: run.run, score: raw, ms });
+      if (who() === tok) applyTop(d); // счёт сохранён тому, кто играл; пока шёл ответ, вход сменился — его рекорды в панель не пишем
+      if (d.record && my === saveN) { const t = $('cgOverT'); if (t) { t.textContent = 'Новый рекорд!'; t.classList.add('rec'); } }
       say(`<span>${d.record ? 'Рекорд сохранён' : 'Сохранено'}</span>${d.xp ? ` · <span class="xp">+${d.xp} опыта</span>` : ''}`);
     } catch (e) { say(`<span>${esc(e.message)}</span>`, true); }
   }
@@ -583,7 +652,8 @@
     $('cgAll').textContent = d.all.best;
     $('cgTodayN').textContent = d.today.games ? 'Игр сегодня: ' + d.today.games : '';
     const list = d.board || [];
-    $('cgBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who"><b>${x.me ? 'Ты' : esc(x.username || x.handle)}</b>${x.handle ? `<small>@${esc(x.handle)}</small>` : ''}</span><b class="pts">${+x.score || 0}</b></li>`).join('');
+    // ник — текст человека: translate="no" (иначе совпавший со словарём ник перевёлся бы); под ним — сложность лучшей игры
+    $('cgBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}<small><span>${esc(DF.name(x.diff))}</span>${x.handle ? ` · <span translate="no">@${esc(x.handle)}</span>` : ''}</small></span><b class="pts">${+x.score || 0}</b></li>`).join('');
     $('cgBoard').hidden = !list.length;
     $('cgNoFriends').hidden = !!d.friends;
     $('cgNoGames').hidden = !d.friends || list.some((x) => !x.me);
@@ -611,10 +681,14 @@
     if (g.state === 'play') {
       if (c === 'ArrowLeft' || c === 'KeyA') { keys.l = true; e.preventDefault(); }
       else if (c === 'ArrowRight' || c === 'KeyD') { keys.r = true; e.preventDefault(); }
-      else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); pause(); }
+      else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); if (!e.repeat) pause(); }
       else if (c === 'Space' || c === 'ArrowUp' || c === 'ArrowDown') e.preventDefault(); // посреди игры страница не прокручивается
       return;
     }
+    if (!here(e.target)) return; // клавиши в окне друзей, «Что нового» или меню — им, а не игре под ними
+    // зажатая клавиша (автоповтор): P не мигает паузой и продолжением, а пробел или Enter, которые держали, когда игра
+    // кончилась, не начинают новую мимо итога
+    if (e.repeat) { if (c === 'Space') e.preventDefault(); return; }
     // на кнопке или ссылке пробел и Enter — им самим
     const onCtl = !!(e.target.closest && e.target.closest('button, a, [role="button"], summary'));
     if (g.state === 'pause' && (c === 'KeyP' || ((c === 'Space' || c === 'Enter') && !onCtl))) { e.preventDefault(); resume(); return; }
@@ -651,6 +725,8 @@
   document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { keys.l = keys.r = false; pause(); });
+  // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза
+  document.addEventListener('focusin', (e) => { if (g.state === 'play' && !here(e.target)) pause(); });
 
   // тема, вид или тема системы сменились — сцена в новых цветах
   const recolor = () => { colors(); draw(); };
@@ -661,6 +737,7 @@
   // ---------- запуск ----------
   colors();
   fit();
+  diffUI(); // выбрать сложность можно, пока грузится котик
   const ready = () => !!(window.CasualVasyan && typeof window.CasualVasyan.pixels === 'function');
   (U.script ? U.script('/vasyan.js', ready) : Promise.resolve()).catch(() => {}).then(() => {
     if (!ready()) { overlay('<p class="cg-o-text">Не загрузился котик. Обнови страницу</p>'); return; }

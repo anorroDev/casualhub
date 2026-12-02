@@ -350,6 +350,17 @@ svg { flex: none; }
 .lg-rules .ic { display: grid; place-items: center; line-height: 0; }
 .lg-day { display: grid; gap: 4px; font-size: 14px; color: var(--ink-2); }
 .lg-day b { color: var(--ink); }
+.lg-day .lg-out { font-weight: 600; color: var(--bad-ink); }
+/* сложность: строка со сводкой, по нажатию — выбор (кнопки — /games/diff.js); у задачи дня с первой попытки он закрыт */
+.lg-diff { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.lg-diff > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 8px 34px 8px 12px; position: relative; list-style: none; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+.lg-diff > summary::-webkit-details-marker { display: none; }
+.lg-diff > summary::after { content: ""; position: absolute; right: 14px; top: 50%; width: 7px; height: 7px; margin-top: -6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.lg-diff[open] > summary::after { margin-top: -2px; transform: rotate(-135deg); }
+.lg-diff > summary b { color: var(--ink); }
+.lg-diff > summary small { font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
+.lg-diff > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 12px; }
+.lg-diff > div { padding: 0 8px 8px; }
 @media (max-width: 560px) { .lg-acts { margin-left: 0; width: 100%; } .lg-acts .btn.primary { flex: 1; } }
 
 @media (max-width: 560px) {
@@ -411,7 +422,8 @@ html.unslop .cg-new:not([hidden]) { animation: u-fade var(--mo-in) var(--mo-ease
 html[data-ui="pixel"] .cg-frame { box-shadow: 0 0 0 2px var(--px-line, var(--line)); }
 html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
 @media (prefers-reduced-motion: reduce) { html.unslop :is(.cg-card, .cg-lives .lost, .cg-stat b, .cg-new) { animation: none !important; } }
-html[data-ui="pixel"] :is(.lg-inv button, .lg-lv, .lg-tabs) { box-shadow: 0 0 0 2px var(--px-line, var(--line)); border-color: transparent; }
+html[data-ui="pixel"] :is(.lg-inv button, .lg-lv, .lg-tabs, .lg-diff, .cd-diff button) { box-shadow: 0 0 0 2px var(--px-line, var(--line)); border-color: transparent; }
+html[data-ui="pixel"] .cd-diff button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent); }
 </style>
 </head>
 <body>
@@ -445,6 +457,10 @@ html[data-ui="pixel"] :is(.lg-inv button, .lg-lv, .lg-tabs) { box-shadow: 0 0 0 
         </div>
         <span class="lg-name"><span id="lgName"></span><span class="lg-stars" id="lgStars" role="img"></span></span>
       </div>
+      <details class="lg-diff" id="lgDiff">
+        <summary><span>Сложность</span> <b id="lgDiffName">Дефолтный</b> <small id="lgDiffDesc"></small></summary>
+        <div id="lgDiffBox"></div>
+      </details>
       <div class="cg-box" id="lgBox">
         <div class="cg-frame" id="lgFrame">
           <canvas id="lgCanvas" width="144" height="128" role="img" aria-label="Поле головоломки: Васян, корм, лежанка и вещи"></canvas>
@@ -501,6 +517,7 @@ html[data-ui="pixel"] :is(.lg-inv button, .lg-lv, .lg-tabs) { box-shadow: 0 0 0 
 <script src="/games/logic/engine.js"></script>
 <script src="/games/logic/levels.js"></script>
 <script src="/games/sound.js"></script>
+<script src="/games/diff.js"></script>
 <script src="/games/logic/app.js"></script>
 </body>
 </html>

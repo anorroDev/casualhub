@@ -17,6 +17,7 @@
 // длиннее, а лишних врагов нет).
 import { dayKey } from './levels.js';
 import { allPlayedItem, weekColumns } from './games-week.js';
+import { DIFF, diffOf, scoreIn as scoreBy } from './game-diff.js';
 
 export const ARENA_TZ = 'Europe/Kiev';
 export const WAVES = 15;
@@ -26,11 +27,9 @@ export const BOSS_WAVES = [5, 10, 15];
 export const SPAWN = { first: 0.6, gap0: 2.4, gapK: 0.1, gapMin: 0.8, size0: 2, sizeK: 3, quiet: 1, bossGap: 1.5, summon: [6, 3] };
 // очки: за пройденную волну, врага, босса и победу
 export const SCORE = { wave: 100, kill: 1, boss: 150, win: 500 };
-// сложность: 0 «Казуальный» … 4 «Хардкорщик» (названия и множители врагов — в games/arena/rules.js); score — множитель
-// счёта, rated — идут ли волны и победа в «Неделю игр» и опыт за победу
-export const DIFF = [{ id: 'casual', score: 0.5, rated: false }, { id: 'default', score: 1, rated: true }, { id: 'hard', score: 1.5, rated: true },
-  { id: 'cruel', score: 2, rated: true }, { id: 'hardcore', score: 3, rated: true }];
-export const diffOf = (v) => (Number.isInteger(v) && v >= 0 && v < DIFF.length ? v : 1);
+// сложность: общая для всех Игр Казуала (functions/_lib/game-diff.js): 0 «Казуальный» … 4 «Хардкорщик»; названия и
+// множители врагов — в games/arena/rules.js. score — множитель счёта, rated — идут ли волны и победа в «Неделю игр» и опыт за победу
+export { DIFF, diffOf };
 export const MAX_MS = 3 * 3600e3;
 const RUN_TTL = 6 * 3600e3, RUN_KEEP = 5, SLACK_MS = 10e3, BOARD_N = 20;
 
@@ -62,7 +61,7 @@ export function spawnsBy(sec) {
   return n;
 }
 export const scoreOf = ({ waves, kills, bosses, win }) => waves * SCORE.wave + kills * SCORE.kill + bosses * SCORE.boss + (win ? SCORE.win : 0);
-export const scoreIn = (run, d) => Math.round(scoreOf(run) * DIFF[diffOf(d)].score);
+export const scoreIn = (run, d) => scoreBy(scoreOf(run), d);
 // '' — забег возможен; иначе — почему нет
 export function checkRun({ waves, kills, bosses, win, ms }) {
   if (![waves, kills, bosses, ms].every((v) => Number.isInteger(v) && v >= 0) || typeof win !== 'boolean') return 'Волны, враги, боссы и время — целые числа.';
