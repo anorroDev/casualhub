@@ -7,8 +7,10 @@ import { readFileSync } from 'node:fs';
 import '../games/logic/engine.js';
 import '../games/logic/levels.js';
 import { LAUNCH, HINT_AFTER, dayNumber, puzzleOf, starsOf, makeLogicRoutes } from '../functions/_lib/game-logic.js';
-import { DAILY_SOL } from '../functions/_lib/logic-sol.js';
-import { solve } from './logic-solver.mjs';
+import { answers } from '../functions/_lib/answers.js';
+// решения задач дня — в зашифрованных ответах, решатель — только локально (secret/): без них часть проверок пропускается
+import { ANSWERS_KEY, NO_KEY, solve } from './answers-key.mjs';
+const DAILY_SOL = ANSWERS_KEY ? (await answers({ ANSWERS_KEY })).logic : {};
 import { WEEK_GAMES } from '../functions/_lib/games-week.js';
 import { RULES } from '../functions/_lib/levels.js';
 
@@ -68,7 +70,7 @@ function checkLevel(L, sol = L.sol) {
   const r = E.simulate(L, sol);
   assert.equal(r.ok, true, `${L.id}: своё решение`);
   assert.ok(sol.length === L.par, `${L.id}: в решении par вещей`);
-  if (L.par > 0) assert.equal(solve(L, L.par - 1, 1).n, -1, `${L.id}: меньшим числом вещей не решается`);
+  if (L.par > 0 && solve) assert.equal(solve(L, L.par - 1, 1).n, -1, `${L.id}: меньшим числом вещей не решается`);
 }
 test('кампания: уровни по порядку, каждый решается своим решением и не решается меньшим числом вещей', () => {
   assert.ok(LV.LEVELS.length >= 12, 'уровней: ' + LV.LEVELS.length);
@@ -82,7 +84,7 @@ test('кампания: уровни по порядку, каждый реша�
     checkLevel(L);
   }
 });
-test('задачи дня: каждая решается, меньшим числом не решается, нужно хотя бы две вещи', () => {
+test('задачи дня: каждая решается, меньшим числом не решается, нужно хотя бы две вещи', { skip: NO_KEY }, () => {
   assert.ok(LV.DAILY.length >= 60, 'задач дня: ' + LV.DAILY.length);
   for (const L of LV.DAILY) { assert.ok(L.par >= 2, L.id); checkLevel(L, DAILY_SOL[L.id]); }
   assert.deepEqual(Object.keys(DAILY_SOL), LV.DAILY.map((L) => L.id), 'решения задач дня — те же id, что и карты');
@@ -136,7 +138,7 @@ function setup() {
   return { env, routes, given };
 }
 
-test('задача дня: попытки, решение проверяет сервер, опыт раз в день, друзья', async () => {
+test('задача дня: попытки, решение проверяет сервер, опыт раз в день, друзья', { skip: NO_KEY }, async () => {
   const { env, routes: R, given } = setup();
   const s0 = await at(NOW, () => R['GET /games/logic/day']({ env, me: { id: 'u1' } }));
   assert.equal(s0.n, 1);
@@ -174,7 +176,7 @@ test('уровни кампании: прохождение проверяет �
   assert.equal(given.length, 0, 'второй раз опыта нет');
 });
 
-test('подсказка к задаче дня: от сервера, только после HINT_AFTER неудачных попыток и пока не решена', async () => {
+test('подсказка к задаче дня: от сервера, только после HINT_AFTER неудачных попыток и пока не решена', { skip: NO_KEY }, async () => {
   const { env, routes: R } = setup();
   const sol = DAILY_SOL[LV.DAILY[0].id];
   const tryIt = (place) => at(NOW + 1000, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', place } }, me: { id: 'u1' } }));

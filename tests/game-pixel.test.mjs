@@ -3,8 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { POOL, riddleOf, norm, isRight } from '../functions/_lib/riddle.js';
-import { makePixelRoutes, candidatesOf, numberOf, replay, statsOf, stripMeta, coverFor, nextDay, NAMES, PIXEL_PUBLIC, STEPS, MAX_TRIES } from '../functions/_lib/game-pixel.js';
+import { POOL, loadPool, riddleOf, norm, isRight } from '../functions/_lib/riddle.js';
+import { makePixelRoutes, candidatesOf, numberOf, replay, statsOf, stripMeta, coverFor, nextDay, namesOf, PIXEL_PUBLIC, STEPS, MAX_TRIES } from '../functions/_lib/game-pixel.js';
+import { ANSWERS_KEY, NO_KEY } from './answers-key.mjs';
+if (ANSWERS_KEY) await loadPool({ ANSWERS_KEY }); // тайтлы — в зашифрованных ответах (answers.js)
 
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
@@ -130,7 +132,7 @@ const wrongFor = (r, k = 0) => POOL.filter((x) => x !== r && !isRight(r, x.a) &&
 // первый день с 1 декабря, когда картинка — тайтл этого вида
 const dayOf = (t) => { for (let i = 0; i < 400; i++) { const d = shift('2026-11-26', i); if (POOL[candidatesOf(d)[0]].t === t) return d; } throw new Error(t); };
 
-test('день: №1 — 1 декабря 2026, свой порядок, не загадка дня и не недавняя картинка', () => {
+test('день: №1 — 1 декабря 2026, свой порядок, не загадка дня и не недавняя картинка', { skip: NO_KEY }, () => {
   assert.equal(numberOf('2026-11-26'), 1);
   assert.equal(numberOf('2026-12-12'), 17);
   assert.equal(numberOf('2026-11-20'), 1, 'до запуска — №1');
@@ -144,8 +146,8 @@ test('день: №1 — 1 декабря 2026, свой порядок, не з
   assert.ok(firsts.size >= POOL.length - 3, 'за круг почти все тайтлы, без повторов подряд: ' + firsts.size);
   const c = candidatesOf('2026-12-07'), recent = new Set([c[0], c[1]]);
   assert.equal(candidatesOf('2026-12-07', recent)[0], c[2], 'недавние картинки пропускаются');
-  assert.equal(NAMES.length, POOL.length);
-  assert.ok(NAMES.every((x) => typeof x.a === 'string' && Array.isArray(x.al)));
+  assert.equal(namesOf().length, POOL.length);
+  assert.ok(namesOf().every((x) => typeof x.a === 'string' && Array.isArray(x.al)));
   assert.deepEqual(STEPS, [6, 9, 14, 22, 36, 0]);
   assert.ok(PIXEL_PUBLIC.includes('GET /games/pixel/img') && !PIXEL_PUBLIC.some((k) => k.includes('claim')), 'перенос в аккаунт — только со входом');
 });
@@ -156,7 +158,7 @@ test('новая картинка: полночь по Киеву зимой и 
   assert.equal(new Date(nextDay(Date.UTC(2026, 10, 26, 22, 30))).toISOString(), '2026-11-27T22:00:00.000Z', 'после полуночи — уже следующая');
 });
 
-test('попытки по порядку: первый верный ответ заканчивает игру, шестой мимо — тоже', () => {
+test('попытки по порядку: первый верный ответ заканчивает игру, шестой мимо — тоже', { skip: NO_KEY }, () => {
   const r = POOL.find((x) => x.en === 'The Witcher 3: Wild Hunt');
   assert.deepEqual(replay(r, ['Skyrim', '', 'ведьмак 3', 'Doom']), { tries: ['Skyrim', '', 'ведьмак 3'], solved: true, over: false });
   assert.deepEqual(replay(r, ['a', 'b', 'c', 'd', 'e', 'f', 'g']).tries.length, 6);
@@ -207,7 +209,7 @@ test('картинка без метаданных: JPEG, PNG и WebP; загл�
   assert.equal(stripMeta(new Uint8Array(10)), null);
 });
 
-test('обложка: Steam по точному названию, фильм — по году, аниме — как ни пиши, игра — по Wikidata и Википедии', async () => {
+test('обложка: Steam по точному названию, фильм — по году, аниме — как ни пиши, игра — по Wikidata и Википедии', { skip: NO_KEY }, async () => {
   const get = (map) => async (url) => { for (const [re, v] of map) if (re.test(url)) return typeof v === 'function' ? v(url) : v; return {}; };
   const deps = (map, cover = async () => []) => ({ get: get(map), cover, steam: async () => [], latin: async () => [], translit: (s) => s, genres: () => [], lang: 'en', geo: null });
   const doom = POOL.find((x) => x.a === 'Doom');
@@ -260,7 +262,7 @@ test('обложка: Steam по точному названию, фильм —
   assert.equal(await coverFor(lion, deps(off)), null);
 });
 
-test('игра: обложка ищется один раз в день, до конца — ни названия, ни адреса картинки, попытки и опыт', async () => {
+test('игра: обложка ищется один раз в день, до конца — ни названия, ни адреса картинки, попытки и опыт', { skip: NO_KEY }, async () => {
   const day = dayOf('movie'), T = noon(day);
   const { env, call, given, src, cache } = setup();
   const u1 = { id: 'u1' };
@@ -311,7 +313,7 @@ test('игра: обложка ищется один раз в день, до к
   assert.deepEqual([x.over, x.solved, x.answer && x.answer.title, given.length], [true, false, r.a, 2]);
 });
 
-test('попытки атомарны: двойное нажатие засчитывается один раз, параллельные — не больше шести', async () => {
+test('попытки атомарны: двойное нажатие засчитывается один раз, параллельные — не больше шести', { skip: NO_KEY }, async () => {
   const day = dayOf('anime'), T = noon(day);
   const { env, call } = setup();
   await at(T, () => call('GET /games/pixel'));
@@ -329,7 +331,7 @@ test('попытки атомарны: двойное нажатие засчи�
   assert.equal(env.DB.raw.prepare("SELECT n FROM pixel_tries WHERE user_id = 'u7'").get().n, MAX_TRIES);
 });
 
-test('гость: попытки из браузера, сервер только сверяет; ответ — в конце; перенос в аккаунт после входа', async () => {
+test('гость: попытки из браузера, сервер только сверяет; ответ — в конце; перенос в аккаунт после входа', { skip: NO_KEY }, async () => {
   const day = dayOf('series'), T = noon(day);
   const { env, call, given } = setup();
   const g0 = await at(T, () => call('GET /games/pixel'));
@@ -368,7 +370,7 @@ test('гость: попытки из браузера, сервер тольк�
   assert.equal((await at(T, () => call('POST /games/pixel/claim', { user: u3, body: { day: shift(day, -1), tries: [r.a] } }))).status, 409);
 });
 
-test('картинка: только через наш адрес, без метаданных; завтрашняя и неизвестные дни — 404', async () => {
+test('картинка: только через наш адрес, без метаданных; завтрашняя и неизвестные дни — 404', { skip: NO_KEY }, async () => {
   const day = dayOf('game'), T = noon(day);
   const { env, call, cache } = setup();
   await at(T, () => call('GET /games/pixel'));
@@ -389,7 +391,7 @@ test('картинка: только через наш адрес, без мет
   assert.equal((await at(T, () => img('../../etc'))).status, 404);
 });
 
-test('нет обложки — следующий тайтл и пометка; источник не ответил — следующий, но без пометки', async () => {
+test('нет обложки — следующий тайтл и пометка; источник не ответил — следующий, но без пометки', { skip: NO_KEY }, async () => {
   const day = dayOf('movie'), T = noon(day), c = candidatesOf(day);
   const first = POOL[c[0]];
   const a = setup(sources({ none: new Set([first.a]) }));

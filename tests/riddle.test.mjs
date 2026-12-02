@@ -2,10 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { POOL, riddleOf, hintsOf, isRight, norm, streakOf, makeRiddleRoutes, MAX_TRIES } from '../functions/_lib/riddle.js';
+import { POOL, loadPool, riddleOf, hintsOf, isRight, norm, streakOf, makeRiddleRoutes, MAX_TRIES } from '../functions/_lib/riddle.js';
 import { dayKey } from '../functions/_lib/levels.js';
+import { ANSWERS_KEY, NO_KEY } from './answers-key.mjs';
+if (ANSWERS_KEY) await loadPool({ ANSWERS_KEY }); // загадки — в зашифрованных ответах (answers.js)
 
-test('загадка выбирается по дню, одна на всех; №1 — 12 ноября 2026', () => {
+test('загадка выбирается по дню, одна на всех; №1 — 12 ноября 2026', { skip: NO_KEY }, () => {
   assert.equal(riddleOf('2026-11-12').n, 1);
   assert.equal(riddleOf('2026-11-13').n, 2);
   assert.deepEqual(riddleOf('2026-11-20').r, riddleOf('2026-11-20').r);
@@ -15,13 +17,13 @@ test('загадка выбирается по дню, одна на всех; �
   assert.equal(seen.size, POOL.length);
 });
 
-test('у каждой загадки пять подсказок и разные ответы', () => {
+test('у каждой загадки пять подсказок и разные ответы', { skip: NO_KEY }, () => {
   assert.ok(POOL.length >= 60);
   assert.equal(new Set(POOL.map((r) => norm(r.a))).size, POOL.length);
   for (const r of POOL) { assert.equal(hintsOf(r).length, 5); assert.ok(r.y > 1900 && r.y < 2030, r.a); }
 });
 
-test('ответ: без регистра и знаков, по вариантам, одна опечатка у длинных', () => {
+test('ответ: без регистра и знаков, по вариантам, одна опечатка у длинных', { skip: NO_KEY }, () => {
   const w = POOL.find((r) => r.en === 'The Witcher 3: Wild Hunt');
   assert.ok(isRight(w, 'Ведьмак 3'));
   assert.ok(isRight(w, 'the witcher 3: wild hunt'));
@@ -67,7 +69,7 @@ function fakeD1() {
 }
 const NOW = Date.UTC(2026, 10, 20, 10);
 const DAY = dayKey(NOW, 'Europe/Kiev');
-const RIGHT = riddleOf(DAY).r.a;
+const RIGHT = ANSWERS_KEY ? riddleOf(DAY).r.a : '';
 async function setup(before = []) {
   const env = { DB: fakeD1() };
   const given = [];
@@ -87,7 +89,7 @@ async function setup(before = []) {
 }
 const wrong = (n) => Array.from({ length: n }, (_, i) => `мимо ${i + 1}`);
 
-test('ответы сразу: каждая неверная попытка засчитана, ни одна не потерялась', async () => {
+test('ответы сразу: каждая неверная попытка засчитана, ни одна не потерялась', { skip: NO_KEY }, async () => {
   const { both, row } = await setup();
   const [a, b] = await both('мимо а', 'мимо б');
   assert.equal(row().tries.length, 2);
@@ -96,7 +98,7 @@ test('ответы сразу: каждая неверная попытка за
   assert.ok(!a.ok && !b.ok);
 });
 
-test('ответы сразу: попыток не больше шести, отгадку неверный ответ не затирает', async () => {
+test('ответы сразу: попыток не больше шести, отгадку неверный ответ не затирает', { skip: NO_KEY }, async () => {
   // последняя попытка: верный и неверный ответ сразу — засчитан первый, второй уже видит итог
   let s = await setup(wrong(MAX_TRIES - 1));
   let [a, b] = await s.both(RIGHT, 'мимо последний');

@@ -3,6 +3,7 @@
 // подсказка. Ответ уходит на страницу только когда отгадал или кончились попытки. День — по Киеву.
 // Опыт за отгадку — правило riddle (functions/_lib/levels.js), один раз в день; достижение «Отгадчик» — по журналу.
 import { dayKey } from './levels.js';
+import { answers } from './answers.js';
 
 export const MAX_TRIES = 6;
 export const RIDDLE_TZ = 'Europe/Kiev';
@@ -11,7 +12,17 @@ const TYPE = { game: 'Игра', movie: 'Фильм', series: 'Сериал', an
 
 // t — тип; a — ответ, как его показывают; en — английское название; y — год; g — жанр; by — кто сделал; d — описание без названия;
 // al — ещё варианты написания (сравнение без регистра, «ё» = «е», без знаков)
-export const POOL = []; // загадки — в зашифрованных ответах (functions/_lib/answers.js)
+// Сами загадки — в зашифрованных ответах (answers.js, riddles): репозиторий открытый, а по списку и его порядку видно,
+// какая загадка в какой день, и все подсказки. Пока не расшифрованы, POOL пустой: адреса игр, которым он нужен (загадка,
+// «Угадай по пикселям», «Хронология»), оборачивает withPool — сначала loadPool. Новые загадки — в конец списка
+// (node tools/answers.mjs open / seal), порядок не менять: по нему считается загадка дня.
+export const POOL = [];
+export async function loadPool(env) {
+  if (!POOL.length) { const d = await answers(env); if (!POOL.length) POOL.push(...d.riddles); }
+  return POOL;
+}
+// все адреса игры — после loadPool: без ключа ответов они отвечают ошибкой, остальной сайт работает
+export const withPool = (routes) => Object.fromEntries(Object.entries(routes).map(([k, fn]) => [k, async (c) => { await loadPool(c && c.env); return fn(c); }]));
 
 // ---------- сравнение ответов ----------
 export const norm = (s) => String(s == null ? '' : s).toLowerCase().replace(/ё/g, 'е').replace(/&/g, 'and').replace(/[^a-zа-я0-9]+/g, '');
@@ -44,18 +55,20 @@ function order() {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-const ORDER = order();
+let ORDER = null; // порядок — когда POOL уже расшифрован
 export function riddleOf(day) {
+  const O = ORDER || (ORDER = order());
   const [y, m, d] = String(day).split('-').map(Number);
   const idx = Math.round((Date.UTC(y, m - 1, d) - LAUNCH) / 864e5);
   const k = ((idx % POOL.length) + POOL.length) % POOL.length;
-  return { n: idx + 1, r: POOL[ORDER[k]] };
+  return { n: idx + 1, r: POOL[O[k]] };
 }
 export function hintsOf(r) {
   const letters = norm(r.a);
   return [`${TYPE[r.t] || 'Тайтл'}, ${r.y} год`, `Жанр: ${r.g}`, r.by, r.d, `Название начинается на «${r.a[0].toUpperCase()}», длина — ${letters.length} (буквы и цифры без пробелов)`];
 }
-export const NAMES = [...new Set(POOL.flatMap((r) => [r.a, r.en].filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'ru'));
+let NAMES = null;
+export const namesOf = () => NAMES || (NAMES = [...new Set(POOL.flatMap((r) => [r.a, r.en].filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'ru')));
 
 // ---------- база ----------
 let ready = null;
@@ -98,11 +111,11 @@ async function stateOf(env, me, now) {
 
 export function makeRiddleRoutes(h) {
   const { json, fail } = h;
-  return {
+  return withPool({
     // сегодняшняя загадка: открытые подсказки, свои попытки, серия, кто из друзей уже отгадал
     async 'GET /riddle'({ env, me }) { return json(await stateOf(env, me, Date.now())); },
     // все названия — подсказки при вводе (ответ среди них, но какой — не видно)
-    async 'GET /riddle/names'() { return json({ names: NAMES }); },
+    async 'GET /riddle/names'() { return json({ names: namesOf() }); },
     // { g } — попытка
     async 'POST /riddle/guess'({ env, request, me }) {
       if (h.burst && h.burst('riddle:' + me.id, 20, 60e3)) return fail(429, 'Слишком часто. Подожди немного.');
@@ -132,5 +145,5 @@ export function makeRiddleRoutes(h) {
       }
       return json({ ...(await stateOf(env, me, now)), ok: false });
     },
-  };
+  });
 }

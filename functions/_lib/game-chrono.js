@@ -9,7 +9,7 @@
 // не нашлось — карточка без обложки.
 import { dayKey, shiftDay } from './levels.js';
 import { allPlayedItem } from './games-week.js';
-import { POOL, riddleOf, streakOf } from './riddle.js';
+import { POOL, riddleOf, streakOf, withPool } from './riddle.js';
 
 export const CHRONO_TZ = 'Europe/Kiev';
 export const CHRONO_N = 5;
@@ -196,7 +196,7 @@ export function makeChronoRoutes(h) {
     try { me = h.currentUser ? await h.currentUser(env, request) : null; } catch (e) {}
     return me && !me.banned ? me : null;
   };
-  return {
+  return withPool({
     // набор дня (без годов), а у вошедшего — ещё его итог за сегодня, серия и прошлые дни
     async 'GET /games/chrono'({ env, request }) { return json(await stateOf(env, await userOf(env, request), Date.now())); },
     // { order: [id × 5], day } — ответ. Вошедший — один раз в день (повторный получает записанный итог, again: true), опыт;
@@ -234,5 +234,5 @@ export function makeChronoRoutes(h) {
       try { covers = await coversOf(day, ids, h.cachedJson); } catch (e) {}
       return json({ day, covers });
     },
-  };
+  });
 }

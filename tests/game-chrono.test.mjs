@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { chronoOf, setOf, scoreOf, numberOf, nextDayAt, coverPick, coverQuery, makeChronoRoutes, CHRONO_N, CHRONO_MAX } from '../functions/_lib/game-chrono.js';
-import { POOL, riddleOf } from '../functions/_lib/riddle.js';
+import { POOL, loadPool, riddleOf } from '../functions/_lib/riddle.js';
+import { ANSWERS_KEY, NO_KEY } from './answers-key.mjs';
+if (ANSWERS_KEY) await loadPool({ ANSWERS_KEY }); // тайтлы и годы — в зашифрованных ответах (answers.js)
 
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
@@ -47,7 +49,7 @@ function setup(users = {}) {
   return { env, routes, given, asked };
 }
 
-test('набор дня: пять разных лет, разброс от 10 лет, не больше двух одного вида, без загадки дня и без двух прошлых дней', () => {
+test('набор дня: пять разных лет, разброс от 10 лет, не больше двух одного вида, без загадки дня и без двух прошлых дней', { skip: NO_KEY }, () => {
   assert.equal(numberOf('2026-11-26'), 1);
   assert.equal(numberOf('2026-12-03'), 8);
   assert.deepEqual(chronoOf('2026-12-03'), chronoOf('2026-12-03'), 'весь день — один и тот же набор');
@@ -77,7 +79,7 @@ test('набор дня: пять разных лет, разброс от 10 л
   assert.ok(chronoOf('2026-11-25').n <= 0);
 });
 
-test('счёт: на своём месте плюс соседи по порядку, всего 9', () => {
+test('счёт: на своём месте плюс соседи по порядку, всего 9', { skip: NO_KEY }, () => {
   const ids = chronoOf('2026-12-03').ids, set = setOf(ids), right = sorted(ids);
   const best = scoreOf(set, right);
   assert.deepEqual([best.pos, best.pairs, best.score, best.max, best.perfect], [5, 4, 9, 9, true]);
@@ -98,7 +100,7 @@ test('полночь по Киеву: зимой 22:00 UTC, летом 21:00 UTC
   assert.equal(new Date(nextDayAt(Date.UTC(2027, 6, 1, 10))).toISOString(), '2027-07-01T21:00:00.000Z');
 });
 
-test('гость: набор без годов, ответ считается, но ничего не записывается и опыта нет', async () => {
+test('гость: набор без годов, ответ считается, но ничего не записывается и опыта нет', { skip: NO_KEY }, async () => {
   const { env, routes, given } = setup();
   const s = await at(NOW, () => routes['GET /games/chrono']({ env, request: {} }));
   assert.equal(s.day, '2026-12-03');
@@ -119,7 +121,7 @@ test('гость: набор без годов, ответ считается, �
   assert.ok(!t || env.DB.raw.prepare('SELECT COUNT(*) AS n FROM chrono_days').get().n === 0, 'гость ничего не пишет');
 });
 
-test('вошедший: ответ один раз в день, повтор — тот же итог, опыт за игру и за порядок без ошибок', async () => {
+test('вошедший: ответ один раз в день, повтор — тот же итог, опыт за игру и за порядок без ошибок', { skip: NO_KEY }, async () => {
   const me = { id: 'u1' };
   const { env, routes, given } = setup({ t1: me });
   const req = (body) => ({ token: 't1', body });
@@ -159,7 +161,7 @@ test('вошедший: ответ один раз в день, повтор —
   assert.equal(s4.history.length, 2);
 });
 
-test('вошедший: двойное нажатие — один итог и опыт один раз', async () => {
+test('вошедший: двойное нажатие — один итог и опыт один раз', { skip: NO_KEY }, async () => {
   const { env, routes, given } = setup({ t1: { id: 'u1' } });
   const s = await at(NOW, () => routes['GET /games/chrono']({ env, request: { token: 't1' } }));
   const order = s.items.map((x) => x.id);
@@ -169,7 +171,7 @@ test('вошедший: двойное нажатие — один итог и �
   assert.equal(given.length, 1);
 });
 
-test('ответ: только все пять карточек дня; вчерашняя страница получает «обнови»', async () => {
+test('ответ: только все пять карточек дня; вчерашняя страница получает «обнови»', { skip: NO_KEY }, async () => {
   const { env, routes, given } = setup({ t1: { id: 'u1' }, tb: { id: 'u2', banned: 1 } });
   const s = await at(NOW, () => routes['GET /games/chrono']({ env, request: {} }));
   const ids = s.items.map((x) => x.id);
@@ -187,7 +189,7 @@ test('ответ: только все пять карточек дня; вчер
   assert.equal(b.signed, false);
 });
 
-test('обложки: с IMDb того же вида и года; не нашлось или нет сети — без обложки', async () => {
+test('обложки: с IMDb того же вида и года; не нашлось или нет сети — без обложки', { skip: NO_KEY }, async () => {
   const img = (n) => `https://m.media-amazon.com/images/M/MV5B${n}@._V1_.jpg`;
   const doom = { id: 1, a: 'Doom', en: '', t: 'game', y: 2016 };
   const list = [

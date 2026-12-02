@@ -18,7 +18,7 @@
 // его «с первой попытки». Опыт — только за попытки из аккаунта.
 // Опыт — правила pixel (угадал) и pixel_fast (с 1-й или 2-й попытки) в levels.js, раз в день; ref — день.
 import { dayKey, shiftDay } from './levels.js';
-import { POOL, norm, isRight, riddleOf, streakOf } from './riddle.js';
+import { POOL, norm, isRight, riddleOf, streakOf, withPool } from './riddle.js';
 import { findWorks } from './works.js';
 import { weekColumns, allPlayedItem } from './games-week.js';
 
@@ -48,19 +48,21 @@ function shuffled(seed) {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-const ORDER = shuffled(0x50495845); // «PIXE»
+let ORDER = null; // «PIXE»; считается, когда POOL уже расшифрован (riddle.js)
+const order = () => ORDER || (ORDER = shuffled(0x50495845));
 const dayIdx = (day) => { const [y, m, d] = String(day).split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - LAUNCH) / 864e5); };
 export const numberOf = (day) => Math.max(1, dayIdx(day) + 1);
 // тайтлы дня по порядку (номера в POOL): свой, а если у него нет обложки — следующие по тому же кругу. Без загадки дня
 // (не одно и то же сегодня в двух играх) и без того, что было картинкой недавно (recent — номера в POOL)
 export function candidatesOf(day, recent = new Set()) {
-  const L = ORDER.length, base = ((dayIdx(day) % L) + L) % L, riddle = POOL.indexOf(riddleOf(day).r);
+  const O = order(), L = O.length, base = ((dayIdx(day) % L) + L) % L, riddle = POOL.indexOf(riddleOf(day).r);
   const out = [];
-  for (let k = 0; k < L; k++) { const i = ORDER[(base + k) % L]; if (i !== riddle && !recent.has(i)) out.push(i); }
+  for (let k = 0; k < L; k++) { const i = O[(base + k) % L]; if (i !== riddle && !recent.has(i)) out.push(i); }
   return out;
 }
 // все названия — подсказки при вводе (ответ среди них, но какой — не видно): как показывать (a, en) и как ещё пишут (al)
-export const NAMES = POOL.map((r) => ({ a: r.a, en: r.en && r.en !== r.a ? r.en : '', al: (r.al || []).slice() })).sort((x, y) => x.a.localeCompare(y.a, 'ru'));
+let NAMES = null;
+export const namesOf = () => NAMES || (NAMES = POOL.map((r) => ({ a: r.a, en: r.en && r.en !== r.a ? r.en : '', al: (r.al || []).slice() })).sort((x, y) => x.a.localeCompare(y.a, 'ru')));
 // когда по Киеву начнётся следующий день — для «новая картинка через …» (летнее время двигает полночь: ищем саму смену дня)
 let kyivFmt = null;
 const kyivDay = (t) => { try { kyivFmt = kyivFmt || new Intl.DateTimeFormat('en-CA', { timeZone: PIXEL_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }); return kyivFmt.format(new Date(t)); } catch (e) { return dayKey(t, PIXEL_TZ); } };
@@ -416,7 +418,7 @@ export function makePixelRoutes(h) {
   }
   const NOT_READY = 'Картинка дня ещё не готова, попробуй через минуту.';
   const NEW_DAY = 'Наступил новый день — обнови страницу: там уже новая картинка.';
-  return {
+  return withPool({
     // сегодняшняя игра: номер, готова ли картинка; у вошедшего — его попытки, рекорды и друзья, у гостя попытки в браузере
     async 'GET /games/pixel'({ env, request }) {
       const me = await userOf(env, request);
@@ -425,7 +427,7 @@ export function makePixelRoutes(h) {
       if (!pick) return json({ ...baseView(day, now), ready: false, guest: !me });
       return json(me ? await userView(env, me.id, day, pick, now) : guestView(day, pick, { tries: [], solved: false, over: false }, now));
     },
-    async 'GET /games/pixel/names'() { return json({ items: NAMES }); },
+    async 'GET /games/pixel/names'() { return json({ items: namesOf() }); },
     // картинка дня — байты с нашего адреса, без метаданных. Завтрашнюю заранее не отдаём
     async 'GET /games/pixel/img'({ env, request }) {
       const none = (status) => new Response(null, { status, headers: { 'cache-control': 'no-store' } });
@@ -498,5 +500,5 @@ export function makePixelRoutes(h) {
       }
       return json(await userView(env, me.id, day, pick, now));
     },
-  };
+  });
 }
