@@ -15,6 +15,17 @@
   }
   const summonsIn = (i, t) => (BOSS_WAVES.includes(i) ? Math.floor(Math.max(0, t) / SPAWN.summon[0] + 1e-9) * SPAWN.summon[1] : 0);
   const scoreOf = ({ waves, kills, bosses, win }) => waves * SCORE.wave + kills * SCORE.kill + bosses * SCORE.boss + (win ? SCORE.win : 0);
+  // сложность: hp, dmg, spd — множители здоровья, урона и скорости врагов и пылесоса; heal — какая доля здоровья
+  // возвращается в начале каждой волны после первой; score — множитель счёта. id, score и rated — копия DIFF из
+  // functions/_lib/game-arena.js: на «Казуальном» (rated: false) волны и победа не идут в «Неделю игр», опыта за победу нет
+  const DIFF = [
+    { id: 'casual', name: 'Казуальный', desc: 'Враги слабее и медленнее', hp: 0.65, dmg: 0.6, spd: 0.9, heal: 1, score: 0.5, rated: false },
+    { id: 'default', name: 'Дефолтный', desc: 'Как задумано', hp: 1, dmg: 1, spd: 1, heal: 1, score: 1, rated: true },
+    { id: 'hard', name: 'Сложный', desc: 'Враги крепче, быстрее и больнее бьют', hp: 1.35, dmg: 1.25, spd: 1.07, heal: 1, score: 1.5, rated: true },
+    { id: 'cruel', name: 'Жестокий', desc: 'Ещё злее, а между волнами лечишься наполовину', hp: 1.75, dmg: 1.5, spd: 1.13, heal: 0.5, score: 2, rated: true },
+    { id: 'hardcore', name: 'Хардкорщик', desc: 'Для тех, кто не боится: лечения между волнами почти нет', hp: 2.2, dmg: 1.8, spd: 1.2, heal: 0.25, score: 3, rated: true },
+  ];
+  const scoreIn = (run, d) => Math.round(scoreOf(run) * (DIFF[d] || DIFF[1]).score);
   // секунды волны, когда выходят стаи (столько же, сколько groupsIn за всю волну)
   function groupTimes(i) {
     const out = [], n = groupsIn(i, waveTime(i));
@@ -35,8 +46,10 @@
     robo: { name: 'Робот-пылесос', hp: 30, spd: 14, dmg: 2, r: 7, from: 8, w: 2, food: 4 },
   };
   // босс-пылесос: здоровье на 5-й, 10-й и 15-й волне; раз в suck[0] с всасывает (suck[1] с тянет к себе со скоростью
-  // suck[2] и пугает), раз в dash[0] с бросается (замах, скорость), раз в summon (SPAWN) зовёт огурцы
-  const BOSS = { name: 'Пылесос', hp: [260, 640, 1300], spd: 19, dmg: 3, r: 12, food: 30, suck: [7, 1.6, 46], dash: [9, 0.7, 150, 0.6] };
+  // suck[2] и пугает), раз в dash[0] с бросается (замах, скорость), раз в summon (SPAWN) зовёт огурцы. Волна с ним не
+  // кончится, пока он цел: время вышло — пылесос злится (скорость ×rage[0], всасывает и бросается в rage[1] раза чаще),
+  // но подмогу больше не зовёт — её сервер считает только во время волны
+  const BOSS = { name: 'Пылесос', hp: [260, 640, 1300], spd: 19, dmg: 3, r: 12, food: 30, suck: [7, 1.6, 46], dash: [9, 0.7, 150, 0.6], rage: [1.35, 1.6] };
   // с волной враги крепче: здоровье ×(1 + hpK·(i − 1)), урон касанием +1 раз в dmgEvery волн
   const GROW = { hpK: 0.22, dmgEvery: 5 };
 
@@ -126,7 +139,7 @@
   const DROPS = { can: 0.012, nip: 0.01 };
 
   window.CasualArenaRules = Object.freeze({
-    WAVES, BOSS_WAVES, SPAWN, SCORE, waveTime, gapOf, sizeOf, groupsIn, summonsIn, scoreOf, groupTimes,
+    WAVES, BOSS_WAVES, SPAWN, SCORE, waveTime, gapOf, sizeOf, groupsIn, summonsIn, scoreOf, groupTimes, DIFF, scoreIn,
     ENEMIES, BOSS, GROW, BASE, SPEED, PICK, INV, SLOTS, STAT_NAMES, PCT, CAP,
     TIER_DMG, TIER_CD, TIER_NAMES, WEAPONS, START, RARITY, ITEMS, UPGRADES, UP_MUL, upValue, need,
     PRICE, priceAt, rarityWeights, tierWeights, BUFFS, DROPS,

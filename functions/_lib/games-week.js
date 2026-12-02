@@ -36,9 +36,10 @@ export const WEEK_GAMES = [
   { id: 'hilo', title: 'Выше или ниже', table: 'hilo_best',
     points: 'SELECT user_id, MIN(40, MAX(CASE WHEN wk = ?1 THEN wk_best ELSE 0 END, CASE WHEN pwk = ?1 THEN pwk_best ELSE 0 END, CASE WHEN day >= ?1 AND day < ?2 THEN day_best ELSE 0 END)) AS pts FROM hilo_best GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM hilo_runs WHERE user_id = ?1 AND created_at >= ?3 LIMIT 1' },
-  // «Васян Арена»: больше всего пройденных волн за день недели — по 2 очка за волну, победа — ещё 10; не больше 40
+  // «Васян Арена»: больше всего пройденных волн за день недели — по 2 очка за волну, победа — ещё 10; не больше 40. Без
+  // «Казуального»: волны и победы на нём в rated_waves и rated_win не пишутся
   { id: 'arena', title: 'Васян Арена', table: 'arena_days',
-    points: 'SELECT user_id, MIN(40, MAX(waves) * 2 + MAX(win) * 10) AS pts FROM arena_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
+    points: 'SELECT user_id, MIN(40, MAX(rated_waves) * 2 + MAX(rated_win) * 10) AS pts FROM arena_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM arena_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
   // «Тыгыдык»: лучшая высота недели (любой режим) — очко за 25 м, не больше 40
   { id: 'tygydyk', title: 'Тыгыдык', table: 'tygydyk_days',
@@ -60,7 +61,11 @@ export const WEEK_GAMES = [
 
 // колонки «Недели игр» в таблицах, созданных раньше: перенесённые попытки «Пикселей» (pixel_tries.guest) и лучшая серия
 // недели «Выше или ниже» (hilo_best.wk, wk_best и прошлая неделя — pwk, pwk_best). Новые таблицы игры создают уже с ними; это зовут и игры, и «Неделя игр»
-const COLS = { pixel_tries: [['guest', 'INTEGER NOT NULL DEFAULT 0']], hilo_best: [['wk', 'TEXT'], ['wk_best', 'INTEGER NOT NULL DEFAULT 0'], ['pwk', 'TEXT'], ['pwk_best', 'INTEGER NOT NULL DEFAULT 0']] };
+// и сложность «Васян Арены» (arena_runs.diff, arena_days.best_diff; rated_waves и rated_win — волны и победы без «Казуального»:
+// у старых строк сложности не было, поэтому при добавлении они копируются из waves и win — третий элемент, SQL после колонки)
+const COLS = { pixel_tries: [['guest', 'INTEGER NOT NULL DEFAULT 0']], hilo_best: [['wk', 'TEXT'], ['wk_best', 'INTEGER NOT NULL DEFAULT 0'], ['pwk', 'TEXT'], ['pwk_best', 'INTEGER NOT NULL DEFAULT 0']],
+  arena_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
+  arena_days: [['best_diff', 'INTEGER NOT NULL DEFAULT 1'], ['rated_win', 'INTEGER NOT NULL DEFAULT 0'], ['rated_waves', 'INTEGER NOT NULL DEFAULT 0', 'UPDATE arena_days SET rated_waves = waves, rated_win = win']] };
 const colsDone = new WeakSet(); // по базе: в тестах их несколько, в Worker'е одна
 export async function weekColumns(env) {
   if (colsDone.has(env.DB)) return;
@@ -69,9 +74,11 @@ export async function weekColumns(env) {
     const { results } = await env.DB.prepare(`PRAGMA table_info(${t})`).all();
     if (!(results || []).length) { all = false; continue; } // таблицы ещё нет — игра создаст её сразу с колонками
     const have = new Set(results.map((c) => c.name));
-    for (const [c, type] of cols) {
+    for (const [c, type, then] of cols) {
       if (have.has(c)) continue;
-      try { await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${type}`).run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+      let added = false;
+      try { await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${type}`).run(); added = true; } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+      if (added && then) await env.DB.prepare(then).run(); // колонку добавил этот запрос — он и заполняет её из старых
     }
   }
   if (all) colsDone.add(env.DB);

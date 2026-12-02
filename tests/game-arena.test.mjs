@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { WAVES, BOSS_WAVES, SPAWN, SCORE, MAX_MS, waveTime, gapOf, sizeOf, groupsIn, summonsIn, waveEnd, wavesBy, spawnsBy, scoreOf, checkRun, makeArenaRoutes } from '../functions/_lib/game-arena.js';
+import { WAVES, BOSS_WAVES, SPAWN, SCORE, MAX_MS, DIFF, diffOf, scoreIn, waveTime, gapOf, sizeOf, groupsIn, summonsIn, waveEnd, wavesBy, spawnsBy, scoreOf, checkRun, makeArenaRoutes } from '../functions/_lib/game-arena.js';
 import { WEEK_GAMES } from '../functions/_lib/games-week.js';
 import { RULES } from '../functions/_lib/levels.js';
 
@@ -32,6 +32,9 @@ test('волны у страницы (rules.js) и у сервера — одн�
     for (const t of [0, 0.6, 3.3, 10, waveTime(i)]) { assert.equal(P.groupsIn(i, t), groupsIn(i, t)); assert.equal(P.summonsIn(i, t), summonsIn(i, t)); }
   }
   assert.equal(P.scoreOf({ waves: 3, kills: 40, bosses: 0, win: false }), scoreOf({ waves: 3, kills: 40, bosses: 0, win: false }));
+  // сложность: id, множитель счёта и «в зачёт» — одни; счёт с множителем — один
+  assert.deepEqual(plain(P.DIFF.map(({ id, score, rated }) => ({ id, score, rated }))), plain(DIFF));
+  for (let d = 0; d < DIFF.length; d++) assert.equal(P.scoreIn({ waves: 15, kills: 513, bosses: 3, win: true }, d), scoreIn({ waves: 15, kills: 513, bosses: 3, win: true }, d));
   assert.deepEqual([waveTime(1), waveTime(15)], [20, 55]);
   assert.equal(waveEnd(WAVES), 603, 'весь забег — около десяти минут боя');
 });
@@ -201,8 +204,72 @@ test('лучшие «Забега дня» сегодня: я и друзья; �
   await play(R, env, 'f1', NOW, ms + 9e3, 'free', { waves: 2, kills: 30, bosses: 0, win: false, ms });
   await play(R, env, 's1', NOW, ms + 9e3, 'day', { waves: 2, kills: 30, bosses: 0, win: false, ms });
   let top = await at(NOW + ms + 10e3, () => R['GET /games/arena/top']({ env, me: { id: 'u1' } }));
-  assert.deepEqual(plain(top.board), [{ id: 'u1', username: 'Аня', handle: 'anya', score: 210, waves: 2, me: true }]);
+  assert.deepEqual(plain(top.board), [{ id: 'u1', username: 'Аня', handle: 'anya', score: 210, waves: 2, diff: 1, me: true }]);
   await play(R, env, 'f1', NOW + 100e3, ms + 9e3, 'day', { waves: 2, kills: 20, bosses: 0, win: false, ms });
   top = await at(NOW + 200e3, () => R['GET /games/arena/top']({ env, me: { id: 'u1' } }));
   assert.deepEqual(top.board.map((x) => [x.id, x.score]), [['f1', 220], ['u1', 210]]);
+});
+
+test('сложность: от «Казуального» до «Хардкорщика» — враги злее, очков больше; без неё и с чужой — «Дефолтный»', () => {
+  const P = pageRules();
+  assert.deepEqual(plain(P.DIFF.map((d) => d.name)), ['Казуальный', 'Дефолтный', 'Сложный', 'Жестокий', 'Хардкорщик']);
+  assert.deepEqual(plain(P.DIFF[1]), { id: 'default', name: 'Дефолтный', desc: 'Как задумано', hp: 1, dmg: 1, spd: 1, heal: 1, score: 1, rated: true }, '«Дефолтный» — прежняя игра');
+  for (let d = 1; d < P.DIFF.length; d++) {
+    const a = P.DIFF[d - 1], b = P.DIFF[d];
+    assert.ok(b.hp > a.hp && b.dmg > a.dmg && b.spd > a.spd && b.score > a.score && b.heal <= a.heal, 'сложнее по порядку: ' + b.id);
+  }
+  assert.deepEqual([diffOf(4), diffOf(0), diffOf(9), diffOf('2'), diffOf(undefined)], [4, 0, 1, 1, 1]);
+  const run = { waves: 3, kills: 25, bosses: 0, win: false };
+  assert.deepEqual(DIFF.map((_, d) => scoreIn(run, d)), [163, 325, 488, 650, 975]);
+  // пылесоса нужно победить: волна не кончается, пока он цел, а подмогу после конца волны он не зовёт — так потолок
+  // врагов по времени (spawnsBy) остаётся верным
+  const app = src('games/arena/app.js');
+  assert.ok(app.includes('Math.min(g.wt, R.waveTime(g.wave)) / R.SPAWN.summon[0]'), 'подмога — только во время волны');
+  assert.ok(!/finish\('escape'\)/.test(app), 'пылесос больше не уезжает');
+  assert.ok(Array.isArray(P.BOSS.rage) && P.BOSS.rage[0] > 1, 'в добавочное время злится');
+});
+
+test('сложность на сервере: счёт с множителем, сложность лучшего в списке, «Казуальный» — без «Недели игр» и опыта за победу', async () => {
+  const { env, routes: R, given } = setup();
+  const run = (uid, t0, diff, body, mode = 'day') => at(t0, async () => {
+    const s = await R['POST /games/arena/start']({ env, request: { body: { mode, diff } }, me: { id: uid } });
+    return { s, r: await at(t0 + 700e3, () => R['POST /games/arena/score']({ env, request: { body: { run: s.run, ...body } }, me: { id: uid } })) };
+  });
+  const ms3 = waveEnd(3) * 1000 + 5000;
+  const h = await run('u1', NOW, 4, { waves: 3, kills: 25, bosses: 0, win: false, ms: ms3 });
+  assert.deepEqual([h.s.diff, h.r.diff, h.r.score], [4, 4, 975], '«Хардкорщик» — ×3');
+  assert.deepEqual(plain(h.r.board.map((x) => [x.id, x.score, x.diff])), [['u1', 975, 4]]);
+  // чужая сложность — «Дефолтный»
+  const bad = await run('f1', NOW, 'cheat', { waves: 3, kills: 25, bosses: 0, win: false, ms: ms3 });
+  assert.deepEqual([bad.s.diff, bad.r.score], [1, 325]);
+  // победа на «Казуальном»: счёт ×0,5, опыт — только за игру, в «Неделю игр» волны и победа не идут
+  given.length = 0;
+  const wms = waveEnd(14) * 1000 + 30e3;
+  const c = await run('s1', NOW, 0, { waves: 15, kills: 500, bosses: 3, win: true, ms: wms });
+  assert.equal(c.r.score, Math.round(scoreOf({ waves: 15, kills: 500, bosses: 3, win: true }) * 0.5));
+  assert.deepEqual(given.pop().items, [{ kind: 'arena_play', ref: '2026-12-02' }]);
+  const row = env.DB.raw.prepare("SELECT waves, win, rated_waves, rated_win, best_diff FROM arena_days WHERE user_id = 's1'").get();
+  assert.deepEqual({ ...row }, { waves: 15, win: 1, rated_waves: 0, rated_win: 0, best_diff: 0 });
+  // та же победа на «Дефолтном» — и в «Неделю игр», и опыт за победу
+  await run('s1', NOW + 1000e3, 1, { waves: 15, kills: 500, bosses: 3, win: true, ms: wms });
+  assert.deepEqual(given.pop().items, [{ kind: 'arena_play', ref: '2026-12-02' }, { kind: 'arena_win', ref: '2026-12-02' }]);
+  const row2 = env.DB.raw.prepare("SELECT rated_waves, rated_win, best_diff FROM arena_days WHERE user_id = 's1'").get();
+  assert.deepEqual({ ...row2 }, { rated_waves: 15, rated_win: 1, best_diff: 1 }, 'лучший «Забег дня» теперь на «Дефолтном»');
+  const g = WEEK_GAMES.find((x) => x.id === 'arena');
+  assert.ok(/rated_waves/.test(g.points) && /rated_win/.test(g.points), 'очки недели — без «Казуального»');
+});
+
+test('таблицы Арены, созданные до сложности: колонки добавляются, старые волны и победы идут в «Неделю игр»', async () => {
+  const env = { DB: fakeD1() };
+  const q = (sql, ...a) => env.DB.raw.prepare(sql).run(...a);
+  q('CREATE TABLE arena_days (user_id TEXT NOT NULL, day TEXT NOT NULL, best INTEGER NOT NULL DEFAULT 0, best_free INTEGER NOT NULL DEFAULT 0, waves INTEGER NOT NULL DEFAULT 0, win INTEGER NOT NULL DEFAULT 0, runs INTEGER NOT NULL DEFAULT 0, games INTEGER NOT NULL DEFAULT 0, best_at INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, day))');
+  q('CREATE TABLE arena_runs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, mode TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL)');
+  q("INSERT INTO users (id, username, uname) VALUES ('u1', 'Аня', 'anya')");
+  q("INSERT INTO arena_days (user_id, day, best, waves, win, runs, games, at) VALUES ('u1', '2026-12-02', 2000, 9, 1, 1, 1, 1)");
+  const R = makeArenaRoutes({ json: (o) => o, fail: (status, error) => ({ status, error }), readBody: async (req) => (req && req.body) || {} });
+  const top = await at(NOW, () => R['GET /games/arena/top']({ env, me: { id: 'u1' } }));
+  assert.deepEqual(plain(top.board.map((x) => [x.score, x.diff])), [[2000, 1]]);
+  assert.deepEqual({ ...env.DB.raw.prepare('SELECT rated_waves, rated_win, best_diff FROM arena_days').get() }, { rated_waves: 9, rated_win: 1, best_diff: 1 });
+  const s = await at(NOW, () => R['POST /games/arena/start']({ env, request: { body: { mode: 'day', diff: 3 } }, me: { id: 'u1' } }));
+  assert.equal(env.DB.raw.prepare('SELECT diff FROM arena_runs WHERE id = ?').get(s.run).diff, 3);
 });

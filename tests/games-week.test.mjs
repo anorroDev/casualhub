@@ -77,8 +77,10 @@ async function fill(env, db, q) {
   q("INSERT INTO pixel_tries (user_id, day, n, solved, at, guest) VALUES ('u1', '2026-11-30', 1, 1, 1, 0), ('u1', '2026-12-01', 3, 1, 1, 0), ('u1', '2026-12-02', 1, 1, 1, 1), ('f2', '2026-12-02', 6, 1, 1, 0), ('f2', '2026-12-01', 6, 0, 1, 0)");
   q("INSERT INTO chrono_days (user_id, day, n, items, pick, score, at) VALUES ('u1', '2026-12-01', 6, '[]', '[]', 7, 1), ('u1', '2026-12-02', 7, '[]', '[]', 9, 1), ('f1', '2026-11-30', 5, '[]', '[]', 5, 1), ('b1', '2026-12-02', 7, '[]', '[]', 9, 1), ('h1', '2026-12-01', 6, '[]', '[]', 50, 1)");
   q("INSERT INTO hilo_best (user_id, best, day, day_best, wk, wk_best, updated_at) VALUES ('u1', 25, '2026-12-02', 8, '2026-11-30', 12, 1), ('f2', 15, '2026-12-01', 15, NULL, 0, 1), ('s1', 30, '2026-11-25', 30, '2026-11-23', 30, 1)");
-  // Арена: волны дня по 2 очка, победа +10; прошлая неделя не в счёт
-  q("INSERT INTO arena_days (user_id, day, waves, win, games, at) VALUES ('f1', '2026-12-01', 3, 0, 2, 1), ('f1', '2026-11-29', 15, 1, 1, 1)");
+  // Арена: волны дня по 2 очка, победа +10; прошлая неделя не в счёт. Пишет её сервер Арены: rated_* — то же без «Казуального»
+  q("INSERT INTO arena_days (user_id, day, waves, win, rated_waves, rated_win, games, at) VALUES ('f1', '2026-12-01', 3, 0, 3, 0, 2, 1), ('f1', '2026-11-29', 15, 1, 15, 1, 1, 1)");
+  // забег на «Казуальном»: волны есть, а в очки недели не идут
+  q("INSERT INTO arena_days (user_id, day, waves, win, rated_waves, rated_win, games, at) VALUES ('f2', '2026-12-02', 15, 1, 0, 0, 1, 1)");
 }
 
 test('игры недели: у каждой своя запись, очки считаются из её таблицы; награды и правила на месте', () => {
@@ -117,11 +119,15 @@ test('без таблиц игр (ни одной ещё не было) — пу
 
 test('weekColumns: старым таблицам добавляет колонки «Недели игр», повтор ничего не ломает', async () => {
   const { env, db } = await setup();
+  // строка Арены до сложности: её волны и победа переезжают в rated_* (сложности тогда не было — «Дефолтный»)
+  db.prepare("INSERT INTO arena_days (user_id, day, waves, win, games, at) VALUES ('u1', '2026-12-02', 7, 1, 1, 1)").run();
   await weekColumns(env);
   await weekColumns(env);
   const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
   assert.ok(cols('pixel_tries').includes('guest'));
   for (const c of ['wk', 'wk_best', 'pwk', 'pwk_best']) assert.ok(cols('hilo_best').includes(c), c);
+  for (const c of ['best_diff', 'rated_waves', 'rated_win']) assert.ok(cols('arena_days').includes(c), c);
+  assert.deepEqual({ ...db.prepare("SELECT rated_waves, rated_win, best_diff FROM arena_days WHERE user_id = 'u1'").get() }, { rated_waves: 7, rated_win: 1, best_diff: 1 });
 });
 
 test('топ недели всего сайта: от GW_MIN очков, без скрывших себя из рейтинга и заблокированных', async () => {

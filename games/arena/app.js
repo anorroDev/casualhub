@@ -23,9 +23,9 @@
   let calm = motion.matches;
   if (motion.addEventListener) motion.addEventListener('change', (e) => { calm = e.matches; });
   const snd = (n, p) => { if (window.CasualSound) window.CasualSound.play(n, p); };
-  const KEY = 'casualhub.arena.v1'; // выбор режима и первого оружия
+  const KEY = 'casualhub.arena.v1'; // выбор режима, сложности и первого оружия
   const pref = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } })();
-  const savePref = () => { try { localStorage.setItem(KEY, JSON.stringify({ mode: g.mode, start: g.start })); } catch (e) {} };
+  const savePref = () => { try { localStorage.setItem(KEY, JSON.stringify({ mode: g.mode, start: g.start, diff: g.diff })); } catch (e) {} };
 
   // ---------- мир ----------
   const W = 240, H = 160, M = 6; // мир и отступ от края арены
@@ -153,7 +153,8 @@
 
   // ---------- состояние ----------
   // state: load → ready → play ⇄ pause → level → shop → play … → over
-  const g = { state: 'load', mode: pref.mode === 'free' ? 'free' : 'day', start: R.START.includes(pref.start) ? pref.start : 'paw', seed: '', wave: 0, wt: 0, fightBase: 0,
+  // diff — сложность, выбранная перед боем (R.DIFF; по умолчанию «Дефолтный»); runDiff — сложность идущего забега
+  const g = { state: 'load', mode: pref.mode === 'free' ? 'free' : 'day', start: R.START.includes(pref.start) ? pref.start : 'paw', diff: Number.isInteger(pref.diff) && R.DIFF[pref.diff] ? pref.diff : 1, runDiff: 1, seed: '', wave: 0, wt: 0, fightBase: 0,
     times: [], gi: 0, summoned: 0, boss: null, srng: null, foes: [], marks: [], shots: [], spits: [], drops: [], fx: [], pops: [], rings: [], beams: [], swipes: [],
     kills: 0, bosses: 0, win: false, done: 0, pend: 0, shop: null, locked: [], runP: null, runTok: '', overT: 0, guard: 0, idle: 0, banner: 0, tickS: -1, why: '' };
   const pl = { x: W / 2, y: H / 2, face: 1, moving: false, walkT: 0, hp: 12, maxHp: 12, inv: 0, hitT: 0, lv: 1, xp: 0, coins: 0, weps: [], items: {}, ups: {}, st: { ...R.BASE },
@@ -172,6 +173,7 @@
     pl.hp = Math.min(pl.hp, pl.maxHp);
     pl.lives = Math.max(0, (pl.items.nine || 0) - pl.livesUsed);
   }
+  const dif = () => R.DIFF[g.runDiff] || R.DIFF[1];
   const stat = (k) => { const v = pl.st[k] || 0, c = R.CAP[k]; return c == null ? v : Array.isArray(c) ? clamp(v, c[0], c[1]) : Math.min(c, v); };
   const near = (id) => { const k = R.WEAPONS[id].kind; return k === 'melee' || k === 'aura'; };
   const wRange = (w) => R.WEAPONS[w.id].range + stat('range') * (near(w.id) ? 0.4 : 1);
@@ -181,6 +183,7 @@
 
   function newRun() {
     g.seed = g.mode === 'day' ? 'arena:' + X.kyivDay() : 'arena:free:' + Math.random().toString(36).slice(2);
+    g.runDiff = g.diff;
     Object.assign(g, { wave: 0, wt: 0, fightBase: 0, foes: [], marks: [], shots: [], spits: [], drops: [], fx: [], pops: [], rings: [], beams: [], swipes: [],
       kills: 0, bosses: 0, win: false, done: 0, pend: 0, shop: null, locked: [], overT: 0, why: '' });
     Object.assign(pl, { lv: 1, xp: 0, coins: 0, weps: [{ id: g.start, tier: 0, cd: 0.4, kick: 0, ang: 0 }], items: {}, ups: {}, buffs: {}, livesUsed: 0, hp: 999 });
@@ -194,7 +197,9 @@
     g.srng = X.rng(g.seed + ':w' + n);
     g.foes = []; g.marks = []; g.shots = []; g.spits = []; g.drops = []; g.rings = []; g.beams = []; g.swipes = [];
     ptr = null; // палец или кнопку мыши отпустили над магазином (поле было спрятано) — pointerup сюда не дошёл
-    Object.assign(pl, { x: W / 2, y: H / 2 + 10, hp: pl.maxHp, inv: 1, hitT: 0, buffs: {}, regenT: 0 });
+    // здоровье между волнами: на «Жестоком» и «Хардкорщике» возвращается только часть (heal)
+    const heal = n === 1 ? 1 : dif().heal;
+    Object.assign(pl, { x: W / 2, y: H / 2 + 10, hp: Math.min(pl.maxHp, Math.max(0, pl.hp) + pl.maxHp * heal), inv: 1, hitT: 0, buffs: {}, regenT: 0 });
     pl.weps.forEach((w, i) => { w.cd = 0.3 + i * 0.12; });
     if (R.BOSS_WAVES.includes(n)) g.marks.push({ x: W / 2, y: 24, type: 'boss', t: 0, life: 1.0 });
     g.banner = 1.3;
@@ -218,13 +223,13 @@
   }
   function makeFoe(type, x, y) {
     if (type === 'boss') {
-      const k = R.BOSS_WAVES.indexOf(g.wave), hp = R.BOSS.hp[Math.max(0, k)];
+      const D = dif(), k = R.BOSS_WAVES.indexOf(g.wave), hp = R.BOSS.hp[Math.max(0, k)] * D.hp;
       // въезжает сверху полторы секунды — пока неуязвим (сервер не верит победе раньше 3 с финальной волны)
-      return { type, boss: true, x, y: -14, ty: y, r: R.BOSS.r, hp, max: hp, spd: R.BOSS.spd, dmg: R.BOSS.dmg + Math.floor((g.wave - 1) / R.GROW.dmgEvery), st: 'enter', stT: 1.5,
+      return { type, boss: true, x, y: -14, ty: y, r: R.BOSS.r, hp, max: hp, spd: R.BOSS.spd * D.spd, dmg: (R.BOSS.dmg + Math.floor((g.wave - 1) / R.GROW.dmgEvery)) * D.dmg, st: 'enter', stT: 1.5,
         suckT: R.BOSS.suck[0] * 0.6, dashT: R.BOSS.dash[0] * 0.8, kx: 0, ky: 0, flash: 0, face: 1, t: 0, food: R.BOSS.food };
     }
-    const d = R.ENEMIES[type], hp = d.hp * (1 + R.GROW.hpK * (g.wave - 1));
-    return { type, x, y, r: d.r, hp, max: hp, spd: d.spd, dmg: d.dmg + Math.floor((g.wave - 1) / R.GROW.dmgEvery), st: 'walk', stT: 0, t: Math.random() * 2,
+    const D = dif(), d = R.ENEMIES[type], hp = d.hp * (1 + R.GROW.hpK * (g.wave - 1)) * D.hp;
+    return { type, x, y, r: d.r, hp, max: hp, spd: d.spd * D.spd, dmg: (d.dmg + Math.floor((g.wave - 1) / R.GROW.dmgEvery)) * D.dmg, st: 'walk', stT: 0, t: Math.random() * 2,
       cd: d.shoot ? d.shoot[0] * (0.4 + Math.random() * 0.6) : d.dash ? d.dash[3] * Math.random() : d.hop ? d.hop[0] * Math.random() : 0,
       side: Math.random() < 0.5 ? -1 : 1, kx: 0, ky: 0, flash: 0, face: 1, food: d.food };
   }
@@ -332,14 +337,15 @@
     let vx = ux * e.spd, vy = uy * e.spd;
     if (e.boss) {
       const B = R.BOSS;
-      e.suckT -= dt; e.dashT -= dt;
+      const rg = e.rage ? B.rage[1] : 1; // в добавочное время всасывает и бросается чаще
+      e.suckT -= dt * rg; e.dashT -= dt * rg;
       if (e.st === 'suck') { vx = vy = 0; e.stT -= dt; if (e.stT <= 0) e.st = 'walk'; }
       else if (e.st === 'aim') { vx = vy = 0; e.stT -= dt; if (e.stT <= 0) { e.st = 'dash'; e.stT = B.dash[3]; } }
       else if (e.st === 'dash') { vx = e.hx * B.dash[2]; vy = e.hy * B.dash[2]; e.stT -= dt; if (e.stT <= 0) e.st = 'walk'; }
       else if (e.suckT <= 0) { e.st = 'suck'; e.stT = B.suck[1]; e.suckT = B.suck[0]; buff('scared'); snd('bad', 0.6); }
       else if (e.dashT <= 0 && d < 130) { e.st = 'aim'; e.stT = B.dash[1]; e.dashT = B.dash[0]; e.hx = ux; e.hy = uy; }
-      // подмога: summon[1] огурцов на каждой summon[0]-й секунде волны (столько же считает сервер)
-      const due = Math.floor(g.wt / R.SPAWN.summon[0] + 1e-9);
+      // подмога: summon[1] огурцов на каждой summon[0]-й секунде волны (столько же считает сервер); в добавочное время — нет
+      const due = Math.floor(Math.min(g.wt, R.waveTime(g.wave)) / R.SPAWN.summon[0] + 1e-9);
       while (g.summoned < due) { g.summoned++; summon(e); }
     } else {
       const D = R.ENEMIES[e.type];
@@ -412,7 +418,7 @@
     for (let i = g.spits.length - 1; i >= 0; i--) {
       const s = g.spits[i];
       s.x += s.vx * dt; s.y += s.vy * dt; s.left -= Math.hypot(s.vx, s.vy) * dt;
-      if (Math.hypot(pl.x - s.x, pl.y - 3 - s.y) < 5) { g.spits.splice(i, 1); if (pl.inv <= 0) buff('wet'); hurt(1 + Math.floor(g.wave / 7)); bits(s.x, s.y, ['#4FA3F7', '#D4EDFC'], 3); continue; }
+      if (Math.hypot(pl.x - s.x, pl.y - 3 - s.y) < 5) { g.spits.splice(i, 1); if (pl.inv <= 0) buff('wet'); hurt((1 + Math.floor(g.wave / 7)) * dif().dmg); bits(s.x, s.y, ['#4FA3F7', '#D4EDFC'], 3); continue; }
       if (s.left <= 0 || s.x < 0 || s.x > W || s.y < 0 || s.y > H) g.spits.splice(i, 1);
     }
   }
@@ -456,15 +462,20 @@
     updFx(dt);
     const left = Math.ceil(end - g.wt);
     if (left <= 3 && left > 0 && left !== g.tickS) { g.tickS = left; snd('tick'); }
-    if (g.wt >= end) endWave();
+    if (g.wt >= end) {
+      // пылесоса нужно победить: пока он цел (или ещё въезжает), волна не кончается — он злится, но подмогу больше не зовёт
+      const boss = g.foes.find((e) => e.boss && !e.dead);
+      if (boss || g.marks.some((m) => m.type === 'boss')) { if (boss && !boss.rage) { boss.rage = true; boss.spd *= R.BOSS.rage[0]; snd('bad', 0.5); } }
+      else endWave();
+    }
   }
   function endWave() {
-    g.fightBase += R.waveTime(g.wave);
+    g.fightBase += g.wt; // с добавочным временем, пока добивали пылесоса
     g.done = g.wave;
     // что не успел собрать — собирается само
     for (const o of g.drops) if (o.k === 'kibble') take('kibble');
     g.drops = [];
-    if (g.wave >= R.WAVES) { finish('escape'); return; } // финальный босс не побеждён до конца волны — уехал
+    if (g.wave >= R.WAVES) return; // финальную волну кончает победа над пылесосом — finish('win') в die()
     bits(pl.x, pl.y, ['#F2C230', '#FFFFFF'], 8);
     g.foes = []; g.marks = []; g.shots = []; g.spits = []; g.boss = null;
     snd('good');
@@ -602,14 +613,16 @@
   const fit = X.fitter(box, frame, cv, W, H, 0.68, () => draw());
 
   // ---------- над полем ----------
-  const hudEl = { hp: $('arHp'), fill: $('arHpFill'), wave: $('arWave'), time: $('arTime'), coins: $('arCoins'), lv: $('arLv'), xp: $('arXp'), buffs: $('arBuffs'), pause: $('arPause') };
+  const hudEl = { hp: $('arHp'), fill: $('arHpFill'), wave: $('arWave'), time: $('arTime'), coins: $('arCoins'), lv: $('arLv'), xp: $('arXp'), buffs: $('arBuffs'), pause: $('arPause'), must: $('arMust') };
   const PAUSE_ICON = hudEl.pause.innerHTML;
   const PLAY_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"/></svg>';
   let hudLast = '';
   function hud() {
     const hp = Math.max(0, Math.ceil(pl.hp)), left = g.wave ? Math.max(0, Math.ceil(R.waveTime(g.wave) - g.wt)) : 0;
     const bs = Object.entries(pl.buffs).map(([k, v]) => k + Math.ceil(v)).join(',');
-    const key = [hp, pl.maxHp, g.wave, left, pl.coins, pl.lv, Math.floor(pl.xp / R.need(pl.lv) * 20), bs].join('|');
+    // время вышло, а пылесос цел — «Добей пылесос»
+    const must = !!(g.wave && g.state === 'play' && g.wt >= R.waveTime(g.wave));
+    const key = [hp, pl.maxHp, g.wave, left, pl.coins, pl.lv, Math.floor(pl.xp / R.need(pl.lv) * 20), bs, must].join('|');
     if (key === hudLast) return;
     hudLast = key;
     hudEl.hp.textContent = hp + '/' + pl.maxHp;
@@ -617,6 +630,8 @@
     hudEl.fill.style.width = Math.round(clamp(pl.hp / pl.maxHp, 0, 1) * 100) + '%';
     hudEl.wave.textContent = (g.wave || 1) + '/' + R.WAVES;
     hudEl.time.textContent = X.mmss(left || (g.wave ? 0 : R.waveTime(1)));
+    hudEl.time.classList.toggle('over', must);
+    if (hudEl.must) hudEl.must.hidden = !must;
     hudEl.coins.textContent = pl.coins;
     hudEl.lv.textContent = pl.lv;
     hudEl.xp.style.width = Math.round(clamp(pl.xp / R.need(pl.lv), 0, 1) * 100) + '%';
@@ -640,7 +655,7 @@
   }
   // панель перерисовывается целиком: фокус возвращается на ту же кнопку (или на панель, если её больше нет) — иначе с
   // клавиатуры после каждой покупки пришлось бы идти Tab с начала страницы
-  const FOCUS = ['mode', 'start', 'buy', 'lock', 'sell', 'act'];
+  const FOCUS = ['mode', 'diff', 'start', 'buy', 'lock', 'sell', 'act'];
   function show(html) {
     const a = document.activeElement, k = a && panel.contains(a) ? FOCUS.find((x) => a.dataset[x] != null) : '';
     const sel = k ? `[data-${k}="${a.dataset[k]}"]` : '';
@@ -660,13 +675,18 @@
     hudEl.pause.disabled = true;
     const modes = [['day', 'Забег дня', 'У всех одни волны и витрины, лучший — в списке друзей'], ['free', 'Свободная игра', 'Случайные волны, свой рекорд']];
     show(`<div class="ar-ph"><h2>Перед боем</h2></div>
-      <p class="ar-sub">15 волн, оружие бьёт само. С врагов падает корм — это опыт и монетки. Между волнами — улучшение за уровень и магазин. На 5-й, 10-й и 15-й волне — пылесос</p>
+      <p class="ar-sub">15 волн, оружие бьёт само. С врагов падает корм — это опыт и монетки. Между волнами — улучшение за уровень и магазин. На 5-й, 10-й и 15-й волне — пылесос: пока он цел, волна не кончится</p>
       <div class="ar-seg" role="group" aria-label="Режим">${modes.map(([k, t, s]) => `<button type="button" data-mode="${k}" aria-pressed="${g.mode === k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>
+      <p class="ar-h3">Сложность</p>
+      <div class="ar-seg ar-diff" role="group" aria-label="Сложность">${R.DIFF.map((d, i) => `<button type="button" data-diff="${i}" aria-pressed="${g.diff === i}"><b>${esc(d.name)}</b><small>${esc(d.desc)}</small><small class="ar-mul">${mulText(d.score)}</small></button>`).join('')}</div>
+      ${R.DIFF[g.diff].rated ? '' : '<p class="ar-sub">На «Казуальном» волны и победа не идут в «Неделю игр», а опыта за победу нет</p>'}
       <p class="ar-h3">Первое оружие</p>
       <div class="ar-picks" role="group" aria-label="Первое оружие">${R.START.map((id) => `<button type="button" class="ar-card" data-start="${id}" aria-pressed="${g.start === id}"><span class="ar-top"><span class="ar-pic">${svgOf('w_' + id, 3)}</span><span class="ar-nm"><b>${esc(R.WEAPONS[id].name)}</b><small>I</small></span></span>${wepList(id, 0)}</button>`).join('')}</div>
       <div class="ar-acts"><button type="button" class="btn primary" data-act="go">В бой</button></div>
       ${P_GUEST()}`);
   }
+  // множитель очков сложности: «очки ×1,5» (в английском — с точкой)
+  const mulText = (x) => 'очки ×' + String(x).replace('.', (window.CasualLang && window.CasualLang.lang === 'en') ? '.' : ',');
   const P_GUEST = () => (X.token() ? '' : '<p class="ar-empty"><span>Без входа рекорд не сохранится</span> · <a href="/opinion/#login">Войти</a></p>');
 
   // улучшения за уровень: четыре из UPGRADES, редкость — от уровня и удачи («Забег дня» — одни и те же у всех)
@@ -830,6 +850,7 @@
     const t = e.target.closest('button');
     if (!t || t.disabled) return;
     if (t.dataset.mode) { g.mode = t.dataset.mode; savePref(); snd('tap'); showReady(); }
+    else if (t.dataset.diff != null) { g.diff = +t.dataset.diff; savePref(); snd('tap'); showReady(); }
     else if (t.dataset.start) { g.start = t.dataset.start; savePref(); snd('tap'); showReady(); }
     else if (t.dataset.up) chooseUp(+t.dataset.up);
     else if (t.dataset.buy) buy(+t.dataset.buy);
@@ -846,7 +867,7 @@
     sprites();
     newRun();
     g.runTok = who();
-    g.runP = g.runTok ? X.api('POST', '/games/arena/start', { mode: g.mode }).catch((e) => ({ error: e.message })) : null;
+    g.runP = g.runTok ? X.api('POST', '/games/arena/start', { mode: g.mode, diff: g.diff }).catch((e) => ({ error: e.message })) : null;
     snd('tap');
     play(1);
   }
@@ -887,10 +908,10 @@
     pauseIcon(false);
     runLoop(60);
   }
-  // why: dead — Васян устал, win — финальный босс побеждён, escape — 15-я волна кончилась, а пылесос уехал, quit — сдался
+  // why: dead — Васян устал, win — финальный босс побеждён, quit — сдался
   function finish(why) {
     if (g.state === 'over') return;
-    const fight = why === 'escape' ? g.fightBase : g.fightBase + Math.min(g.wt, R.waveTime(g.wave));
+    const fight = g.fightBase + g.wt; // и добавочное время, пока добивали пылесоса
     const waves = why === 'win' ? R.WAVES : g.done;
     g.state = 'over'; g.overT = 0; g.why = why;
     g.guard = performance.now() + 700;
@@ -899,13 +920,13 @@
     hudEl.pause.disabled = true;
     pauseIcon(false);
     const res = { waves, kills: g.kills, bosses: g.bosses, win: why === 'win', ms: Math.round(fight * 1000) };
-    const score = R.scoreOf(res), rec = best > 0 && score > best;
+    const score = R.scoreIn(res, g.runDiff), rec = best > 0 && score > best;
     snd(why === 'win' || rec ? 'win' : 'lose');
     if (!X.token()) { guestBest = Math.max(guestBest, score); best = guestBest; }
-    const title = why === 'win' ? 'Победа!' : why === 'escape' ? 'Пылесос уехал' : why === 'quit' ? 'Забег окончен' : 'Васян устал';
+    const title = why === 'win' ? 'Победа!' : why === 'quit' ? 'Забег окончен' : 'Васян устал';
     overlay(`<p class="cg-o-title${why === 'win' || rec ? ' rec' : ''}" id="arOverT">${title}</p>
       <p class="cg-o-score">${score}</p>
-      <p class="cg-o-meta"><span><span>Волн</span> <b>${waves}/${R.WAVES}</b></span><span><span>Врагов</span> <b>${g.kills}</b></span><span><span>Время</span> <b>${X.mmss(fight)}</b></span></p>
+      <p class="cg-o-meta"><span><span>Волн</span> <b>${waves}/${R.WAVES}</b></span><span><span>Врагов</span> <b>${g.kills}</b></span><span><span>Время</span> <b>${X.mmss(fight)}</b></span><span><span>Сложность</span> <b>${esc(dif().name)}</b></span></p>
       <p class="cg-o-status" id="arStatus" role="status">${X.token() ? '' : '<span>Войди, чтобы сохранять рекорды и получать опыт</span> · <a href="/opinion/#login">Войти</a>'}</p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="again">Ещё раз</button><button type="button" class="btn ghost" data-act="prep">Сменить оружие</button></div>`, 700);
     save(res, g.runP, g.runTok);
@@ -945,7 +966,7 @@
     $('arTodayN').textContent = d.today.games ? 'Забегов сегодня: ' + d.today.games : '';
     $('arWins').textContent = d.all.wins ? 'Побед: ' + d.all.wins : '';
     const list = d.board || [];
-    $('arBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}<small><span>волн: ${x.waves}</span>${x.handle ? ` · <span translate="no">@${esc(x.handle)}</span>` : ''}</small></span><b class="pts">${+x.score || 0}</b></li>`).join('');
+    $('arBoard').innerHTML = list.map((x, i) => `<li${x.me ? ' class="me"' : ''}><span class="n">${i + 1}</span><span class="who">${x.me ? '<b>Ты</b>' : `<b translate="no">${esc(x.username || x.handle)}</b>`}<small><span>волн: ${x.waves}</span> · <span>${esc((R.DIFF[x.diff] || R.DIFF[1]).name)}</span>${x.handle ? ` · <span translate="no">@${esc(x.handle)}</span>` : ''}</small></span><b class="pts">${+x.score || 0}</b></li>`).join('');
     $('arBoard').hidden = !list.length;
     $('arNoFriends').hidden = !!d.friends;
     $('arNoGames').hidden = !d.friends || list.some((x) => !x.me);
