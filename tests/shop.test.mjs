@@ -622,6 +622,21 @@ test('Васян: админ забрал — прежнему хозяину п
   assert.equal(left().length, 2, 'при простом «забрать» — тоже письмо');
 });
 
+test('Васян: сбой записи при передаче забранного не возвращает котика тому, у кого его забрали', async () => {
+  const { env, db } = await setup();
+  hasVasyan(db, U);
+  assert.ok((await S.vasyanTake(env, U, 10)).ok);
+  assert.equal((await S.shopState(env, U)).vasyan, false);
+  const batch = env.DB.batch;
+  // падает только пачка передачи (в ней 4 команды; чтения shopState идут другими пачками)
+  env.DB.batch = async (list) => { if (list.length === 4) throw new Error('D1: сбой записи'); return batch(list); };
+  await assert.rejects(S.vasyanGive(env, U, V, 20, true), /сбой записи/);
+  env.DB.batch = batch;
+  const st = await S.shopState(env, U);
+  assert.equal(st.vasyan, false, 'Васяна у него забрали — неудачная передача его не возвращает');
+  assert.equal(st.vasyanGiven, true);
+});
+
 test('Васян: первая десятка без письма (не заходит на сайт) — админ выдаёт, отношения видны', async () => {
   const { env, db } = await setup(); // U и V — первые два аккаунта
   const v0 = await S.vasyanAdminView(env, U);

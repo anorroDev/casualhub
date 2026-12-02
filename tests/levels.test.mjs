@@ -1403,3 +1403,21 @@ test('тематическая неделя по теме: оценки темы
   assert.equal(all.gained, (8 * RULES.rate.xp + RULES.rate.tail.xp) * 2);
   L.forgetEvent();
 });
+
+test('снять опыт сразу у многих (реакции и комментарии под удалённым): у всех, одной пачкой', async () => {
+  const env = envOf();
+  const people = Array.from({ length: 14 }, (_, i) => 'p' + String(i).padStart(2, '0'));
+  for (const p of people) await awardMany(env, p, [{ kind: 'react', ref: 'own:r1', peer: 'own' }, { kind: 'comment', ref: 'c-' + p, peer: 'own' }], { now: NOON, ...bare });
+  for (const p of people) assert.equal((await readLevel(env, p)).xp, RULES.react.xp + RULES.comment.xp, p);
+  const batch = env.DB.batch;
+  let calls = 0;
+  env.DB.batch = async (list) => { calls++; return batch(list); };
+  const byUser = new Map(people.map((p) => [p, [{ kind: 'react', ref: 'own:r1' }, { kind: 'comment', ref: 'c-' + p }]]));
+  await L.revokeAcross(env, byUser, { now: NOON + 1000 });
+  env.DB.batch = batch;
+  assert.equal(calls, 1, 'одно обращение к базе на всех');
+  for (const p of people) assert.equal((await readLevel(env, p)).xp, 0, p);
+  assert.equal(q(env, "SELECT COUNT(*) AS n FROM xp_log WHERE kind IN ('react', 'comment') AND gone = 0")[0].n, 0);
+  await L.revokeAcross(env, new Map([['p00', [{ kind: 'react', ref: 'own:r1' }]]]), { now: NOON + 2000 });
+  assert.equal((await readLevel(env, 'p00')).xp, 0, 'повтор ничего не ломает');
+});

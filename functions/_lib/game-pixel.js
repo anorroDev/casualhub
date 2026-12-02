@@ -13,7 +13,9 @@
 // Попытки — pixel_tries (строка на человека и день). Запись — условным UPDATE с n = n + 1 при том n, которое видела
 // страница: параллельные запросы не дадут больше 6 попыток, а двойное нажатие не засчитается дважды.
 // Без входа играть можно (адреса PIXEL_PUBLIC): попытки гостя живут в его браузере и приходят списком prev — сервер только
-// сверяет ответ; рекордов и опыта нет. Вошёл в тот же день — сыгранное переносится в аккаунт (POST /games/pixel/claim).
+// сверяет ответ; рекордов и опыта нет. Вошёл в тот же день — сыгранное переносится в аккаунт (POST /games/pixel/claim):
+// в рекорды, но без опыта. Попытки гостя сервер не видел — гость мог подсмотреть ответ (шесть пропусков) и перенести
+// его «с первой попытки». Опыт — только за попытки из аккаунта.
 // Опыт — правила pixel (угадал) и pixel_fast (с 1-й или 2-й попытки) в levels.js, раз в день; ref — день.
 import { dayKey, shiftDay } from './levels.js';
 import { POOL, norm, isRight, riddleOf, streakOf } from './riddle.js';
@@ -471,7 +473,8 @@ export function makePixelRoutes(h) {
       if (counted && ok) await giveXp(env, request, me, day, n + 1);
       return json(await userView(env, me.id, day, pick, now, counted ? { right: ok } : { right: null, stale: true }));
     },
-    // сыгранное сегодня без входа — в аккаунт, если в нём сегодня ещё ни одной попытки: { day, tries }. Ответы сверяются заново
+    // сыгранное сегодня без входа — в аккаунт, если в нём сегодня ещё ни одной попытки: { day, tries }. Ответы сверяются заново.
+    // Опыта за перенесённое нет: эти попытки сервер не видел (гость мог подсмотреть ответ и прислать его первой попыткой)
     async 'POST /games/pixel/claim'({ env, request, me }) {
       if (slow('pixelc:' + me.id, 10)) return fail(429, 'Слишком часто. Подожди немного.');
       const b = await h.readBody(request);
@@ -481,10 +484,9 @@ export function makePixelRoutes(h) {
       const st = replay(POOL[pick.idx], Array.isArray(b.tries) ? b.tries : []);
       if (st.tries.length) {
         const fin = st.solved || st.over;
-        const w = await env.DB.prepare(`INSERT INTO pixel_tries (user_id, day, tries, n, solved, at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        await env.DB.prepare(`INSERT INTO pixel_tries (user_id, day, tries, n, solved, at, done_at) VALUES (?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(user_id, day) DO UPDATE SET tries = excluded.tries, n = excluded.n, solved = excluded.solved, at = excluded.at, done_at = excluded.done_at WHERE pixel_tries.n = 0`)
           .bind(me.id, day, JSON.stringify(st.tries), st.tries.length, st.solved ? 1 : 0, now, fin ? now : null).run();
-        if (w.meta && w.meta.changes && st.solved) await giveXp(env, request, me, day, st.tries.length);
       }
       return json(await userView(env, me.id, day, pick, now));
     },

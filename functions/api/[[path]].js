@@ -8,7 +8,7 @@ import { albumTracks, friendsAlbum, trackPreview } from '../_lib/album.js';
 import { NOTES } from '../_lib/admin-changes.js';
 import { LOT_NAME, MAX_LOTS, STICKER_RE, cleanLive, LIVE_OWNER, liveBusy, liveLots, spinLive, resetLive, stopAuto, settledLive, liveTx, liveView } from '../_lib/lots-live.js';
 import { ONLINE_MS, GUEST_RE, onlineCount, friendsAndIncoming, touchUsers, touchGuests, spanMs } from '../_lib/presence.js';
-import { awardMany as lvAwardMany, revokeMany as lvRevokeMany, visit as lvVisit, shelfDiff, tierDone, nightNow, levelsOn, onSeasonClose, currentEvent, CAT_GROUPS, socialMetrics, friendRatings } from '../_lib/levels.js';
+import { awardMany as lvAwardMany, revokeMany as lvRevokeMany, revokeAcross as lvRevokeAcross, visit as lvVisit, shelfDiff, tierDone, nightNow, levelsOn, onSeasonClose, currentEvent, CAT_GROUPS, socialMetrics, friendRatings } from '../_lib/levels.js';
 import { makeLevelsRoutes, acceptInvite, tzOf, ensurePast, KIND_LABEL } from '../_lib/levels-api.js';
 import { makeShopRoutes } from '../_lib/shop-api.js';
 import { makeMailoutRoutes, rememberLang } from '../_lib/mailout.js';
@@ -1162,17 +1162,20 @@ const routes = {
     if (weakPass(pass)) return fail(400, WEAK_PASS);
     const salt = randHex(16), uid = row.user_id;
     // письмо пришло на эту почту — значит, она твоя; все входы на других устройствах закрываются, вход по коду без
-    // пароля выключается (NO_FREE_SQL), счёт неверных паролей — в ноль со всех сетей
+    // пароля выключается (NO_FREE_SQL), счёт неверных паролей — в ноль со всех сетей. Но только если пароль правда
+    // сменился: почту могли сменить между проверкой выше и этой пачкой, тогда UPDATE не пройдёт, и входы трогать нельзя.
+    // Признак — новая соль в строке: она случайная и оказывается там, только если UPDATE прошёл
+    const done = 'EXISTS (SELECT 1 FROM users WHERE id = ?1 AND salt = ?2)';
     const [w] = await env.DB.batch([
       env.DB.prepare(`UPDATE users SET pass_hash = ?, salt = ?, email_ok = 1, ${NO_FREE_SQL} WHERE id = ? AND email = ?`).bind(await hashPass(pass, salt), salt, uid, row.email),
       env.DB.prepare("UPDATE mail_tokens SET used = 1 WHERE user_id = ? AND kind = 'reset'").bind(uid),
-      env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid),
-      env.DB.prepare('DELETE FROM admin_sessions WHERE user_id = ?').bind(uid),
-      env.DB.prepare('DELETE FROM attempts WHERE key = ?1 OR (key >= ?1 || \':\' AND key < ?1 || \';\')').bind('login-acc:' + uid),
+      env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?1 AND ${done}`).bind(uid, salt),
+      env.DB.prepare(`DELETE FROM admin_sessions WHERE user_id = ?1 AND ${done}`).bind(uid, salt),
+      env.DB.prepare(`DELETE FROM attempts WHERE (key = ?3 OR (key >= ?3 || ':' AND key < ?3 || ';')) AND ${done}`).bind(uid, salt, 'login-acc:' + uid),
     ]);
+    if (!(w.meta && w.meta.changes)) return fail(400, STALE); // почту сменили в ту же секунду: пароль прежний, входы не тронуты
     await dropQr(env, uid);
     await pokePresence(env, { what: 'drop', ids: [uid] });
-    if (!(w.meta && w.meta.changes)) return fail(400, STALE); // почту сменили в ту же секунду: пароль прежний
     return json({ ok: true });
   },
   async 'POST /email/verify-send'({ env, request, me }) {
@@ -1751,7 +1754,8 @@ const routes = {
     if (!row || row.data == null || (row.private && !own && !adm)) return fail(404, 'Тир-лист не найден: его удалили или скрыли.');
     const u = await env.DB.prepare('SELECT id, username, uname, banned FROM users WHERE id = ?').bind(uid).first();
     if (!u || (u.banned && !own)) return fail(404, 'Тир-лист не найден: его удалили или скрыли.');
-    return json({ list: { ...JSON.parse(row.data), at: row.at }, user: pubUser(u), social: friend });
+    // реакции и комментарии — хозяину и друзьям: админ читает чужое, но реагировать и писать не может (canSee)
+    return json({ list: { ...JSON.parse(row.data), at: row.at }, user: pubUser(u), social: seen });
   },
   async 'PUT /tierlist/:id'({ env, request, me, arg }) {
     if (burst('tier:' + me.id, 60, 60e3)) return tooMany(1);
@@ -2633,15 +2637,11 @@ function talkItems(owner, reacts, comments) {
   for (const c of comments || []) { add(c.from_id, { kind: 'comment', ref: c.id }); if (c.from_id !== owner) add(owner, { kind: 'got_comment', ref: c.id }); }
   return by;
 }
-// чужой опыт — по пересчёту на человека: не больше 10 человек за раз (больше бывает, только если удалили сразу много
-// оценок с реакциями), чтобы запрос не упёрся в лимит обращений к базе
+// чужой опыт — у всех сразу, одной пачкой (revokeAcross в levels.js): сколько бы человек ни реагировало и ни писало,
+// это одно обращение к базе, и запрос не упрётся в их лимит. Раньше снималось только у первых 10
 async function revokeOthers(env, owner, talk) {
-  let n = 0;
-  for (const [uid, items] of talk) {
-    if (uid === owner) continue;
-    if (++n > 10) break;
-    await lvRevokeMany(env, uid, items);
-  }
+  const others = new Map([...talk].filter(([uid]) => uid && uid !== owner));
+  if (others.size) await lvRevokeAcross(env, others);
 }
 // оформление профиля: до 6 витрин (топ-3/5/10 из темы, лучшие по баллу или выбранные вручную) и видимость блоков
 // тир-листы: только ожидаемые поля, чтобы в страницу друга не попало лишнее

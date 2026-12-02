@@ -1035,6 +1035,26 @@ export async function revokeMany(env, uid, items, opts = {}) {
   }
 }
 export const revoke = (env, uid, kind, ref, opts) => revokeMany(env, uid, [{ kind, ref }], opts);
+// снять опыт сразу у многих — byUser: Map(id → [{ kind, ref }]). Так уходит чужой опыт за реакции и комментарии под
+// удалённой оценкой или тир-листом: сколько бы человек там ни отметилось, это одна пачка (обращение к базе), а не по
+// пересчёту на каждого. Как у revokeMany, уровень не опускается — пересчитывается только опыт (SUM_SQL) после своих строк
+const ACROSS_CHUNK = 400; // команд в одной пачке: огромное удаление уйдёт несколькими
+export async function revokeAcross(env, byUser, opts = {}) {
+  if (!levelsOn(env) || !byUser || !byUser.size) return;
+  try {
+    await ensureLevels(env);
+    const now = opts.now || Date.now();
+    const writes = [];
+    for (const [uid, items] of byUser) {
+      const mine = (Array.isArray(items) ? items : []).filter((x) => x && x.kind && x.ref)
+        .map((x) => env.DB.prepare('UPDATE xp_log SET gone = 1 WHERE user_id = ? AND kind = ? AND ref = ? AND gone = 0').bind(uid, x.kind, String(x.ref).slice(0, 200)));
+      if (uid && mine.length) writes.push(...mine, env.DB.prepare(SUM_SQL).bind(uid, now));
+    }
+    for (let i = 0; i < writes.length; i += ACROSS_CHUNK) await env.DB.batch(writes.slice(i, i + ACROSS_CHUNK));
+  } catch (e) {
+    console.error('levels revoke across', e && e.message);
+  }
+}
 
 // ---------- заход за день (из /ping) ----------
 export async function visit(env, uid, tz, now = Date.now()) {

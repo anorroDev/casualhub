@@ -502,27 +502,32 @@ export async function vasyanGive(env, uid, toId, now = Date.now(), admin = false
   if (rs.vasyan || (rs.vasyanGone && !back)) return { err: [409, `У ${to.username} уже есть Васян.`] };
   // котик уходит от отдавшего первым: двойной клик не подарит его дважды
   const gone = await env.DB.prepare('INSERT OR IGNORE INTO vasyan_gone (user_id, at) VALUES (?, ?)').bind(uid, now).run();
-  if (!(gone.meta && gone.meta.changes) && !limbo) return { err: [409, 'Васян уже ушёл от тебя.'] };
+  const mineGone = !!(gone.meta && gone.meta.changes); // строку ухода поставил этот вызов (у забранного она уже была)
+  if (!mineGone && !limbo) return { err: [409, 'Васян уже ушёл от тебя.'] };
+  const who = admin ? 'Администрация' : String((from && from.username) || 'Друг').slice(0, 60);
+  const mine = admin
+    ? ['Котик Васян — теперь твой', 'Прошлый хозяин плохо относился к Васяну, поэтому администрация передала его тебе. Он будет гулять у тебя внизу экрана, его можно гладить и кормить из миски в левом углу. Береги его: если отношения упадут до нуля, он уйдёт.']
+    : [`Котик Васян — от ${who}`, `${who} дарит тебе котика Васяна насовсем. Он будет гулять у тебя внизу экрана, его можно гладить и кормить из миски в левом углу. Береги его: если отношения упадут до нуля, он уйдёт.`];
+  let res;
   try {
-    const who = admin ? 'Администрация' : String((from && from.username) || 'Друг').slice(0, 60);
-    const mine = admin
-      ? ['Котик Васян — теперь твой', 'Прошлый хозяин плохо относился к Васяну, поэтому администрация передала его тебе. Он будет гулять у тебя внизу экрана, его можно гладить и кормить из миски в левом углу. Береги его: если отношения упадут до нуля, он уйдёт.']
-      : [`Котик Васян — от ${who}`, `${who} дарит тебе котика Васяна насовсем. Он будет гулять у тебя внизу экрана, его можно гладить и кормить из миски в левом углу. Береги его: если отношения упадут до нуля, он уйдёт.`];
-    const res = await env.DB.batch([
+    res = await env.DB.batch([
       env.DB.prepare('INSERT OR REPLACE INTO vasyan_given (user_id, to_id, at) VALUES (?, ?, ?)').bind(uid, toId, now),
       env.DB.prepare('DELETE FROM vasyan_gone WHERE user_id = ?').bind(toId),
       env.DB.prepare('DELETE FROM vasyan_given WHERE user_id = ?').bind(toId),
       env.DB.prepare("INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at) VALUES (?, ?, 'vasyan', ?, ?, 0, ?)").bind('vasyan:' + toId, toId, mine[0], mine[1], now),
     ]);
-    if (admin) {
-      // у получателя письмо-носитель уже было (он получал Васяна раньше) — сообщаем отдельным письмом
-      if (!((res[3].meta && res[3].meta.changes) || 0)) await infoLetter(env, `vasyan-new:${toId}:${now}`, toId, mine[0], mine[1], now).run();
-      // прежнему хозяину — что котик ушёл (если ему не возвращают прежнего: тогда он и не терял)
-      if (!limbo) await infoLetter(env, `vasyan-left:${uid}:${now}`, uid, LEFT_TITLE, LEFT_BODY, now).run();
-    }
   } catch (e) {
-    await env.DB.prepare('DELETE FROM vasyan_gone WHERE user_id = ?').bind(uid).run();
+    // передача не записалась — снимаем только свою строку ухода. У забранного админом она была до этого вызова:
+    // котика у него забрали, и неудачная передача его не возвращает
+    if (mineGone) await env.DB.prepare('DELETE FROM vasyan_gone WHERE user_id = ?').bind(uid).run();
     throw e;
+  }
+  // передача записана; письма — только сообщают о ней, их сбой её не отменяет
+  if (admin) {
+    // у получателя письмо-носитель уже было (он получал Васяна раньше) — сообщаем отдельным письмом
+    if (!((res[3].meta && res[3].meta.changes) || 0)) await infoLetter(env, `vasyan-new:${toId}:${now}`, toId, mine[0], mine[1], now).run();
+    // прежнему хозяину — что котик ушёл (если ему не возвращают прежнего: тогда он и не терял)
+    if (!limbo) await infoLetter(env, `vasyan-left:${uid}:${now}`, uid, LEFT_TITLE, LEFT_BODY, now).run();
   }
   return { ok: true, to: { id: to.id, username: to.username }, st: await shopState(env, uid, now) };
 }

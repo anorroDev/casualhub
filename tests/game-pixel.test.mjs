@@ -348,18 +348,22 @@ test('гость: попытки из браузера, сервер тольк�
   assert.deepEqual([over.over, over.answer.title], [true, r.a]);
   assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM pixel_tries').get().n, 0, 'у гостя в базе ничего нет');
   assert.equal(given.length, 0, 'и опыта нет');
-  // вошёл: сыгранное переносится (ответы сверяются заново, после верного ничего не считается), опыт — с 2-й попытки и за скорость
+  // вошёл: сыгранное переносится (ответы сверяются заново, после верного ничего не считается) — в рекорды, но без опыта:
+  // попытки гостя сервер не видел, а гость мог подсмотреть ответ шестью пропусками и перенести его «с первой попытки»
   const u2 = { id: 'u2' };
   let a = await at(T, () => call('POST /games/pixel/claim', { user: u2, body: { day, tries: [w(0), r.a, w(1)] } }));
   assert.deepEqual([a.guest, a.solved, a.tries], [false, true, [w(0), r.a]]);
-  assert.deepEqual(given, [{ uid: 'u2', items: [{ kind: 'pixel', ref: day }, { kind: 'pixel_fast', ref: day }] }]);
+  assert.equal(given.length, 0, 'перенесённое — без опыта');
+  const u4 = { id: 'u4' };
+  a = await at(T, () => call('POST /games/pixel/claim', { user: u4, body: { day, tries: [over.answer.title] } }));
+  assert.deepEqual([a.solved, a.tries.length, given.length], [true, 1, 0], 'подсмотренный ответ «с первой попытки» — без опыта');
   a = await at(T, () => call('POST /games/pixel/claim', { user: u2, body: { day, tries: [r.a] } }));
-  assert.deepEqual([a.tries.length, given.length], [2, 1], 'второй раз не переносится');
+  assert.deepEqual([a.tries.length, given.length], [2, 0], 'второй раз не переносится');
   // в аккаунте уже есть попытка — перенос не трогает её
   const u3 = { id: 'u3' };
   await at(T, () => call('POST /games/pixel/guess', { user: u3, body: { day, guess: w(4), at: 0 } }));
   a = await at(T, () => call('POST /games/pixel/claim', { user: u3, body: { day, tries: [r.a] } }));
-  assert.deepEqual([a.tries, a.solved, given.length], [[w(4)], false, 1]);
+  assert.deepEqual([a.tries, a.solved, given.length], [[w(4)], false, 0]);
   assert.equal((await at(T, () => call('POST /games/pixel/claim', { user: u3, body: { day: shift(day, -1), tries: [r.a] } }))).status, 409);
 });
 

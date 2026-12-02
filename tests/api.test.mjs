@@ -158,6 +158,24 @@ test('сброс пароля: ссылка на прежнюю почту по�
   assert.equal((await s.call('POST', '/login', { body: { login: 'mailer', password: 'новый-пароль-3' } })).status, 200);
 });
 
+test('сброс пароля: почту сменили между проверкой ссылки и записью — пароль прежний, и сеансы не закрыты', async () => {
+  const s = await site();
+  const u = await s.join('racer');
+  const tok = '4d'.repeat(32);
+  s.env.DB.raw.prepare("INSERT INTO mail_tokens (hash, user_id, kind, email, expires_at) VALUES (?, ?, 'reset', ?, ?)").run(sha(tok), u.id, 'racer@mail.test', Date.now() + 3600e3);
+  const batch = s.env.DB.batch;
+  // почту меняют в ту же секунду: проверка ссылки её ещё не видела, пачка записи пароля — уже видит
+  s.env.DB.batch = async (list) => {
+    if (list[0] && /^UPDATE users SET pass_hash/.test(list[0].sql)) s.env.DB.raw.prepare('UPDATE users SET email = ? WHERE id = ?').run('other@mail.test', u.id);
+    return batch(list);
+  };
+  const r = await s.call('POST', '/password/reset', { body: { token: tok, password: 'чужой-пароль-9' } });
+  s.env.DB.batch = batch;
+  assert.equal(r.status, 400);
+  assert.equal((await s.call('GET', '/me', { token: u.token })).status, 200, 'сеанс хозяина жив');
+  assert.equal((await s.call('POST', '/login', { body: { login: 'racer', password: u.pass } })).status, 200, 'пароль прежний');
+});
+
 test('вход: чужие неверные пароли с одной сети не запирают хозяина; со всех сетей — общий потолок', async () => {
   const s = await site();
   const u = await s.join('owner');
@@ -302,6 +320,22 @@ test('комментарии: опыт хозяину — тоже от 10 зн�
   assert.equal(xp(s, b.id, 'got_react', `${a.id}:t.t1`).gone, 1);
   assert.equal(xp(s, a.id, 'comment', tc.data.item.id).gone, 1);
   assert.equal(xp(s, b.id, 'got_comment', tc.data.item.id).gone, 1);
+});
+
+test('удалил оценку, под которой реагировали больше 10 человек: опыт за реакции снят у всех', async () => {
+  const s = await site({ LEVELS: '1' });
+  const b = await s.join('popular');
+  await s.shelf(b, [{ id: 'r1', name: 'Хит', updatedAt: iso(Date.now() - 5000) }]);
+  const fans = [];
+  for (let i = 0; i < 12; i++) {
+    const f = await s.join('fan' + i);
+    await s.friends(f, b);
+    assert.equal((await s.call('PUT', `/react/${b.id}/r1`, { token: f.token, body: { emoji: 'fire' } })).status, 200);
+    fans.push(f);
+  }
+  await s.shelf(b, [], [{ id: 'r1', at: Date.now() }]);
+  assert.equal(s.one('SELECT COUNT(*) AS n FROM reactions WHERE owner_id = ?', b.id).n, 0);
+  for (const f of fans) assert.equal(xp(s, f.id, 'react', `${b.id}:r1`).gone, 1, f.id);
 });
 
 test('«только я»: картинку по ссылке на отзыв и фото оценки другу не отдаём', async () => {
@@ -467,6 +501,11 @@ test('профиль закрыт для чужих, но админ со вхо
   env.DB.raw.prepare('INSERT INTO shelves (user_id, data, updated_at) VALUES (?, ?, 1) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data').run(bob.id, JSON.stringify({ ratings: [rating], deleted: [] }));
   const seen = await call('GET', '/shelf/' + bob.id, as(adm));
   assert.equal(seen.data.ratings.length, 1, 'админ видит и приватные оценки');
+  // закрытый тир-лист админ открывает только читать: блока реакций и комментариев на странице нет (social: false)
+  env.DB.raw.prepare('INSERT INTO tierlists (user_id, id, data, private, at) VALUES (?, ?, ?, 1, 1)').run(bob.id, 't1', JSON.stringify({ title: 'Тайный', rows: [] }));
+  const tl = await call('GET', `/tierlist/${bob.id}/t1`, as(adm));
+  assert.equal(tl.status, 200, JSON.stringify(tl.data));
+  assert.equal(tl.data.social, false, 'реагировать и писать админ как «не друг» не может — и кнопок для этого нет');
   // писать на чужую стену админ как «не друг» не может
   const w = await call('POST', `/comments/${bob.id}/wall`, { ...as(adm), body: { text: 'привет, это админ' } });
   assert.equal(w.status, 403);
