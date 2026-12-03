@@ -137,7 +137,7 @@
   function art(x) {
     const u = covers[x.id];
     const ch = (String(name(x)).match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
-    return `<span class="cr-art" data-t="${esc(x.type)}" data-art="${x.id}" aria-hidden="true">${esc(ch)}${u ? `<img src="${esc(u)}" alt="" loading="lazy" decoding="async">` : ''}</span>`;
+    return `<span class="cr-art" data-t="${esc(x.type)}" data-art="${esc(x.id)}" aria-hidden="true">${esc(ch)}${u ? `<img src="${esc(u)}" alt="" loading="lazy" decoding="async">` : ''}</span>`;
   }
   // названия тайтлов — не подписи сайта: перевод их не трогает (translate="no")
   function textOf(x, extra = '') {
@@ -146,7 +146,7 @@
   }
   function playItem(id, k) {
     const x = byId(id), nm = name(x);
-    return `<li class="cr-item" data-id="${id}">`
+    return `<li class="cr-item" data-id="${esc(id)}">`
       + `<button type="button" class="cr-grip" aria-label="${esc(`${T('Перетащить')}: ${nm}`)}" title="${esc(T('Перетащить'))}">${ICON.grip}</button>`
       + art(x) + textOf(x)
       + `<span class="cr-move"><button type="button" class="cr-up" aria-label="${esc(T('Выше'))}"${k === 0 ? ' disabled' : ''}>${ICON.up}</button>`
@@ -155,7 +155,7 @@
   function doneItem(id, k) {
     const x = byId(id), r = S.result, ok = !!r.ok[k];
     const should = ok ? '' : `<span class="cr-should">${esc(`Верное место: ${r.right.indexOf(id) + 1}`)}</span>`;
-    return `<li class="cr-item done ${ok ? 'ok' : 'no'}" data-id="${id}" style="--k:${k}">`
+    return `<li class="cr-item done ${ok ? 'ok' : 'no'}" data-id="${esc(id)}" style="--k:${k}">`
       + `<span class="cr-mark" role="img" aria-label="${esc(T(ok ? 'На своём месте' : 'Не на своём месте'))}">${ok ? ICON.ok : ICON.no}</span>`
       + art(x) + textOf(x, should) + `<b class="cr-year">${esc(r.years[id])}</b></li>`;
   }
@@ -338,7 +338,7 @@
     if (!li) return;
     const grip = e.target.closest('.cr-grip');
     if (!grip && (e.pointerType === 'touch' || e.target.closest('button, a'))) return;
-    drag = { li, id: +li.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, sy0: scrollY, y: e.clientY, on: false, raf: 0 };
+    drag = { li, id: li.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, sy0: scrollY, y: e.clientY, on: false, raf: 0 };
     try { li.setPointerCapture(e.pointerId); } catch (x) {}
     if (!grip) e.preventDefault();
   });
@@ -465,7 +465,7 @@
   view.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    const li = b.closest('#crList .cr-item'), id = li ? +li.dataset.id : null;
+    const li = b.closest('#crList .cr-item'), id = li ? li.dataset.id : null;
     if (b.matches('.cr-up')) move(id, -1, '.cr-up');
     else if (b.matches('.cr-dn')) move(id, 1, '.cr-dn');
     else if (b.id === 'crGo') check();
@@ -488,7 +488,7 @@
     const g = e.target.closest && e.target.closest('.cr-grip');
     if (!g || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     e.preventDefault();
-    move(+g.closest('.cr-item').dataset.id, e.key === 'ArrowUp' ? -1 : 1, '.cr-grip');
+    move(g.closest('.cr-item').dataset.id, e.key === 'ArrowUp' ? -1 : 1, '.cr-grip');
   });
 
   // вошёл или вышел (в этой вкладке или в соседней) — набор и итог под новый вход; гость сыграл в соседней вкладке — тоже

@@ -45,3 +45,21 @@ export async function answers(env) {
   if (!pending) pending = open(SEALED, k).then((d) => (cache = d), (e) => { pending = null; throw e; });
   return pending;
 }
+
+// непрозрачный номер для страницы (id карточек «Хронологии»): HMAC-SHA256 от метки, 12 знаков base64url. Ключ HMAC — свой,
+// выведенный из ANSWERS_KEY (не тот же, что у шифра): без ключа по номеру не узнать, что за ним стоит, — например, место
+// тайтла в POOL, по которому и открытому порядку дней считаются загадки и картинки будущих дней
+const macs = new Map(); // ANSWERS_KEY → обещание ключа HMAC
+export async function blindId(env, label) {
+  const k = env && env.ANSWERS_KEY;
+  if (!k) throw new Error('Нет ключа ответов (ANSWERS_KEY).');
+  let p = macs.get(k);
+  if (!p) {
+    p = crypto.subtle.digest('SHA-256', new TextEncoder().encode('casualhub-blind-id:' + k))
+      .then((raw) => crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']));
+    macs.set(k, p);
+    p.catch(() => macs.delete(k));
+  }
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', await p, new TextEncoder().encode(String(label))));
+  return enc(sig.slice(0, 9));
+}

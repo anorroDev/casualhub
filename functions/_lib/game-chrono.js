@@ -16,6 +16,7 @@ import { dayKey, shiftDay } from './levels.js';
 import { allPlayedItem, weekColumns } from './games-week.js';
 import { POOL, riddleOf, streakOf, withPool } from './riddle.js';
 import { DIFF, DIFF_DEF, diffOf, isRated } from './game-diff.js';
+import { blindId } from './answers.js';
 
 export const CHRONO_TZ = 'Europe/Kiev';
 export const CHRONO_N = 5; // карточек у «Дефолтного»
@@ -202,7 +203,18 @@ async function ensure(env) {
   await weekColumns(env); // у таблицы, созданной раньше, колонки diff ещё нет
   ready.add(env.DB);
 }
-const itemView = (x) => ({ id: x.id, title: x.a, en: x.en || '', type: x.t }); // без года
+// id карточек на странице — непрозрачные (blindId в answers.js: HMAC от ключа ответов, свой на каждый день). Внутри
+// (chronoOf, scoreOf, chrono_days) карточка — место тайтла в POOL, а по месту и открытому порядку дней (riddle.js,
+// game-pixel.js) за пару дней «Хронологии» вычислялись бы загадка и картинка любого будущего дня
+async function pubOf(env, day, ids) {
+  const uniq = [...new Set(ids)];
+  const got = await Promise.all(uniq.map((i) => blindId(env, `chrono:${day}:${i}`)));
+  return new Map(uniq.map((i, k) => [i, got[k]]));
+}
+const itemView = (x, pub) => ({ id: pub.get(x.id), title: x.a, en: x.en || '', type: x.t }); // без года
+// итог для страницы: порядок, верный порядок и годы — по непрозрачным id
+const resView = (r, pub) => ({ ...r, order: r.order.map((i) => pub.get(i)), right: r.right.map((i) => pub.get(i)),
+  years: Object.fromEntries(Object.entries(r.years).map(([i, y]) => [pub.get(+i), y])) });
 const okSet = (set) => Array.isArray(set) && LEVELS.some((l) => l.n === set.length) && set.every((x) => x && Number.isInteger(x.id) && Number.isInteger(x.y));
 const okPick = (pick, ids) => Array.isArray(pick) && pick.length === ids.length && new Set(pick).size === ids.length && pick.every((id) => ids.includes(id));
 // сложности для кнопок страницы: сколько карточек и очков
@@ -213,8 +225,10 @@ const LEVELS_VIEW = LEVELS.map((l) => ({ size: l.n, max: maxOf(l.n) }));
 async function stateOf(env, me, now, want = DIFF_DEF) {
   const day = dayKey(now, CHRONO_TZ), d0 = diffOf(want);
   const { n, ids } = chronoOf(day, d0);
-  const st = { day, n, diff: d0, lock: false, max: maxOf(ids.length), size: ids.length, levels: LEVELS_VIEW, now, next: nextDayAt(now), signed: !!me, items: setOf(ids).map(itemView), result: null, streak: 0, history: [] };
-  if (!me) return st;
+  const st = { day, n, diff: d0, lock: false, max: maxOf(ids.length), size: ids.length, levels: LEVELS_VIEW, now, next: nextDayAt(now), signed: !!me, items: [], result: null, streak: 0, history: [] };
+  let set = setOf(ids), res = null;
+  const show = async () => { const pub = await pubOf(env, day, set.map((x) => x.id)); st.items = set.map((x) => itemView(x, pub)); st.result = res && resView(res, pub); return st; };
+  if (!me) return show();
   await ensure(env);
   const [cur, past, days] = await env.DB.batch([
     env.DB.prepare('SELECT items, pick, diff FROM chrono_days WHERE user_id = ? AND day = ?').bind(me.id, day),
@@ -223,14 +237,15 @@ async function stateOf(env, me, now, want = DIFF_DEF) {
   ]);
   const row = (cur.results || [])[0];
   if (row) {
-    const set = parse(row.items, null), pick = parse(row.pick, null);
-    if (okSet(set) && okPick(pick, set.map((x) => x.id))) {
-      Object.assign(st, { items: set.map(itemView), result: scoreOf(set, pick), diff: diffOf(row.diff), lock: true, size: set.length, max: maxOf(set.length) });
+    const saved = parse(row.items, null), pick = parse(row.pick, null);
+    if (okSet(saved) && okPick(pick, saved.map((x) => x.id))) {
+      set = saved; res = scoreOf(saved, pick);
+      Object.assign(st, { diff: diffOf(row.diff), lock: true, size: saved.length, max: maxOf(saved.length) });
     }
   }
   st.streak = streakOf((days.results || []).map((r) => r.day), day);
   st.history = (past.results || []).map((r) => ({ day: r.day, n: +r.n || 0, score: +r.score || 0, perfect: !!r.perfect, diff: diffOf(r.diff), max: maxOf(+r.size || CHRONO_N) }));
-  return st;
+  return show();
 }
 
 // адреса без обязательного входа (API добавляет их в PUBLIC): гость играет, но ничего не записывается
@@ -257,10 +272,12 @@ export function makeChronoRoutes(h) {
       const now = Date.now(), day = dayKey(now, CHRONO_TZ), want = diffOf(b && b.diff);
       if (b && typeof b.day === 'string' && b.day && b.day !== day) return fail(409, 'Наступил новый день: обнови страницу, там новая «Хронология».');
       const { n, ids } = chronoOf(day, want);
-      const pick = Array.isArray(b && b.order) ? b.order.slice(0, 20).map(Number) : [];
+      // порядок приходит непрозрачными id (pubOf) — обратно в места POOL; чужой или старый id — не карточка этого набора
+      const pub = await pubOf(env, day, ids), back = new Map([...pub].map(([i, id]) => [id, i]));
+      const pick = Array.isArray(b && b.order) ? b.order.slice(0, 20).map((id) => back.get(String(id))) : [];
       if (!okPick(pick, ids)) return fail(400, 'Нужен порядок всех карточек. Обнови страницу и попробуй ещё раз.');
       const set = setOf(ids), res = scoreOf(set, pick);
-      if (!me) return json({ ...(await stateOf(env, null, now, want)), result: res, lock: true, saved: false });
+      if (!me) return json({ ...(await stateOf(env, null, now, want)), result: resView(res, pub), lock: true, saved: false });
       await ensure(env);
       const w = await env.DB.prepare('INSERT OR IGNORE INTO chrono_days (user_id, day, n, items, pick, score, perfect, at, diff) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(me.id, day, n, JSON.stringify(set), JSON.stringify(pick), res.score, res.perfect ? 1 : 0, now, want).run();
@@ -276,13 +293,14 @@ export function makeChronoRoutes(h) {
       }
       return json({ ...(await stateOf(env, me, now, want)), saved: true, again: !fresh });
     },
-    // обложки набора дня сложности ?d=: { day, covers: { id: картинка } } — у кого не нашлась, того нет
-    async 'GET /games/chrono/covers'({ request } = {}) {
+    // обложки набора дня сложности ?d=: { day, covers: { id: картинка } } — у кого не нашлась, того нет (id — как у карточек)
+    async 'GET /games/chrono/covers'({ env, request } = {}) {
       const day = dayKey(Date.now(), CHRONO_TZ);
       const { ids } = chronoOf(day, diffQ(request));
       let covers = {};
       try { covers = await coversOf(day, ids, h.cachedJson); } catch (e) {}
-      return json({ day, covers });
+      const pub = await pubOf(env, day, ids);
+      return json({ day, covers: Object.fromEntries(Object.entries(covers).map(([i, u]) => [pub.get(+i), u])) });
     },
   });
 }

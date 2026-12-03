@@ -7,6 +7,7 @@ import { chronoOf, setOf, scoreOf, numberOf, nextDayAt, coverPick, coverQuery, m
 import { DIFF } from '../functions/_lib/game-diff.js';
 import { POOL, loadPool, riddleOf } from '../functions/_lib/riddle.js';
 import { ANSWERS_KEY, NO_KEY } from './answers-key.mjs';
+import { blindId } from '../functions/_lib/answers.js';
 if (ANSWERS_KEY) await loadPool({ ANSWERS_KEY }); // тайтлы и годы — в зашифрованных ответах (answers.js)
 
 function fakeD1() {
@@ -36,10 +37,13 @@ const DAY = 864e5;
 const NOW = Date.UTC(2026, 11, 3, 10); // 3 декабря 2026, 12:00 по Киеву — «Хронология» №3
 const dayOf = (i) => new Date(Date.UTC(2026, 10, 26) + i * DAY).toISOString().slice(0, 10);
 const at = async (t, fn) => { const real = Date.now; Date.now = () => t; try { return await fn(); } finally { Date.now = real; } };
+// id карточки на странице — непрозрачный (как на сервере: blindId от «chrono:день:место») → место в POOL; и верный порядок по id
+const placeOf = async (env, day, ids) => { const m = new Map(); for (let i = 0; i < POOL.length; i++) m.set(await blindId(env, `chrono:${day}:${i}`), i); return ids.map((id) => m.get(id)); };
+const pubSorted = async (env, day, ids) => { const p = await placeOf(env, day, ids), by = new Map(ids.map((id, k) => [id, p[k]])); return ids.slice().sort((a, b) => POOL[by.get(a)].y - POOL[by.get(b)].y); };
 const sorted = (ids) => ids.slice().sort((a, b) => POOL[a].y - POOL[b].y);
 
 function setup(users = {}) {
-  const env = { DB: fakeD1() };
+  const env = { DB: fakeD1(), ANSWERS_KEY }; // ключ — и для непрозрачных id карточек
   const given = [], asked = [];
   const routes = makeChronoRoutes({
     json: (o) => o, fail: (status, error) => ({ status, error }), readBody: async (req) => (req && req.body) || {},
@@ -112,7 +116,7 @@ test('гость: набор без годов, ответ считается, �
   assert.equal(s.items.length, CHRONO_N);
   assert.ok(s.items.every((x) => Object.keys(x).sort().join() === 'en,id,title,type'), 'у карточек нет года');
   assert.ok(!/"(y|year|years)"/.test(JSON.stringify(s)), 'годы до ответа не уходят');
-  const order = sorted(s.items.map((x) => x.id));
+  const order = await pubSorted(env, s.day, s.items.map((x) => x.id));
   const r = await at(NOW + 60e3, () => routes['POST /games/chrono']({ env, request: { body: { order, day: s.day } } }));
   assert.equal(r.saved, false);
   assert.equal(r.result.score, 9);
@@ -130,7 +134,7 @@ test('вошедший: ответ один раз в день, повтор —
   const s = await at(NOW, () => routes['GET /games/chrono']({ env, request: req() }));
   assert.equal(s.signed, true);
   assert.equal(s.result, null);
-  const right = sorted(s.items.map((x) => x.id));
+  const right = await pubSorted(env, s.day, s.items.map((x) => x.id));
   const wrong = [right[1], right[0], ...right.slice(2)];
   const r = await at(NOW + 60e3, () => routes['POST /games/chrono']({ env, request: req({ order: wrong, day: s.day }) }));
   assert.equal(r.saved, true);
@@ -152,7 +156,8 @@ test('вошедший: ответ один раз в день, повтор —
   const s2 = await at(NOW + DAY, () => routes['GET /games/chrono']({ env, request: req() }));
   assert.equal(s2.n, 9);
   assert.equal(s2.result, null);
-  const r2 = await at(NOW + DAY, () => routes['POST /games/chrono']({ env, request: req({ order: sorted(s2.items.map((x) => x.id)) }) }));
+  const o2 = await pubSorted(env, s2.day, s2.items.map((x) => x.id));
+  const r2 = await at(NOW + DAY, () => routes['POST /games/chrono']({ env, request: req({ order: o2 }) }));
   assert.equal(r2.result.perfect, true);
   assert.deepEqual(given[1], { uid: 'u1', items: [{ kind: 'chrono', ref: '2026-12-04' }, { kind: 'chrono_perfect', ref: '2026-12-04' }] });
   assert.equal(r2.streak, 2);
@@ -180,8 +185,10 @@ test('ответ: только все пять карточек дня; вчер
   const post = (body, token = 't1') => at(NOW, () => routes['POST /games/chrono']({ env, request: { token, body } }));
   assert.equal((await post({ order: ids.slice(0, 4) })).status, 400);
   assert.equal((await post({ order: [ids[0], ...ids.slice(0, 4)] })).status, 400, 'повтор карточки');
-  const foreign = POOL.findIndex((_, i) => !ids.includes(i));
+  const places = await placeOf(env, s.day, ids);
+  const foreign = await blindId(env, `chrono:${s.day}:${POOL.findIndex((_, i) => !places.includes(i))}`);
   assert.equal((await post({ order: [foreign, ...ids.slice(1)] })).status, 400, 'чужая карточка');
+  assert.equal((await post({ order: places })).status, 400, 'места в POOL вместо id не принимаются');
   assert.equal((await post({ order: 'abc' })).status, 400);
   assert.equal((await post({ order: ids, day: '2026-12-02' })).status, 409);
   assert.deepEqual(given, []);
@@ -228,7 +235,7 @@ test('обложки: с IMDb того же вида и года; не нашл�
     },
   });
   const c = await at(NOW, () => ok['GET /games/chrono/covers']({ env, request: {} }));
-  assert.deepEqual(Object.keys(c.covers).map(Number).sort(), set.filter((x) => coverQuery(x)).map((x) => x.id).sort());
+  assert.deepEqual(Object.keys(c.covers).sort(), (await Promise.all(set.filter((x) => coverQuery(x)).map((x) => blindId(env, 'chrono:2026-12-03:' + x.id)))).sort(), 'обложки — по тем же id, что у карточек');
   const before = calls;
   await at(NOW, () => ok['GET /games/chrono/covers']({ env, request: {} }));
   assert.equal(calls, before, 'второй раз за день — из памяти');
@@ -280,24 +287,24 @@ test('сложность на сервере: набор по ?d=, ответ з
   const post = (token, body, t = NOW) => at(t, () => routes['POST /games/chrono']({ env, request: { token, body } }));
   let s = await get('t1', 4);
   assert.deepEqual([s.diff, s.size, s.max, s.items.length, s.lock, s.levels.length], [4, 8, 15, 8, false, 5]);
-  assert.deepEqual(s.items.map((x) => x.id), chronoOf('2026-12-03', 4).ids);
+  assert.deepEqual(await placeOf(env, s.day, s.items.map((x) => x.id)), chronoOf('2026-12-03', 4).ids);
   assert.ok(!/"(y|year|years)"/.test(JSON.stringify(s)), 'годы до ответа не уходят');
   assert.deepEqual([(await get('t1', 'x')).diff, (await get('t1', 9)).diff, (await get(null)).diff], [1, 1, 1], 'чужое и пустое — «Дефолтный»');
   // порядок другой сложности — 400; ответ на «Хардкорщике» — счёт из 15, опыт
   assert.equal((await post('t1', { order: s.items.map((x) => x.id), day: s.day, diff: 1 })).status, 400);
-  const r = await post('t1', { order: sorted(s.items.map((x) => x.id)), day: s.day, diff: 4 });
+  const r = await post('t1', { order: await pubSorted(env, s.day, s.items.map((x) => x.id)), day: s.day, diff: 4 });
   assert.deepEqual([r.saved, r.again, r.diff, r.lock, r.result.score, r.result.max, r.result.perfect], [true, false, 4, true, 15, 15, true]);
   assert.deepEqual(given, [{ uid: 'u1', items: [{ kind: 'chrono', ref: '2026-12-03' }, { kind: 'chrono_perfect', ref: '2026-12-03' }] }]);
   assert.equal(env.DB.raw.prepare("SELECT diff FROM chrono_days WHERE user_id = 'u1'").get().diff, 4);
   // сменить сложность до конца дня нельзя: и набор, и новый ответ — тот, что записан
   s = await get('t1', 0);
   assert.deepEqual([s.diff, s.lock, s.size, s.result && s.result.score], [4, true, 8, 15]);
-  const d0 = chronoOf('2026-12-03', 0).ids;
+  const d0 = await Promise.all(chronoOf('2026-12-03', 0).ids.map((i) => blindId(env, 'chrono:2026-12-03:' + i)));
   const again = await post('t1', { order: d0, day: s.day, diff: 0 });
   assert.deepEqual([again.again, again.diff, again.result.max], [true, 4, 15]);
   assert.equal(given.length, 1);
   // «Казуальный»: ответ записан (день сыгран), но без опыта, серии; в прошлых днях — с его сложностью
-  const c = await post('t2', { order: sorted(d0), day: '2026-12-03', diff: 0 });
+  const c = await post('t2', { order: await pubSorted(env, '2026-12-03', d0), day: '2026-12-03', diff: 0 });
   assert.deepEqual([c.saved, c.diff, c.result.max, c.result.perfect, c.streak], [true, 0, 7, true, 0]);
   assert.equal(given.length, 1, 'на «Казуальном» опыта нет');
   const next = await at(NOW + DAY, () => routes['GET /games/chrono']({ env, request: { token: 't2' } }));
@@ -313,7 +320,7 @@ test('обложки по сложности: свой набор; у восьм
     json: (o) => o, fail: (status, error) => ({ status, error }),
     cachedJson: async () => { calls++; return { d: [] }; }, // IMDb ничего не находит — у каждой карточки два запроса
   });
-  const env = { DB: fakeD1() };
+  const env = { DB: fakeD1(), ANSWERS_KEY };
   const covers = (t, d) => at(t, () => R['GET /games/chrono/covers']({ env, request: { url: 'https://casualhub.test/api/games/chrono/covers?d=' + d } }));
   const named = (day, d) => setOf(chronoOf(day, d).ids).filter((x) => coverQuery(x)).length;
   await covers(NOW, 0);
@@ -332,4 +339,19 @@ test('обложки по сложности: свой набор; у восьм
   await covers(t, 4);
   assert.equal(calls, COVER_GETS, 'не все карточки спрошены — набор не запоминается, следующий запрос спросит ещё раз');
   assert.ok(COVER_GETS * 3 + 2 <= 50, 'с чтением и записью кэша — в пределах 50 подзапросов');
+});
+
+test('id карточек — непрозрачные: не место в POOL, одни и те же весь день, на другой день и с другим ключом — другие', { skip: NO_KEY }, async () => {
+  const { env, routes } = setup();
+  const a = await at(NOW, () => routes['GET /games/chrono']({ env, request: {} }));
+  const b = await at(NOW + 36e5, () => routes['GET /games/chrono']({ env, request: {} }));
+  assert.deepEqual(b.items.map((x) => x.id), a.items.map((x) => x.id), 'весь день — те же');
+  assert.ok(a.items.every((x) => /^[\w-]{12}$/.test(x.id)), 'строка base64url, а не число');
+  const places = chronoOf(a.day).ids;
+  assert.deepEqual(await placeOf(env, a.day, a.items.map((x) => x.id)), places, 'за id — карточки набора дня');
+  assert.ok(!a.items.some((x) => places.includes(x.id) || places.map(String).includes(x.id)), 'место в POOL не видно');
+  const i = places[0];
+  assert.notEqual(await blindId(env, `chrono:2026-12-04:${i}`), a.items[0].id, 'тот же тайтл назавтра — другой id');
+  assert.notEqual(await blindId({ ANSWERS_KEY: 'другой ключ' }, `chrono:${a.day}:${i}`), a.items[0].id, 'id зависит от ключа');
+  await assert.rejects(() => blindId({}, 'chrono:x:1'), /ANSWERS_KEY/, 'без ключа — ошибка, а не id без секрета');
 });
