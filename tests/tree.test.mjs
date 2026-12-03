@@ -273,6 +273,14 @@ test('убрали из друзей до Нового года: игрушки 
   assert.equal(await balance(env, 'f2'), 20);
 });
 
+test('убрали из друзей при выключенных уровнях: ёлки нет — таблицы уровней, магазина и ёлки не создаются', async () => {
+  const env = { DB: fakeD1(), LEVELS: '0' };
+  const { unfriended } = await import('../functions/_lib/tree.js');
+  assert.equal(await unfriended(env, 'a1', 'b1', DEC5), false);
+  const made = env.DB.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('xp_log', 'shop_log', 'gifts', 'tree_toys')").all();
+  assert.deepEqual(made, []);
+});
+
 // весь API через onRequest (как tests/api.test.mjs): конец дружбы и удаление аккаунта
 async function site() {
   const mod = await import(new URL(`../functions/api/%5B%5Bpath%5D%5D.js?tree=${Math.random()}`, import.meta.url).href);

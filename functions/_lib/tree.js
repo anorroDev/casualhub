@@ -170,10 +170,11 @@ export async function drop(env, me, from, now = Date.now()) {
 }
 // дружба кончилась (POST /friends/remove): игрушки друг у друга снимаются, подарки возвращаются дарителям. Бывший друг
 // ёлку уже не видит и сам снять игрушку не может — без этого его рофланы и пожелание ушли бы тому, с кем он раздружился.
-// С последней минуты года ёлку не трогаем, как и везде: письмо могли уже забрать
+// С последней минуты года ёлку не трогаем, как и везде: письмо могли уже забрать. Уровни выключены (LEVELS = "0") — ёлки
+// нет, и таблицы уровней и магазина отсюда не создаются
 export async function unfriended(env, a, b, now = Date.now()) {
   a = String(a || ''); b = String(b || '');
-  if (!a || !b || a === b || treePhase(now) !== 'open') return false;
+  if (!a || !b || a === b || levelsMode(env) === 'off' || treePhase(now) !== 'open') return false;
   await unhang(env, a, b);
   await unhang(env, b, a);
   return true;
