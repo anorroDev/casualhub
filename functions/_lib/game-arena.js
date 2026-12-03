@@ -161,12 +161,13 @@ export function makeArenaRoutes(h) {
       if (why) return fail(400, why);
       const diff = diffOf(r.diff), rated = DIFF[diff].rated;
       const score = scoreIn(r0, diff), daily = r.mode === 'day', day = daily ? r.day : dayKey(now, ARENA_TZ);
-      // в SET справа — значения до записи: best_diff меняется вместе с best
+      // в SET справа — значения до записи: best_diff меняется вместе с best, а первый «Забег дня» (runs был 0: до него
+      // была только свободная игра) ставит его и с нулём очков — иначе в списке друзей была бы сложность по умолчанию
       await env.DB.prepare(`INSERT INTO arena_days (user_id, day, best, best_free, waves, win, runs, games, best_at, at, best_diff, rated_waves, rated_win)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?8, ?9, ?10, ?11)
         ON CONFLICT(user_id, day) DO UPDATE SET games = games + 1, at = excluded.at, runs = runs + excluded.runs,
-          best_at = CASE WHEN excluded.best > best THEN excluded.best_at ELSE best_at END,
-          best_diff = CASE WHEN excluded.best > best THEN excluded.best_diff ELSE best_diff END,
+          best_at = CASE WHEN excluded.best > best OR (runs = 0 AND excluded.runs > 0) THEN excluded.best_at ELSE best_at END,
+          best_diff = CASE WHEN excluded.best > best OR (runs = 0 AND excluded.runs > 0) THEN excluded.best_diff ELSE best_diff END,
           best = MAX(best, excluded.best), best_free = MAX(best_free, excluded.best_free),
           waves = MAX(waves, excluded.waves), win = MAX(win, excluded.win),
           rated_waves = MAX(rated_waves, excluded.rated_waves), rated_win = MAX(rated_win, excluded.rated_win)`)

@@ -263,6 +263,18 @@ test('«Хардкорщик»: у задачи дня три попытки —
   assert.equal(env.DB.raw.prepare("SELECT tries FROM logic_days WHERE user_id = 'f1'").get().tries, 3);
 });
 
+test('две первые попытки дня разом с разной сложностью: у дня — сложность той, что записалась, и ответ обеим — по ней', async () => {
+  const { env, routes: R } = setup();
+  const tryIt = (body) => at(NOW + 1000, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', ...body } }, me: { id: 'u1' } }));
+  await at(NOW, () => R['GET /games/logic/day']({ env, me: { id: 'u1' } })); // таблицы уже есть: запросы идут шаг в шаг
+  const both = await Promise.all([tryIt({ place: [], diff: 0 }), tryIt({ place: [], diff: 4 })]);
+  const row = env.DB.raw.prepare("SELECT tries, diff FROM logic_days WHERE user_id = 'u1'").get();
+  assert.equal(row.tries, 2);
+  // раньше вторая считала день по своей сложности: опыт за решение и diff в ответе расходились с записанной
+  assert.deepEqual(both.map((r) => r.diff), [row.diff, row.diff]);
+  assert.deepEqual(both.map((r) => r.mine.diff), [row.diff, row.diff]);
+});
+
 test('подсказка по сложности: «Казуальный» — после первой неудачи, «Сложный» — одна вещь после пяти, «Жестокий» и «Хардкорщик» — никогда', { skip: NO_KEY }, async () => {
   const { env, routes: R } = setup();
   const sol = DAILY_SOL[LV.DAILY[0].id];

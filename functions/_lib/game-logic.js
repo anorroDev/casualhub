@@ -128,17 +128,21 @@ export function makeLogicRoutes(h) {
       // одновременные запросы не насчитают лишнего. Сложность — только у первой записи дня
       const w = await env.DB.prepare(`INSERT INTO logic_days (user_id, day, tries, solved, items, ms, at, diff) VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?7)
         ON CONFLICT(user_id, day) DO UPDATE SET tries = MIN(${MAX_TRIES}, tries + 1), solved = ?3, items = ?4, ms = ?5, at = ?6
-        WHERE logic_days.solved = 0 AND (?8 = 0 OR logic_days.tries < ?8)`)
-        .bind(me.id, day, r.ok ? 1 : 0, r.ok ? place.length : 0, r.ok ? ms : 0, now, diff, cap).run();
-      if (!(w.meta && w.meta.changes)) {
+        WHERE logic_days.solved = 0 AND (?8 = 0 OR logic_days.tries < ?8)
+        RETURNING diff, tries`)
+        .bind(me.id, day, r.ok ? 1 : 0, r.ok ? place.length : 0, r.ok ? ms : 0, now, diff, cap).first();
+      if (!w) {
         const st = await stateOf(env, me.id, now);
         return st.mine.solved ? json({ ...st, ok: r.ok, why: r.why, already: true }) : fail(409, OUT_TRIES);
       }
+      // сложность дня — та, что записана: две первые попытки разом (две вкладки с разной сложностью) — у дня сложность той,
+      // что записалась первой, и опыт второй считается по ней же, а не по присланной
+      const saved = diffOf(w.diff);
       // опыт за решение — не на «Казуальном»; «Игромана» проверяет первая попытка дня (с ней задача дня уже сыграна, даже
       // неудачная) и решение
-      const items = r.ok && isRated(diff) ? [{ kind: 'logic_day', ref: day }] : [];
-      const xp = items.length || first ? await give(env, request, me, items, now) : 0;
-      return json({ ...(await stateOf(env, me.id, now)), ok: r.ok, why: r.why, stars: r.ok ? starsOf(place.length, level.par) : 0, xp, diff });
+      const items = r.ok && isRated(saved) ? [{ kind: 'logic_day', ref: day }] : [];
+      const xp = items.length || +w.tries === 1 ? await give(env, request, me, items, now) : 0;
+      return json({ ...(await stateOf(env, me.id, now)), ok: r.ok, why: r.why, stars: r.ok ? starsOf(place.length, level.par) : 0, xp, diff: saved });
     },
     // уровень кампании пройден: { id, place, diff } — проверка тем же движком, звёзды — лучшие (с любой сложности: это
     // прогресс), опыт logic_level — за первое прохождение не на «Казуальном»

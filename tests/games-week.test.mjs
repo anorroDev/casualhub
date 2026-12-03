@@ -130,6 +130,56 @@ test('weekColumns: старым таблицам добавляет колонк
   assert.deepEqual({ ...db.prepare("SELECT rated_waves, rated_win, best_diff FROM arena_days WHERE user_id = 'u1'").get() }, { rated_waves: 7, rated_win: 1, best_diff: 1 });
 });
 
+// обёртка базы: on(sql, trip) зовётся на каждый запрос (trip — это отдельное обращение к базе, а не запрос внутри пачки)
+function tap(d1, on) {
+  const wrap = (st, sql) => ({
+    bind: (...a) => wrap(st.bind(...a), sql),
+    first: async () => { on(sql, true); return st.first(); },
+    all: async () => { on(sql, true); return st.all(); },
+    run: async () => { on(sql, true); return st.run(); },
+    exec: () => { on(sql, false); return st.exec(); },
+  });
+  return { raw: d1.raw, prepare: (sql) => wrap(d1.prepare(sql), sql), batch: async (list) => { on('BATCH', true); return d1.batch(list); } };
+}
+
+test('weekColumns: колонки всех таблиц — одним обращением к базе (у запроса их всего 50)', async () => {
+  const { env, db } = await setup();
+  db.exec(`CREATE TABLE catch_runs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE cukes_runs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE tygydyk_runs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, mode TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE night_runs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE arena_runs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, mode TEXT NOT NULL, day TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE logic_levels (user_id TEXT NOT NULL, level TEXT NOT NULL, stars INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, level));`);
+  await weekColumns(env); // перенос: колонки добавлены
+  // новый изолят (у него своя память о том, что колонки проверены) с уже перенесённой базой: все 16 таблиц на месте
+  let trips = 0;
+  const cold = { DB: tap(env.DB, (sql, trip) => { if (trip) trips++; }) };
+  await weekColumns(cold);
+  assert.equal(trips, 1, 'одна пачка PRAGMA, а не запрос на таблицу');
+  await weekColumns(cold);
+  assert.equal(trips, 1, 'все таблицы есть и проверены — больше не спрашивает');
+  const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+  for (const [t, c] of [['catch_runs', 'diff'], ['catch_days', 'rated_best'], ['cukes_days', 'best_diff'], ['night_runs', 'diff'], ['tygydyk_days', 'best_diff'], ['logic_levels', 'rated'], ['arena_runs', 'diff'], ['hilo_runs', 'diff'], ['chrono_days', 'diff']]) assert.ok(cols(t).includes(c), `${t}.${c}`);
+});
+
+test('weekColumns: заполнение новой колонки не прошло — колонки нет, следующий запрос добавит и заполнит', async () => {
+  const { env, db, q } = await setup();
+  q("INSERT INTO catch_days (user_id, day, best, games, at) VALUES ('u1', '2026-12-01', 250, 2, 1)");
+  q("INSERT INTO arena_days (user_id, day, waves, win, games, at) VALUES ('u1', '2026-12-02', 7, 1, 1, 1)");
+  // база ответила ошибкой как раз на заполнении (обрыв, лимит): раньше колонка оставалась — пустой навсегда, и старые
+  // рекорды выпадали из «Недели игр» и из рекорда для опыта
+  let fail = 1;
+  const flaky = { DB: tap(env.DB, (sql) => { if (/^UPDATE catch_days SET rated_best/.test(sql) && fail-- > 0) throw new Error('D1_ERROR: storage reset'); }) };
+  await assert.rejects(() => weekColumns(flaky), /storage reset/);
+  const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+  assert.ok(!cols('catch_days').includes('rated_best'), 'колонка без заполнения не остаётся');
+  await weekColumns(flaky);
+  assert.deepEqual({ ...db.prepare("SELECT rated_best, best_diff FROM catch_days WHERE user_id = 'u1'").get() }, { rated_best: 250, best_diff: 1 });
+  assert.deepEqual({ ...db.prepare("SELECT rated_waves, rated_win FROM arena_days WHERE user_id = 'u1'").get() }, { rated_waves: 7, rated_win: 1 });
+  const g = WEEK_GAMES.find((x) => x.id === 'catch');
+  assert.deepEqual(db.prepare(g.points).all(WK, '2026-12-07').map((r) => [r.user_id, r.pts]), [['u1', 25]]);
+});
+
 test('топ недели всего сайта: от GW_MIN очков, без скрывших себя из рейтинга и заблокированных', async () => {
   const { env, db, q } = await setup();
   await fill(env, db, q);

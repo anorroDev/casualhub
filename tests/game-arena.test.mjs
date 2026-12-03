@@ -259,6 +259,24 @@ test('сложность на сервере: счёт с множителем, 
   assert.ok(/rated_waves/.test(g.points) && /rated_win/.test(g.points), 'очки недели — без «Казуального»');
 });
 
+test('сложность первого «Забега дня» в списке друзей — и с нулём очков, и после свободной игры в тот же день', async () => {
+  const { env, routes: R } = setup();
+  const run = (t0, diff, mode, body) => at(t0, async () => {
+    const s = await R['POST /games/arena/start']({ env, request: { body: { mode, diff } }, me: { id: 'u1' } });
+    return at(t0 + 60e3, () => R['POST /games/arena/score']({ env, request: { body: { run: s.run, ...body } }, me: { id: 'u1' } }));
+  });
+  // сначала свободная игра: строка дня уже есть (best 0, сложность по умолчанию)
+  await run(NOW, 2, 'free', { waves: 0, kills: 4, bosses: 0, win: false, ms: 10e3 });
+  // потом «Забег дня» на «Хардкорщике», на первой же волне без единого врага: в списке — он, со своей сложностью
+  const z = await run(NOW + 100e3, 4, 'day', { waves: 0, kills: 0, bosses: 0, win: false, ms: 3000 });
+  assert.deepEqual(plain(z.board.map((x) => [x.id, x.score, x.diff])), [['u1', 0, 4]]);
+  // следующий нулевой забег на другой сложности её не меняет; лучший — меняет
+  const z2 = await run(NOW + 200e3, 0, 'day', { waves: 0, kills: 0, bosses: 0, win: false, ms: 3000 });
+  assert.deepEqual(plain(z2.board.map((x) => [x.score, x.diff])), [[0, 4]]);
+  const b = await run(NOW + 300e3, 2, 'day', { waves: 0, kills: 6, bosses: 0, win: false, ms: 10e3 });
+  assert.deepEqual(plain(b.board.map((x) => [x.score, x.diff])), [[9, 2]]);
+});
+
 test('таблицы Арены, созданные до сложности: колонки добавляются, старые волны и победы идут в «Неделю игр»', async () => {
   const env = { DB: fakeD1() };
   const q = (sql, ...a) => env.DB.raw.prepare(sql).run(...a);

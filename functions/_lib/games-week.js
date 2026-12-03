@@ -78,18 +78,31 @@ const COLS = { pixel_tries: [['guest', 'INTEGER NOT NULL DEFAULT 0'], ['diff', '
   arena_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
   arena_days: [['best_diff', 'INTEGER NOT NULL DEFAULT 1'], ['rated_win', 'INTEGER NOT NULL DEFAULT 0'], ['rated_waves', 'INTEGER NOT NULL DEFAULT 0', 'UPDATE arena_days SET rated_waves = waves, rated_win = win']] };
 const colsDone = new WeakSet(); // по базе: в тестах их несколько, в Worker'е одна
+// Колонки всех таблиц — одним обращением к базе (пачка PRAGMA), а не по запросу на таблицу: это зовёт первый запрос каждого
+// изолята ко всякой игре, а обращений к D1 у запроса — 50 на всё (сохранение счёта с опытом и так берёт около тридцати).
+// Не прошла пачка или в ней пусто у всех таблиц (игр ещё не было — или пачка PRAGMA не отдала строк) — по одному, как раньше
+async function columnsOf(env, tables) {
+  const one = (t) => env.DB.prepare(`PRAGMA table_info(${t})`);
+  let got = null;
+  try { got = await env.DB.batch(tables.map(one)); } catch (e) { got = null; }
+  if (!got || !got.some((r) => r && (r.results || []).length)) { got = []; for (const t of tables) got.push(await one(t).all()); }
+  return new Map(tables.map((t, i) => [t, ((got[i] && got[i].results) || []).map((c) => c.name)]));
+}
 export async function weekColumns(env) {
   if (colsDone.has(env.DB)) return;
   let all = true;
+  const names = await columnsOf(env, Object.keys(COLS));
   for (const [t, cols] of Object.entries(COLS)) {
-    const { results } = await env.DB.prepare(`PRAGMA table_info(${t})`).all();
-    if (!(results || []).length) { all = false; continue; } // таблицы ещё нет — игра создаст её сразу с колонками
-    const have = new Set(results.map((c) => c.name));
+    if (!names.get(t).length) { all = false; continue; } // таблицы ещё нет — игра создаст её сразу с колонками
+    const have = new Set(names.get(t));
     for (const [c, type, then] of cols) {
       if (have.has(c)) continue;
-      let added = false;
-      try { await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${type}`).run(); added = true; } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
-      if (added && then) await env.DB.prepare(then).run(); // колонку добавил этот запрос — он и заполняет её из старых
+      // колонка и её заполнение из старых строк — одной пачкой (это одна транзакция): заполнение не прошло — нет и колонки, и
+      // следующий запрос начнёт заново. Иначе колонка осталась бы пустой навсегда: заполняет только тот, кто её добавил.
+      // «duplicate column» — её только что добавил (и заполнил) параллельный запрос
+      const q = [env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${type}`)];
+      if (then) q.push(env.DB.prepare(then));
+      try { await env.DB.batch(q); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
     }
   }
   if (all) colsDone.add(env.DB);
