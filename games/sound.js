@@ -81,6 +81,7 @@
       let t = ctx.currentTime + 0.01;
       for (const [f, d, type, v] of notes) {
         const o = ctx.createOscillator(), g = ctx.createGain();
+        g.gain.value = 0; // до первого события расписания громкость узла — 1: без этого бывает щелчок в начале
         o.type = type;
         o.frequency.setValueAtTime(f * pitch, t);
         // мягкие края: без щелчков в начале и в конце ноты
@@ -194,6 +195,7 @@
   }
   function tone(dst, t, f, dur, V, acc) {
     const o = ctx.createOscillator(), g = ctx.createGain();
+    g.gain.value = 0; // см. play(): без этого — щелчок
     shape(o, V.w);
     o.frequency.setValueAtTime(f, t);
     const pk = V.v * acc, off = t + Math.max(0.03, dur * V.gate);
@@ -219,6 +221,7 @@
   // ударные: k — бочка (синус вниз), t — тиканье, s — малый и h — хэт (шум через фильтр)
   function hit(dst, t, k, acc) {
     const g = ctx.createGain();
+    g.gain.value = 0; // см. play(): у шума через фильтр иначе щёлкал первый отсчёт (пик ×6 к хэту)
     let src, f = null, pk, dec;
     if (k === 'k' || k === 't') {
       src = ctx.createOscillator();
@@ -270,6 +273,7 @@
   }
   function pad(dst, t, f, pk) {
     const o = ctx.createOscillator(), g = ctx.createGain();
+    g.gain.value = 0; // см. play()
     o.type = 'triangle';
     o.frequency.setValueAtTime(f, t);
     o.detune.setValueAtTime(-8, t);
@@ -332,6 +336,7 @@
       } else {
         if (Date.now() - offAt > FRESH) { pos = 0; pass = 0; }
         const fade = ctx.createGain();
+        fade.gain.value = 0; // см. play(): гул «Не-Васяна» стартует сразу
         fade.gain.setValueAtTime(0, now);
         fade.gain.setTargetAtTime(1, now, FADE);
         fade.connect(musBus);
