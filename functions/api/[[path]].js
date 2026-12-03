@@ -24,7 +24,7 @@ import { makeNightRoutes } from '../_lib/game-night.js';
 import { makeCukesRoutes } from '../_lib/game-cukes.js';
 import { makeGamesWeekRoutes } from '../_lib/games-week.js';
 import { makeVasyanVisitRoutes } from '../_lib/vasyan-visit.js';
-import { makeTreeRoutes } from '../_lib/tree.js';
+import { makeTreeRoutes, unfriended as treeUnfriended } from '../_lib/tree.js';
 import { makeGuessRoutes } from '../_lib/guess.js';
 import { makeChronoRoutes, CHRONO_PUBLIC } from '../_lib/game-chrono.js';
 import { makeTgRoutes, tgNotify } from '../_lib/tg.js';
@@ -1406,6 +1406,10 @@ const routes = {
     if (was && was.status === 'accepted' && Date.now() - (+was.created_at || 0) < 7 * 864e5) {
       await lvRevokeMany(env, me.id, [{ kind: 'friend', ref: String(userId) }]);
       await lvRevokeMany(env, String(userId), [{ kind: 'friend', ref: me.id }]);
+    }
+    // «Ёлка»: игрушки бывших друзей друг у друга снимаются, подарки под ними возвращаются дарителям (tree.js)
+    if (was && was.status === 'accepted') {
+      try { await treeUnfriended(env, me.id, String(userId)); } catch (e) { console.error('tree unfriend', e && e.message); }
     }
     await pokePresence(env, { what: 'users', ids: [me.id, String(userId || '')] });
     return json({ ok: true });

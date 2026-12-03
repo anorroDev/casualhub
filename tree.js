@@ -259,13 +259,28 @@
     place();
   }
   // Новый год наступит, пока страница открыта, — перечитать ёлку (откроются пожелания); то же — в 23:59
+  // Через сколько сработать таймеру: сразу после срока, с разбросом в пару секунд (вкладки не приходят разом). До срока
+  // далеко — заглянуть через NY_FAR и посчитать снова: setTimeout дольше ~24 дней срабатывает сразу, а вкладка может
+  // простоять и сутки. Срок по часам страницы прошёл, а сервер отвечает по-старому (часы устройства спешат) — спрашивать
+  // раз в NY_LATE, а не каждые три секунды. 0 — ждать нечего
+  const NY_FAR = 12 * 36e5, NY_LATE = 60e3;
+  const nyAt = (s) => (s.phase === 'open' ? +s.lock : s.phase === 'lock' ? +s.ny : 0) || 0;
+  const nyDelay = (s, now, rnd = Math.random()) => {
+    const at = nyAt(s), wait = at - now;
+    return !at ? 0 : wait > NY_FAR ? NY_FAR : wait < 0 ? NY_LATE : wait + 1500 + rnd * 3000;
+  };
+  window.CasualTree = { nyDelay }; // для tests/tree.test.mjs
   function nyLater() {
     if (!cur) return;
     clearTimeout(cur.nyT);
-    const s = cur.s, at = s.phase === 'open' ? s.lock : s.phase === 'lock' ? s.ny : 0, wait = at - Date.now();
-    if (!at || wait > 864e5) return; // setTimeout дольше ~24 дней срабатывает сразу: ждём, только если осталось меньше суток
+    const ms = nyDelay(cur.s, Date.now());
+    if (!ms) return;
     const c = cur;
-    c.nyT = setTimeout(() => { if (cur !== c) return; cache.delete(c.id); refresh(); }, Math.max(0, wait) + 1500 + Math.random() * 3000);
+    c.nyT = setTimeout(() => {
+      if (cur !== c) return;
+      if (nyAt(c.s) > Date.now()) { nyLater(); return; } // срок ещё впереди: это была проверка «не пора ли»
+      cache.delete(c.id); refresh();
+    }, ms);
   }
   async function refresh() {
     if (!cur) return;
@@ -426,6 +441,13 @@
     if (note) note.innerHTML = `${s.balance != null ? `<span>На руках: ${s.balance}</span> ${COIN} ` : ''}<span>Рофланы спишутся сейчас, а придут в новогоднюю ночь. До 23:59 31 декабря подарок можно поменять или забрать.</span>`;
   }
   const say = (text, err) => { const m = card.querySelector('#trMsg'); if (m) { m.textContent = text || ''; m.classList.toggle('err', !!err); } };
+  // после ответа сервера окно рисуется заново, и кнопка, на которой стоял фокус, исчезает — вернуть его в окно,
+  // иначе с клавиатуры и с экранным диктором человек оказывается на странице под окном
+  function refocus(sel) {
+    if (sheet.hidden || card.contains(document.activeElement)) return;
+    const el = card.querySelector(sel + ':not(:disabled)') || card.querySelector('.tr-x');
+    if (el) el.focus({ preventScroll: true });
+  }
   // ответ сервера: ёлка как есть (и с ошибкой — тоже)
   function took(d) { const s = d && (d.phase ? d : d.state); if (s && s.phase && s.phase !== 'off') set(s); }
   async function save() {
@@ -441,7 +463,7 @@
       if (cur !== c) return;
       took(e);
       say(e.error || 'Не получилось. Попробуй ещё раз', true);
-    } finally { form.busy = false; count(); }
+    } finally { form.busy = false; count(); refocus('#trSave'); }
   }
   async function takeMine() {
     if (!cur || form.busy) return;
@@ -453,7 +475,7 @@
       form = { toy: form.toy, wish: '', gift: 0 };
       took(d);
       say('Игрушка снята. Если был подарок — рофланы вернулись');
-    } catch (e) { if (cur === c) say(e.error || 'Не получилось. Попробуй ещё раз', true); } finally { form.busy = false; count(); }
+    } catch (e) { if (cur === c) say(e.error || 'Не получилось. Попробуй ещё раз', true); } finally { form.busy = false; count(); refocus('#trSave'); }
   }
   // хозяин снимает чужую игрушку: первое нажатие — «Точно?», второе — снять (подарок вернётся дарителю)
   async function dropToy(b) {
@@ -471,6 +493,7 @@
       if (cur !== c) return;
       took(d);
       say('Игрушка снята. Подарок, если он был, вернулся дарителю');
+      refocus('.tr-x');
     } catch (e) { if (cur === c) { b.disabled = false; say(e.error || 'Не получилось. Попробуй ещё раз', true); } }
   }
 

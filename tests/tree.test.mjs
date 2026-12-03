@@ -256,3 +256,121 @@ test('адреса: GET /tree (своя и друга, wallet — баланс),
   const off = { ...env, LEVELS: '0' };
   assert.deepEqual(await atTime(DEC5, () => routes['GET /tree']({ env: off, request: { url: 'https://x/api/tree' }, me: { id: 'o1' } })), { status: 200, phase: 'off' });
 });
+
+test('убрали из друзей до Нового года: игрушки друг у друга сняты, подарок вернулся дарителю, писем нет; с 23:59 — не трогаем', async () => {
+  const { env, db } = await setup();
+  await hang(env, 'f1', 'o1', { toy: 'star', wish: 'Счастья!', gift: 50 }, DEC5);
+  await hang(env, 'o1', 'f1', { toy: 'bell', wish: 'И тебе!' }, DEC5);
+  await hang(env, 'f2', 'o1', { toy: 'flake', wish: 'Снега!', gift: 10 }, DEC5);
+  assert.equal(await balance(env, 'f1'), 50);
+  const { unfriended } = await import('../functions/_lib/tree.js');
+  assert.equal(await unfriended(env, 'o1', 'f1', lockAt()), false, 'в последнюю минуту года ёлку уже не трогаем');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tree_toys').get().n, 3);
+  assert.equal(await unfriended(env, 'o1', 'f1', DEC5 + 5000), true);
+  assert.equal(await balance(env, 'f1'), 100, 'подарок вернулся дарителю');
+  assert.deepEqual(db.prepare('SELECT owner_id, from_id FROM tree_toys').all().map((r) => [r.owner_id, r.from_id]), [['o1', 'f2']], 'чужие игрушки на месте');
+  assert.deepEqual(db.prepare("SELECT id FROM gifts WHERE kind = 'tree'").all().map((r) => r.id), [treeId('o1', 'f2')], 'писем бывших друзей друг другу нет');
+  assert.equal(await balance(env, 'f2'), 20);
+});
+
+// весь API через onRequest (как tests/api.test.mjs): конец дружбы и удаление аккаунта
+async function site() {
+  const mod = await import(new URL(`../functions/api/%5B%5Bpath%5D%5D.js?tree=${Math.random()}`, import.meta.url).href);
+  const env = { DB: fakeD1(), LEVELS: '1' };
+  env.DB.raw.exec('DROP TABLE users; DROP TABLE friendships;'); // эти таблицы API создаёт сам
+  const call = async (method, path, { token, body } = {}) => {
+    const headers = { 'CF-Connecting-IP': '10.0.0.1' };
+    if (token) headers.authorization = 'Bearer ' + token;
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const request = new Request('https://casualhub.test/api' + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+    const res = await mod.onRequest({ request, env, params: { path: path.split('?')[0].split('/').filter(Boolean) }, waitUntil: () => {} });
+    let data = null;
+    try { data = JSON.parse(await res.text()); } catch (e) {}
+    return { status: res.status, data };
+  };
+  const join = async (handle) => {
+    const pass = 'пароль-' + handle + '-1';
+    const r = await call('POST', '/register', { body: { username: handle, handle, password: pass, email: handle + '@mail.test' } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    return { id: r.data.user.id, token: r.data.token, pass, handle };
+  };
+  const friends = async (a, b) => {
+    assert.equal((await call('POST', '/friends/request', { token: a.token, body: { handle: b.handle } })).status, 200);
+    assert.equal((await call('POST', '/friends/accept', { token: b.token, body: { userId: a.id } })).status, 200);
+  };
+  const roflans = async (u) => (await shopState(env, u.id, Date.now())).balance;
+  const rich = (u, xp) => env.DB.raw.prepare('INSERT INTO user_level (user_id, xp, level, updated_at) VALUES (?1, ?2, 3, 1) ON CONFLICT(user_id) DO UPDATE SET xp = ?2').run(u.id, xp);
+  return { env, db: env.DB.raw, call, join, friends, roflans, rich };
+}
+
+test('POST /friends/remove: подарок под ёлкой бывшего друга возвращается, игрушка и письмо уходят', async () => {
+  await atTime(DEC5, async () => {
+    const s = await site();
+    const a = await s.join('alice'), b = await s.join('bobby');
+    await s.friends(a, b);
+    assert.equal((await s.call('GET', '/levels/me', { token: a.token })).status, 200);
+    s.rich(a, 5000);
+    const before = await s.roflans(a);
+    assert.ok(before >= 100, 'на подарок хватает: ' + before);
+    const h = await s.call('POST', '/tree', { token: a.token, body: { act: 'hang', id: b.id, toy: 'star', wish: 'Привет', gift: 100 } });
+    assert.equal(h.status, 200, JSON.stringify(h.data));
+    assert.equal(await s.roflans(a), before - 100);
+    // списанное — по журналу магазина: опыт за дружбу, убранную в первую неделю, снимается, и баланс меняется и от этого
+    const spent = () => s.db.prepare('SELECT COALESCE(SUM(delta), 0) AS n FROM shop_log WHERE user_id = ?').get(a.id).n;
+    assert.equal(spent(), -100);
+    // хозяин ёлки убирает дарителя из друзей: тот ёлку больше не видит и сам подарок не заберёт
+    assert.equal((await s.call('POST', '/friends/remove', { token: b.token, body: { userId: a.id } })).status, 200);
+    assert.equal((await s.call('GET', '/tree?id=' + b.id, { token: a.token })).status, 403);
+    assert.equal(spent(), 0, 'рофланы вернулись');
+    assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM tree_toys').get().n, 0);
+    assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM gifts WHERE kind = 'tree'").get().n, 0);
+  });
+});
+
+test('удаление аккаунта хозяина ёлки: незабранный подарок возвращается дарителю, забранный — нет; игрушек и писем не остаётся', async () => {
+  const s = await atTime(DEC5, () => site());
+  const [o, g1, g2, b1, b2] = await atTime(DEC5, async () => {
+    const o = await s.join('owner'), g1 = await s.join('giver1'), g2 = await s.join('giver2');
+    await s.friends(g1, o); await s.friends(g2, o);
+    assert.equal((await s.call('GET', '/levels/me', { token: g1.token })).status, 200);
+    s.rich(g1, 5000); s.rich(g2, 5000);
+    const was = [await s.roflans(g1), await s.roflans(g2)];
+    for (const g of [g1, g2]) assert.equal((await s.call('POST', '/tree', { token: g.token, body: { act: 'hang', id: o.id, toy: 'ball', wish: 'С НГ', gift: 50 } })).status, 200);
+    return [o, g1, g2, ...was];
+  });
+  await atTime(NY + 36e5, async () => {
+    const c = await s.call('POST', '/levels/mail/claim', { token: o.token, body: { id: treeId(o.id, g1.id) } });
+    assert.equal(c.status, 200, JSON.stringify(c.data));
+    assert.equal(c.data.roflans, 50);
+    const r = await s.call('POST', '/account/delete', { token: o.token, body: { password: o.pass, confirm: '@owner' } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(await s.roflans(g1), b1 - 50, 'этот подарок хозяин успел забрать');
+    assert.equal(await s.roflans(g2), b2, 'а этот — нет: вернулся');
+    assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM tree_toys').get().n, 0);
+    assert.equal(s.db.prepare("SELECT COUNT(*) AS n FROM gifts WHERE kind = 'tree'").get().n, 0);
+  });
+});
+
+// страница: /tree.js в песочнице без браузера — только расчёт таймера «перечитать ёлку»
+test('страница: таймер до 23:59 и полуночи — не длиннее 12 часов, после срока — пара секунд, часы спешат — раз в минуту', async () => {
+  const { readFileSync } = await import('node:fs');
+  const vm = await import('node:vm');
+  const el = () => ({ setAttribute() {}, addEventListener() {}, style: {}, firstChild: {}, classList: { add() {}, remove() {} } });
+  const win = {
+    location: { pathname: '/profile/' }, innerWidth: 1200, CasualUtil: { esc: (s) => String(s) },
+    matchMedia: () => ({ matches: false }), localStorage: { getItem: () => null }, addEventListener() {},
+    document: { readyState: 'complete', createElement: el, addEventListener() {}, getElementById: () => null, head: { appendChild() {} } },
+    setTimeout, clearTimeout, MutationObserver: class { observe() {} },
+  };
+  win.window = win;
+  vm.runInNewContext(readFileSync(new URL('../tree.js', import.meta.url), 'utf8'), win);
+  const { nyDelay } = win.CasualTree;
+  const s = (phase) => ({ phase, lock: lockAt(), ny: NY });
+  assert.equal(nyDelay(s('ny'), NY + 1), 0, 'после Нового года ждать нечего');
+  assert.equal(nyDelay(s('open'), DEC5), 12 * 36e5, 'до срока далеко — заглянуть через 12 часов, а не забыть про него');
+  assert.equal(nyDelay(s('open'), lockAt() - 10e3, 0.5), 10e3 + 1500 + 1500, 'срок близко — сразу после него');
+  assert.equal(nyDelay(s('lock'), NY - 30e3, 0), 30e3 + 1500);
+  // часы устройства спешат: по ним 23:59 уже было, а сервер отвечает «open» — не спрашивать его каждые три секунды
+  assert.equal(nyDelay(s('open'), lockAt() + 5 * 60e3), 60e3);
+  assert.equal(nyDelay(s('lock'), NY + 5000), 60e3);
+});
