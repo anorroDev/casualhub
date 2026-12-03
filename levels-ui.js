@@ -76,7 +76,7 @@
 .lv-letter small { color: var(--ink-3, #8a8f9e); font-size: 12px; white-space: nowrap; }
 .lv-letter p { margin: 0; font-size: 13.5px; color: var(--ink-2, #b5b5b5); white-space: pre-line; overflow-wrap: anywhere; }
 .lv-letter .act { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.lv-letter .gift { font-weight: 800; color: #D99A1E; }
+.lv-letter .gift { font-weight: 800; }
 html.unslop .lv-hbtn.lv-pulse { animation-duration: 2.6s; }
 .lv-num { position: absolute; right: -5px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: var(--accent, #3550E8); color: #fff; font: 700 10.5px/18px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px var(--panel, #1b1d24); pointer-events: none; z-index: 3; }
 [data-ava].lv-has { position: relative; overflow: visible !important; }
@@ -137,7 +137,7 @@ html.unslop .lv-hbtn.lv-pulse { animation-duration: 2.6s; }
 .lv-lk-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; padding-bottom: 4px; }
 .lv-lk-name { font: 800 24px/1.15 var(--font-display, system-ui), sans-serif; overflow-wrap: anywhere; color: var(--ink, #f3f4f6); }
 .lv-lk .lv-chip { display: inline-flex; padding: 3px 10px; border-radius: 999px; background: color-mix(in srgb, var(--accent, #3550E8) 14%, transparent); font-size: 13px; font-weight: 600; }
-.lv-lock { margin-left: 6px; font-size: 11px; font-weight: 700; color: var(--ink-3, #8a8f9e); }
+.lv-lock { margin-left: 6px; font-size: 11px; font-weight: 700; color: var(--ink-3, #8a8f9e); white-space: nowrap; }
 /* фон профиля: у карточки профиля — лёгкий оттенок, у баннера по умолчанию и у образца в «Оформлении» — пиксельная картинка из /art/bg */
 .lv-bg-dawn { background-image: linear-gradient(135deg, color-mix(in srgb, #F5B942 16%, transparent), color-mix(in srgb, #E85FA5 14%, transparent)) !important; }
 .lv-bg-night { background-image: linear-gradient(135deg, color-mix(in srgb, #3550E8 22%, transparent), color-mix(in srgb, #0D0F14 30%, transparent)) !important; }
@@ -208,14 +208,15 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-tabs::-webkit-scrollbar { display: none; }
 /* на узком экране вкладки листаются вбок: правый край тает — видно, что дальше есть ещё */
 @media (max-width: 700px) { .lv-tabs { -webkit-mask: linear-gradient(90deg, #000 82%, transparent); mask: linear-gradient(90deg, #000 82%, transparent); } }
-.lv-tabs button { position: relative; flex: none; padding: 8px 15px; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink-2, #b5b5b5); font: 600 13px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.lv-tabs button { position: relative; flex: none; padding: 8px 15px; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink-2, #b5b5b5); font: inherit; font-weight: 600; font-size: 13px; line-height: 1.2; cursor: pointer; }
 .lv-tabs button[aria-selected="true"] { background: var(--accent, #3550E8); border-color: transparent; color: #fff; }
 /* вкладки «в разработке»: серые, по наведению или нажатию — подсказка */
 .lv-tabs button.soon { color: var(--ink-3, #8a8f9e); opacity: .55; cursor: default; border-style: dashed; }
 .lv-tabs button.soon:hover, .lv-tabs button.soon.lv-tip { opacity: .8; }
 .lv-tabs { position: relative; }
 .lv-soon-tip { position: fixed; z-index: 140; padding: 4px 9px; border-radius: 8px; background: var(--ink, #f3f4f6); color: var(--panel, #1b1d24); font: 700 12px/1.2 system-ui, sans-serif; pointer-events: none; white-space: nowrap; }
-.lv-body { overflow-y: auto; padding: 22px 28px 32px; display: grid; gap: 18px; align-content: start; }
+/* одна колонка ровно по ширине окна: широкая кнопка или картинка во вкладке не раздвигают окно (иначе оно ехало вбок) */
+.lv-body { overflow-y: auto; padding: 22px 28px 32px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-content: start; }
 /* награды за уровни в «Обзоре» */
 .lv-gifts { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 4px 14px; }
 .lv-gifts li { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 3px 10px 3px 3px; border-radius: 10px; font-size: 13.5px; line-height: 1.3; color: var(--ink-2, #b8bcc8); }
@@ -243,7 +244,7 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-hero-go:focus-visible { outline: 2px solid var(--accent, #3550E8); outline-offset: 2px; }
 .lv-hero .lv-go { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line, #2b2e38); font-size: 12.5px; font-weight: 700; color: var(--ink-2, #b5b5b5); }
 .lv-hero .lv-go i { font-style: normal; font-size: 17px; line-height: 1; }
-.lv-back { justify-self: start; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink-2, #b5b5b5); font: 600 13px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.lv-back { justify-self: start; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink-2, #b5b5b5); font: inherit; font-weight: 600; font-size: 13px; line-height: 1.2; cursor: pointer; }
 /* звания сезона: моё звание крупно, звёзды — сколько пройдено до следующего, ниже вся лестница */
 .lv-rk-head { display: flex; align-items: center; gap: 16px; }
 .lv-rk-head > div { display: grid; gap: 4px; min-width: 0; }
@@ -278,9 +279,9 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 }
 .lv-muted { color: var(--ink-3, #8a8f9e); font-size: 13px; margin: 0; }
 .lv-q { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; align-items: center; font-size: 14px; }
-.lv-q .xp { font-weight: 700; color: #D99A1E; font-variant-numeric: tabular-nums; }
+.lv-q .xp { font-weight: 700; font-variant-numeric: tabular-nums; }
 /* бесплатная замена задания дня — маленькая кнопка после названия */
-.lv-swap { margin-left: 8px; padding: 2px 9px; border: 1px solid var(--line, #2b2e38); border-radius: 999px; background: transparent; color: var(--ink-2, #b5b5b5); font: 600 11.5px/1.4 inherit; font-family: inherit; vertical-align: 1px; cursor: pointer; }
+.lv-swap { margin-left: 8px; padding: 2px 9px; border: 1px solid var(--line, #2b2e38); border-radius: 999px; background: transparent; color: var(--ink-2, #b5b5b5); font: inherit; font-weight: 600; font-size: 11.5px; line-height: 1.4; vertical-align: 1px; cursor: pointer; }
 .lv-swap:hover { color: var(--ink, #fff); border-color: var(--accent, #5B74FF); }
 .lv-swap:disabled { opacity: .5; cursor: default; }
 .lv-swap-note { margin: 0; }
@@ -309,7 +310,7 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-bi small { display: block; margin-top: 2px; font-size: 12px; color: var(--ink-3, #8a8f9e); }
 .lv-bi .lv-bar { margin-top: 7px; height: 6px; }
 .lv-bi .ok { position: absolute; top: 9px; right: 10px; font-weight: 800; color: var(--c2); }
-.lv-bi .pin { margin-top: 8px; padding: 4px 10px; white-space: nowrap; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink-2, #b5b5b5); font: 600 11.5px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.lv-bi .pin { margin-top: 8px; padding: 4px 10px; white-space: nowrap; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink-2, #b5b5b5); font: inherit; font-weight: 600; font-size: 11.5px; line-height: 1.2; cursor: pointer; }
 .lv-bi .pin[aria-pressed="true"] { background: var(--accent, #3550E8); color: #fff; border-color: transparent; }
 .lv-more { margin-top: 4px; }
 .lv-more summary { cursor: pointer; padding: 8px 2px; font-size: 13.5px; font-weight: 700; color: var(--accent, #3550E8); list-style: none; }
@@ -321,8 +322,8 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-ach b { display: block; font-size: 14px; }
 .lv-ach span, .lv-ach small { display: block; font-size: 12px; color: var(--ink-3, #8a8f9e); }
 .lv-ach.off { opacity: .55; }
-.lv-bi .axp { display: inline-block; margin-top: 4px; font-style: normal; font-size: 11.5px; font-weight: 800; color: #D99A1E; font-variant-numeric: tabular-nums; } /* опыт за достижение / следующую ступень */
-.lv-ach .pin { margin-top: 8px; padding: 4px 10px; white-space: nowrap; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink-2, #b5b5b5); font: 600 11.5px/1.2 inherit; font-family: inherit; cursor: pointer; justify-self: start; }
+.lv-bi .axp { display: inline-block; margin-top: 4px; font-style: normal; font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; } /* опыт за достижение / следующую ступень */
+.lv-ach .pin { margin-top: 8px; padding: 4px 10px; white-space: nowrap; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink-2, #b5b5b5); font: inherit; font-weight: 600; font-size: 11.5px; line-height: 1.2; cursor: pointer; justify-self: start; }
 .lv-ach .pin[aria-pressed="true"] { background: var(--accent, #3550E8); color: #fff; border-color: transparent; }
 .lv-board { display: grid; gap: 6px; }
 .lv-board > div { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ink, #fff) 4%, transparent); font-size: 14px; }
@@ -332,15 +333,16 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; border: 1px solid var(--line, #2b2e38); justify-self: start; }
 .lv-segs { display: flex; flex-wrap: wrap; gap: 8px; }
 .lv-prize img { vertical-align: -2px; margin-left: 3px; image-rendering: pixelated; }
-.lv-prize { font-style: normal; font-size: 11.5px; font-weight: 700; margin-left: 6px; padding: 1px 7px; border-radius: 999px; color: var(--mid, #F2BA44); background: color-mix(in srgb, var(--mid, #F2BA44) 16%, transparent); white-space: nowrap; }
+.lv-prize { font-style: normal; font-size: 11.5px; font-weight: 700; margin-left: 6px; padding: 1px 7px; border-radius: 999px; color: var(--mid, #F2BA44); color: light-dark(#946610, var(--mid, #F2BA44)); background: color-mix(in srgb, var(--mid, #F2BA44) 16%, transparent); white-space: nowrap; }
 .lv-top-prize { margin-top: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--mid, #F2BA44) 35%, transparent); font-size: 13px; }
 .lv-top-prize p { margin: 4px 0 0; color: var(--ink-2, #b5b5b5); }
 .lv-gap { margin: 0; text-align: center; color: var(--ink-3, #8a90a0); line-height: 1; padding: 2px 0; }
-.lv-seg button { padding: 5px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2, #b5b5b5); font: 600 13px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.lv-seg button { padding: 5px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2, #b5b5b5); font: inherit; font-weight: 600; font-size: 13px; line-height: 1.2; cursor: pointer; }
 .lv-seg button[aria-pressed="true"] { background: var(--accent, #3550E8); color: #fff; }
 .lv-pick { display: flex; flex-wrap: wrap; gap: 8px; }
-.lv-reset { font-variant-numeric: tabular-nums; color: var(--ink, #fff); } /* таймер до новых заданий */
-.lv-pick button { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 12px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink, #fff); font: 600 13px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.lv-reset { font-variant-numeric: tabular-nums; color: var(--ink, #fff); white-space: nowrap; } /* таймер до новых заданий: «3 дня 7:30:49» одним куском */
+.lv-nw { white-space: nowrap; } /* «4-е — 25», «ур. 3»: число не отрывается от подписи */
+.lv-pick button { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 100%; padding: 7px 12px; border-radius: 12px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink, #fff); font: inherit; font-weight: 600; font-size: 13px; line-height: 1.2; cursor: pointer; }
 .lv-pick button[aria-pressed="true"] { border-color: var(--accent, #3550E8); background: color-mix(in srgb, var(--accent, #3550E8) 12%, transparent); box-shadow: inset 0 0 0 1px var(--accent, #3550E8), 0 0 0 3px color-mix(in srgb, var(--accent, #3550E8) 22%, transparent); } /* выбранное — рамка цвета темы */
 .lv-pick button:disabled { opacity: .45; cursor: not-allowed; }
 .lv-pick .dot { width: 18px; height: 18px; border-radius: 50%; }
@@ -351,7 +353,7 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-pick .fr.lv-frame-frame4 { margin: 5px; } .lv-pick .fr.lv-frame-frame6 { margin: 8px 9px; }
 /* шрифт ника в выборе: твой ник этим шрифтом и подпись */
 .lv-pick .fnt { font-size: 18px; line-height: 1.15; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lv-pick .fnt-n { font-size: 11px; font-weight: 600; color: var(--ink-3, #8a8f9e); }
+.lv-pick .fnt-n { font-size: 11px; font-weight: 600; color: var(--ink-3, #8a8f9e); white-space: nowrap; }
 .lv-pick .sw { width: 30px; height: 20px; border-radius: 6px; border: 1px solid var(--line, #2b2e38); }
 .lv-tg { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
 .lv-tg input { width: 20px; height: 20px; accent-color: var(--accent, #3550E8); flex: none; }
@@ -370,7 +372,7 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-letter .lv-vy { width: 60px; height: 42px; flex: none; background: url(/art/pet-vasyan.webp) 0 0 / 600% 100% no-repeat; image-rendering: pixelated; animation: lv-blink 3s steps(6, jump-none) infinite; }
 .lv-link { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .lv-link input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink, #fff); font: inherit; font-size: 13px; }
-.lv-btn { padding: 9px 14px; border-radius: 10px; border: 0; background: var(--accent, #3550E8); color: #fff; font: 700 13.5px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.lv-btn { padding: 9px 14px; border-radius: 10px; border: 0; background: var(--accent, #3550E8); color: #fff; font: inherit; font-weight: 700; font-size: 13.5px; line-height: 1.2; cursor: pointer; }
 .lv-btn.ghost { background: transparent; color: var(--ink, #fff); border: 1px solid var(--line, #2b2e38); }
 .lv-recap { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 10px; }
 .lv-recap > div { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line, #2b2e38); display: grid; gap: 2px; }
@@ -441,7 +443,7 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-ppl a { color: var(--ink, #fff); font-weight: 700; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lv-ppl a:hover { text-decoration: underline; }
 .lv-ppl .st { display: block; font-size: 12.5px; color: var(--ink-3, #8a8f9e); }
-.lv-ppl .st b { color: #D99A1E; font-variant-numeric: tabular-nums; }
+.lv-ppl .st b { font-variant-numeric: tabular-nums; }
 .lv-ppl .lv-bar { grid-column: 2 / -1; height: 5px; }
 .lv-ppl .lv-btn { padding: 7px 12px; font-size: 12.5px; }
 .lv-ppl .tag { font-size: 12px; font-weight: 700; color: var(--good, #2EAD60); white-space: nowrap; }
@@ -456,7 +458,7 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-xpt th, .lv-xpt td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--line, #2b2e38); vertical-align: top; }
 .lv-xpt thead th { border-top: 0; font-size: 12px; font-weight: 700; color: var(--ink-3, #8a8f9e); }
 .lv-xpt .g th { padding-top: 16px; border-top: 0; font-size: 14px; font-weight: 800; color: var(--ink, #fff); }
-.lv-xpt td.xp { font-weight: 800; color: #D99A1E; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lv-xpt td.xp { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lv-xpt td.lim { color: var(--ink-3, #8a8f9e); font-size: 12.5px; }
 @media (max-width: 520px) {
   .lv-xpt thead { display: none; }
@@ -485,7 +487,7 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-tour .dots i { width: 7px; height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--ink, #fff) 18%, transparent); transition: width .25s, background .25s; }
 .lv-tour .dots i.on { width: 22px; background: var(--accent, #3550E8); }
 .lv-tour .nav { display: flex; gap: 10px; }
-.lv-tour .nav button { flex: 1; padding: 12px; border-radius: 14px; font: 700 14.5px/1.2 inherit; font-family: inherit; cursor: pointer; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink, #fff); }
+.lv-tour .nav button { flex: 1; padding: 12px; border-radius: 14px; font: inherit; font-weight: 700; font-size: 14.5px; line-height: 1.2; cursor: pointer; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink, #fff); }
 .lv-tour .nav .go { background: var(--accent, #3550E8); border-color: transparent; color: #fff; }
 .lv-tour .slide { display: grid; gap: 10px; animation: lv-slide .26s cubic-bezier(.22, 1, .36, 1); }
 @keyframes lv-slide { from { opacity: 0; transform: translateX(14px); } }
@@ -501,7 +503,10 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-tq div { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line, #2b2e38); font-size: 13.5px; }
 .lv-tq div i { width: 18px; height: 18px; border-radius: 6px; border: 2px solid var(--line, #2b2e38); flex: none; }
 .lv-tq div.ok i { background: #2EAD60; border-color: #2EAD60; }
-.lv-tq div em { margin-left: auto; font-style: normal; font-weight: 800; color: #D99A1E; }
+.lv-tq div em { margin-left: auto; font-style: normal; font-weight: 800; }
+/* золото опыта и рофланов: на светлой теме темнее (#946610 — 5:1 к белому; прежнее #D99A1E там было 2,2:1), на тёмной — как было.
+   light-dark() берёт color-scheme темы — его ставит каждая страница; старый браузер оставит первое значение */
+.lv-letter .gift, .lv-q .xp, .lv-bi .axp, .lv-ppl .st b, .lv-xpt td.xp, .lv-tq div em { color: #D99A1E; color: light-dark(#946610, #D99A1E); }
 .lv-tmedals { display: flex; gap: 12px; align-items: flex-end; }
 .lv-tmedals .lv-medal { width: 54px; height: 54px; border-radius: 16px; font-size: 22px; }
 .lv-tmedals .lv-medal:nth-child(2) { width: 68px; height: 68px; font-size: 28px; }
@@ -1275,7 +1280,7 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
           <div class="lv-box"><h3>Пока соревноваться не с кем</h3><p class="lv-muted">Добавь друзей через кнопку «Друзья» в шапке — тут появится, кто из вас набрал больше опыта. А пока загляни во «Весь сайт».</p></div>`;
       }
       const prize = (x) => (x.prize ? ` <i class="lv-prize" title="Столько рофланов придёт, если неделя закончится сейчас: ${x.sitePlace}-е место на сайте" aria-label="+${x.prize} рофланов">+${x.prize}<img src="/art/shop/roflan-coin.svg" width="12" height="12" alt="" decoding="async"></i>` : '');
-      const row = (x, val, p) => `<div class="${x.me ? 'me' : ''}"><em>${x.place}</em><span>${emblem(x.rankId, 18, 'sm')}<span class="lv-bn" data-uid="${esc(x.id)}">${esc(x.username)}</span>${x.level ? ` · ур. ${x.level}` : ''}${p ? prize(x) : ''}</span><b>${nf(val)}</b></div>`;
+      const row = (x, val, p) => `<div class="${x.me ? 'me' : ''}"><em>${x.place}</em><span>${emblem(x.rankId, 18, 'sm')}<span class="lv-bn" data-uid="${esc(x.id)}">${esc(x.username)}</span>${x.level ? ` · <span class="lv-nw">ур. ${x.level}</span>` : ''}${p ? prize(x) : ''}</span><b>${nf(val)}</b></div>`;
       if (period === 'all') {
         const rows = d.top.map((x) => row(x, x.xp)).join('');
         return `${segs}
@@ -1287,7 +1292,7 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
       return `${segs}
         <div class="lv-box"><h3>Опыт за неделю</h3><div class="lv-board">${rows || '<p class="lv-muted">На этой неделе пока никто не набрал опыта.</p>'}</div>
         ${d.best ? `<p class="lv-muted">Лучший прогресс: ${esc(d.best.username)}${d.best.growth != null ? ` — +${d.best.growth}% к прошлой неделе` : ' — новичок недели'}.</p>` : ''}
-        ${pz ? `<div class="lv-top-prize"><b>Награда топ-5 сайта</b><p>${pz.base.map((v, i) => `<span>${i + 1}-е — ${v}</span>`).join(' · ')} <span>рофланов за место и +1 за каждые ${pz.per} опыта недели (до +${pz.max}). Нужно от ${pz.min} опыта за неделю.</span></p>
+        ${pz ? `<div class="lv-top-prize"><b>Награда топ-5 сайта</b><p>${pz.base.map((v, i) => `<span class="lv-nw">${i + 1}-е — ${v}</span>`).join(' · ')} <span>рофланов за место и +1 за каждые ${pz.per} опыта недели (до +${pz.max}). Нужно от ${pz.min} опыта за неделю.</span></p>
           <p>Награды придут в «Почту», а рейтинг обнулится через <b class="lv-reset" data-lv-reset="week">${dhms(untilMonday())}</b>.</p></div>` : '<p class="lv-muted">Рейтинг обнуляется в понедельник.</p>'}</div>`;
     },
     async look() {

@@ -337,7 +337,11 @@ html.unslop .hero-art i { animation: none; filter: none; }
 /* App cards: a live preview on top, the name under it, the footer with counters */
 .apps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; perspective: 1200px; }
 @media (min-width: 760px) { .apps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } }
-@media (min-width: 1400px) { .apps { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* четыре карточки в ряд — с окна от 1400 px и только если самой странице хватает ширины (container page): @media не видит
+   размер интерфейса (zoom), и при 150 % на окне 1440 px (странице 960 px) карточки сжимались так, что в превью Мнения
+   пропадали названия и обрезался балл. Эти же условия — у подвала и названия карточек ниже */
+.page { container: page / inline-size; }
+@media (min-width: 1400px) { @container page (min-width: 1000px) { .apps { grid-template-columns: repeat(4, minmax(0, 1fr)); } } }
 .app {
   --lift: 0px;
   position: relative; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: 14px 16px;
@@ -531,12 +535,12 @@ html.unslop:not([data-ui]) .pv-king :is(.kh-b, .kh-crown) { animation: none; }
 .app-meta { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; height: 28px; overflow: hidden; }
 .app-meta .chip { white-space: nowrap; }
 /* четыре карточки в ряд: плашка внизу может стать в две строки, а кнопка — уйти под неё, но ничего не обрезается */
-@media (min-width: 1400px) { .app-foot { flex-wrap: wrap; } .app-meta { height: auto; max-height: none; } .app-meta .chip { white-space: normal; } }
+@media (min-width: 1400px) { @container page (min-width: 1000px) { .app-foot { flex-wrap: wrap; } .app-meta { height: auto; max-height: none; } .app-meta .chip { white-space: normal; } } }
 .app-go { flex: none; }
 @media (min-width: 1100px) { .app-name { font-size: clamp(30px, 2.7vw, 38px); } }
 /* четыре карточки в ряд: название мельче и может перенестись, а не обрезаться (в «Арене» и «Пикселе» шрифт заглавный и широкий) */
 .app-name { overflow-wrap: anywhere; text-wrap: balance; }
-@media (min-width: 1400px) { .app-name { font-size: clamp(24px, 1.8vw, 34px); line-height: 1; } }
+@media (min-width: 1400px) { @container page (min-width: 1000px) { .app-name { font-size: clamp(24px, 1.8vw, 34px); line-height: 1; } } }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12.5px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .chip b { font-family: var(--font-display); font-size: 18px; font-weight: 800; color: var(--ink); }
 .chip.alert { border-color: transparent; background: color-mix(in srgb, var(--bad) 18%, var(--panel)); color: var(--bad-ink); animation: nudge 2.4s ease-in-out 1.6s infinite; }

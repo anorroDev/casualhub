@@ -393,7 +393,7 @@
 .sh-head .x { margin-left: auto; width: 36px; height: 36px; flex: none; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink, #fff) 8%, transparent); color: var(--ink, #fff); font-size: 16px; cursor: pointer; }
 .sh-tabs { display: flex; gap: 8px; padding: 0 26px 14px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line, #2b2e38); }
 .sh-tabs::-webkit-scrollbar { display: none; }
-.sh-tabs button { flex: none; padding: 8px 15px; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink-2, #b5b5b5); font: 600 13px/1.2 inherit; font-family: inherit; cursor: pointer; }
+.sh-tabs button { flex: none; padding: 8px 15px; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink-2, #b5b5b5); font: inherit; font-weight: 600; font-size: 13px; line-height: 1.2; cursor: pointer; }
 .sh-tabs button[aria-selected="true"] { background: var(--accent, #3550E8); border-color: transparent; color: #fff; }
 @media (max-width: 700px) { .sh-tabs { -webkit-mask: linear-gradient(90deg, #000 82%, transparent); mask: linear-gradient(90deg, #000 82%, transparent); } }
 .sh-body { overflow-y: auto; padding: 18px 26px 24px; display: grid; gap: 14px; align-content: start; }
@@ -426,7 +426,7 @@
 .sh-nmp { display: inline-flex; align-items: center; max-width: 100%; padding: 0 6px; font-weight: 700; font-size: 16px; color: var(--ink, #f2f2f2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sh-cf { position: relative; display: block; width: 64px; height: 64px; }
 .sh-cf img { position: absolute; width: 13px; height: 13px; border-radius: 50%; }
-.sh-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: 12px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink, #f2f2f2); font: 700 13px/1.2 inherit; font-family: inherit; cursor: pointer; font-variant-numeric: tabular-nums; text-decoration: none; }
+.sh-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: 12px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink, #f2f2f2); font: inherit; font-weight: 700; font-size: 13px; line-height: 1.2; cursor: pointer; font-variant-numeric: tabular-nums; text-decoration: none; }
 .sh-btn.buy { background: var(--accent, #3550E8); border-color: transparent; color: #fff; }
 .sh-btn.sure { background: var(--good, #2EAD60); border-color: transparent; color: #fff; }
 .sh-btn:disabled { opacity: .55; cursor: default; }
@@ -465,7 +465,7 @@ html.unslop .sh-it.on { box-shadow: none; }
 .sh-back { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line, #2b2e38); border-radius: 14px; }
 .sh-back-h { font-size: 15px; }
 .sh-back-l { font-size: 13px; font-weight: 700; }
-.sh-back-tx { width: 100%; box-sizing: border-box; min-height: 104px; resize: vertical; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, #2b2e38); background: color-mix(in srgb, var(--ink, #fff) 4%, transparent); color: var(--ink, #f2f2f2); font: 14px/1.45 inherit; font-family: inherit; }
+.sh-back-tx { width: 100%; box-sizing: border-box; min-height: 104px; resize: vertical; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, #2b2e38); background: color-mix(in srgb, var(--ink, #fff) 4%, transparent); color: var(--ink, #f2f2f2); font: inherit; font-size: 14px; line-height: 1.45; }
 .sh-back-tx::placeholder { color: var(--ink-3, #8a8f9e); }
 .sh-back-tx:focus-visible { outline: 2px solid var(--accent, #3550E8); outline-offset: 1px; }
 .sh-back-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

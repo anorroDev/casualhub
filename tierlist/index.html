@@ -470,7 +470,9 @@ html.intro .masthead .scale { animation: card-rise .3s var(--out) .04s backwards
 body.tl-editing .lede, body.tl-editing .tl-scale { display: none; }
 body.tl-editing .title { font-size: clamp(34px, 5vw, 48px); }
 body.tl-editing .masthead { gap: 14px; margin-bottom: 14px; }
-.tl-bar { display: grid; gap: 12px; }
+/* колонка ровно по ширине карточки: поле названия — <input>, а его своя ширина — 20 знаков крупного шрифта (в «Минимале»,
+   «Арене» и других видах ~400 px); с колонкой auto она раздвигала панель, и на телефоне страница ехала вбок */
+.tl-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .tl-bar-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .tl-title { flex: 1 1 240px; min-width: 0; height: 52px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); font-family: var(--font-display); font-size: 32px; font-weight: 800; line-height: 1; transition: border-color .18s, box-shadow .25s, background-color .18s; }
 .tl-title:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--panel); }

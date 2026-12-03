@@ -159,6 +159,9 @@ label.st-row { cursor: pointer; }
 /* три языка в ряд — 320–370 px смотря по виду (шире всех «Арена»): где строка уже (телефон, крупный размер сайта),
    они встают столбиком на всю ширину. Ширина — самой строки (container), а не окна: @media не видит zoom размера интерфейса */
 .st-langrow { container-type: inline-size; flex-wrap: wrap; }
+/* подписи — не меньше 200 px рядом с кнопками: иначе (flex: 1 — основа 0) строка не переносилась, и на 768 px
+   «Язык писем» с пояснением сжимались в столбик по слову, а кнопки занимали всю ширину. Не влезает — кнопки встают под подпись */
+.st-langrow > .st-t { flex: 1 1 200px; }
 @container (max-width: 380px) {
   .st-lang { display: grid; flex: 1 1 100%; min-width: 0; }
   .st-lang button { justify-content: flex-start; }
@@ -189,9 +192,11 @@ label.st-row { cursor: pointer; }
   .st-back { display: inline-flex; align-items: center; }
   .st-head h3 { font-size: 18px; text-align: center; }
   .st-body { padding: 0 14px calc(24px + env(safe-area-inset-bottom)); }
-  /* не влезает подпись и кнопка (Русский/English на 320 px) — кнопка уходит под подпись, а не вылезает вбок */
+  /* не влезает подпись и кнопка (Русский/English на 320 px) — кнопка уходит под подпись, а не вылезает вбок.
+     Подписи — не меньше 120 px рядом с кнопкой: с основой 0 (flex: 1) строка не переносилась, и подпись с пояснением
+     сжималась в столбик по слову («Размер / интерфейса» рядом с «− 100% +»); «Сменить» и «Показать» остаются справа */
   .st-row { flex-wrap: wrap; }
-  .st-row > .st-t { min-width: min-content; }
+  .st-row > .st-t { flex: 1 1 120px; min-width: min-content; }
 }
 @media (min-width: 720px) { .st-nav-x { display: none; } }
 @media (prefers-reduced-motion: reduce) { .st-card { animation: none; } .st-sw, .st-sw::after { transition: none; } }

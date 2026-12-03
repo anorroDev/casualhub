@@ -598,17 +598,22 @@
 .vy-sk-g { display: grid; gap: 6px; }
 .vy-sk-t { font-size: 12.5px; font-weight: 700; color: var(--ink-3, #8a8f9e); }
 .vy-sk-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.vy-sk { display: grid; justify-items: center; align-content: end; gap: 4px; width: 88px; padding: 6px 4px 6px; border-radius: 12px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink, #f3f4f6); font: 600 11px/1.15 inherit; font-family: inherit; cursor: pointer; }
+/* плитка: картинка и название — сверху у всех плиток ряда (с align-content: end короткие плитки прижимались к низу),
+   подпись — под названием, «В магазин» — внизу плитки; замок — значком в углу, а не первым «словом» названия.
+   Слово длиннее плитки («Исполнительный» в подписи, широкий шрифт вида) не рвётся: плитка становится шире (min-content) */
+.vy-sk { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 88px; min-width: min-content; padding: 6px 4px 6px; border-radius: 12px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink, #f3f4f6); font: inherit; font-weight: 600; font-size: 11px; line-height: 1.15; cursor: pointer; }
 .vy-sk:hover { border-color: color-mix(in srgb, var(--accent, #5B74FF) 45%, var(--line, #2b2e38)); }
 .vy-sk[aria-pressed="true"] { border-color: var(--accent, #5B74FF); box-shadow: inset 0 0 0 1px var(--accent, #5B74FF); }
 .vy-sk:focus-visible { outline: 2px solid var(--accent, #5B74FF); outline-offset: 2px; }
 .vy-sk-pic { height: 40px; display: flex; align-items: flex-end; justify-content: center; }
-.vy-sk-n { text-align: center; overflow-wrap: break-word; hyphens: auto; }
+/* без hyphens: auto — Chrome с ним делил слово дефисом при любом переносе («Деревян-ная») */
+.vy-sk-n { max-width: 100%; text-align: center; overflow-wrap: break-word; }
 .vy-sk.locked { cursor: default; color: var(--ink-3, #8a8f9e); border-style: dashed; }
 .vy-sk.locked .vy-sk-pic { filter: grayscale(1); opacity: .5; }
 .vy-lock { display: inline-block; vertical-align: -1px; margin-right: 3px; }
+.vy-sk .vy-lock { position: absolute; top: 5px; right: 5px; margin: 0; }
 .vy-sk-lv { font-size: 10.5px; font-weight: 600; color: var(--ink-3, #8a8f9e); text-align: center; }
-.vy-sk-shop { margin-top: 2px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--accent, #5B74FF); font: 600 11px/1.1 inherit; font-family: inherit; cursor: pointer; white-space: nowrap; }
+.vy-sk-shop { margin-top: auto; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--accent, #5B74FF); font: inherit; font-weight: 600; font-size: 11px; line-height: 1.1; cursor: pointer; white-space: nowrap; }
 .vy-sk-shop:focus-visible { outline: 2px solid var(--accent, #5B74FF); outline-offset: 2px; }
 @media (max-width: 400px) { .vy-sk { width: calc(33.33% - 4px); } }`;
 

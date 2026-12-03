@@ -24,7 +24,7 @@
 .hm-inv img { grid-row: span 3; width: 72px; height: auto; image-rendering: pixelated; }
 .hm-inv-t { font-size: 15px; line-height: 1.3; }
 .hm-inv-s { grid-column: 2 / -1; font-size: 13px; line-height: 1.4; color: var(--ink-2, #b5b5b5); }
-.hm-inv-go { grid-column: 2 / -1; justify-self: start; margin-top: 6px; padding: 8px 14px; border-radius: 10px; background: var(--accent, #3550E8); color: #fff !important; font: 700 13.5px/1.2 inherit; font-family: inherit; text-decoration: none; }
+.hm-inv-go { grid-column: 2 / -1; justify-self: start; margin-top: 6px; padding: 8px 14px; border-radius: 10px; background: var(--accent, #3550E8); color: #fff !important; font: inherit; font-weight: 700; font-size: 13.5px; line-height: 1.2; text-decoration: none; }
 .hm-inv-x { grid-column: 3; grid-row: 1; align-self: start; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-3, #8a8f9e); font-size: 14px; cursor: pointer; }
 @media (max-width: 420px) { .hm-inv { grid-template-columns: minmax(0, 1fr) auto; } .hm-inv img { display: none; } .hm-inv-s, .hm-inv-go { grid-column: 1 / -1; } .hm-inv-x { grid-column: 2; } }
 @media (prefers-reduced-motion: reduce) { .hm-inv { animation: none; } }
@@ -85,7 +85,7 @@ header.top > .hm-left { margin-left: 4px; }
 @media (max-width: 480px) {
   header .hm-nav { display: none !important; }
   .hm-panel > .hm-secs { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-  .hm-secs a { display: grid; justify-items: center; gap: 5px; padding: 10px 4px; border-radius: 12px; border: 1px solid var(--line, #2b2e38); color: var(--ink, #f3f4f6); text-decoration: none; font-size: 12.5px; font-weight: 600; min-height: 56px; }
+  .hm-secs a { display: grid; justify-items: center; align-content: start; gap: 5px; padding: 10px 4px; text-align: center; border-radius: 12px; border: 1px solid var(--line, #2b2e38); color: var(--ink, #f3f4f6); text-decoration: none; font-size: 12.5px; font-weight: 600; min-height: 56px; }
   .hm-secs a[aria-current="page"] { border-color: var(--accent, #3550E8); background: color-mix(in srgb, var(--accent, #3550E8) 12%, transparent); }
 }
 /* большие экраны (2K, 4K): меню ☰ шире и крупнее, а на 4K при масштабе 100% (от 3000 px) и сами кнопки шапки —
@@ -336,7 +336,10 @@ header.top > .oc-mini { margin-right: auto; margin-left: 4px; }
       if (on) {
         const r = btn.getBoundingClientRect();
         panel.style.top = Math.round(r.bottom + 8) + 'px';
-        panel.style.right = Math.max(8, Math.round(document.documentElement.clientWidth - r.right)) + 'px';
+        const right = Math.max(8, Math.round(document.documentElement.clientWidth - r.right));
+        panel.style.right = right + 'px';
+        // ширина в CSS — «экран − 24 px», а кнопка ☰ бывает дальше от края (вид «Лобби»): не шире места слева от неё
+        panel.style.maxWidth = `calc(100 * var(--vw, 1vw) - ${right + 8}px)`;
         // шапка в две строки (узкое окно, крупный размер интерфейса) — кнопка ниже обычного: меню не выше места под ней, остальное прокручивается
         panel.style.maxHeight = Math.max(160, Math.floor(innerHeight - r.bottom - 20)) + 'px';
         [...panel.children].forEach((c, i) => c.style.setProperty('--i', i));

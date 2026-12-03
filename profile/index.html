@@ -454,7 +454,9 @@ button.nick-st:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .bdg { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
 .bdg-i { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 9px; padding: 10px 9px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2, var(--panel)); min-width: 0; }
 .bdg-i .ic { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 19px; line-height: 1; background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
-.bdg-i b { display: block; font-size: 13.5px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; }
+/* без hyphens: auto — Chrome с ним делит слово дефисом при каждом переносе строки («Испол-нительный»), а не только когда
+   оно не влезает; слово длиннее строки по-прежнему переносится (overflow-wrap) */
+.bdg-i b { display: block; font-size: 13.5px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 .bdg-i > span:last-child { min-width: 0; }
 .bdg-i small { display: block; font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
 .bdg-i .tr { display: block; height: 4px; border-radius: 99px; background: var(--cell, var(--line)); margin-top: 6px; overflow: hidden; }

@@ -88,11 +88,14 @@ a.fr-who:hover b { text-decoration: underline; }
 .fr-row span { min-width: 0; overflow-wrap: anywhere; }
 .fr-row b { font-weight: 600; }
 .fr-row small { display: block; font-size: 12px; color: var(--ink-3); }
-.fr-row i, .rx-list li i { font-style: normal; font-weight: 600; color: var(--ink-3); margin-left: 6px; }
+/* @ник после имени — не любой <i>: в аватаре строки лежит значок уровня <i class="lv-num"> (levels-ui.js), и прежнее
+   «.fr-row i» красило его цифру серым по синему (её было не прочитать) и сдвигало вбок */
+.fr-row b + i, .rx-list li i { font-style: normal; font-weight: 600; color: var(--ink-3); margin-left: 6px; }
 .fr-nick.copy { border: 0; font: inherit; cursor: pointer; }
 .fr-nick.copy svg { width: 13px; height: 13px; }
 .fr-row > span:first-child { flex: 1 1 150px; }
-.fr-acts { display: flex; flex: none; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+/* кнопки не шире строки: что не влезло рядом, переносится под соседнюю, а не вылезает за край (узкое окно, крупный шрифт) */
+.fr-acts { display: flex; flex: none; flex-wrap: wrap; gap: 6px; margin-left: auto; max-width: 100%; }
 .fr-form { display: flex; flex-wrap: wrap; gap: 8px; }
 .fr-form input { flex: 1 1 160px; min-width: 0; height: 40px; padding: 0 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; font-size: 15px; color: var(--ink); }
 .fr-form input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
