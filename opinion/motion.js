@@ -54,13 +54,19 @@
     };
   }
 
-  // рейтинг пересобирается без скачков: оставшиеся строки плывут на новое место, новые въезжают
+  // рейтинг пересобирается без скачков: оставшиеся строки плывут на новое место, новые въезжают. Места — в координатах
+  // страницы: стал короче список — браузер сам поднимает прокрутку, и строки улетали на эту разницу. Частые нажатия
+  // фильтров: прошлые переезды сразу доигрываются, иначе замер шёл посреди полёта и строки не успокаивались
   if (typeof renderBoard === 'function') {
     const base = renderBoard;
     const rows = () => [...el.board.querySelectorAll(':scope > .entry')];
+    const flying = new Set();
+    const go = (a) => { flying.add(a); a.finished.then(() => flying.delete(a), () => flying.delete(a)); };
     renderBoard = function () {
+      flying.forEach(a => a.finish());
+      flying.clear();
       const before = new Map();
-      if (!el.board.hidden && !root.classList.contains('booting')) rows().forEach(li => { const b = li.getBoundingClientRect(); before.set(li.dataset.id, [b.left, b.top]); });
+      if (!el.board.hidden && !root.classList.contains('booting')) rows().forEach(li => { const b = li.getBoundingClientRect(); before.set(li.dataset.id, [b.left + scrollX, b.top + scrollY, b.top]); });
       const r = base.apply(this, arguments);
       if (!before.size || el.board.hidden) return r;
       let k = 0;
@@ -69,12 +75,13 @@
       const vh = innerHeight, near = (top) => top > -160 && top < vh + 160;
       rows().forEach(li => {
         const b = li.getBoundingClientRect(), was = before.get(li.dataset.id);
-        if (!near(b.top) && !(was && near(was[1]))) return;
-        if (was) {
-          const dx = was[0] - b.left, dy = was[1] - b.top;
-          if (Math.abs(dx) > 1 || Math.abs(dy) > 1) li.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 460, easing: OUT });
-        } else if (k < 14) {
-          li.animate([{ transform: 'translateX(-22px)' }, { transform: 'none' }], { duration: 420, delay: 30 * k++, easing: OUT, fill: 'backwards' });
+        if (!near(b.top)) return;
+        // переезжает то, что было видно и до: строка из-за края экрана не пролетает через весь список, а проявляется на месте
+        if (was && near(was[2])) {
+          const dx = was[0] - (b.left + scrollX), dy = was[1] - (b.top + scrollY);
+          if (Math.abs(dx) > 1 || Math.abs(dy) > 1) go(li.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 320, easing: OUT }));
+        } else if (k < 10) {
+          go(li.animate([{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: 20 * k++, easing: OUT, fill: 'backwards' }));
         }
       });
       return r;

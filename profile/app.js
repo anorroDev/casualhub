@@ -365,23 +365,33 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
     box.innerHTML = `<button type="button" data-st="all" aria-pressed="${S.status === 'all'}">Все</button>`
       + opts.map(([k, t, n]) => `<button type="button" data-st="${k}" aria-pressed="${S.status === k}">${t}<b>${n}</b></button>`).join('');
   }
-  // смена фильтра: что осталось, переезжает на новое место, новое выпрыгивает по очереди
-  const motionKey = (el) => el.dataset.acat || el.dataset.cat || el.dataset.st || el.dataset.genre || el.getAttribute('href') || '';
+  // смена фильтра: что осталось, переезжает на новое место, новое коротко проявляется. Места — в координатах страницы, а не
+  // окна: стал короче список — браузер сам поднимает прокрутку, и раньше всё, что выше (чипы, вкладки), «улетало» на эту
+  // разницу. Частые нажатия: прошлые переезды сразу доигрываются, иначе замер шёл посреди полёта и чипы летали, пока жмёшь
+  // ключ — с видом кнопки: у «Все» в темах и «✕ Сбросить» в жанрах значение одно («*»), и «Все» прилетала с места «Сбросить»
+  const motionKey = (el) => { for (const k of ['acat', 'cat', 'st', 'genre']) if (el.dataset[k]) return k + ':' + el.dataset[k]; const h = el.getAttribute('href'); return h ? 'href:' + h : ''; };
+  const flying = new Set();
   function moving(boxes, change) {
     const nodes = () => boxes.flatMap((s) => { const b = $(s); return b ? [...b.querySelectorAll('.chip, [data-st], a[href]')] : []; });
     if (calm) { change(); return; }
+    flying.forEach((a) => a.finish());
+    flying.clear();
+    const at = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, r }; };
     const before = new Map();
-    nodes().forEach((el) => { const k = motionKey(el); if (k) before.set(k, el.getBoundingClientRect()); });
+    nodes().forEach((el) => { const k = motionKey(el); if (k) before.set(k, at(el)); });
     change();
+    const go = (a) => { flying.add(a); a.finished.then(() => flying.delete(a), () => flying.delete(a)); };
     let fresh = 0;
+    const seen = (r) => r.bottom > 0 && r.top < innerHeight;
     nodes().slice(0, 80).forEach((el) => {
-      const was = before.get(motionKey(el));
-      const r = el.getBoundingClientRect();
-      if (r.bottom < 0 || r.top > innerHeight) return; // за экраном двигать незачем
+      let was = before.get(motionKey(el));
+      const now = at(el), r = now.r;
+      if (!seen(r)) return; // за экраном двигать незачем
+      if (was && !seen(was.r)) was = null; // пришло из-за края экрана — не пролетает через всю страницу, а проявляется на месте
       if (!was) {
-        el.animate([{ transform: 'translateY(12px) scale(.82)' }, { transform: 'none' }], { duration: 420, delay: Math.min(fresh++, 12) * 28, easing: 'cubic-bezier(.34, 1.56, .64, 1)', fill: 'backwards' });
-      } else if (Math.abs(was.left - r.left) > 1 || Math.abs(was.top - r.top) > 1) {
-        el.animate([{ transform: `translate(${was.left - r.left}px, ${was.top - r.top}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+        go(el.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, delay: Math.min(fresh++, 8) * 18, easing: 'ease-out', fill: 'backwards' }));
+      } else if (Math.abs(was.x - now.x) > 1 || Math.abs(was.y - now.y) > 1) {
+        go(el.animate([{ transform: `translate(${was.x - now.x}px, ${was.y - now.y}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)' }));
       }
     });
   }
