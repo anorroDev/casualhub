@@ -274,7 +274,8 @@
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('input, textarea, select'))) return;
     const ks = Object.keys((g.level && g.level.items) || {}).filter((k) => g.level.items[k] > 0);
     if (/^[1-4]$/.test(e.key) && ks[+e.key - 1] && !g.run) { g.sel = ks[+e.key - 1]; paintInv(); }
-    else if ((e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); run(); }
+    // зажатая R (автоповтор) не пускает Васяна снова, как только он остановился: у задачи дня это была бы ещё одна попытка
+    else if ((e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); if (!e.repeat) run(); }
   });
   inv.addEventListener('click', (e) => { const x = e.target.closest('[data-k]'); if (!x || g.run) return; g.sel = x.dataset.k; snd('tap'); paintInv(); });
   clearBtn.addEventListener('click', () => { if (g.run) return; g.place = []; g.trail = []; g.after = null; msg(''); paintInv(); draw(); });
@@ -293,6 +294,9 @@
 
   // ---------- прогон ----------
   runBtn.addEventListener('click', () => (g.run ? stop() : run()));
+  // зажатый Enter на кнопке «нажимает» её раз за разом: пустить, «Сразу итог», снова пустить — у задачи дня так за секунду
+  // уходили бы все попытки
+  runBtn.addEventListener('keydown', (e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); });
   function run() {
     if (g.run || !g.level) return;
     const day = g.tab === 'day';
@@ -386,6 +390,9 @@
       .then((d) => (X.token() !== t ? null : (gotDay(d), { d })), (e) => {
         // задача дня сменилась (полночь, часы устройства) или попытки кончились — спросить сервер, что сейчас
         if (e.status === 409 && X.token() === t) loadDay();
+        // первая попытка до сервера не дошла (нет связи, ошибка): сложность дня он не записал — на странице она тоже не
+        // закрыта (иначе до перезагрузки оставалась бы отправленная, хотя попыток на сервере нет)
+        else if (g.pend && g.pend.day === day && X.token() === t && !(dayMine() && dayMine().tries > 0)) g.pend = null;
         return { err: e };
       });
   }

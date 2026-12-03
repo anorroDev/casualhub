@@ -885,10 +885,14 @@
     if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
     runLoop(60);
   }
+  // фокус и клавиши игры — только пока они не в другом окне или меню: друзья, «Что нового» и ☰ открываются поверх и ставят
+  // фокус себе. Иначе «Продолжить» забирала его через 60 мс, и пробел в окне друзей продолжал бой под ним
+  const stage = frame.closest('.cg-stage') || frame;
+  const here = (el) => !el || el === document.body || el === document.documentElement || stage.contains(el);
   function overlay(html, focus) {
     over.innerHTML = `<div class="cg-card">${html}</div>`;
     over.hidden = false;
-    if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden) btn.focus({ preventScroll: true }); }, focus);
+    if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden && here(document.activeElement)) btn.focus({ preventScroll: true }); }, focus);
   }
   function pause() {
     if (g.state !== 'play') return;
@@ -932,8 +936,11 @@
     save(res, g.runP, g.runTok);
     runLoop(20);
   }
+  // my — номер сохранения: поздний ответ про прошлый забег не пишет в окно итога следующего
+  let saveN = 0;
   async function save(res, runP, tok) {
-    const say = (html, bad) => { const el = $('arStatus'); if (el) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
+    const my = ++saveN;
+    const say = (html, bad) => { const el = $('arStatus'); if (el && my === saveN) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
     if (!runP) { if (X.token()) say('<span>Этот забег начался без входа — счёт не сохранился</span>', true); return; }
     // забег начинал другой вход (вышел или сменил аккаунт посреди боя): чужим токеном счёт не шлём
     const moved = () => { if (who() === tok) return false; say('<span>Вход сменился посреди забега — счёт не сохранился</span>', true); return true; };
@@ -993,11 +1000,15 @@
     const c = e.code;
     if (g.state === 'play') {
       if (KEYS[c]) { keys[KEYS[c]] = true; e.preventDefault(); }
-      else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); pause(); }
+      else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); if (!e.repeat) pause(); }
       else if (c === 'Space') e.preventDefault();
       return;
     }
+    if (!here(e.target)) return; // клавиши в окне друзей, «Что нового» или меню — им, а не игре под ними
     const onCtl = !!(e.target.closest && e.target.closest('button, a, [role="button"], summary'));
+    // зажатая клавиша (автоповтор): P не мигает паузой и продолжением, а пробел или Enter, которые держали, когда Васян
+    // устал, не начинают новый забег мимо итога
+    if (e.repeat) { if (c === 'Space' && !onCtl) e.preventDefault(); return; }
     if (g.state === 'pause' && (c === 'KeyP' || c === 'Escape' || ((c === 'Space' || c === 'Enter') && !onCtl))) { e.preventDefault(); resume(); return; }
     if (g.state === 'over' && (c === 'Space' || c === 'Enter') && !onCtl && performance.now() > g.guard) { e.preventDefault(); begin(); }
   });
@@ -1022,6 +1033,8 @@
   document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !hudEl.pause.contains(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { keys.l = keys.r = keys.u = keys.d = false; pause(); });
+  // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза
+  document.addEventListener('focusin', (e) => { if (g.state === 'play' && !here(e.target)) pause(); });
 
   const recolor = () => { colors(); draw(); };
   new MutationObserver(recolor).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-ui', 'class'] });

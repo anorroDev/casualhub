@@ -471,10 +471,14 @@
 
   // ---------- поверх поля ----------
   const GUEST = '<span>Войди, чтобы сохранять время и получать опыт</span> · <a href="/opinion/#login">Войти</a>';
+  // фокус и клавиши игры — только пока они не в другом окне или меню: друзья, «Что нового» и ☰ открываются поверх и ставят
+  // фокус себе. Иначе «Продолжить» забирала его через 60 мс, и пробел в окне друзей продолжал ночь под ним
+  const stage = frame.closest('.cg-stage') || frame;
+  const here = (el) => !el || el === document.body || el === document.documentElement || stage.contains(el);
   function overlay(html, focus) {
     over.innerHTML = `<div class="cg-card">${html}</div>`;
     over.hidden = false;
-    if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden) btn.focus({ preventScroll: true }); }, focus);
+    if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden && here(document.activeElement)) btn.focus({ preventScroll: true }); }, focus);
   }
   // сложность: кнопки — CasualDiff (games/diff.js), под ними — что меняет выбранная; у «Казуального» — что это тренировка.
   // Выбор меняет окно на месте (не перерисовывает: фокус остаётся на нажатой кнопке)
@@ -666,9 +670,10 @@
       else if (c === 'KeyF') { if (g.eyes > 0.05) { g.eyesOn = !g.eyesOn; touchSync(); } e.preventDefault(); }
       else if (c === 'KeyE') { toggleHide(); e.preventDefault(); }
       else if (c === 'Space') { if (!e.repeat) g.holding = !!g.hidden && g.breath > 0; e.preventDefault(); }
-      else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); pause(); }
+      else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); if (!e.repeat) pause(); }
       return;
     }
+    if (!here(e.target)) return; // клавиши в окне друзей, «Что нового» или меню — им, а не игре под ними
     // зажатый пробел («не дыши», когда поймали) или Enter: пока идёт скример, страница не листается, а «Ещё ночь», как
     // только на ней окажется фокус, не нажимается сама — и новая ночь не начинается мимо итога
     if (e.repeat || g.state === 'caught') { if (c === 'Space' || c === 'Enter') e.preventDefault(); return; }
@@ -722,6 +727,10 @@
   pauseBtn.addEventListener('click', () => { if (g.state === 'play') pause(); else resume(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; pause(); });
+  // нажали мышью мимо поля (шапка, меню, друзья) или фокус ушёл из игры (Tab к шапке; окно, открытое с клавиатуры, поставило
+  // фокус себе) — тоже пауза: иначе ночь шла под окном, и WASD в нём водили Васяна
+  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target)) pause(); }, true);
+  document.addEventListener('focusin', (e) => { if (g.state === 'play' && !here(e.target)) pause(); });
 
   // ---------- запуск ----------
   const ready = () => !!(window.CasualVasyan && typeof window.CasualVasyan.pixels === 'function');

@@ -382,10 +382,14 @@
 
   // ---------- поверх поля ----------
   const GUEST = '<span>Войди, чтобы сохранять рекорды и получать опыт</span> · <a href="/opinion/#login">Войти</a>';
+  // фокус и клавиши игры — только пока они не в другом окне или меню: друзья, «Что нового» и ☰ открываются поверх и ставят
+  // фокус себе. Иначе «Продолжить» забирала его через 60 мс, и пробел в окне друзей продолжал забег под ним
+  const stage = frame.closest('.cg-stage') || frame;
+  const here = (el) => !el || el === document.body || el === document.documentElement || stage.contains(el);
   function overlay(html, focus) {
     over.innerHTML = `<div class="cg-card">${html}</div>`;
     over.hidden = false;
-    if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden) btn.focus({ preventScroll: true }); }, focus);
+    if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden && here(document.activeElement)) btn.focus({ preventScroll: true }); }, focus);
   }
   const modesHTML = () => `<div class="ty-modes" role="group" aria-label="Режим">${[['day', 'Забег дня'], ['free', 'Свободная игра']].map(([k, t]) => `<button type="button" data-mode="${k}" aria-pressed="${g.mode === k}">${t}</button>`).join('')}</div>`;
   const MODE_NOTE = { day: 'Забег дня: у всех одна башня, лучший — в списке друзей', free: 'Свободная игра: башня каждый раз новая' };
@@ -543,6 +547,7 @@
       else if (c === 'ArrowDown') e.preventDefault();
       return;
     }
+    if (!here(e.target)) return; // клавиши в окне друзей, «Что нового» или меню — им, а не игре под ними
     // зажатая клавиша (автоповтор): P не мигает паузой, а пробел, зажатый в момент падения, не начинает новый забег
     // и не прокручивает страницу
     if (e.repeat) { if (c === 'Space') e.preventDefault(); return; }
@@ -576,6 +581,8 @@
   document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !zoomBtn.contains(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { keys.l = keys.r = false; pause(); });
+  // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза
+  document.addEventListener('focusin', (e) => { if (g.state === 'play' && !here(e.target)) pause(); });
 
   const recolor = () => { colors(); draw(); };
   new MutationObserver(recolor).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-ui', 'class'] });
