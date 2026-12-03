@@ -18,7 +18,11 @@ const TYPE = { game: 'Игра', movie: 'Фильм', series: 'Сериал', an
 // (node tools/answers.mjs open / seal), порядок не менять: по нему считается загадка дня.
 export const POOL = [];
 export async function loadPool(env) {
-  if (!POOL.length) { const d = await answers(env); if (!POOL.length) POOL.push(...d.riddles); }
+  if (!POOL.length) {
+    const d = await answers(env);
+    if (!Array.isArray(d.riddles) || !d.riddles.length) throw new Error('В ответах нет загадок (riddles).');
+    if (!POOL.length) POOL.push(...d.riddles);
+  }
   return POOL;
 }
 // все адреса игры — после loadPool: без ключа ответов они отвечают ошибкой, остальной сайт работает
@@ -55,9 +59,11 @@ function order() {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
-let ORDER = null; // порядок — когда POOL уже расшифрован
+// порядок — когда POOL уже расшифрован. Посчитанное по пустому POOL (кто-то позвал раньше loadPool) не запоминается навсегда:
+// порядок и названия сверяются с длиной POOL
+let ORDER = null;
 export function riddleOf(day) {
-  const O = ORDER || (ORDER = order());
+  const O = ORDER && ORDER.length === POOL.length ? ORDER : (ORDER = order());
   const [y, m, d] = String(day).split('-').map(Number);
   const idx = Math.round((Date.UTC(y, m - 1, d) - LAUNCH) / 864e5);
   const k = ((idx % POOL.length) + POOL.length) % POOL.length;
@@ -67,8 +73,11 @@ export function hintsOf(r) {
   const letters = norm(r.a);
   return [`${TYPE[r.t] || 'Тайтл'}, ${r.y} год`, `Жанр: ${r.g}`, r.by, r.d, `Название начинается на «${r.a[0].toUpperCase()}», длина — ${letters.length} (буквы и цифры без пробелов)`];
 }
-let NAMES = null;
-export const namesOf = () => NAMES || (NAMES = [...new Set(POOL.flatMap((r) => [r.a, r.en].filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'ru')));
+let NAMES = null, namesN = -1;
+export const namesOf = () => {
+  if (!NAMES || namesN !== POOL.length) { namesN = POOL.length; NAMES = [...new Set(POOL.flatMap((r) => [r.a, r.en].filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'ru')); }
+  return NAMES;
+};
 
 // ---------- база ----------
 let ready = null;

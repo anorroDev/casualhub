@@ -29,9 +29,10 @@ export async function seal(data, k) {
   return `${PREFIX}.${enc(iv)}.${enc(ct)}`;
 }
 export async function open(sealed, k) {
-  const [p, iv, ct] = String(sealed || '').split('.');
-  if (p !== PREFIX || !iv || !ct) throw new Error('Шифр ответов — не того формата.');
-  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: dec(iv) }, await keyOf(k, 'decrypt'), dec(ct));
+  // ровно три части, только буквы base64url, iv — 12 байт (16 знаков): хвост после шифра, пробелы и iv другой длины — не наш шифр
+  const m = /^([a-z0-9]+)\.([\w-]{16})\.([\w-]+)$/.exec(String(sealed || ''));
+  if (!m || m[1] !== PREFIX) throw new Error('Шифр ответов — не того формата.');
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: dec(m[2]) }, await keyOf(k, 'decrypt'), dec(m[3]));
   return JSON.parse(new TextDecoder().decode(pt));
 }
 

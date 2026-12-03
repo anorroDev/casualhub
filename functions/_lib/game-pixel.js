@@ -71,7 +71,7 @@ function shuffled(seed) {
   return a;
 }
 let ORDER = null; // «PIXE»; считается, когда POOL уже расшифрован (riddle.js)
-const order = () => ORDER || (ORDER = shuffled(0x50495845));
+const order = () => (ORDER && ORDER.length === POOL.length ? ORDER : (ORDER = shuffled(0x50495845))); // по пустому POOL — не навсегда
 const dayIdx = (day) => { const [y, m, d] = String(day).split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - LAUNCH) / 864e5); };
 export const numberOf = (day) => Math.max(1, dayIdx(day) + 1);
 // тайтлы дня по порядку (номера в POOL): свой, а если у него нет обложки — следующие по тому же кругу. Без загадки дня
@@ -84,7 +84,7 @@ export function candidatesOf(day, recent = new Set()) {
 }
 // все названия — подсказки при вводе (ответ среди них, но какой — не видно): как показывать (a, en) и как ещё пишут (al)
 let NAMES = null;
-export const namesOf = () => NAMES || (NAMES = POOL.map((r) => ({ a: r.a, en: r.en && r.en !== r.a ? r.en : '', al: (r.al || []).slice() })).sort((x, y) => x.a.localeCompare(y.a, 'ru')));
+export const namesOf = () => (NAMES && NAMES.length === POOL.length ? NAMES : NAMES = POOL.map((r) => ({ a: r.a, en: r.en && r.en !== r.a ? r.en : '', al: (r.al || []).slice() })).sort((x, y) => x.a.localeCompare(y.a, 'ru')));
 // когда по Киеву начнётся следующий день — для «новая картинка через …» (летнее время двигает полночь: ищем саму смену дня)
 let kyivFmt = null;
 const kyivDay = (t) => { try { kyivFmt = kyivFmt || new Intl.DateTimeFormat('en-CA', { timeZone: PIXEL_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }); return kyivFmt.format(new Date(t)); } catch (e) { return dayKey(t, PIXEL_TZ); } };
