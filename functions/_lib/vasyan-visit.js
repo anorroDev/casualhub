@@ -38,10 +38,16 @@ export async function ensureVisit(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS vasyan_guests (owner_id TEXT NOT NULL, from_id TEXT NOT NULL, bond INTEGER NOT NULL DEFAULT 0, pet_day TEXT, '
       + 'pets INTEGER NOT NULL DEFAULT 0, pet_at INTEGER NOT NULL DEFAULT 0, pet_tag TEXT, treat_day TEXT, treat_at INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (owner_id, from_id))'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS vasyan_guests_from ON vasyan_guests(from_id)'),
-    // новости хозяину: kind 'pet' (n — сколько раз за день) или 'treat' (food — что принёс)
+    // новости хозяину: kind 'pet' (n — сколько раз за день), 'treat' (food — что принёс) или 'pal' (Васян гостя приходил
+    // к его Васяну: food — что делали в последний раз: play, share, groom или walk — пришёл сам)
     env.DB.prepare('CREATE TABLE IF NOT EXISTS vasyan_news (owner_id TEXT NOT NULL, from_id TEXT NOT NULL, kind TEXT NOT NULL, day TEXT NOT NULL, food TEXT, '
       + 'n INTEGER NOT NULL DEFAULT 1, at INTEGER NOT NULL, PRIMARY KEY (owner_id, from_id, kind, day))'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS vasyan_news_from ON vasyan_news(from_id)'),
+    // кошачья дружба: Васяны хозяев a и b (a < b), bond 0–100; *_day — когда сегодня уже играли, ели вместе, умывали друг друга
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS vasyan_pals (a TEXT NOT NULL, b TEXT NOT NULL, bond INTEGER NOT NULL DEFAULT 0, play_day TEXT, share_day TEXT, groom_day TEXT, meets INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (a, b))'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS vasyan_pals_b ON vasyan_pals(b)'),
+    // Васян сам ходил в гости: последний день и к кому (раз в день)
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS vasyan_walks (user_id TEXT PRIMARY KEY, day TEXT NOT NULL, to_id TEXT, at INTEGER NOT NULL)'),
   ]);
   ready.add(env.DB);
 }
@@ -72,7 +78,92 @@ async function stateOf(env, me, owner, now) {
     bond: +r.bond || 0, pets: r.pet_day === day ? Math.min(PET_DAY, +r.pets || 0) : 0, petMax: PET_DAY,
     petIn: Math.max(0, (+r.pet_at || 0) + PET_GAP - now), gap: PET_GAP,
     treat: { food: treatOf(me, owner, day), done: r.treat_day === day },
+    pal: await palOf(env, me, owner, now),
   };
+}
+
+// ---------- кошачья дружба: мой Васян и Васяны друзей ----------
+// Встречи — в профиле друга (vasyan-visit.js): мой Васян приходит на баннер к его Васяну, и они играют, едят вместе или
+// умывают друг друга — каждое раз в день на пару (PAL_ACTS: насколько растёт дружба). Сами по себе — vasyan.js хозяина
+// иногда уводит Васяна в гости к Васяну случайного друга (POST /vasyan/pals/walk, раз в день, PAL_WALK). Дружба котов —
+// vasyan_pals.bond 0–100 (пара хозяев a < b, как в friendships), ступени — PAL. Хозяину того Васяна — новость
+// «Васян @ника приходил в гости» (vasyan_news, kind 'pal'). Нужно, чтобы Васян был у обоих (vasyanNow) и дружба принята
+export const PAL = [[0, 'Шипят друг на друга'], [20, 'Присматриваются'], [40, 'Приятели'], [60, 'Друзья'], [80, 'Не разлей вода']];
+export const PAL_ACTS = { play: 6, share: 5, groom: 4 };
+export const PAL_WALK = 3;
+export const palLevel = (v) => PAL.reduce((k, [min], i) => (v >= min ? i : k), 0);
+const pairOf = (x, y) => (x < y ? [x, y] : [y, x]);
+// дружба моего Васяна с Васяном owner: есть ли у меня Васян, насколько дружат, что сегодня уже делали
+async function palOf(env, me, owner, now) {
+  if (!(await vasyanNow(env, me))) return { mine: false };
+  const [a, b] = pairOf(me, owner), day = dayKey(now, VISIT_TZ);
+  const r = (await env.DB.prepare('SELECT bond, play_day, share_day, groom_day FROM vasyan_pals WHERE a = ? AND b = ?').bind(a, b).first()) || {};
+  const bond = +r.bond || 0;
+  const level = palLevel(bond);
+  return { mine: true, bond, level, name: PAL[level][1], done: { play: r.play_day === day, share: r.share_day === day, groom: r.groom_day === day } };
+}
+// встреча в профиле друга: act — play | share | groom, раз в день на пару (условие — в самой записи: два запроса разом не
+// пройдут оба); хозяину того Васяна — новость (пишется, только если запись прошла с этим временем)
+export async function palAct(env, me, owner, act, now = Date.now()) {
+  if (!Object.prototype.hasOwnProperty.call(PAL_ACTS, act)) return { err: [400, 'Неизвестное действие.'] };
+  const h = await host(env, me, owner);
+  if (h.err) return h;
+  if (h.none) return NOT_HERE;
+  if (!(await vasyanNow(env, me))) return { err: [403, 'Знакомить некого: у тебя нет Васяна.'] };
+  const day = dayKey(now, VISIT_TZ), [a, b] = pairOf(me, owner), col = act + '_day';
+  const [done] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO vasyan_pals (a, b, bond, ${col}, meets, at) VALUES (?1, ?2, ?3, ?4, 1, ?5)
+      ON CONFLICT(a, b) DO UPDATE SET bond = MIN(${BOND_MAX}, bond + ?3), ${col} = ?4, meets = meets + 1, at = ?5
+      WHERE vasyan_pals.${col} IS NULL OR vasyan_pals.${col} != ?4 RETURNING bond`).bind(a, b, PAL_ACTS[act], day, now),
+    env.DB.prepare(`INSERT INTO vasyan_news (owner_id, from_id, kind, day, food, n, at) SELECT ?1, ?2, 'pal', ?3, ?4, 1, ?5
+      WHERE EXISTS (SELECT 1 FROM vasyan_pals WHERE a = ?6 AND b = ?7 AND ${col} = ?3 AND at = ?5)
+      ON CONFLICT(owner_id, from_id, kind, day) DO UPDATE SET n = n + 1, food = excluded.food, at = ?5`).bind(owner, me, day, act, now, a, b),
+    dropOld(env, owner, now),
+  ]);
+  const state = await stateOf(env, me, owner, now);
+  if (!(done.results || []).length) return { err: [409, 'Сегодня они это уже делали. Приходите завтра.'], state };
+  return { ok: true, act, state };
+}
+// Васян сам пошёл в гости (vasyan.js хозяина, раз в день): к Васяну случайного друга, у которого Васян есть сейчас.
+// Ответ — { ok, friend: { id, name, handle }, bond, level } или { ok: false } (сегодня уже ходил, идти не к кому)
+export async function palWalk(env, me, now = Date.now()) {
+  if (!(await vasyanNow(env, me))) return { ok: false, none: true };
+  await ensureVisit(env);
+  const day = dayKey(now, VISIT_TZ);
+  const was = await env.DB.prepare('SELECT day FROM vasyan_walks WHERE user_id = ?').bind(me).first();
+  if (was && was.day === day) return { ok: false, already: true };
+  const { results } = await env.DB.prepare(`SELECT CASE WHEN f.a = ?1 THEN f.b ELSE f.a END AS id FROM friendships f JOIN users u ON u.id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END
+    WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' AND COALESCE(u.banned, 0) = 0 ORDER BY RANDOM() LIMIT 8`).bind(me).all();
+  let to = null;
+  for (const r of results || []) if (await vasyanNow(env, r.id)) { to = r.id; break; }
+  if (!to) return { ok: false, none: true };
+  const [a, b] = pairOf(me, to);
+  const [w] = await env.DB.batch([
+    env.DB.prepare('INSERT INTO vasyan_walks (user_id, day, to_id, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(user_id) DO UPDATE SET day = ?2, to_id = ?3, at = ?4 WHERE vasyan_walks.day != ?2 RETURNING to_id')
+      .bind(me, day, to, now),
+    env.DB.prepare(`INSERT INTO vasyan_pals (a, b, bond, meets, at) SELECT ?1, ?2, ?3, 1, ?4 WHERE EXISTS (SELECT 1 FROM vasyan_walks WHERE user_id = ?5 AND day = ?6 AND at = ?4)
+      ON CONFLICT(a, b) DO UPDATE SET bond = MIN(${BOND_MAX}, bond + ?3), meets = meets + 1, at = ?4`).bind(a, b, PAL_WALK, now, me, day),
+    env.DB.prepare(`INSERT INTO vasyan_news (owner_id, from_id, kind, day, food, n, at) SELECT ?1, ?2, 'pal', ?3, 'walk', 1, ?4
+      WHERE EXISTS (SELECT 1 FROM vasyan_walks WHERE user_id = ?2 AND day = ?3 AND at = ?4)
+      ON CONFLICT(owner_id, from_id, kind, day) DO UPDATE SET n = n + 1, food = excluded.food, at = ?4`).bind(to, me, day, now),
+    dropOld(env, to, now),
+  ]);
+  if (!(w.results || []).length) return { ok: false, already: true };
+  const [u, p] = await env.DB.batch([
+    env.DB.prepare('SELECT username, uname FROM users WHERE id = ?').bind(to),
+    env.DB.prepare('SELECT bond FROM vasyan_pals WHERE a = ? AND b = ?').bind(a, b),
+  ]);
+  const ur = (u.results || [])[0] || {}, bond = +(((p.results || [])[0] || {}).bond) || 0;
+  return { ok: true, friend: { id: to, name: ur.username || '', handle: ur.uname || '' }, bond, level: palLevel(bond) };
+}
+// с кем дружит мой Васян: друзья (принятая дружба), с чьими Васянами уже встречался, — от самых близких, до 10
+export async function palsOf(env, me) {
+  await ensureVisit(env);
+  const { results } = await env.DB.prepare(`SELECT CASE WHEN p.a = ?1 THEN p.b ELSE p.a END AS id, p.bond, u.username, u.uname FROM vasyan_pals p
+    JOIN users u ON u.id = CASE WHEN p.a = ?1 THEN p.b ELSE p.a END
+    WHERE (p.a = ?1 OR p.b = ?1) AND COALESCE(u.banned, 0) = 0 AND EXISTS (SELECT 1 FROM friendships f WHERE f.a = p.a AND f.b = p.b AND f.status = 'accepted')
+    ORDER BY p.bond DESC, p.at DESC LIMIT 10`).bind(me).all();
+  return (results || []).map((r) => ({ id: r.id, name: r.username || '', handle: r.uname || '', bond: +r.bond || 0, level: palLevel(+r.bond || 0) }));
 }
 
 export async function visitState(env, me, owner, now = Date.now()) {
@@ -144,8 +235,8 @@ export async function setLook(env, uid, skin, outfit, now = Date.now()) {
   return out;
 }
 
-// новости хозяину — один раз (чтение и удаление — одной пачкой): [{ id, name, handle, pets, treats: [еда] }],
-// гости — в порядке первого визита, угощения — по дням
+// новости хозяину — один раз (чтение и удаление — одной пачкой): [{ id, name, handle, pets, treats: [еда], pals }],
+// гости — в порядке первого визита, угощения — по дням; pals — сколько раз за эти дни его Васян приходил к моему
 export async function takeNews(env, owner, now = Date.now()) {
   await ensureVisit(env);
   const [rows] = await env.DB.batch([
@@ -155,9 +246,10 @@ export async function takeNews(env, owner, now = Date.now()) {
   ]);
   const by = new Map();
   for (const r of rows.results || []) {
-    const g = by.get(r.id) || { id: r.id, name: r.username || '', handle: r.uname || '', pets: 0, treats: [] };
+    const g = by.get(r.id) || { id: r.id, name: r.username || '', handle: r.uname || '', pets: 0, treats: [], pals: 0 };
     if (r.kind === 'pet') g.pets += +r.n || 0;
     else if (r.kind === 'treat' && TREATS.includes(r.food)) g.treats.push(r.food);
+    else if (r.kind === 'pal') g.pals += +r.n || 0;
     by.set(r.id, g);
   }
   return [...by.values()];
@@ -168,8 +260,8 @@ export function makeVasyanVisitRoutes(h) {
   // открыто там же, где магазин и уровни: при LEVELS = "admins" — только админам
   const gate = async (env, me) => levelsMode(env) === 'all' || (levelsMode(env) === 'admins' && !!(h.adminCandidate(me, env) || (await h.isAdmin(env, me))));
   const answer = (r) => (r.err
-    ? json({ error: r.err[1], ...(r.petIn != null ? { petIn: r.petIn } : {}) }, r.err[0])
-    : json({ ok: true, ...(r.counted != null ? { counted: r.counted } : {}), ...(r.food ? { food: r.food } : {}), ...r.state }));
+    ? json({ error: r.err[1], ...(r.petIn != null ? { petIn: r.petIn } : {}), ...(r.state && r.state.pal ? { pal: r.state.pal } : {}) }, r.err[0])
+    : json({ ok: true, ...(r.counted != null ? { counted: r.counted } : {}), ...(r.food ? { food: r.food } : {}), ...(r.act ? { act: r.act } : {}), ...r.state }));
   return {
     // Васян друга: ?id= → { has, skin, outfit, bond, pets, petMax, petIn, gap, treat: { food, done } } (has: false — Васяна нет)
     async 'GET /vasyan/visit'({ env, request, me }) {
@@ -177,13 +269,16 @@ export function makeVasyanVisitRoutes(h) {
       const r = await visitState(env, me.id, new URL(request.url).searchParams.get('id'));
       return r.err ? json({ error: r.err[1] }, r.err[0]) : json(r);
     },
-    // погладить или угостить: { id — друг, act: 'pet' | 'treat' } → то же, что GET, и counted (отношения выросли) или food
+    // погладить, угостить или встреча котов: { id — друг, act: 'pet' | 'treat' | 'play' | 'share' | 'groom' } → то же, что GET,
+    // и counted (отношения выросли), food или act (что сделали коты)
     async 'POST /vasyan/visit'({ env, request, me }) {
       if (!(await gate(env, me))) return fail(404, NOT_HERE.err[1]);
       if (h.burst && h.burst('vvisit:' + me.id, 30, 60e3)) return fail(429, 'Слишком часто. Подожди минуту.');
       const b = await h.readBody(request);
-      if (b.act !== 'pet' && b.act !== 'treat') return fail(400, 'Неизвестное действие.');
-      return answer(b.act === 'pet' ? await pet(env, me.id, b.id) : await treat(env, me.id, b.id));
+      if (b.act === 'pet') return answer(await pet(env, me.id, b.id));
+      if (b.act === 'treat') return answer(await treat(env, me.id, b.id));
+      if (Object.prototype.hasOwnProperty.call(PAL_ACTS, b.act)) return answer(await palAct(env, me.id, b.id, b.act));
+      return fail(400, 'Неизвестное действие.');
     },
     // хозяин: что надето на Васяне { skin, outfit } (vasyan.js присылает, когда поменялось)
     async 'POST /vasyan/look'({ env, request, me }) {
@@ -191,6 +286,17 @@ export function makeVasyanVisitRoutes(h) {
       if (h.burst && h.burst('vlook:' + me.id, 20, 60e3)) return fail(429, 'Слишком часто. Подожди минуту.');
       const b = await h.readBody(request);
       return json({ ok: true, ...(await setLook(env, me.id, b.skin, b.outfit)) });
+    },
+    // хозяин: Васян сам пошёл в гости к Васяну друга (раз в день) → { ok, friend, bond, level } или { ok: false }
+    async 'POST /vasyan/pals/walk'({ env, me }) {
+      if (!(await gate(env, me))) return json({ ok: false });
+      if (h.burst && h.burst('vwalk:' + me.id, 6, 60e3)) return fail(429, 'Слишком часто. Подожди минуту.');
+      return json(await palWalk(env, me.id));
+    },
+    // хозяин: с кем дружит его Васян → { pals: [{ id, name, handle, bond, level }] }
+    async 'GET /vasyan/pals'({ env, me }) {
+      if (!(await gate(env, me))) return json({ pals: [] });
+      return json({ pals: await palsOf(env, me.id), levels: PAL.map(([min, name]) => ({ min, name })) });
     },
     // хозяин: новости о гостях — один раз ({ guests: [...] }, takeNews)
     async 'POST /vasyan/guests'({ env, me }) {

@@ -6,6 +6,10 @@
    ласки иногда пугается. Адреса — /api/vasyan/visit (functions/_lib/vasyan-visit.js). Кадры рисует vasyan.js
    (CasualVasyan.svg): у кого своего Васяна нет, он подгружается здесь (CasualUtil.script). Только со входом и только
    у друзей: остальным сервер отвечает ошибкой, и котика нет. При «меньше движения» — без прыжков и летящих сердечек.
+   Кошачья дружба: у кого есть свой Васян, может позвать его (кнопка «Позвать своего Васяна»): он садится на баннер слева
+   от Васяна друга, а внизу экрана его нет, пока он здесь (событие casualhub:vasyan-away { on } для vasyan.js — и для
+   ёлки, tree.js, чтобы подвинулась). Карточка тогда — про котов: их дружба (сервер — pal: bond, level, name, done) и
+   «Поиграть» (клубок), «Поесть вместе», «Умыть друг друга» — каждое раз в день на пару; «Увести своего Васяна» — домой.
    Подключает profile/index.html. */
 (() => {
   if (!/^\/profile(\/|$)/.test(location.pathname)) return;
@@ -55,12 +59,21 @@
 .vv-food { display: inline-block; line-height: 0; }
 .vv-msg { margin: 0; color: var(--ink-2); font-size: 12.5px; }
 .vv-msg:empty { display: none; }
+.vv-pal { position: absolute; right: calc(100% + 4px); bottom: 0; display: block; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; line-height: 0; filter: drop-shadow(0 3px 0 rgb(0 0 0 / .2)); -webkit-tap-highlight-color: transparent; }
+.vv-pal:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+.vv-pal svg, .vv-thing svg { display: block; }
+.vv-pal.hop .vv-pbody { display: block; animation: vv-hop .35s steps(3, jump-none); }
+.vv-thing { position: absolute; right: 100%; bottom: 0; margin-right: -8px; pointer-events: none; line-height: 0; z-index: 1; }
+.vv-thing.up { bottom: 14px; }
+.vv-pop .vv-pacts .btn { height: 32px; padding: 0 10px; font-size: 12.5px; }
+.vv-pop .vv-call { justify-self: start; height: 30px; padding: 0 10px; font-size: 12.5px; }
+.vv-pop [hidden] { display: none !important; }
 @media (max-width: 720px) { .vv { right: 16px; bottom: 8px; } }
 /* низкий баннер (до ~710 px ширины он 220 px, а обрезает всё, что выше): с надписью в три строки карточка над котиком
    в него не помещалась — сердечки и крестик уходили за край. Пока есть надпись, строка ступени уступает ей место:
    ступень видна по сердечкам (и в их aria-label) */
 @media (max-width: 720px) { .vv-pop:has(.vv-msg:not(:empty)) .vv-lv { display: none; } }
-@media (prefers-reduced-motion: reduce) { .vv-cat.hop .vv-body, .vv-bub, .vv-hf { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vv-cat.hop .vv-body, .vv-pal.hop .vv-pbody, .vv-bub, .vv-hf { animation: none; } }
 @media print { .vv { display: none; } }`;
 
   // ---------- кто в гостях ----------
@@ -70,6 +83,7 @@
 
   function drop() {
     if (!cur) return;
+    sendHome(false);
     clearTimeout(cur.blinkT); clearTimeout(cur.animT); clearTimeout(cur.lockT); clearInterval(cur.tick);
     document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', esc);
     if (cur.wrap.isConnected) cur.wrap.remove();
@@ -108,8 +122,11 @@
       + '<div class="vv-top"><span class="vv-hearts" role="img"></span>'
       + '<button type="button" class="vv-x" aria-label="Закрыть"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>'
       + '<p class="vv-lv"></p>'
-      + '<div class="vv-acts"><button type="button" class="btn primary vv-pet">Погладить</button>'
+      + '<div class="vv-acts vv-gacts"><button type="button" class="btn primary vv-pet">Погладить</button>'
       + '<button type="button" class="btn ghost vv-treat"><span class="vv-food" aria-hidden="true"></span><span>Угостить</span></button></div>'
+      + '<div class="vv-acts vv-pacts" hidden><button type="button" class="btn ghost" data-pal="play">Поиграть</button><button type="button" class="btn ghost" data-pal="share">Поесть вместе</button>'
+      + '<button type="button" class="btn ghost" data-pal="groom">Умыть друг друга</button></div>'
+      + '<button type="button" class="btn ghost vv-call" hidden>Позвать своего Васяна</button>'
       + '<p class="vv-msg" role="status" aria-live="polite"></p></div>'
       + '<button type="button" class="vv-cat" aria-label="Погладить Васяна" aria-expanded="false"><span class="vv-body"></span></button>';
     banner.appendChild(wrap);
@@ -121,6 +138,8 @@
     cur.cat.addEventListener('click', () => { open(true); doPet(); });
     wrap.querySelector('.vv-pet').addEventListener('click', () => doPet());
     wrap.querySelector('.vv-treat').addEventListener('click', () => doTreat());
+    wrap.querySelectorAll('[data-pal]').forEach((b) => b.addEventListener('click', () => doPal(b.dataset.pal)));
+    wrap.querySelector('.vv-call').addEventListener('click', () => { if (cur && cur.pal) sendHome(true); else callMine(); });
     wrap.querySelector('.vv-x').addEventListener('click', () => { open(false); cur && cur.cat.focus(); });
   }
   const draw = (name) => { if (cur) cur.body.innerHTML = V().svg(name, cur.look, K()); };
@@ -143,6 +162,9 @@
   // карточка по состоянию: сердечки, ступень, угощение дня (сделано — кнопка выключена), таймер паузы
   function paint() {
     if (!cur) return;
+    if (cur.pal) { paintPal(); return; }
+    paintCall();
+    cur.pop.querySelector('.vv-gacts').hidden = false; cur.pop.querySelector('.vv-pacts').hidden = true;
     const d = cur.d, lv = BOND[lvOf(+d.bond || 0)][1];
     const hs = cur.pop.querySelector('.vv-hearts');
     hs.innerHTML = heartsHTML(+d.bond || 0);
@@ -278,6 +300,123 @@
     } catch (e) {
       if (cur !== c) return;
       if (e.status === 409) { c.d = { ...c.d, treat: { ...(c.d.treat || {}), done: true } }; cacheNow(c); paint(); }
+      msg(e.error || 'Не получилось. Попробуй ещё раз');
+    } finally { c.busy = false; }
+  }
+  // ---------- кошачья дружба: мой Васян в гостях у Васяна друга ----------
+  const mineLook = () => ({ coat: V().skin ? V().skin() : 'classic', outfit: V().outfit ? V().outfit() : 'none' });
+  // vasyan.js прячет моего Васяна внизу экрана, пока он здесь; ёлка (tree.js) двигается левее
+  const away = (on) => document.dispatchEvent(new CustomEvent('casualhub:vasyan-away', { detail: { on } }));
+  // кнопка «Позвать своего Васяна» / «Увести своего Васяна» — у кого он есть
+  function paintCall() {
+    const b = cur.pop.querySelector('.vv-call'), pal = cur.d.pal;
+    b.hidden = !(pal && pal.mine && V().skin);
+    b.textContent = cur.pal ? 'Увести своего Васяна' : 'Позвать своего Васяна';
+  }
+  // карточка про котов: сердечки — их дружба, ступень, что сегодня уже делали
+  function paintPal() {
+    const c = cur, p = c.d.pal || {}, hs = c.pop.querySelector('.vv-hearts');
+    hs.innerHTML = heartsHTML(+p.bond || 0);
+    hs.setAttribute('aria-label', p.name || '');
+    c.pop.querySelector('.vv-lv').innerHTML = '<span>Коты:</span> ' + U.esc(p.name || '');
+    c.pop.querySelector('.vv-gacts').hidden = true;
+    c.pop.querySelector('.vv-pacts').hidden = false;
+    c.pop.querySelectorAll('[data-pal]').forEach((b) => { const done = !!(p.done && p.done[b.dataset.pal]); b.disabled = done; b.title = done ? 'Сегодня уже' : ''; });
+    paintCall();
+  }
+  function callMine() {
+    const c = cur;
+    if (!c || c.pal || !(c.d.pal && c.d.pal.mine) || !V().skin) return;
+    const el = document.createElement('button');
+    el.type = 'button'; el.className = 'vv-pal'; el.setAttribute('aria-label', 'Твой Васян');
+    el.innerHTML = '<span class="vv-pbody"></span>';
+    el.addEventListener('click', () => open(true));
+    c.wrap.appendChild(el);
+    c.pal = { el, body: el.querySelector('.vv-pbody'), animT: 0, blinkT: 0, anim: '' };
+    drawMine('sit');
+    blinkMine();
+    away(true);
+    hopMine();
+    paint();
+    msg('Твой Васян пришёл в гости');
+  }
+  function sendHome(talk) {
+    const c = cur;
+    if (!c || !c.pal) return;
+    clearTimeout(c.pal.animT); clearTimeout(c.pal.blinkT); clearInterval(c.pal.roll); clearInterval(c.pal.hops);
+    c.wrap.querySelectorAll('.vv-thing').forEach((n) => n.remove());
+    c.pal.el.remove();
+    c.pal = null; c.anim = '';
+    away(false);
+    if (talk) { draw('sit'); paint(); msg('Твой Васян пошёл домой'); }
+  }
+  const drawMine = (name) => { if (cur && cur.pal) cur.pal.body.innerHTML = V().svg(name, mineLook(), K()); };
+  function blinkMine() {
+    const c = cur;
+    if (!c || !c.pal) return;
+    clearTimeout(c.pal.blinkT);
+    c.pal.blinkT = setTimeout(() => {
+      if (cur !== c || !c.pal) return;
+      if (!c.pal.anim) { drawMine('blink'); setTimeout(() => { if (cur === c && c.pal && !c.pal.anim) drawMine('sit'); }, 160); }
+      blinkMine();
+    }, 2200 + Math.random() * 3800);
+  }
+  function hopMine() { if (!cur || !cur.pal || calm) return; const el = cur.pal.el; el.classList.remove('hop'); void el.offsetWidth; el.classList.add('hop'); }
+  // оба кота: кадры по очереди (мой — mine, друга — theirs) каждые ms, всего dur мс; потом — сидят
+  function both(mine, theirs, ms, dur, done) {
+    const c = cur;
+    if (!c || !c.pal) return;
+    clearTimeout(c.pal.animT); clearTimeout(c.animT);
+    c.pal.anim = c.anim = 'pal';
+    const t0 = Date.now();
+    const step = (i) => {
+      if (cur !== c || !c.pal) return;
+      if (Date.now() - t0 >= dur) { c.pal.anim = c.anim = ''; drawMine('sit'); draw('sit'); if (done) done(); return; }
+      drawMine(mine[calm ? 0 : i % mine.length]); draw(theirs[calm ? 0 : i % theirs.length]);
+      c.pal.animT = setTimeout(() => step(i + 1), ms);
+    };
+    step(0);
+  }
+  // вещь между котами: клубок, миска с едой
+  function thing(svg) { const n = document.createElement('span'); n.className = 'vv-thing'; n.innerHTML = svg; cur.wrap.appendChild(n); return n; }
+  function animatePal(act, done) {
+    const c = cur;
+    if (!c || !c.pal) return;
+    if (act === 'play') {
+      // клубок катается между ними, коты по очереди на него прыгают
+      const y = thing(V().svg('yarnA', null, K()));
+      let k = 0;
+      c.pal.roll = setInterval(() => { if (!y.isConnected) return; y.innerHTML = V().svg(k++ % 2 ? 'yarnB' : 'yarnA', null, K()); }, 200);
+      c.pal.hops = setInterval(() => { if (cur === c && c.pal) { hop(); hopMine(); } }, 700);
+      both(['jump', 'walkA', 'walkB'], ['walkB', 'jump', 'walkA'], 220, 2400, () => { clearInterval(c.pal && c.pal.roll); clearInterval(c.pal && c.pal.hops); y.remove(); done(); });
+    } else if (act === 'share') {
+      // едят из одной миски — угощение дня
+      const dish = thing(V().svg('food.' + ((c.d.treat && c.d.treat.food) || 'kibble'), null, K()));
+      both(['eatA', 'eatB'], ['eatB', 'eatA'], 230, 2600, () => { dish.remove(); done(); });
+    } else {
+      // умывают друг друга: сначала мой лижет, а тот мурчит, потом наоборот
+      both(['lickA', 'lickB'], ['purr', 'purrB'], 260, 1500, () => both(['purr', 'purrB'], ['lickA', 'lickB'], 260, 1500, done));
+    }
+  }
+  const PAL_DONE = { play: 'Поиграли с клубком', share: 'Поели вместе', groom: 'Умыли друг друга' };
+  async function doPal(act) {
+    if (!cur || cur.busy) return;
+    const c = cur;
+    if (!c.pal) callMine();
+    if (!c.pal) return;
+    c.busy = true;
+    const was = +(c.d.pal && c.d.pal.level) || 0;
+    try {
+      const r = await api('/vasyan/visit', { id: c.id, act });
+      if (cur !== c) return;
+      c.d = { ...c.d, ...r };
+      cacheNow(c);
+      paint();
+      animatePal(act, () => { if (cur !== c) return; flyHearts(3); hop(); hopMine(); bubble('мрр…'); });
+      msg(r.pal && +r.pal.level > was ? 'Коты теперь: ' + r.pal.name : PAL_DONE[act]);
+    } catch (e) {
+      if (cur !== c) return;
+      if (e.pal) { c.d = { ...c.d, pal: e.pal }; cacheNow(c); paint(); }
       msg(e.error || 'Не получилось. Попробуй ещё раз');
     } finally { c.busy = false; }
   }

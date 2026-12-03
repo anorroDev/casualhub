@@ -243,9 +243,11 @@
   // Васян друга сидит справа: ёлка встаёт левее него (ширина котика — по его картинке)
   function place() {
     if (!cur) return;
-    const v = cur.banner.querySelector('.vv-body svg');
-    if (v) cur.wrap.style.setProperty('--tr-vv', (+v.getAttribute('width') || 72) + 'px');
+    // рядом с ним сел и мой Васян (vasyan-visit.js, кошачья дружба) — ёлка ещё левее
+    const v = cur.banner.querySelector('.vv-body svg'), p = cur.banner.querySelector('.vv-pal svg');
+    if (v) cur.wrap.style.setProperty('--tr-vv', ((+v.getAttribute('width') || 72) + (p ? (+p.getAttribute('width') || 72) + 4 : 0)) + 'px');
   }
+  document.addEventListener('casualhub:vasyan-away', () => setTimeout(place, 0));
   function paint() {
     if (!cur) return;
     const s = cur.s, k = K(), toys = s.toys || [];

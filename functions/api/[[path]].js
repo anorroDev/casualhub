@@ -587,6 +587,9 @@ const USER_DROP = [
   // «Васян в гостях»: отношения и новости его Васяна и те, где он гость у чужого
   [['vasyan_guests'], 'DELETE FROM vasyan_guests WHERE owner_id = ?1 OR from_id = ?1'],
   [['vasyan_news'], 'DELETE FROM vasyan_news WHERE owner_id = ?1 OR from_id = ?1'],
+  // кошачья дружба: его Васян с Васянами друзей и его походы в гости
+  [['vasyan_pals'], 'DELETE FROM vasyan_pals WHERE a = ?1 OR b = ?1'],
+  [['vasyan_walks'], 'DELETE FROM vasyan_walks WHERE user_id = ?1 OR to_id = ?1'],
   [['gifts'], 'DELETE FROM gifts WHERE to_id = ?1'], // письма лично ему; общие (to_id пустой) остаются
   [['users'], 'DELETE FROM users WHERE id = ?1'],
 ];
