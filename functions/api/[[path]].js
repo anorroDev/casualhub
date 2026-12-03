@@ -24,6 +24,7 @@ import { makeNightRoutes } from '../_lib/game-night.js';
 import { makeCukesRoutes } from '../_lib/game-cukes.js';
 import { makeGamesWeekRoutes } from '../_lib/games-week.js';
 import { makeVasyanVisitRoutes } from '../_lib/vasyan-visit.js';
+import { makeTreeRoutes } from '../_lib/tree.js';
 import { makeGuessRoutes } from '../_lib/guess.js';
 import { makeChronoRoutes, CHRONO_PUBLIC } from '../_lib/game-chrono.js';
 import { makeTgRoutes, tgNotify } from '../_lib/tg.js';
@@ -572,6 +573,11 @@ const USER_DROP = [
   [['king_rooms'], 'DELETE FROM king_rooms WHERE owner_id = ?1'],
   [['tier_votes', 'tier_rooms'], `DELETE FROM tier_votes WHERE user_id = ?1 OR room_id IN (${OWN_TIER})`],
   [['tier_rooms'], 'DELETE FROM tier_rooms WHERE owner_id = ?1'],
+  // «Ёлка» (tree.js) — до журнала магазина и «Почты»: подарки под его ёлкой, которые он не забрал, возвращаются дарителям
+  // (строка журнала дарителя и письмо — один id, by_id у строки — хозяин ёлки); его игрушки и письма с ними уходят с ним
+  [['shop_log', 'gift_box'], "DELETE FROM shop_log WHERE reason = 'tree' AND delta < 0 AND by_id = ?1 AND NOT EXISTS (SELECT 1 FROM gift_box b WHERE b.gift_id = shop_log.id AND b.claimed = 1)"],
+  [['tree_toys'], 'DELETE FROM tree_toys WHERE owner_id = ?1 OR from_id = ?1'],
+  [['gifts'], "DELETE FROM gifts WHERE kind = 'tree' AND by_id = ?1"],
   // уровни, магазин, Telegram, письма, советы и режимы
   ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear',
     'tg_links', 'tg_codes', 'tg_sent', 'mail_prefs', 'mailout_queue', 'recs', 'ann_seen', 'guess_days', 'riddle_tries',
@@ -3570,6 +3576,8 @@ Object.assign(routes, makeGamesWeekRoutes({ json, fail }));
 // «Васян в гостях» (/api/vasyan/…, только со входом): Васян друга в его профиле — погладить и угостить, отношения к гостю,
 // новости хозяину — functions/_lib/vasyan-visit.js, страница — /vasyan-visit.js (профиль), у хозяина — vasyan.js
 Object.assign(routes, makeVasyanVisitRoutes({ json, fail, readBody, burst, adminCandidate, isAdmin }));
+// «Ёлка» в профиле: игрушки, пожелания и подарки друзей к Новому году — functions/_lib/tree.js, страница — /tree.js
+Object.assign(routes, makeTreeRoutes({ json, fail, readBody, burst, adminCandidate, isAdmin }));
 // «Угадай оценку друга» (/api/guess) — functions/_lib/guess.js
 Object.assign(routes, makeGuessRoutes({ json, fail, readBody, burst, lvGive }));
 // уведомления в Telegram (/api/tg…, вебхук /api/tg/hook — в PUBLIC) — functions/_lib/tg.js

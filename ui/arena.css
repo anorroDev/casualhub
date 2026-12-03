@@ -37,7 +37,7 @@ html[data-ui="arena"]:root body :not(.hub, .knob, .lv-pring, .lv-bigring, [class
 }
 
 /* ---------- карточки и окна: тонкая рамка, угловые метки акцентом, без теней ---------- */
-html[data-ui="arena"]:root :is(.card, .sheet-card, .app, .fd, .tile, .fr-card, .stat, .st-card, .fp-card, .wn-card, .howto, .lv-card, .hm-panel, .vv-pop) {
+html[data-ui="arena"]:root :is(.card, .sheet-card, .app, .fd, .tile, .fr-card, .stat, .st-card, .fp-card, .wn-card, .tr-card, .howto, .lv-card, .hm-panel, .vv-pop) {
   border: 1px solid var(--ar-line) !important; background: var(--ar-marks), var(--panel, #1b1d24) !important; box-shadow: none !important;
 }
 html[data-ui="arena"]:root :is(.lv-box, .st-box, .kpi-card, .mcard, .pod, .tl-tile, .tl-go, .lots-list li, .hist-list li, .lv-bi, .lv-ach) {
@@ -137,7 +137,7 @@ html[data-ui="arena"]:root .howto-fab { border: 1px solid var(--ar-line); box-sh
    Появление — прозрачность и сдвиг на несколько пикселей слева, без шторок и перелётов ---------- */
 @media (prefers-reduced-motion: no-preference) {
   /* появление окон, меню и карточек */
-  html[data-ui="arena"]:root :is(.st-card, .fp-card, .wn-card, .lv-card, .sheet-card, .howto) { animation: ar-pop var(--mo-in) var(--mo-ease) backwards; }
+  html[data-ui="arena"]:root :is(.st-card, .fp-card, .wn-card, .tr-card, .lv-card, .sheet-card, .howto) { animation: ar-pop var(--mo-in) var(--mo-ease) backwards; }
   html[data-ui="arena"]:root .hm-panel { animation: ar-pop var(--mo-in) var(--mo-ease) backwards; }
   html[data-ui="arena"]:root .hm-panel > * { animation: ar-in var(--mo-in) var(--mo-ease) backwards; animation-delay: calc(min(var(--i, 0), 8) * 10ms); }
   html[data-ui="arena"]:root :is(.card, .app, .fd, .lv-box, .lv-bi, .tl-tile, .tile, .stat, .lots-list li, .hist-list li, .lv-board > div, .lv-body > *) { animation: ar-in var(--mo-in) var(--mo-ease) backwards; }

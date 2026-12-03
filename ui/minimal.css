@@ -65,7 +65,7 @@ html[data-ui="minimal"] .st-box > :last-child { border-radius: 0 0 15px 15px; }
 html[data-ui="minimal"] .st-box > :only-child { border-radius: 15px; }
 
 /* ---------- окна: крупные радиусы, тонкая рамка, мягкая тень; меню — матовое стекло ---------- */
-html[data-ui="minimal"] :is(.st-card, .fp-card, .howto, .wn-card, .lv-card, .hm-panel, .t-pop, .ban-menu, .hist-menu, .vv-pop) { border-radius: 22px; border-color: var(--v-hair); box-shadow: var(--v-float); }
+html[data-ui="minimal"] :is(.st-card, .fp-card, .howto, .wn-card, .tr-card, .lv-card, .hm-panel, .t-pop, .ban-menu, .hist-menu, .vv-pop) { border-radius: 22px; border-color: var(--v-hair); box-shadow: var(--v-float); }
 html[data-ui="minimal"] .hm-panel { background: color-mix(in srgb, var(--panel) 80%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); }
 html[data-ui="minimal"] :is(.lv-toast, .site-ann, .site-note, .st-toast) { border-radius: 16px; border-color: var(--v-hair); box-shadow: var(--v-float); }
 html[data-ui="minimal"] :is(.lv-ov, .st-sheet, .fp-sheet, .howto-modal, .wn-sheet, .sheet, .tm-sheet, .rv-sheet) { background-color: color-mix(in srgb, #000 26%, transparent) !important; -webkit-backdrop-filter: blur(10px) !important; backdrop-filter: blur(10px) !important; }
@@ -134,7 +134,7 @@ html[data-ui="minimal"] :is(.title, .wordmark) { animation: mi-fade var(--mo-in)
 html[data-ui="minimal"] :is(.card, .app, .tile, .stat, .lv-box, .lv-bi, .lv-ach, .rt, .st-box, .lv-letter, .fd) { animation: mi-in var(--mo-in) var(--v-ease) backwards; }
 html[data-ui="minimal"] .app:nth-child(2) { animation-delay: .03s; }
 html[data-ui="minimal"] .app:nth-child(3) { animation-delay: .06s; }
-html[data-ui="minimal"] :is(.st-card, .fp-card, .howto, .wn-card, .lv-card, .t-pop, .ban-menu, .hist-menu) { animation: mi-pop var(--mo-in) var(--v-ease) both; }
+html[data-ui="minimal"] :is(.st-card, .fp-card, .howto, .wn-card, .tr-card, .lv-card, .t-pop, .ban-menu, .hist-menu) { animation: mi-pop var(--mo-in) var(--v-ease) both; }
 html[data-ui="minimal"] .hm-panel { transform-origin: top right; animation: mi-pop .22s var(--v-ease) both; }
 html[data-ui="minimal"] :is(.lv-toast, .site-ann, .site-note, .st-toast, .lv-ov, .st-sheet, .fp-sheet, .howto-modal, .wn-sheet, .sheet, .tm-sheet, .rv-sheet) { animation: mi-fade .2s var(--v-ease) both; }
 html[data-ui="minimal"] .lv-body > * { animation: mi-in .24s var(--v-ease) backwards; }
@@ -142,7 +142,7 @@ html[data-ui="minimal"] .lv-body > :nth-child(2) { animation-delay: .02s; }
 html[data-ui="minimal"] .lv-body > :nth-child(3) { animation-delay: .04s; }
 html[data-ui="minimal"] .lv-body > :nth-child(n+4) { animation-delay: .06s; }
 @media (prefers-reduced-motion: reduce) {
-  html[data-ui="minimal"] :is(.title, .wordmark, .card, .app, .tile, .stat, .lv-box, .lv-bi, .lv-ach, .rt, .st-box, .lv-letter, .fd, .st-card, .fp-card, .howto, .wn-card, .lv-card, .t-pop, .ban-menu, .hist-menu, .hm-panel, .lv-toast, .site-ann, .site-note, .st-toast, .lv-ov, .st-sheet, .fp-sheet, .howto-modal, .wn-sheet, .sheet, .tm-sheet, .rv-sheet, .lv-body > *) { animation: none; }
+  html[data-ui="minimal"] :is(.title, .wordmark, .card, .app, .tile, .stat, .lv-box, .lv-bi, .lv-ach, .rt, .st-box, .lv-letter, .fd, .st-card, .fp-card, .howto, .wn-card, .tr-card, .lv-card, .t-pop, .ban-menu, .hist-menu, .hm-panel, .lv-toast, .site-ann, .site-note, .st-toast, .lv-ov, .st-sheet, .fp-sheet, .howto-modal, .wn-sheet, .sheet, .tm-sheet, .rv-sheet, .lv-body > *) { animation: none; }
   html[data-ui="minimal"] :is(.pill, .theme-btn, .btn, .chip-btn, .sub-chip, .status-chip, .mini-btn, .tpl-btn, .user-pill, .opt, .st-btn, .fp-btn, .lv-btn, .howto-ok, .cm-send, .wg-btn, .mp-btn, .rx-btns button, .fx-mute, .fx-skip, .lots-opt, .crop-ratios button, .recs-tabs button, .lv-tabs button, .lv-pick button, .chip):active { transform: none; }
 }
 

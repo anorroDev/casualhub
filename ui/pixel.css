@@ -34,7 +34,7 @@ html[data-ui="pixel"]:root .mnav::before { box-shadow: 2px 2px 0 var(--px-sh); }
 html[data-ui="pixel"]:root :is(.card, .app, .fd, .kpi-card, .mcard, .tl-go, .tl-tile, .stat, .pod, .tile, .fr-card, .lots-list li, .hist-list li, .lv-box, .st-box, .site-ann) {
   border-width: 2px; border-style: solid; border-color: var(--px-line); box-shadow: var(--px-shadow);
 }
-html[data-ui="pixel"]:root :is(.sheet-card, .st-card, .fp-card, .wn-card, .howto, .lv-card, .hm-panel, .vv-pop) {
+html[data-ui="pixel"]:root :is(.sheet-card, .st-card, .fp-card, .wn-card, .tr-card, .howto, .lv-card, .hm-panel, .vv-pop) {
   border: 2px solid var(--px-line) !important; box-shadow: var(--px-shadow-lg) !important;
 }
 html[data-ui="pixel"]:root .st-box > * + * { border-top-width: 2px; }
@@ -121,7 +121,7 @@ html[data-ui="pixel"]:root .lv-hero .n { font-weight: 700; }
    Появление — прозрачность и сдвиг на несколько пикселей; ступенек нет (они остаются у пиксельных спрайтов) ---------- */
 @media (prefers-reduced-motion: no-preference) {
   /* окна и меню */
-  html[data-ui="pixel"]:root :is(.st-card, .fp-card, .wn-card, .lv-card, .sheet-card, .howto) { animation: px-pop var(--mo-in) var(--mo-ease) backwards; }
+  html[data-ui="pixel"]:root :is(.st-card, .fp-card, .wn-card, .tr-card, .lv-card, .sheet-card, .howto) { animation: px-pop var(--mo-in) var(--mo-ease) backwards; }
   html[data-ui="pixel"]:root .hm-panel { animation: px-drop var(--mo-in) var(--mo-ease) backwards; }
   html[data-ui="pixel"]:root .hm-panel > * { animation: px-step var(--mo-in) var(--mo-ease) backwards; animation-delay: calc(min(var(--i, 0), 8) * 12ms); }
   /* карточки страницы и строки списков при появлении */

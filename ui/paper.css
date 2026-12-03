@@ -54,7 +54,7 @@ html[data-ui="paper"] :is(.fd, .rt, .pv-row, .pv-tier b):hover, html[data-ui="pa
 html[data-ui="paper"] .st-box > :is(:first-child, :last-child, :only-child) { border-radius: 0; }
 
 /* ---------- окна: в рамке, сверху двойная линейка; подложка — светлая, как лист поверх газеты ---------- */
-html[data-ui="paper"] :is(.st-card, .fp-card, .howto, .wn-card, .lv-card, .hm-panel, .t-pop, .ban-menu, .hist-menu, .vv-pop) { border-radius: 4px; border: 1px solid var(--v-frame); border-top: 3px double var(--v-rule); }
+html[data-ui="paper"] :is(.st-card, .fp-card, .howto, .wn-card, .tr-card, .lv-card, .hm-panel, .t-pop, .ban-menu, .hist-menu, .vv-pop) { border-radius: 4px; border: 1px solid var(--v-frame); border-top: 3px double var(--v-rule); }
 html[data-ui="paper"] :is(.lv-toast, .site-ann, .site-note, .st-toast) { border-radius: 3px; border: 1px solid var(--v-frame); }
 html[data-ui="paper"] :is(.lv-ov, .st-sheet, .fp-sheet, .howto-modal, .wn-sheet, .sheet, .tm-sheet, .rv-sheet) { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; background-color: color-mix(in srgb, var(--bg) 70%, transparent) !important; }
 html[data-ui="paper"] :is(.st-nav, .wn-head, .lv-tabs) { border-color: var(--v-rule); }
@@ -118,14 +118,14 @@ html[data-ui="paper"] .wordmark .ch { animation: pa-ink var(--mo-in) var(--v-eas
 html[data-ui="paper"] :is(.card, .app, .tile, .stat, .lv-box, .lv-bi, .lv-ach, .rt, .st-box, .lv-letter) { animation: pa-ink var(--mo-in) var(--v-ease) backwards; }
 html[data-ui="paper"] .app:nth-child(2) { animation-delay: .03s; }
 html[data-ui="paper"] .app:nth-child(3) { animation-delay: .06s; }
-html[data-ui="paper"] :is(.st-card, .fp-card, .howto, .wn-card, .lv-card, .hm-panel, .t-pop, .ban-menu, .hist-menu) { animation: pa-ink var(--mo-in) var(--v-ease) both; }
+html[data-ui="paper"] :is(.st-card, .fp-card, .howto, .wn-card, .tr-card, .lv-card, .hm-panel, .t-pop, .ban-menu, .hist-menu) { animation: pa-ink var(--mo-in) var(--v-ease) both; }
 html[data-ui="paper"] :is(.lv-toast, .site-ann, .site-note, .st-toast) { animation: pa-fade .22s var(--v-ease) both; }
 html[data-ui="paper"] .lv-body > * { animation: pa-ink .24s var(--v-ease) backwards; }
 html[data-ui="paper"] .lv-body > :nth-child(2) { animation-delay: .02s; }
 html[data-ui="paper"] .lv-body > :nth-child(3) { animation-delay: .04s; }
 html[data-ui="paper"] .lv-body > :nth-child(n+4) { animation-delay: .06s; }
 @media (prefers-reduced-motion: reduce) {
-  html[data-ui="paper"] :is(.title, .wordmark, .wordmark .ch, .card, .app, .tile, .stat, .lv-box, .lv-bi, .lv-ach, .rt, .st-box, .lv-letter, .st-card, .fp-card, .howto, .wn-card, .lv-card, .hm-panel, .t-pop, .ban-menu, .hist-menu, .lv-toast, .site-ann, .site-note, .st-toast, .lv-body > *) { animation: none; }
+  html[data-ui="paper"] :is(.title, .wordmark, .wordmark .ch, .card, .app, .tile, .stat, .lv-box, .lv-bi, .lv-ach, .rt, .st-box, .lv-letter, .st-card, .fp-card, .howto, .wn-card, .tr-card, .lv-card, .hm-panel, .t-pop, .ban-menu, .hist-menu, .lv-toast, .site-ann, .site-note, .st-toast, .lv-body > *) { animation: none; }
   html[data-ui="paper"] :is(.pill, .theme-btn, .btn, .chip-btn, .sub-chip, .status-chip, .mini-btn, .tpl-btn, .user-pill, .opt, .st-btn, .fp-btn, .lv-btn, .howto-ok, .cm-send, .wg-btn, .mp-btn, .rx-btns button, .fx-mute, .fx-skip, .lots-opt, .crop-ratios button, .recs-tabs button, .lv-tabs button, .lv-pick button, .chip):active { transform: none; }
 }
 

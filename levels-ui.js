@@ -1251,10 +1251,11 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
       const d = await api('/levels/mail');
       VIEWS.mailIds = d.items.filter((g) => !g.read).map((g) => g.id);
       const when = (t) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+      // письмо с ёлки (tree.js): текст — пожелание друга, его не переводим
       const rows = d.items.map((g) => `<div class="lv-letter${!g.read || ((g.xp || g.kind === 'vasyan') && !g.claimed) ? ' new' : ''}"><div class="top"><b>${esc(g.title)}</b><small>${when(g.at)}</small></div>
-        ${g.body ? `<p>${esc(g.body)}</p>` : ''}
+        ${g.body ? `<p${g.kind === 'tree' ? ' translate="no"' : ''}>${esc(g.body)}</p>` : ''}
         ${g.kind === 'vasyan' ? `<div class="act"><span class="lv-vy" aria-hidden="true"></span>${g.claimed ? '<span class="lv-muted">Васян уже у тебя — гуляет внизу экрана</span>' : `<button type="button" class="lv-btn" data-claim="${esc(g.id)}">Забрать котика</button>`}</div>` : ''}
-        ${g.xp ? `<div class="act"><span class="gift">+${g.xp} ${g.kind === 'roflans' ? plural(g.xp, 'рофлан', 'рофлана', 'рофланов') : 'опыта'}</span>${g.claimed ? '<span class="lv-muted">Забрано</span>' : `<button type="button" class="lv-btn" data-claim="${esc(g.id)}">Забрать</button>`}${g.until && !g.claimed ? `<span class="lv-muted">до ${when(g.until)}</span>` : ''}</div>` : ''}</div>`).join('');
+        ${g.xp ? `<div class="act"><span class="gift">+${g.xp} ${g.kind === 'roflans' || g.kind === 'tree' ? plural(g.xp, 'рофлан', 'рофлана', 'рофланов') : 'опыта'}</span>${g.claimed ? '<span class="lv-muted">Забрано</span>' : `<button type="button" class="lv-btn" data-claim="${esc(g.id)}">Забрать</button>`}${g.until && !g.claimed ? `<span class="lv-muted">до ${when(g.until)}</span>` : ''}</div>` : ''}</div>`).join('');
       return `${d.advent ? adventBox(d.advent) : ''}<p class="lv-muted">Сюда приходят подарки от администрации и письма о новых уровнях.</p><div class="lv-mail">${rows || '<p class="lv-muted">Писем пока нет.</p>'}</div><p class="lv-err" id="lvMailMsg" role="status"></p>`;
     },
     async ach() {
@@ -1620,6 +1621,7 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
       <div class="lv-adv-cal">${head}<i class="pad"></i>${days}</div>
       <div class="lv-adv-row">${a.today ? `<span class="lv-muted">Подарок за сегодня забран. Завтра — новый.</span>` : `<button type="button" class="lv-btn" data-advent>Забрать подарок дня · ${RF(gift)}</button>`}</div>
       <div class="lv-adv-row"><span class="lv-adv-ava lv-frame-frame8" aria-hidden="true"></span><p class="lv-muted"><span>Забрано дней: ${n} из ${a.gifts.length}.</span> <span>${a.frame ? 'Рамка «Новый год» — твоя: она в «Оформлении».' : `За ${a.frameAt} — рамка «Новый год», осталось ${left}.`}</span> <span>Пропущенный день не вернуть: подарок забирают только в свой день.</span></p></div>
+      <p class="lv-muted">А ещё у каждого в профиле стоит ёлка: повесь друзьям игрушки с пожеланиями и положи подарки — всё откроется в новогоднюю ночь.</p>
       <p class="lv-adv-msg" id="lvAdvMsg" role="status"></p></div>`;
   }
 

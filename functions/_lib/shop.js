@@ -264,9 +264,10 @@ export async function shopState(env, uid, now = Date.now()) {
   const [lv, ach, log, own, gift, worn, gone, given, mail] = await env.DB.batch([
     env.DB.prepare('SELECT xp, level, freezes, freeze_week, tz FROM user_level WHERE user_id = ?').bind(uid),
     env.DB.prepare('SELECT code, tier FROM achievements WHERE user_id = ?').bind(uid),
-    // подарки — всё, что пришло не покупкой (от админа, награды за топ недели и другие): с ними «Как заработать» сходится с балансом
-    env.DB.prepare("SELECT COALESCE(SUM(delta), 0) AS sum, COALESCE(SUM(CASE WHEN reason = 'buy' THEN -delta ELSE 0 END), 0) AS spent, "
-      + "COALESCE(SUM(CASE WHEN reason = 'buy' THEN 0 ELSE delta END), 0) AS gifts FROM shop_log WHERE user_id = ?").bind(uid),
+    // подарки — всё, что пришло не покупкой (от админа, награды за топ недели, с ёлки и другие): с ними «Как заработать» сходится
+    // с балансом. Подарок другу под ёлку (reason 'tree', минус) — трата, как покупка (tree.js)
+    env.DB.prepare("SELECT COALESCE(SUM(delta), 0) AS sum, COALESCE(SUM(CASE WHEN reason = 'buy' OR (reason = 'tree' AND delta < 0) THEN -delta ELSE 0 END), 0) AS spent, "
+      + "COALESCE(SUM(CASE WHEN reason = 'buy' OR (reason = 'tree' AND delta < 0) THEN 0 ELSE delta END), 0) AS gifts FROM shop_log WHERE user_id = ?").bind(uid),
     env.DB.prepare('SELECT item FROM shop_owned WHERE user_id = ?').bind(uid),
     vasyanClaim(env, uid),
     env.DB.prepare('SELECT slot, item FROM shop_wear WHERE user_id = ?').bind(uid),

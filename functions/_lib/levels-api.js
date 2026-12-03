@@ -76,10 +76,11 @@ export async function levelsVisible(env, me, h) {
 }
 export const tzOf = (request) => cleanTz(request && request.cf && request.cf.timezone);
 
-// письма человеку: всем (to_id пустой) и лично ему, кроме просроченных; новые сверху
+// письма человеку: всем (to_id пустой) и лично ему, кроме просроченных и тех, чьё время ещё не настало (письма с ёлки
+// пишутся заранее, со временем «Новый год» — tree.js); новые сверху
 const MAIL_SQL = `SELECT g.id, g.kind, g.title, g.body, g.xp, g.at, g.until, COALESCE(b.read, 0) AS read, COALESCE(b.claimed, 0) AS claimed
   FROM gifts g LEFT JOIN gift_box b ON b.gift_id = g.id AND b.user_id = ?1
-  WHERE (g.to_id IS NULL OR g.to_id = ?1) AND (g.until IS NULL OR g.until > ?2) AND g.kind != 'news' ORDER BY g.at DESC LIMIT 60`;
+  WHERE (g.to_id IS NULL OR g.to_id = ?1) AND (g.until IS NULL OR g.until > ?2) AND g.at <= ?2 AND g.kind != 'news' ORDER BY g.at DESC LIMIT 60`;
 // «Почта» — только для наград и подарков: новости (kind 'news', копии рассылок до 12 ноября) в ней не показываются,
 // их место — «Что нового». Строки в gifts остаются, но ни в списке, ни в счётчике непрочитанных их нет
 // «Первая десятка»: первые 10 аккаунтов сайта (по дате регистрации) получают достижение и личное письмо
@@ -227,17 +228,18 @@ export function makeLevelsRoutes(h) {
       await ensureLevels(env);
       const { id } = await h.readBody(request);
       const now = Date.now();
-      const g = await env.DB.prepare('SELECT id, kind, xp, to_id, until FROM gifts WHERE id = ?').bind(String(id || '')).first();
-      if (!g || (g.to_id && g.to_id !== me.id) || (g.until && g.until <= now)) return fail(404, 'Такого подарка нет или он уже истёк.');
-      if (g.kind === 'roflans') { // награда за топ недели: рофланы в журнал магазина, один раз
+      const g = await env.DB.prepare('SELECT id, kind, xp, to_id, at, until FROM gifts WHERE id = ?').bind(String(id || '')).first();
+      // письмо, чьё время не настало (подарок с ёлки до Нового года), забрать нельзя — его ещё нет
+      if (!g || (g.to_id && g.to_id !== me.id) || (g.until && g.until <= now) || +g.at > now) return fail(404, 'Такого подарка нет или он уже истёк.');
+      if (g.kind === 'roflans' || g.kind === 'tree') { // награда за топ недели или подарок с ёлки: рофланы в журнал магазина, один раз
         if (!(+g.xp > 0)) return fail(400, 'В этом письме нечего забирать.');
         await ensureShop(env);
         // «забрано» и рофланы — одной пачкой (в D1 это одна транзакция): сбой между ними не оставит забранное письмо без
         // рофланов. У строки журнала свой id на письмо и человека, поэтому повтор ничего не удвоит
         const [w] = await env.DB.batch([
           env.DB.prepare('INSERT INTO gift_box (gift_id, user_id, read, claimed, at) VALUES (?1, ?2, 1, 1, ?3) ON CONFLICT(gift_id, user_id) DO UPDATE SET claimed = 1, read = 1 WHERE claimed = 0').bind(g.id, me.id, now),
-          env.DB.prepare("INSERT OR IGNORE INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) VALUES (?, ?, NULL, ?, 'top', ?, NULL, ?)")
-            .bind('gift:' + g.id + ':' + me.id, me.id, +g.xp, String(g.title || '').slice(0, 120), now),
+          env.DB.prepare('INSERT OR IGNORE INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) VALUES (?, ?, NULL, ?, ?, ?, NULL, ?)')
+            .bind('gift:' + g.id + ':' + me.id, me.id, +g.xp, g.kind === 'tree' ? 'tree' : 'top', String(g.title || '').slice(0, 120), now),
         ]);
         if (!(w.meta && w.meta.changes)) return fail(409, 'Этот подарок уже забран.');
         return json({ ok: true, gained: 0, roflans: +g.xp, unread: await mailUnread(env, me.id) });

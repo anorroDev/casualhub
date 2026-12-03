@@ -45,7 +45,7 @@ html.unslop .site-note { animation: note-in-u var(--mo-in) var(--mo-ease); box-s
 html.unslop .site-note i { color: var(--ink-2); }
 @keyframes note-in-u { from { opacity: 0; transform: translate(-50%, -6px); } }
 /* whatsnew.js */
-html.unslop .wn-card { animation: u-pop var(--mo-in) var(--mo-ease); }
+html.unslop :is(.wn-card, .tr-card) { animation: u-pop var(--mo-in) var(--mo-ease); }
 /* levels-ui.js: окно «Прогресс» и его разделы */
 html.unslop .lv-card { animation: u-pop var(--mo-in) var(--mo-ease) both; }
 html.unslop .lv-body > * { animation-name: u-in; animation-duration: var(--mo-in); animation-timing-function: var(--mo-ease); }
@@ -63,7 +63,7 @@ html.unslop .rx-btns button[aria-pressed="true"] { animation: u-tap .2s var(--mo
   html.unslop[data-ui] .rx-btns button:hover .rx-e { transform: translateY(-2px) scale(1.08); }
 }
 @media (prefers-reduced-motion: reduce) {
-  html.unslop :is(.howto, .howto li, .hm-panel, .hm-panel > *, .fp-card, .site-ann, .site-note, .wn-card, .lv-card, .lv-body > *, .cm-item, #friendBoard .entry, .rx-btns button) { animation: none !important; }
+  html.unslop :is(.howto, .howto li, .hm-panel, .hm-panel > *, .fp-card, .site-ann, .site-note, .wn-card, .tr-card, .lv-card, .lv-body > *, .cm-item, #friendBoard .entry, .rx-btns button) { animation: none !important; }
 }
 html.unslop .rx-title { letter-spacing: normal; text-transform: none; }
 html.unslop .fol-it { transition: border-color .15s, transform .2s cubic-bezier(.22, 1, .36, 1); }
