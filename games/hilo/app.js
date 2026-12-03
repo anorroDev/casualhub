@@ -76,18 +76,20 @@
   }
   // кнопки ответа — под второй карточкой (на телефоне — во всю ширину), а не в ней: так баллы обеих карточек на одной высоте
   const acts = (off) => `<span class="hl-acts"><button type="button" class="btn primary" data-pick="higher"${off ? ' disabled' : ''}>${UP}<span>Выше</span></button><button type="button" class="btn ghost" data-pick="lower"${off ? ' disabled' : ''}>${DOWN}<span>Ниже</span></button></span>`;
+  // «Во весь экран» (/games/full.js): кнопка — в верхней строке доски (и в «Как играть»), разворачивается весь блок игры (#view)
+  const fsBtn = () => (window.CasualFull ? window.CasualFull.html('btn ghost hl-fs') : '');
   function top() {
     const sec = Math.round((S.ms || 15000) / 1000);
     return `<div class="hl-top"><div class="hl-streak"><span class="label">Серия</span><b id="hlStreak">${S.streak}</b></div>
       ${CD ? `<span class="hl-lvl" title="Сложность">${esc(dname(S.runDiff))}</span>` : ''}
-      <div class="hl-time${S.phase === 'over' ? ' off' : ''}" id="hlTime"><span class="vh">Осталось секунд</span><b id="hlSec" role="timer">${sec}</b><span class="hl-meter" aria-hidden="true"><i id="hlMeter"></i></span></div></div>`;
+      <div class="hl-time${S.phase === 'over' ? ' off' : ''}" id="hlTime"><span class="vh">Осталось секунд</span><b id="hlSec" role="timer">${sec}</b><span class="hl-meter" aria-hidden="true"><i id="hlMeter"></i></span></div>${fsBtn()}</div>`;
   }
   function intro() {
     const i = S.info || {};
     const movies = (i.srcs || []).includes('IMDb');
     const off = S.phase === 'loading';
     return `<div class="hl-intro">
-      <h2>Как играть</h2>
+      <div class="hl-ihead"><h2>Как играть</h2>${fsBtn()}</div>
       <ol class="hl-rules">
         <li>У первой карточки балл открыт. Угадай, у второй он выше или ниже.</li>
         <li>Угадал — вторая становится первой и приходит новая. Ошибся — игра окончена.</li>
@@ -263,7 +265,9 @@
     removeEventListener('pagehide', onHide);
     clearInterval(S.poll);
   }
-  function stop() { S.live = false; stopTimer(); disarm(); clearTimeout(S.wait); }
+  // музыка (sound.js) — пока идёт игра; уход со страницы здесь и так проигрыш
+  const bgm = (on) => { if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(on); };
+  function stop() { S.live = false; stopTimer(); disarm(); clearTimeout(S.wait); bgm(false); }
   // итог с сервера (после ответа, «ушёл», «время вышло»)
   function finish(over, run) {
     if (run && S.run !== run) return;
@@ -307,6 +311,7 @@
     renderBoard('start');
     snd('tap');
     arm();
+    bgm(true);
     // пока шёл запрос, ушёл с вкладки или переключил окно — игра не начинается
     if (document.visibilityState === 'hidden' || !focused()) { leave(false); return; }
     tick();
@@ -426,6 +431,8 @@
     setTimeout(() => document.documentElement.classList.remove('intro'), 1400);
   })();
 
+  // во весь экран — доска и рекорды (#view); паузы у игры нет: срок хода идёт на сервере
+  if (window.CasualFull) window.CasualFull.mount({ stage: document.getElementById('view') || board.parentElement });
   renderBoard();
   renderSide();
   loadInfo();

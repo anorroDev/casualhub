@@ -305,6 +305,9 @@ button, label, summary, input, a { touch-action: manipulation; }
 /* перед игрой: правила и «Начать» */
 .hl-intro { display: grid; gap: 18px; max-width: 640px; margin: 0 auto; }
 .hl-intro h2 { font-family: var(--font-display); font-weight: 800; font-size: clamp(30px, 5vw, 40px); line-height: .95; }
+/* «Во весь экран» (/games/full.js) — справа от «Как играть» и в строке серии и времени */
+.hl-ihead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hl-fs { flex: none; width: 36px; height: 36px; padding: 0; border-radius: 9px; }
 .hl-rules { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; counter-reset: r; }
 .hl-rules li { position: relative; padding-left: 34px; font-size: 14.5px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; counter-increment: r; }
 .hl-rules li::before { content: counter(r); position: absolute; left: 0; top: -1px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font: 800 14px/1 var(--font-display); }
@@ -430,8 +433,12 @@ button, label, summary, input, a { touch-action: manipulation; }
 }
 @media (max-width: 360px) { .hl-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hl-stat b { font-size: 28px; } }
 /* большие экраны: шире страница и карточки */
+@media (min-width: 1360px) { .page { max-width: 1360px; } .hl-pair, .hl-top, .hl-intro, .hl-over, .hl-keys { max-width: 720px; } }
 @media (min-width: 1600px) { .page { max-width: 1480px; } .hl { grid-template-columns: minmax(0, 1fr) 360px; } .hl-pair, .hl-top, .hl-intro, .hl-over, .hl-keys { max-width: 760px; } }
 @media (min-width: 2200px) { .page { max-width: 1900px; } .title { font-size: 104px; } .hl-pair, .hl-top, .hl-intro, .hl-over, .hl-keys { max-width: 900px; } body { font-size: 16px; } }
+/* во весь экран (/games/full.js): доска и рекорды по центру экрана, пара карточек шире (обложки и так по высоте экрана) */
+main.hl.cf-on { align-content: start; align-content: safe center; }
+@media (min-width: 980px) { .cf-on :is(.hl-pair, .hl-top, .hl-intro, .hl-over, .hl-keys) { max-width: 900px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
@@ -493,6 +500,7 @@ html.unslop .hl-rules li::before { border-radius: 6px; }
 </div>
 
 <script src="/themes.js"></script>
+<script src="/games/full.js"></script>
 <script src="/games/sound.js"></script>
 <script src="/games/diff.js"></script>
 <script src="/games/hilo/app.js"></script>

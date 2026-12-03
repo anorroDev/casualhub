@@ -17,7 +17,7 @@
   const R = window.CasualCatchRules, DF = window.CasualDiff;
   const $ = (id) => document.getElementById(id);
   const cv = $('cgCanvas'), frame = $('cgFrame'), box = $('cgBox'), over = $('cgOver');
-  if (!cv || !R || !DF) return;
+  if (!cv || !R || !DF || !window.CasualPix) return;
   const ctx = cv.getContext('2d');
   const esc = U.esc || ((s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const read = U.read || ((k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } });
@@ -280,6 +280,8 @@
     }
   }
   const snd = (n, p) => { if (window.CasualSound) window.CasualSound.play(n, p); }; // звуки — /games/sound.js
+  // музыка — пока идёт игра: пауза, итог и уход со страницы её глушат (sound.js)
+  const bgm = (on) => { if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(on); };
   function eat(it) {
     const p = R.POINTS[it.k];
     g.score += p; g.caught++;
@@ -446,33 +448,10 @@
   }
 
   // ---------- поле на экране ----------
-  // целое число точек экрана на пиксель мира: не шире карточки и не выше ~70 % окна (под шапкой счёта и подсказкой)
-  let kNow = 0;
-  function fit() {
-    const dpr = devicePixelRatio || 1;
-    const cw = box.clientWidth || 320;
-    const maxH = Math.max(150, Math.min(innerHeight * 0.7, innerHeight - 150));
-    const k = Math.max(1, Math.min(Math.floor(cw * dpr / W + 1e-6), Math.floor(maxH * dpr / H + 1e-6)));
-    if (k !== kNow) { kNow = k; cv.width = W * k; cv.height = H * k; }
-    frame.style.aspectRatio = 'auto';
-    frame.style.width = W * k / dpr + 'px';
-    frame.style.height = H * k / dpr + 'px';
-    draw();
-  }
-  // по таймеру, а не по кадру: в фоновой вкладке кадров нет, а размер должен встать сразу
-  let fitT = 0;
-  const fitSoon = () => { clearTimeout(fitT); fitT = setTimeout(fit, 40); };
-  if (window.ResizeObserver) new ResizeObserver(fitSoon).observe(box);
-  addEventListener('resize', fitSoon);
-  // экран сменился (окно перетащили на другой монитор) — другая плотность точек. При размере сайта не 100 % devicePixelRatio
-  // подменён (util.js, sizeShim: умножен на размер), а @media смотрит на настоящую плотность — запрос строится по ней,
-  // иначе он не совпадал бы никогда и смену монитора поле не замечало
-  (function watchDpr() {
-    const z = (U.size && U.size.get ? U.size.get() : 100) / 100 || 1;
-    const mq = matchMedia(`(resolution: ${(devicePixelRatio || 1) / z}dppx)`);
-    const f = () => { fitSoon(); if (mq.removeEventListener) mq.removeEventListener('change', f); watchDpr(); };
-    onMq(mq, f);
-  })();
+  // целое число точек экрана на пиксель мира: не шире карточки и не выше места, которое остаётся полю в окне (во весь экран —
+  // в экране). Подгонка — общая для игр (CasualPix.fitter в /games/pix.js): по таймеру, а не по кадру (в фоновой вкладке
+  // кадров нет), со сменой экрана (другая плотность точек) и полноэкранного режима
+  const fit = window.CasualPix.fitter(box, frame, cv, W, H, 0.7, () => draw());
 
   // ---------- над полем: счёт, рекорд, жизни ----------
   const scoreEl = $('cgScore'), bestEl = $('cgBest'), bestBox = $('cgBestBox'), newEl = $('cgNew'), livesEl = $('cgLives'), pauseBtn = $('cgPause');
@@ -577,6 +556,7 @@
     // номер забега — сразу, не дожидаясь ответа: счёт уйдёт с ним в конце (и только от того же входа — runTok)
     g.runTok = who();
     g.runP = g.runTok ? api('POST', '/games/catch/start', { diff: g.runDiff }).catch((e) => ({ error: e.message })) : null;
+    bgm(true);
     const r = frame.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
     runLoop(60);
@@ -588,6 +568,7 @@
     frame.classList.remove('playing');
     halt();
     draw();
+    bgm(false);
     pauseIcon(true);
     overlay(`<p class="cg-o-title">Пауза</p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="resume">Продолжить</button><button type="button" class="btn ghost" data-act="restart">Заново</button></div>`, 60);
@@ -598,6 +579,7 @@
     over.hidden = true;
     frame.classList.add('playing');
     pauseIcon(false);
+    bgm(true);
     runLoop(60);
   }
   function end() {
@@ -612,6 +594,7 @@
     // на сервер — очки без множителя (он проверит их потолком своей сложности и умножит сам), на экран — с ним
     const raw = g.score, score = shown(), ms = Math.round(g.t * 1000);
     const rec = best > 0 && score > best;
+    bgm(false);
     snd(rec ? 'win' : 'lose');
     if (!token()) { guestBest = Math.max(guestBest, score); best = guestBest; }
     showOver(score, ms, rec);
@@ -722,7 +705,10 @@
   pauseBtn.addEventListener('click', () => { if (g.state === 'play') pause(); else resume(); });
   // нажали мышью мимо поля (шапка, меню, ссылка) — пауза (палец мимо поля — нет: промахнуться им легко); вкладку спрятали
   // или окно потеряло фокус — тоже пауза
-  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target)) pause(); }, true);
+  // «Во весь экран» (/games/full.js): кнопка — перед паузой; выход из полноэкранного режима — пауза, как уход со страницы
+  if (window.CasualFull) window.CasualFull.mount({ stage, before: pauseBtn, cls: 'btn ghost small cg-pause', onExit: () => pause() });
+  const fullBtn = (el) => !!(el && el.closest && el.closest('[data-full]'));
+  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !fullBtn(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { keys.l = keys.r = false; pause(); });
   // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза

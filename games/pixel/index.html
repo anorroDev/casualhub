@@ -284,6 +284,9 @@ html::after {
 .px-stage { display: grid; gap: 16px; }
 .px-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
 .px-res { font-size: 13.5px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* «Во весь экран» (/games/full.js) — справа в строке над картинкой */
+.px-head .px-res { margin-left: auto; }
+.px-head .cf-btn { width: 36px; padding: 0; }
 .px-frame { position: relative; display: grid; place-items: center; min-height: 180px; }
 /* холст по месту: не шире карточки и не выше ~60% окна (с поправкой на размер интерфейса), пропорции — как у обложки */
 .px-cv {
@@ -376,8 +379,16 @@ html::after {
 @media (max-width: 560px) { .px-cv { max-width: calc(min(52 * var(--dvh, 1vh), 480px) * var(--ar, .6667)); } }
 @media (max-width: 400px) { .px-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .px-q { font-size: 32px; } .px-cells li { font-size: 19px; border-radius: 7px; } }
 /* Большие экраны: шире страница и крупнее картинка */
-@media (min-width: 1600px) { .page { max-width: 1280px; } .px-cv { max-width: calc(min(64 * var(--dvh, 1vh), 680px) * var(--ar, .6667)); } }
+@media (min-width: 1360px) { .page { max-width: 1260px; } .px-cv { max-width: calc(min(64 * var(--dvh, 1vh), 640px) * var(--ar, .6667)); } }
+@media (min-width: 1600px) { .page { max-width: 1360px; } .px-cv { max-width: calc(min(66 * var(--dvh, 1vh), 760px) * var(--ar, .6667)); } }
 @media (min-width: 2200px) { .page { max-width: 1600px; } .title { font-size: 104px; } .px-cv { max-width: calc(min(66 * var(--dvh, 1vh), 900px) * var(--ar, .6667)); } body { font-size: 16px; } }
+
+/* Во весь экран (/games/full.js): картинка и ответ по центру экрана, картинка — во всю высоту под строкой над ней и клетками
+   попыток; на узком экране — одно под другим, как на странице, с прокруткой */
+main.px.cf-on { align-content: start; align-content: safe center; }
+@media (min-width: 900px) { main.px.cf-on { grid-template-columns: minmax(0, 1.05fr) minmax(320px, .8fr); max-width: none; } }
+.cf-on .px-cv { max-width: calc(min(100 * var(--dvh, 1vh) - 210px, 1200px) * var(--ar, .6667)); }
+@media (max-width: 560px) { .cf-on .px-cv { max-width: calc(min(100 * var(--dvh, 1vh) - 190px, 900px) * var(--ar, .6667)); } }
 
 /* Движение: заголовок по буквам, карточки въезжают при загрузке; клетка-попытка отмечается мягко */
 :root { --spring: cubic-bezier(.34, 1.56, .64, 1); --out: cubic-bezier(.2, .8, .2, 1); --lift: 0 1px 0 color-mix(in srgb, #fff 5%, transparent) inset, 0 26px 52px -32px rgba(0, 0, 0, .55); }
@@ -487,6 +498,7 @@ html[data-ui="pixel"] .px-cv { border-radius: 0; }
 </div>
 
 <script src="/themes.js"></script>
+<script src="/games/full.js"></script>
 <script src="/games/sound.js"></script>
 <script src="/games/diff.js"></script>
 <script src="/games/pixel/app.js"></script>

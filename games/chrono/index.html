@@ -270,6 +270,11 @@ html.intro .masthead-right { animation: drop-in .25s var(--out) backwards; }
 .cr-empty .btn { margin-top: 12px; }
 .cr-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .cr-date { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* «Во весь экран» (/games/full.js) — справа в строке над карточками */
+.cr-top .cr-date { margin-left: auto; }
+.cr-top .cf-btn { width: 36px; padding: 0; }
+/* узкий экран: кнопка — в первой строке справа, дата — второй строкой */
+@media (max-width: 420px) { .cr-top .cf-btn { order: 2; margin-left: auto; } .cr-top .cr-date { order: 3; flex-basis: 100%; margin-left: 0; } }
 .cr-rule { margin-top: 8px; font-size: 14px; color: var(--ink-2); text-wrap: pretty; }
 /* края шкалы: «Раньше» над первой карточкой, «Позже» под последней */
 .cr-edge { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
@@ -381,7 +386,12 @@ html.cr-dragging, html.cr-dragging * { cursor: grabbing !important; }
 }
 /* пальцем: стрелки и ручка крупнее */
 @media (pointer: coarse) { .cr-move button { width: 38px; height: 34px; } .cr-grip { width: 34px; height: 60px; } }
-@media (min-width: 1600px) { .page { max-width: 1400px; } }
+/* шире страница — крупнее карточки: обложка и название */
+@media (min-width: 1360px) { .page { max-width: 1300px; } .cr-item { min-height: 80px; } .cr-art { width: 48px; } .cr-name { font-size: 16px; } }
+@media (min-width: 1600px) { .page { max-width: 1440px; } .cr-art { width: 52px; } }
+/* во весь экран (/games/full.js): доска и правила по центру экрана, не шире страницы; не влезли — прокрутка с начала */
+main.cr.cf-on { display: grid; align-content: start; align-content: safe center; }
+main.cr.cf-on > .cr-grid { width: min(100%, 1440px); margin: 0 auto; }
 @media (min-width: 2200px) { .page { max-width: 1800px; } .title { font-size: 104px; } body { font-size: 16px; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -458,6 +468,7 @@ html[data-ui="arena"]:root .cr-type { text-transform: uppercase; letter-spacing:
 </div>
 
 <script src="/themes.js"></script>
+<script src="/games/full.js"></script>
 <script src="/games/sound.js"></script>
 <script src="/games/diff.js"></script>
 <script src="/games/chrono/app.js"></script>

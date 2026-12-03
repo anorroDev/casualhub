@@ -71,6 +71,10 @@
   // ---------- звук (Web Audio, синтез) ----------
   const A = { ctx: null, master: null, noise: null, drone: null };
   const soundOn = () => !(window.CasualSound && window.CasualSound.on && !window.CasualSound.on());
+  // громкость звуков (ползунок «Звуки» в sound.js): 0–100 %, слышимость — квадратом, как у остальных звуков игр
+  const sfxK = () => { const CS = window.CasualSound, v = CS && CS.vol ? +CS.vol().sfx : 100; return Number.isFinite(v) ? Math.max(0, Math.min(1, v / 100)) ** 2 : 1; };
+  // музыка (тревожный эмбиент из sound.js) — пока идёт ночь
+  const bgm = (on) => { if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(on); };
   function audioStart() {
     if (A.ctx || !soundOn()) return;
     try {
@@ -78,7 +82,7 @@
       A.ctx = new AC();
       const comp = A.ctx.createDynamicsCompressor();
       comp.threshold.value = -14; comp.ratio.value = 8;
-      A.master = A.ctx.createGain(); A.master.gain.value = 0.75;
+      A.master = A.ctx.createGain(); A.master.gain.value = 0.75 * sfxK();
       A.master.connect(comp).connect(A.ctx.destination);
       const len = A.ctx.sampleRate * 2, buf = A.ctx.createBuffer(1, len, A.ctx.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -97,11 +101,11 @@
     const c = A.ctx;
     if (c) setTimeout(() => { if (A.ctx === c && g.state !== 'play' && g.state !== 'caught') c.suspend().catch(() => {}); }, 1500);
   }
-  // кнопка «Звук» посреди ночи: выключили — тишина (и гул тоже), включили — звук появляется
+  // кнопка «Звук» и ползунок «Звуки» посреди ночи: выключили — тишина (и гул тоже), включили — звук появляется
   function audioSync() {
-    const on = soundOn();
+    const on = soundOn() && sfxK() > 0;
     if (on && !A.ctx && g.state === 'play') audioStart();
-    if (A.master) A.master.gain.value = on ? 0.75 : 0;
+    if (A.master) { const v = on ? 0.75 * sfxK() : 0; if (Math.abs(A.master.gain.value - v) > 1e-4) A.master.gain.value = v; }
   }
   const now = () => A.ctx.currentTime;
   function out(node, pan) { if (pan != null && A.ctx.createStereoPanner) { const p = A.ctx.createStereoPanner(); p.pan.value = clamp(pan, -1, 1); node.connect(p).connect(A.master); } else node.connect(A.master); }
@@ -555,6 +559,7 @@
     const r = frame.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
     say('Тихо. Темно. Где-то лежит корм');
+    bgm(true);
     loop.run(60);
   }
   function pause() {
@@ -565,6 +570,7 @@
     frame.classList.remove('playing');
     touchEl.hidden = true; // кнопки для пальца лежат поверх окна паузы и закрывали бы «Продолжить»
     if (A.ctx) A.ctx.suspend().catch(() => {});
+    bgm(false);
     pauseIcon(true);
     loop.run(20); // под окном паузы картинка стоит — 60 раз в секунду её перерисовывать незачем
     overlay(`<p class="cg-o-title">Пауза</p><div class="cg-o-acts"><button type="button" class="btn primary" data-act="resume">Продолжить</button></div>`, 60);
@@ -576,6 +582,7 @@
     frame.classList.add('playing');
     touchEl.hidden = false;
     if (A.ctx) A.ctx.resume().catch(() => {});
+    bgm(true);
     pauseIcon(false);
     loop.run(60);
   }
@@ -584,6 +591,7 @@
     frame.classList.remove('playing');
     pauseBtn.disabled = true;
     touchEl.hidden = true;
+    bgm(false);
     SFX.scream(soft || calm);
     finish(false);
   }
@@ -592,6 +600,7 @@
     frame.classList.remove('playing');
     pauseBtn.disabled = true;
     touchEl.hidden = true;
+    bgm(false);
     SFX.dawn();
     finish(true);
     showOver();
@@ -729,7 +738,10 @@
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; pause(); });
   // нажали мышью мимо поля (шапка, меню, друзья) или фокус ушёл из игры (Tab к шапке; окно, открытое с клавиатуры, поставило
   // фокус себе) — тоже пауза: иначе ночь шла под окном, и WASD в нём водили Васяна
-  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target)) pause(); }, true);
+  // «Во весь экран» (/games/full.js): кнопка — перед паузой; выход из полноэкранного режима — пауза, как уход со страницы
+  if (window.CasualFull) window.CasualFull.mount({ stage, before: pauseBtn, cls: 'btn ghost small cg-pause', onExit: () => pause() });
+  const fullBtn = (el) => !!(el && el.closest && el.closest('[data-full]'));
+  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !fullBtn(e.target)) pause(); }, true);
   document.addEventListener('focusin', (e) => { if (g.state === 'play' && !here(e.target)) pause(); });
 
   // ---------- запуск ----------

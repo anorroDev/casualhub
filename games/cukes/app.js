@@ -22,6 +22,8 @@
   let calm = motion.matches;
   if (motion.addEventListener) motion.addEventListener('change', (e) => { calm = e.matches; });
   const snd = (n, p) => { if (window.CasualSound) window.CasualSound.play(n, p); };
+  // музыка — пока идёт игра: пауза, итог и уход со страницы её глушат (sound.js)
+  const bgm = (on) => { if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(on); };
   const W = 180, H = 120, LINE = 100, CX = 84, CY = 104;
   const buf = document.createElement('canvas');
   buf.width = W; buf.height = H;
@@ -379,6 +381,7 @@
     pauseIcon(false);
     g.runTok = who();
     g.runP = g.runTok ? X.api('POST', '/games/cukes/start', { diff: g.runDiff }).catch((e) => ({ error: e.message })) : null;
+    bgm(true);
     const r = frame.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
     loop.run(60);
@@ -390,6 +393,7 @@
     keys.l = keys.r = keys.fire = false; ptr = null;
     frame.classList.remove('playing');
     loop.halt(); draw();
+    bgm(false);
     pauseIcon(true);
     overlay(`<p class="cg-o-title">Пауза</p><div class="cg-o-acts"><button type="button" class="btn primary" data-act="resume">Продолжить</button></div>`, 60);
   }
@@ -399,6 +403,7 @@
     over.hidden = true;
     frame.classList.add('playing');
     pauseIcon(false);
+    bgm(true);
     loop.run(60);
   }
   function end() {
@@ -413,6 +418,7 @@
     diffUI(); // сложность снова можно выбрать — для следующей игры
     // на сервер — очки без множителя (он проверит их потолком своей сложности и умножит сам), на экран — с ним
     const raw = g.score, score = shown(), ms = Math.round(g.t * 1000), rec = best > 0 && score > best;
+    bgm(false);
     snd(rec ? 'win' : 'lose');
     if (!X.token()) { guestBest = Math.max(guestBest, score); best = guestBest; }
     showOver(score, ms, rec);
@@ -517,7 +523,10 @@
   cv.addEventListener('pointercancel', pEnd);
   cv.addEventListener('contextmenu', (e) => { if (g.state === 'play') e.preventDefault(); });
   pauseBtn.addEventListener('click', () => { if (g.state === 'play') pause(); else resume(); });
-  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target)) pause(); }, true);
+  // «Во весь экран» (/games/full.js): кнопка — перед паузой; выход из полноэкранного режима — пауза, как уход со страницы
+  if (window.CasualFull) window.CasualFull.mount({ stage, before: pauseBtn, cls: 'btn ghost small cg-pause', onExit: () => pause() });
+  const fullBtn = (el) => !!(el && el.closest && el.closest('[data-full]'));
+  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !fullBtn(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { keys.l = keys.r = keys.fire = spaceHeld = spaceOver = false; pause(); });
   // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза

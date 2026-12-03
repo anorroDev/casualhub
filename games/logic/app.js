@@ -439,19 +439,29 @@
   // ---------- рисунок ----------
   const fitBoard = () => {
     if (!g.p) return;
-    const W = g.p.w * T, H = g.p.h * T, dpr = devicePixelRatio || 1, cw = box.clientWidth || 320;
-    const maxH = Math.max(160, Math.min(innerHeight * 0.62, innerHeight - 180));
-    const k = Math.max(1, Math.min(Math.floor(cw * dpr / W + 1e-6), Math.floor(maxH * dpr / H + 1e-6)));
+    // размер поля — общий расчёт игр (CasualPix.place): не шире карточки и не выше места, которое остаётся полю в окне
+    // под вкладками и над запасом вещей (во весь экран — в экране)
+    const W = g.p.w * T, H = g.p.h * T;
+    const { k, w, h } = X.place(frame, W, H, box.clientWidth || 320, 0.62);
     cv.width = W * k; cv.height = H * k;
     frame.style.aspectRatio = 'auto';
-    frame.style.width = W * k / dpr + 'px';
-    frame.style.height = H * k / dpr + 'px';
+    frame.style.width = w + 'px';
+    frame.style.height = h + 'px';
     draw();
   };
   let fitT = 0;
   const fit = () => { clearTimeout(fitT); fitT = setTimeout(fitBoard, 30); fitBoard(); };
   if (window.ResizeObserver) new ResizeObserver(() => { clearTimeout(fitT); fitT = setTimeout(fitBoard, 40); }).observe(box);
   addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitBoard, 40); });
+  // во весь экран и обратно (/games/full.js): кнопка — в строке вкладок; паузы у головоломки нет — выход просто сворачивает
+  document.addEventListener('casualhub:full', fit);
+  const lgStage = frame.closest('.cg-stage') || frame;
+  if (window.CasualFull) window.CasualFull.mount({ stage: lgStage, into: lgStage.querySelector('.lg-top'), cls: 'btn ghost small cg-pause' });
+  // музыка (sound.js) — с первого действия в игре (вещь, вкладка, «Пустить Васяна»); паузы у головоломки нет, а вкладку
+  // в фоне sound.js глушит сам
+  const music = (e) => { if (window.CasualSound && window.CasualSound.bgm && lgStage.contains(e.target)) window.CasualSound.bgm(true); };
+  document.addEventListener('pointerdown', music);
+  document.addEventListener('keydown', music);
   let clock = 0;
   const put = (s, cx, cy) => b.drawImage(s.cv, Math.round(cx - s.cx), Math.round(cy - s.cy));
   function drawTile(t, x, y, i, sunk) {

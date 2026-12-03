@@ -377,8 +377,9 @@ svg { flex: none; }
 @media (pointer: coarse) { .btn.small { height: 40px; } }
 /* iPhone увеличивает страницу, если у поля шрифт меньше 16px */
 @supports (-webkit-touch-callout: none) { input, textarea, select { font-size: max(16px, 1em) !important; } }
-/* Большие экраны: шире страница, поле растёт само (app.js) */
-@media (min-width: 1600px) { .page { max-width: 1480px; } .cg-layout { grid-template-columns: minmax(0, 1fr) 340px; } }
+/* Большие экраны: шире страница — поле растёт само, по ширине карточки и высоте окна (/games/pix.js, /games/full.js) */
+@media (min-width: 1360px) { .page { max-width: 1640px; } }
+@media (min-width: 1600px) { .page { max-width: 1720px; } .cg-layout { grid-template-columns: minmax(0, 1fr) 340px; } }
 @media (min-width: 2200px) { .page { max-width: 1900px; } .title { font-size: 104px; } }
 @media (min-width: 3000px) { .page { max-width: 2480px; } .title { font-size: 128px; } body { font-size: 17px; } }
 </style>
@@ -487,6 +488,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
 <script src="/themes.js"></script>
 <script src="/games/pix.js"></script>
 <script src="/games/night/maps.js"></script>
+<script src="/games/full.js"></script>
 <script src="/games/sound.js"></script>
 <script src="/games/diff.js"></script>
 <script src="/games/night/app.js"></script>

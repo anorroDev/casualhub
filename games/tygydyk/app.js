@@ -25,6 +25,8 @@
   let calm = motion.matches;
   if (motion.addEventListener) motion.addEventListener('change', (e) => { calm = e.matches; });
   const snd = (n, p) => { if (window.CasualSound) window.CasualSound.play(n, p); };
+  // музыка — пока идёт забег: пауза, итог и уход со страницы её глушат (sound.js)
+  const bgm = (on) => { if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(on); };
   const KEY = 'casualhub.tygydyk.v1';
   const pref = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } })();
   const W = R.W, H = R.H, J = R.JUMP, PX = R.CLIMB.px;
@@ -64,11 +66,28 @@
     const key = o.coat + '|' + o.outfit;
     if (S && key === look) return;
     look = key;
-    const cat = {};
-    for (const n of ['jump', 'walkA', 'sit', 'scared', 'hang', 'hangB']) { const p = X.outlined(V.pixels(n, o)); cat[n] = [X.toCanvas(p), X.toCanvas(X.mirror(p))]; }
-    if (S) { S.cat = cat; return; }
+    const cat = {}, ring = {};
+    for (const n of ['jump', 'walkA', 'sit', 'scared', 'hang', 'hangB']) {
+      const p = X.outlined(V.pixels(n, o));
+      cat[n] = [X.toCanvas(p), X.toCanvas(X.mirror(p))];
+      // щит-коробка: обводка по силуэту в два цвета (мерцает между ними), на пиксель шире котика с каждой стороны
+      ring[n] = SHIELD.map((c) => { const r = halo(p, c); return [X.toCanvas(r), X.toCanvas(X.mirror(r))]; });
+    }
+    if (S) { S.cat = cat; S.ring = ring; return; }
     const one = (p) => X.toCanvas(X.outlined(p));
-    S = { cat, kibble: one(V.pixels('kibble')), fish: one(V.pixels('fish')), cuke: one(grid('cuke')), drone: one(grid('drone')), box: one(grid('box')), cloud: one(grid('cloud')), drop: one(grid('drop')) };
+    S = { cat, ring, kibble: one(V.pixels('kibble')), fish: one(V.pixels('fish')), cuke: one(grid('cuke')), drone: one(grid('drone')), box: one(grid('box')), cloud: one(grid('cloud')), drop: one(grid('drop')) };
+  }
+  // щит: яркий голубой и светлый голубой — заметно и на светлой теме (рядом тёмный контур котика), и ночью
+  const SHIELD = ['#1FD1F9', '#B6F3FF'];
+  // контур в пиксель вокруг спрайта: пустые клетки, у которых сосед (и по диагонали — без дыр на углах) — котик
+  function halo(p, c) {
+    const w = p.w + 2, h = p.h + 2, at = (x, y) => !!(p.px[y] && p.px[y][x]);
+    const px = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => {
+      if (at(x - 1, y - 1)) return null;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (at(x - 1 + dx, y - 1 + dy)) return c;
+      return null;
+    }));
+    return { w, h, px };
   }
   // иконка для разметки (легенда, коробка над полем)
   const svgOf = (n, k = 2) => X.toSvg(X.outlined(n === 'kibble' || n === 'fish' ? window.CasualVasyan.pixels(n) : grid(n)), k);
@@ -336,13 +355,14 @@
       for (const f of g.foes) { if (f.gone) continue; const s = S[f.k === 'drone' ? 'drone' : 'cuke']; put(s, f.x, sy(f.yy) + (f.k === 'cuke' ? 0 : 0)); }
       for (const c of g.clouds) { const shake = c.st === 'warn' && !calm ? (Math.floor(c.t / 0.06) % 2 ? 1 : -1) : 0; put(S.cloud, c.x + shake, 12); }
       for (const d of g.drops) put(S.drop, d.x, sy(d.y));
-      // Васян; тыгыдык — полосы скорости, коробка — рамкой вокруг
-      const s = S.cat[catFrame()][cat.face < 0 ? 1 : 0];
+      // Васян; тыгыдык — полосы скорости, коробка — голубой контур по силуэту (мерцает; при «меньше движения» — ровный)
+      const fr = catFrame(), side = cat.face < 0 ? 1 : 0;
+      const s = S.cat[fr][side];
       const cx = Math.round(cat.x - s.cx), cy = sy(cat.y) - s.y1 - 1;
       if (g.rocket > 0 && !calm) { b.fillStyle = X.rgb(C.accent, 0.6); for (let i = 0; i < 5; i++) { const lx = Math.round(cat.x - 6 + i * 3), ly = sy(cat.y) + 2 + ((i * 5 + Math.floor(g.t * 30)) % 8); b.fillRect(lx, ly, 1, 4); } }
       if (g.wet > 0 && !calm && Math.floor(g.t * 6) % 2) { b.fillStyle = '#4FA3F7'; b.fillRect(Math.round(cat.x) + 3, sy(cat.y) - 2, 1, 1); }
+      if (g.shield && S.ring) b.drawImage(S.ring[fr][calm ? 0 : Math.floor(g.t * 7) % 2][side].cv, cx - 1, cy - 1);
       b.drawImage(s.cv, cx, cy);
-      if (g.shield) { b.strokeStyle = 'rgba(168,105,58,.85)'; b.lineWidth = 1; b.strokeRect(cx - 1.5, cy - 1.5, s.w + 3, s.h + 3); }
       for (const p of g.fx) { b.fillStyle = p.c; b.fillRect(Math.round(p.x), sy(p.y), 1, 1); }
     }
     ctx.imageSmoothingEnabled = false;
@@ -447,6 +467,7 @@
     hudZoom();
     g.runTok = X.token();
     g.runP = g.runTok ? X.api('POST', '/games/tygydyk/start', { mode: g.mode, diff: g.runDiff }).catch((e) => ({ error: e.message })) : null;
+    bgm(true);
     const r = frame.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
     loop.run(60);
@@ -457,6 +478,7 @@
     keys.l = keys.r = false; ptr = null;
     frame.classList.remove('playing');
     loop.halt(); draw();
+    bgm(false);
     pauseIcon(true); hudZoom();
     overlay(`<p class="cg-o-title">Пауза</p><div class="cg-o-acts"><button type="button" class="btn primary" data-act="resume">Продолжить</button></div>`, 60);
   }
@@ -466,6 +488,7 @@
     over.hidden = true;
     frame.classList.add('playing');
     pauseIcon(false); hudZoom();
+    bgm(true);
     loop.run(60);
   }
   function end() {
@@ -478,6 +501,7 @@
     pauseIcon(false); hudZoom();
     // «Казуальный» — тренировка: ни «Нового рекорда», ни рекорда гостя
     const score = meters(), ms = Math.round(g.t * 1000), rec = rated() && best > 0 && score > best;
+    bgm(false);
     snd(rec ? 'win' : 'lose');
     if (!X.token() && rated()) { guestBest = Math.max(guestBest, score); best = guestBest; }
     showOver(score, ms, rec);
@@ -578,7 +602,10 @@
   cv.addEventListener('contextmenu', (e) => { if (g.state === 'play') e.preventDefault(); });
   zoomBtn.addEventListener('click', () => zoomUp());
   pauseBtn.addEventListener('click', () => { if (g.state === 'play') pause(); else resume(); });
-  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !zoomBtn.contains(e.target)) pause(); }, true);
+  // «Во весь экран» (/games/full.js): кнопка — перед паузой; выход из полноэкранного режима — пауза, как уход со страницы
+  if (window.CasualFull) window.CasualFull.mount({ stage, before: pauseBtn, cls: 'btn ghost small cg-pause', onExit: () => pause() });
+  const fullBtn = (el) => !!(el && el.closest && el.closest('[data-full]'));
+  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !zoomBtn.contains(e.target) && !fullBtn(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { keys.l = keys.r = false; pause(); });
   // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза

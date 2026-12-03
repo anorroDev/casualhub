@@ -1,12 +1,35 @@
-/* Казуал Хаб: звуки мини-игр (/games/<игра>/). Синтез в браузере (Web Audio), без звуковых файлов — пиксельные
-   «бипы» в тон играм. CasualSound.play(имя, высота) — из скриптов игр: tap (кнопка, ход), skip, good (верно), coin
-   (поймал еду; высота — по ценности), bad (мимо, удар), tick (последние секунды хода), lose (проиграл), win (победа,
-   рекорд). Кнопка «Звук» — под описанием игры; выключенный звук помнится в casualhub.sound.v1 ('0') на всех играх.
-   В фоновой вкладке тишина; звук начинается только после первого нажатия на странице (так требуют браузеры). */
+/* Казуал Хаб: звук и музыка мини-игр (/games/<игра>/). Всё — синтез в браузере (Web Audio), без звуковых файлов.
+   CasualSound:
+   - play(имя, высота) — короткие пиксельные «бипы» в тон играм: tap (кнопка, ход), skip, good (верно), coin (поймал еду;
+     высота — по ценности), bad (мимо, удар), tick (последние секунды хода), lose (проиграл), win (победа, рекорд);
+   - bgm(true | false) — фоновая музыка: true, пока идёт игра, false — пауза, итог, конец. Трек — по адресу страницы
+     (/games/<id>/ → TRACKS[id], на другой странице — общий hub): у каждой игры своя короткая зацикленная мелодия (мелодия и
+     бас, у бодрых — барабаны; каждый второй круг мелодия бывает октавой ниже, каждый четвёртый — отдыхает), в «Не-Васяне» —
+     не мелодия, а тихий тревожный гул (amb). Затихает и нарастает плавно (~0,5 с); в фоновой вкладке молчит, вернулись —
+     играет дальше, если игра всё ещё просит; после тишины дольше 15 с — с начала круга;
+   - on() / set(вкл) — общий выключатель всего звука (кнопка «Звук»; выключен — casualhub.sound.v1 = '0', на всех играх);
+   - vol() → { music, sfx } (0–100) и setVol('music' | 'sfx', n) — громкость: ползунки «Музыка» и «Звуки» рядом с кнопкой,
+     casualhub.volume.v1 — JSON { music, sfx } (у значения по умолчанию — музыка 60, звуки 100 — ключа нет). На слух —
+     квадрат доли (ползунок ощущается ровно); 0 — тишина: звуков нет вовсе, музыка не играет. Двигают ползунок музыки —
+     она звучит ещё пару секунд, даже если игра стоит: слышно, что выбрал.
+   Кнопка и ползунки — под описанием игры (.masthead .lede). Звук начинается только после первого нажатия или клавиши на
+   странице (так требуют браузеры): до него bgm(true) только запоминается, и музыка начнётся с первым жестом. Выключатель
+   и громкость, сменённые в другой вкладке, действуют и здесь (storage). Музыку ставит планировщик с запасом: ноты — на
+   ~0,25 с вперёд по часам звука, таймер идёт, только пока она звучит; узлы нот отключаются, как только нота кончилась. */
 (() => {
-  const KEY = 'casualhub.sound.v1';
+  const KEY = 'casualhub.sound.v1', VKEY = 'casualhub.volume.v1';
+  const DEF = { music: 60, sfx: 100 };
   let on = true;
   try { on = localStorage.getItem(KEY) !== '0'; } catch (e) {}
+  const pct100 = (x, d) => (typeof x === 'number' && isFinite(x) ? Math.max(0, Math.min(100, Math.round(x))) : d);
+  function readVol() {
+    let v = null;
+    try { v = JSON.parse(localStorage.getItem(VKEY) || 'null'); } catch (e) {}
+    return { music: pct100(v && v.music, DEF.music), sfx: pct100(v && v.sfx, DEF.sfx) };
+  }
+  let vol = readVol();
+  const level = (v) => (v / 100) * (v / 100);
+
   // ноты подряд: [частота, длительность в секундах, форма волны, громкость]
   const SND = {
     tap: [[880, 0.04, 'square', 0.025]],
@@ -18,15 +41,43 @@
     lose: [[392, 0.13, 'triangle', 0.08], [330, 0.13, 'triangle', 0.08], [247, 0.32, 'triangle', 0.08]],
     win: [[523, 0.09, 'square', 0.035], [659, 0.09, 'square', 0.035], [784, 0.09, 'square', 0.035], [1047, 0.26, 'square', 0.04]],
   };
-  let ctx = null;
-  function play(name, pitch = 1) {
-    const notes = SND[name];
-    if (!on || !notes || document.hidden) return;
+
+  // ---------- контекст и общие узлы громкости: звуки и музыка ----------
+  let ctx = null, dead = false, sfxBus = null, musBus = null;
+  function ensure() {
+    if (ctx) return true;
+    if (dead) return false;
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!ctx) ctx = new AC();
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (!AC) { dead = true; return false; }
+      ctx = new AC();
+      sfxBus = ctx.createGain(); sfxBus.gain.value = level(vol.sfx); sfxBus.connect(ctx.destination);
+      musBus = ctx.createGain(); musBus.gain.value = level(vol.music); musBus.connect(ctx.destination);
+      return true;
+    } catch (e) { ctx = null; dead = true; return false; }
+  }
+  const wake = () => { if (ctx && ctx.state !== 'running') { try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } };
+  function gains() {
+    if (!ctx) return;
+    try { const t = ctx.currentTime; sfxBus.gain.setTargetAtTime(level(vol.sfx), t, 0.015); musBus.gain.setTargetAtTime(level(vol.music), t, 0.03); } catch (e) {}
+  }
+  // узлы отыгравшей ноты — прочь из графа
+  const drop = (...ns) => () => { for (const n of ns) { try { n.disconnect(); } catch (e) {} } };
+  // снять расписание параметра, оставив его там, где он сейчас (затухание повернули назад)
+  function hold(p, t) {
+    try {
+      if (p.cancelAndHoldAtTime) { p.cancelAndHoldAtTime(t); return; }
+      const v = p.value;
+      p.cancelScheduledValues(t);
+      p.setValueAtTime(v, t);
+    } catch (e) {}
+  }
+
+  function play(name, pitch = 1) {
+    const notes = SND[name];
+    if (!on || !notes || !vol.sfx || document.hidden || !ensure()) return;
+    try {
+      wake();
       let t = ctx.currentTime + 0.01;
       for (const [f, d, type, v] of notes) {
         const o = ctx.createOscillator(), g = ctx.createGain();
@@ -36,7 +87,9 @@
         g.gain.setValueAtTime(0.0001, t);
         g.gain.exponentialRampToValueAtTime(v, t + 0.008);
         g.gain.exponentialRampToValueAtTime(0.0001, t + d);
-        o.connect(g).connect(ctx.destination);
+        o.connect(g);
+        g.connect(sfxBus);
+        o.onended = drop(o, g);
         o.start(t);
         o.stop(t + d + 0.02);
         t += d * 0.9;
@@ -44,36 +97,368 @@
     } catch (e) {}
   }
 
-  // ---------- кнопка «Звук» под описанием игры ----------
+  // ---------- музыка: треки ----------
+  // Трек: bpm, div — шагов на долю (2 — восьмые), voices — голоса (первый — мелодия): w — форма волны (p25, p12 — пиксельный
+  // «пульс» с узкой долей, как у старых приставок), v — громкость пика (до ползунка), gate — какую часть длины нота звучит,
+  // sus и dec — уровень и скорость спада после атаки; s — такты: «C5» — нота, «-» тянет прошлую, «.» — пауза. drums — такт
+  // ударных: k — бочка, s — малый, h — хэт, t — тиканье. alt — на сколько полутонов сдвинуть мелодию каждый второй круг,
+  // rest — каждый rest-й круг мелодия отдыхает. Музыка тише звуков игры: пики 0,02–0,07, да ещё ползунок (60 % — 0,36).
+  const TRACKS = {
+    // «Васян ловит еду» — весёлая: до мажор, арпеджио вверх и сбег вниз
+    catch: { bpm: 136, div: 2, drums: 'khshkhsh', alt: -12, rest: 4, voices: [
+      { w: 'p25', v: 0.042, gate: 0.78, sus: 0.55, dec: 0.08, s: ['C5 E5 G5 E5 C6 . G5 .', 'A4 C5 E5 C5 A5 . E5 .', 'F4 A4 C5 A4 F5 . A5 .', 'G5 F5 E5 D5 C5 . B4 .'] },
+      { w: 'triangle', v: 0.07, gate: 0.6, sus: 0.8, dec: 0.15, s: ['C3 . G2 . C3 . G2 .', 'A2 . E2 . A2 . E2 .', 'F2 . C3 . F2 . C3 .', 'G2 . D3 . G2 . B2 .'] },
+    ] },
+    // «Тыгыдык» — прыгучая: фа мажор, бас скачет через октаву, мелодия — прыжками
+    tygydyk: { bpm: 150, div: 2, drums: 'k.skk.s.', rest: 4, voices: [
+      { w: 'p25', v: 0.04, gate: 0.6, sus: 0.45, dec: 0.07, s: ['F5 . A5 C6 . A5 F5 .', 'D5 . F5 A5 . F5 D5 .', 'D5 . F5 Bb5 . A5 G5 F5', 'E5 . G5 C6 . Bb5 G5 E5'] },
+      { w: 'triangle', v: 0.07, gate: 0.45, sus: 0.7, dec: 0.1, s: ['F2 F3 F2 F3 F2 F3 F2 F3', 'D2 D3 D2 D3 D2 D3 D2 D3', 'Bb1 Bb2 Bb1 Bb2 Bb1 Bb2 Bb1 Bb2', 'C2 C3 C2 C3 C2 C3 C2 C3'] },
+    ] },
+    // «Васян Арена» — бодрая и быстрая: ля минор, гонящий бас, ми мажор в конце круга
+    arena: { bpm: 164, div: 2, drums: 'khshkksh', rest: 4, voices: [
+      { w: 'square', v: 0.032, gate: 0.85, sus: 0.6, dec: 0.09, s: ['A4 . C5 . E5 . A5 G5', 'F5 . E5 . C5 . A4 .', 'G4 . B4 . D5 . G5 F5', 'E5 . G#5 . B5 . G#5 E5'] },
+      { w: 'p25', v: 0.034, gate: 0.55, sus: 0.6, dec: 0.08, s: ['A2 A2 A3 A2 A2 A2 A3 A2', 'F2 F2 F3 F2 F2 F2 F3 F2', 'G2 G2 G3 G2 G2 G2 G3 G2', 'E2 E2 E3 E2 E2 E2 G#2 B2'] },
+    ] },
+    // «Огуречная оборона» — бодрая, маршем: ре минор, до, си-бемоль, ля
+    cukes: { bpm: 152, div: 2, drums: 'k.s.kks.', alt: -12, voices: [
+      { w: 'p12', v: 0.04, gate: 0.7, sus: 0.5, dec: 0.08, s: ['A4 A4 D5 . A4 A4 F5 .', 'G4 G4 C5 . G4 G4 E5 .', 'F4 F4 Bb4 . D5 . F5 .', 'E5 . A4 . C#5 . E5 .'] },
+      { w: 'triangle', v: 0.07, gate: 0.5, sus: 0.75, dec: 0.12, s: ['D3 . D3 D3 A2 . D3 .', 'C3 . C3 C3 G2 . C3 .', 'Bb2 . Bb2 Bb2 F2 . Bb2 .', 'A2 . A2 A2 E2 . C#3 .'] },
+    ] },
+    // «Выше или ниже» — с лёгким напряжением: ровный пульс баса, бас спускается по полутонам, мелодия «спрашивает»
+    hilo: { bpm: 120, div: 2, drums: 'h.hhh.hh', voices: [
+      { w: 'p12', v: 0.038, gate: 0.72, sus: 0.5, dec: 0.1, s: ['E5 . . F5 E5 . . .', 'C5 . . D5 C5 . B4 .', 'A4 . . C5 F5 . E5 .', 'D5 . . E5 G#4 . B4 .'] },
+      { w: 'p25', v: 0.028, gate: 0.4, sus: 0.6, dec: 0.06, s: ['A2 A2 A2 A2 A2 A2 A2 A2', 'A2 A2 A2 A2 G#2 G#2 G#2 G#2', 'F2 F2 F2 F2 F2 F2 F2 F2', 'E2 E2 E2 E2 E2 E2 E2 E2'] },
+    ] },
+    // «Логика Васяна» — спокойная: соль мажор, протяжная мелодия над тихим арпеджио, без барабанов
+    logic: { bpm: 92, div: 2, voices: [
+      { w: 'triangle', v: 0.055, gate: 0.95, sus: 0.7, dec: 0.25, s: ['D5 - - - B4 - - -', 'E5 - D5 - B4 - - -', 'C5 - E5 - G5 - - -', 'F#5 - E5 - D5 - - -'] },
+      { w: 'p25', v: 0.02, gate: 0.6, sus: 0.4, dec: 0.08, s: ['G4 B4 D5 B4 G4 B4 D5 B4', 'E4 G4 B4 G4 E4 G4 B4 G4', 'C4 E4 G4 E4 C4 E4 G4 E4', 'D4 F#4 A4 F#4 D4 F#4 A4 F#4'] },
+      { w: 'triangle', v: 0.05, gate: 0.9, sus: 0.8, dec: 0.3, s: ['G2 - - - D3 - - -', 'E2 - - - B2 - - -', 'C3 - - - G2 - - -', 'D3 - - - A2 - - -'] },
+    ] },
+    // «Хронология» — спокойная, с тиканьем часов: ре мажор, бас спускается
+    chrono: { bpm: 100, div: 2, drums: 't.t.t.t.', alt: -12, voices: [
+      { w: 'p12', v: 0.036, gate: 0.5, sus: 0.4, dec: 0.07, s: ['A5 . F#5 . D5 . F#5 .', 'E5 . C#5 . A4 . C#5 .', 'D5 . B4 . F#4 . B4 .', 'G4 . B4 . D5 . C#5 .'] },
+      { w: 'triangle', v: 0.06, gate: 0.92, sus: 0.8, dec: 0.3, s: ['D3 - - - A2 - - -', 'C#3 - - - A2 - - -', 'B2 - - - F#2 - - -', 'G2 - - - A2 - - -'] },
+    ] },
+    // «Угадай по пикселям» — спокойная, загадочная: ми минор, колокольчики над тянущимся басом
+    pixel: { bpm: 88, div: 2, drums: '..h...h.', alt: -12, voices: [
+      { w: 'triangle', v: 0.055, gate: 0.95, sus: 0, dec: 0.22, s: ['B5 . G5 . E5 . . .', 'C6 . G5 . E5 . . .', 'B5 . G5 . D5 . . .', 'A5 . F#5 . D5 . F#5 .'] },
+      { w: 'p25', v: 0.02, gate: 0.97, sus: 0.7, dec: 0.3, s: ['E3 - - - B2 - - -', 'C3 - - - G2 - - -', 'G2 - - - D3 - - -', 'D3 - - - A2 - - -'] },
+    ] },
+    // «Не-Васян» — не мелодия: гул и редкие тихие ноты не в лад (amb, ниже)
+    night: { amb: true },
+    // другие страницы — общий трек
+    hub: { bpm: 120, div: 2, drums: 'khshkhsh', voices: [
+      { w: 'p25', v: 0.04, gate: 0.75, sus: 0.55, dec: 0.08, s: ['E5 . G5 . C6 . G5 .', 'D5 . G5 . B5 . G5 .', 'C5 . E5 . A5 . E5 .', 'C5 . F5 . A5 . G5 .'] },
+      { w: 'triangle', v: 0.07, gate: 0.6, sus: 0.8, dec: 0.15, s: ['C3 . G2 . C3 . G2 .', 'G2 . D3 . G2 . D3 .', 'A2 . E3 . A2 . E3 .', 'F2 . C3 . F2 . C3 .'] },
+    ] },
+  };
+  const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const midi = (s) => { const m = /^([A-G])([#b]?)(\d)$/.exec(s); return m ? 12 * (+m[3] + 1) + SEMI[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) : null; };
+  const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  // такты → ноты по шагам: at[шаг] = [{ голос, нота, длина в шагах }]
+  function compile(T) {
+    const voices = T.voices.map((v) => {
+      const toks = v.s.join(' ').trim().split(/\s+/), ev = [];
+      toks.forEach((t, i) => {
+        const last = ev[ev.length - 1];
+        if (t === '-') { if (last && last.at + last.len === i) last.len++; return; }
+        const m = t === '.' ? null : midi(t);
+        if (m != null) ev.push({ at: i, m, len: 1 });
+      });
+      return { ...v, n: toks.length, ev };
+    });
+    const n = Math.max(...voices.map((v) => v.n));
+    const at = Array.from({ length: n }, () => []);
+    voices.forEach((v, vi) => v.ev.forEach((e) => at[e.at].push({ vi, m: e.m, len: e.len })));
+    const drums = T.drums ? Array.from({ length: n }, (_, i) => T.drums[i % T.drums.length]) : null;
+    return { ...T, voices, n, at, per: T.div * 4, drums };
+  }
+  const ID = (/\/games\/([a-z]+)\//.exec(location.pathname) || [])[1];
+  let TR = null;
+  const track = () => TR || (TR = TRACKS[ID] && TRACKS[ID].amb ? TRACKS[ID] : compile(TRACKS[ID] || TRACKS.hub));
+
+  // ---------- музыка: голоса ----------
+  // пиксельный «пульс»: прямоугольник с долей 1/4 или 1/8 (ряд Фурье), без него — обычный квадрат
+  const pulse = {};
+  function shape(o, w) {
+    if (w !== 'p25' && w !== 'p12') { o.type = w; return; }
+    if (!(w in pulse)) {
+      try {
+        const d = w === 'p25' ? 0.25 : 0.125, N = 32, re = new Float32Array(N), im = new Float32Array(N);
+        for (let k = 1; k < N; k++) re[k] = Math.sin(k * Math.PI * d) / k;
+        pulse[w] = ctx.createPeriodicWave(re, im);
+      } catch (e) { pulse[w] = null; }
+    }
+    if (pulse[w]) o.setPeriodicWave(pulse[w]); else o.type = 'square';
+  }
+  function tone(dst, t, f, dur, V, acc) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    shape(o, V.w);
+    o.frequency.setValueAtTime(f, t);
+    const pk = V.v * acc, off = t + Math.max(0.03, dur * V.gate);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(pk, t + 0.006);
+    g.gain.setTargetAtTime(pk * V.sus, t + 0.006, V.dec);
+    g.gain.setTargetAtTime(0, off, 0.03);
+    o.connect(g);
+    g.connect(dst);
+    o.onended = drop(o, g);
+    o.start(t);
+    o.stop(off + 0.25);
+  }
+  let noiseBuf = null;
+  function noise() {
+    if (!noiseBuf) {
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    return noiseBuf;
+  }
+  // ударные: k — бочка (синус вниз), t — тиканье, s — малый и h — хэт (шум через фильтр)
+  function hit(dst, t, k, acc) {
+    const g = ctx.createGain();
+    let src, f = null, pk, dec;
+    if (k === 'k' || k === 't') {
+      src = ctx.createOscillator();
+      src.type = 'sine';
+      if (k === 'k') { src.frequency.setValueAtTime(150, t); src.frequency.exponentialRampToValueAtTime(45, t + 0.1); pk = 0.08; dec = 0.12; }
+      else { src.frequency.setValueAtTime(1900, t); pk = 0.022; dec = 0.03; }
+    } else {
+      src = ctx.createBufferSource();
+      src.buffer = noise();
+      f = ctx.createBiquadFilter();
+      if (k === 's') { f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 0.8; pk = 0.05; dec = 0.1; }
+      else { f.type = 'highpass'; f.frequency.value = 7000; pk = 0.018; dec = 0.035; }
+    }
+    pk *= acc;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(pk, t + 0.002);
+    g.gain.setTargetAtTime(0, t + 0.002, dec / 3);
+    if (f) { src.connect(f); f.connect(g); } else src.connect(g);
+    g.connect(dst);
+    src.onended = f ? drop(src, f, g) : drop(src, g);
+    if (f) src.start(t, Math.random() * 0.6); else src.start(t);
+    src.stop(t + dec * 2 + 0.05);
+  }
+
+  // ---------- музыка: «Не-Васян» — гул ----------
+  // два чуть расстроенных гула (A2: медленные биения), фильтр и громкость медленно колышутся; изредка — тихая нота не в лад
+  // (малая секунда, тритон, большая септима к гулу), иногда с соседом на полутон выше
+  const AMB = ['Bb4', 'Eb5', 'F5', 'B4', 'G#4'].map(midi);
+  function ambStart(r, now) {
+    const lp = ctx.createBiquadFilter(), sw = ctx.createGain();
+    lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 3;
+    sw.gain.value = 1;
+    lp.connect(sw);
+    sw.connect(r.fade);
+    r.nodes.push(lp, sw);
+    for (const f of [110, 110.45]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sawtooth'; o.frequency.value = f; g.gain.value = 0.018;
+      o.connect(g); g.connect(lp); o.start(now);
+      r.nodes.push(o, g);
+    }
+    for (const [rate, depth, param] of [[0.07, 260, lp.frequency], [0.11, 0.35, sw.gain]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = rate; g.gain.value = depth;
+      o.connect(g); g.connect(param); o.start(now);
+      r.nodes.push(o, g);
+    }
+    r.amb = now + 2.5 + Math.random() * 3;
+  }
+  function pad(dst, t, f, pk) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(f, t);
+    o.detune.setValueAtTime(-8, t);
+    o.detune.linearRampToValueAtTime(8, t + 3); // чуть плывёт
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(pk, t + 0.9);
+    g.gain.setTargetAtTime(0, t + 1.4, 0.7);
+    o.connect(g);
+    g.connect(dst);
+    o.onended = drop(o, g);
+    o.start(t);
+    o.stop(t + 5.5);
+  }
+  function ambTick(r, now) {
+    if (now + LOOK < r.amb) return;
+    const t = Math.max(now + 0.05, r.amb), m = AMB[Math.floor(Math.random() * AMB.length)];
+    pad(r.fade, t, hz(m), 0.016);
+    if (Math.random() < 0.3) pad(r.fade, t + 0.6, hz(m + 1), 0.011);
+    r.amb = t + 5 + Math.random() * 7;
+  }
+
+  // ---------- музыка: планировщик ----------
+  // run — звучащая музыка: fade — её затухание и нарастание, nodes — долгие узлы (гул), next — время следующего шага.
+  // pos и pass — шаг и круг: после паузы музыка продолжается с того же места (после тишины дольше 15 с — с начала)
+  const LOOK = 0.25, TICK = 50, FADE = 0.12, FRESH = 15000;
+  let want = false, unlocked = false, hear = 0, hearT = 0, run = null, pos = 0, pass = 0, offAt = 0;
+  const should = () => (want || hear > Date.now()) && on && vol.music > 0 && unlocked && !document.hidden;
+  function sync() { if (should()) startMusic(); else stopMusic(); }
+  function tick() {
+    const r = run;
+    if (!r || !ctx || r.stopT) return;
+    const now = ctx.currentTime;
+    if (r.next < now) r.next = now + 0.03; // вкладка или звук стояли — дальше с «сейчас», без пачки нот разом
+    if (TR.amb) { try { ambTick(r, now); } catch (e) {} return; }
+    const st = 60 / TR.bpm / TR.div;
+    while (r.next < now + LOOK) {
+      const t = r.next, acc = pos % TR.per === 0 ? 1 : pos % TR.div === 0 ? 0.9 : 0.78;
+      try {
+        for (const e of TR.at[pos]) {
+          if (e.vi === 0 && TR.rest && pass % TR.rest === TR.rest - 1) continue;
+          tone(r.fade, t, hz(e.m + (e.vi === 0 && TR.alt && pass % 2 ? TR.alt : 0)), e.len * st, TR.voices[e.vi], acc);
+        }
+        if (TR.drums && TR.drums[pos] !== '.') hit(r.fade, t, TR.drums[pos], acc);
+      } catch (e) {}
+      r.next += st;
+      if (++pos >= TR.n) { pos = 0; pass++; }
+    }
+  }
+  function startMusic() {
+    if (run && !run.stopT) return;
+    if (!ensure()) return;
+    track();
+    try {
+      const now = ctx.currentTime;
+      if (run) {
+        // ещё затихала — снова громче, с того же места
+        clearTimeout(run.stopT); run.stopT = 0;
+        hold(run.fade.gain, now);
+        run.fade.gain.setTargetAtTime(1, now, FADE);
+      } else {
+        if (Date.now() - offAt > FRESH) { pos = 0; pass = 0; }
+        const fade = ctx.createGain();
+        fade.gain.setValueAtTime(0, now);
+        fade.gain.setTargetAtTime(1, now, FADE);
+        fade.connect(musBus);
+        run = { fade, nodes: [], timer: 0, stopT: 0, next: now + 0.05, amb: 0 };
+        if (TR.amb) ambStart(run, now);
+      }
+      clearInterval(run.timer);
+      run.timer = setInterval(tick, TICK);
+      tick();
+    } catch (e) {}
+  }
+  function stopMusic() {
+    if (!run || run.stopT) return;
+    const r = run;
+    clearInterval(r.timer); r.timer = 0;
+    offAt = Date.now();
+    try { const now = ctx.currentTime; hold(r.fade.gain, now); r.fade.gain.setTargetAtTime(0, now, FADE); } catch (e) {}
+    // затихла (ноты наперёд — не дальше LOOK) — гул выключаем, всё из графа прочь
+    r.stopT = setTimeout(() => {
+      if (run !== r) return;
+      run = null;
+      for (const n of r.nodes) { try { if (n.stop) n.stop(); } catch (e) {} try { n.disconnect(); } catch (e) {} }
+      try { r.fade.disconnect(); } catch (e) {}
+    }, 700);
+  }
+  function bgm(v) { want = !!v; sync(); }
+
+  // первый жест на странице открывает звук (и будит его, если браузер его усыпил); до него музыка только ждёт
+  function unlock() {
+    unlocked = true;
+    if (!on) return;
+    if (ensure()) wake();
+    sync();
+  }
+  for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click']) addEventListener(ev, unlock, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', sync);
+
+  // ---------- выключатель и громкость ----------
+  function set(v) {
+    on = !!v;
+    try { if (on) localStorage.removeItem(KEY); else localStorage.setItem(KEY, '0'); } catch (e) {}
+    paintBtn();
+    sync();
+  }
+  function setVol(kind, v) {
+    if (kind !== 'music' && kind !== 'sfx') return;
+    v = pct100(+v, vol[kind]);
+    if (vol[kind] === v) return;
+    vol = { ...vol, [kind]: v };
+    try { if (vol.music === DEF.music && vol.sfx === DEF.sfx) localStorage.removeItem(VKEY); else localStorage.setItem(VKEY, JSON.stringify(vol)); } catch (e) {}
+    gains();
+    paintVol();
+    sync();
+  }
+  // двигают ползунок музыки — она звучит, пока двигают, и ещё пару секунд, даже если игра стоит
+  function listen() {
+    hear = Date.now() + 2000;
+    clearTimeout(hearT);
+    hearT = setTimeout(sync, 2050);
+    sync();
+  }
+
+  // ---------- под описанием игры: кнопка «Звук» и ползунки громкости ----------
   const ICON_ON = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z"/><path d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.3 6.3 0 0 1 0 9"/></svg>';
   const ICON_OFF = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z"/><path d="M11 6l4 4M15 6l-4 4"/></svg>';
-  let btn = null;
-  const paint = () => {
+  // «60 %» — по-русски и по-украински с неразрывным пробелом, по-английски — «60%»
+  const pct = (v) => (window.CasualLang && window.CasualLang.lang === 'en' ? v + '%' : v + ' %');
+  let box = null, btn = null;
+  function paintBtn() {
     if (!btn) return;
     btn.setAttribute('aria-pressed', String(on));
     btn.title = on ? 'Выключить звук' : 'Включить звук';
     btn.innerHTML = (on ? ICON_ON : ICON_OFF) + '<span>Звук</span>';
-  };
-  function set(v) {
-    on = !!v;
-    try { if (on) localStorage.removeItem(KEY); else localStorage.setItem(KEY, '0'); } catch (e) {}
-    paint();
+    box.classList.toggle('off', !on);
   }
+  function paintVol() {
+    if (!box) return;
+    box.querySelectorAll('input[data-vol]').forEach((r) => {
+      const v = vol[r.dataset.vol], out = r.parentNode.querySelector('b');
+      if (+r.value !== v) r.value = v;
+      r.setAttribute('aria-valuetext', pct(v));
+      if (out) out.textContent = pct(v);
+    });
+  }
+  // выключен общий звук — ползунки видны, но приглушены; на узком экране без чисел (значение — в aria-valuetext)
+  const CSS = '.snd{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:12px}'
+    + '.snd-btn{height:34px;padding:0 12px;gap:6px;font-size:13px}.snd-btn[aria-pressed="false"]{color:var(--ink-2)}'
+    + '.snd-vol{display:inline-flex;align-items:center;gap:8px;min-width:0;max-width:100%;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer}'
+    + '.snd-vol input{flex:0 1 112px;width:112px;min-width:64px;height:24px;margin:0;accent-color:var(--accent);cursor:pointer}'
+    + '.snd-vol input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}'
+    + '.snd-vol b{min-width:3.4em;font-weight:600;font-variant-numeric:tabular-nums}'
+    + '.snd.off .snd-vol{opacity:.5}'
+    + '@media (max-width:420px){.snd{gap:8px 12px}.snd-vol b{display:none}.snd-vol input{width:84px;flex-basis:84px}}';
   function mount() {
     const lede = document.querySelector('.masthead .lede');
-    if (!lede || btn) return;
+    if (!lede || box) return;
     const st = document.createElement('style');
-    st.textContent = '.snd-btn{height:34px;margin-top:12px;padding:0 12px;gap:6px;font-size:13px}.snd-btn[aria-pressed="false"]{color:var(--ink-2)}';
+    st.textContent = CSS;
     document.head.appendChild(st);
-    btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn ghost snd-btn';
+    box = document.createElement('div');
+    box.className = 'snd';
+    const range = (k, name, label) => `<label class="snd-vol"><span>${name}</span><input type="range" min="0" max="100" step="5" data-vol="${k}" aria-label="${label}"><b aria-hidden="true"></b></label>`;
+    box.innerHTML = '<button type="button" class="btn ghost snd-btn"></button>' + range('music', 'Музыка', 'Громкость музыки') + range('sfx', 'Звуки', 'Громкость звуков');
+    btn = box.querySelector('.snd-btn');
     btn.addEventListener('click', () => { set(!on); play('tap'); });
-    paint();
-    lede.after(btn);
+    box.addEventListener('input', (e) => {
+      const r = e.target.closest && e.target.closest('input[data-vol]');
+      if (!r) return;
+      setVol(r.dataset.vol, +r.value);
+      if (r.dataset.vol === 'music') listen();
+    });
+    // отпустили ползунок звуков — короткий звук на новой громкости
+    box.addEventListener('change', (e) => { if (e.target.closest && e.target.closest('input[data-vol="sfx"]')) play('coin'); });
+    paintBtn();
+    paintVol();
+    lede.after(box);
   }
-  // выключили звук в другой вкладке — и здесь
-  addEventListener('storage', (e) => { if (e.key === KEY) { on = e.newValue !== '0'; paint(); } });
+  // выключили звук или сменили громкость в другой вкладке — и здесь
+  addEventListener('storage', (e) => {
+    if (e.key !== KEY && e.key !== VKEY && e.key !== null) return;
+    try { on = localStorage.getItem(KEY) !== '0'; } catch (x) {}
+    vol = readVol();
+    gains();
+    paintBtn();
+    paintVol();
+    sync();
+  });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
-  window.CasualSound = Object.freeze({ play, on: () => on, set });
+  window.CasualSound = Object.freeze({ play, on: () => on, set, bgm, vol: () => ({ music: vol.music, sfx: vol.sfx }), setVol });
 })();

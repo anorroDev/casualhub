@@ -372,6 +372,9 @@
   }
 
   const snd = (n, p) => { if (window.CasualSound) window.CasualSound.play(n, p); }; // звуки — /games/sound.js
+  // музыка (sound.js) — с первого действия в игре (ответ, пропуск, набор ответа) и до итога дня
+  const bgm = (on) => { if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(on); };
+  const music = () => { if (S && S.ready && !done()) bgm(true); };
   // ---------- ответ ----------
   async function submit(skip) {
     if (busy || !S || !S.ready || done()) return;
@@ -390,6 +393,7 @@
       S = d;
       if (S.guest) guestSave();
       if (d.right != null) snd(S.solved && d.right ? 'win' : done() ? 'lose' : skip ? 'skip' : 'bad');
+      if (done()) bgm(false);
       // верный ответ и конец игры объявляет сам итог; мимо — строка под полем
       if (d.right === false && !done()) setMsg(skip ? 'Пропущено — картинка стала чётче' : 'Мимо — картинка стала чётче', 'err');
       else setMsg('');
@@ -410,6 +414,11 @@
   }
   form.addEventListener('submit', (e) => { e.preventDefault(); if (sugIdx >= 0 && !sug.hidden) { pick(sugIdx); return; } submit(false); });
   skipBtn.addEventListener('click', () => submit(true));
+  inp.addEventListener('input', music);
+  form.addEventListener('submit', music);
+  skipBtn.addEventListener('click', music);
+  // «Во весь экран» (/games/full.js): кнопка — в строке над картинкой, разворачивается весь блок игры (#view: картинка и ответ)
+  if (window.CasualFull) window.CasualFull.mount({ stage: $('view'), into: document.querySelector('.px-head'), cls: 'btn ghost small px-fs' });
   endEl.addEventListener('click', async (e) => {
     if (!e.target.closest('[data-px-copy]')) return;
     const text = [...shareLines(), location.origin + '/games/pixel/'].join('\n');

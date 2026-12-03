@@ -4793,7 +4793,12 @@ window.CasualLangPack = {
 "Такого профиля Steam нет. Проверь ссылку":"There’s no such Steam profile. Check the link",
 "Список игр скрыт. В Steam: профиль → «Редактировать профиль» → «Приватность» → «Сведения об играх» — «Открытые":"The game list is hidden. In Steam: profile → “Edit Profile” → “Privacy Settings” → “Game details” — “Public",
 "Steam сейчас не отвечает, попробуй позже":"Steam isn’t responding right now, try later",
-"Перенёс оценки из Letterboxd или Steam":"Brought ratings over from Letterboxd or Steam"
+"Перенёс оценки из Letterboxd или Steam":"Brought ratings over from Letterboxd or Steam",
+"Во весь экран":"Full screen",
+"Выйти из полноэкранного режима":"Exit full screen",
+"Звуки":"Sounds",
+"Громкость музыки":"Music volume",
+"Громкость звуков":"Sound volume"
 },
   // слово после числа: 1 оценка, 5 оценок. [все русские формы, одна штука, несколько]
   nouns: [

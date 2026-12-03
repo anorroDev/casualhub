@@ -1,11 +1,13 @@
 /* Казуал Хаб: общий набор для пиксельных игр на холсте (/games/arena, tygydyk, logic, night, cukes; «Васян ловит еду» —
-   со своим набором в app.js). CasualPix:
+   со своим набором в app.js, отсюда берёт только подгонку поля). CasualPix:
    - цвета темы: theme('--panel-2', запасной) → [r, g, b] (через пробный элемент — понимается любая запись цвета), rgb, mix;
    - спрайты из сеток: fromRows(строки, палитра) → { w, h, px }, outlined (контур цветом INK или своим), mirror, rot90,
      toCanvas (холст и где на нём рисунок), toSvg (для иконок в разметке: off — блёклая, цветом текста), colorsOf;
    - цифры пиксельным шрифтом 3×5 с обводкой: text(строка, цвет, фон) — только цифры и знаки «+-:/%x», слов на холсте нет
      (их не перевести);
-   - fitter(box, frame, canvas, W, H, долю окна по высоте) — целое число точек экрана на пиксель мира: пиксели ровные;
+   - fitter(box, frame, canvas, W, H, долю окна по высоте) — целое число точек экрана на пиксель мира: пиксели ровные; высота —
+     сколько оставляет полю окно (CasualFull.room из /games/full.js, во весь экран — экран), доля окна — если full.js нет;
+     place(frame, W, H, ширина) — тот же расчёт для своей подгонки;
    - looper(tick) — цикл по времени (CasualUtil.loop), run(fps) / halt();
    - api(method, path, body) — запрос к /api с токеном вошедшего; token(); rng(зерно-строка) — повторяемый случай. */
 (() => {
@@ -129,24 +131,35 @@
   const clearText = () => texts.clear();
 
   // ---------- поле на экране ----------
-  // целое число точек экрана на пиксель мира: не шире коробки и не выше доли окна
+  // целое число точек экрана на пиксель мира: не шире коробки и не выше места, которое остаётся полю в окне (во весь экран —
+  // в экране): CasualFull.room из /games/full.js; без него — доля окна frac. place(frame, W, H, cw) — то же для игр со своей
+  // подгонкой («Логика»): { k, w, h } — точек на пиксель и размер поля в пикселях страницы
+  function place(frame, W, H, cw, frac = 0.7) {
+    const dpr = devicePixelRatio || 1, F = window.CasualFull;
+    const maxH = F && F.room ? F.room(frame) : Math.max(150, Math.min(innerHeight * frac, innerHeight - 150));
+    const k = Math.max(1, Math.min(Math.floor(cw * dpr / W + 1e-6), Math.floor(maxH * dpr / H + 1e-6)));
+    const w = W * k / dpr, h = H * k / dpr;
+    // по ширине поля — строка счёта и кнопки во весь экран (правила — в full.js)
+    const st = frame.closest && frame.closest('.cg-stage');
+    if (st && st.style && st.style.setProperty) st.style.setProperty('--cf-w', Math.round(w) + 'px');
+    return { k, w, h };
+  }
   function fitter(box, frame, cv, W, H, frac = 0.7, extra) {
     let kNow = 0;
     const fit = () => {
-      const dpr = devicePixelRatio || 1;
-      const cw = box.clientWidth || 320;
-      const maxH = Math.max(150, Math.min(innerHeight * frac, innerHeight - 150));
-      const k = Math.max(1, Math.min(Math.floor(cw * dpr / W + 1e-6), Math.floor(maxH * dpr / H + 1e-6)));
+      const { k, w, h } = place(frame, W, H, box.clientWidth || 320, frac);
       if (k !== kNow) { kNow = k; cv.width = W * k; cv.height = H * k; }
       frame.style.aspectRatio = 'auto';
-      frame.style.width = W * k / dpr + 'px';
-      frame.style.height = H * k / dpr + 'px';
+      frame.style.width = w + 'px';
+      frame.style.height = h + 'px';
       if (extra) extra();
     };
     let t = 0;
     const soon = () => { clearTimeout(t); t = setTimeout(fit, 40); };
     if (window.ResizeObserver) new ResizeObserver(soon).observe(box);
     addEventListener('resize', soon);
+    // во весь экран и обратно: размер окна браузер сообщит сам, но разворот на окно (iPhone) окна не меняет
+    document.addEventListener('casualhub:full', () => { fit(); soon(); });
     (function watchDpr() {
       // при размере сайта не 100 % devicePixelRatio подменён (util.js, sizeShim), а @media смотрит на настоящую плотность
       const z = (U.size && U.size.get ? U.size.get() : 100) / 100 || 1;
@@ -184,5 +197,5 @@
   const kyivDay = (now = Date.now()) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kiev', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now)); } catch (e) { return new Date(now).toISOString().slice(0, 10); } };
   const mmss = (sec) => { const s = Math.max(0, Math.floor(sec)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
-  window.CasualPix = Object.freeze({ token, api, theme, rgb, mix, INK, DIRS, fromRows, inkOf, outlined, mirror, rot90, tint, toCanvas, toSvg, colorsOf, text, clearText, fitter, looper, hash, rng, kyivDay, mmss });
+  window.CasualPix = Object.freeze({ token, api, theme, rgb, mix, INK, DIRS, fromRows, inkOf, outlined, mirror, rot90, tint, toCanvas, toSvg, colorsOf, text, clearText, place, fitter, looper, hash, rng, kyivDay, mmss });
 })();

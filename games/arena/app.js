@@ -23,6 +23,8 @@
   let calm = motion.matches;
   if (motion.addEventListener) motion.addEventListener('change', (e) => { calm = e.matches; });
   const snd = (n, p) => { if (window.CasualSound) window.CasualSound.play(n, p); };
+  // музыка — весь забег, вместе с магазином между волнами: пауза, итог и уход со страницы её глушат (sound.js)
+  const bgm = (on) => { if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(on); };
   const KEY = 'casualhub.arena.v1'; // выбор режима, сложности и первого оружия
   const pref = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } })();
   const savePref = () => { try { localStorage.setItem(KEY, JSON.stringify({ mode: g.mode, start: g.start, diff: g.diff })); } catch (e) {} };
@@ -881,6 +883,7 @@
     frame.classList.add('playing');
     hudEl.pause.disabled = false;
     pauseIcon(false);
+    bgm(true);
     const r = frame.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
     runLoop(60);
@@ -900,6 +903,7 @@
     keys.l = keys.r = keys.u = keys.d = false; ptr = null;
     frame.classList.remove('playing');
     halt(); draw();
+    bgm(false);
     pauseIcon(true);
     overlay(`<p class="cg-o-title">Пауза</p><p class="cg-o-meta"><span><span>Волна</span> <b>${g.wave}/${R.WAVES}</b></span></p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="resume">Продолжить</button><button type="button" class="btn ghost" data-act="quit">Сдаться</button></div>`, 60);
@@ -910,6 +914,7 @@
     over.hidden = true;
     frame.classList.add('playing');
     pauseIcon(false);
+    bgm(true);
     runLoop(60);
   }
   // why: dead — Васян устал, win — финальный босс побеждён, quit — сдался
@@ -925,6 +930,7 @@
     pauseIcon(false);
     const res = { waves, kills: g.kills, bosses: g.bosses, win: why === 'win', ms: Math.round(fight * 1000) };
     const score = R.scoreIn(res, g.runDiff), rec = best > 0 && score > best;
+    bgm(false);
     snd(why === 'win' || rec ? 'win' : 'lose');
     if (!X.token()) { guestBest = Math.max(guestBest, score); best = guestBest; }
     const title = why === 'win' ? 'Победа!' : why === 'quit' ? 'Забег окончен' : 'Васян устал';
@@ -1030,7 +1036,10 @@
   cv.addEventListener('pointercancel', ptrEnd);
   cv.addEventListener('contextmenu', (e) => { if (g.state === 'play') e.preventDefault(); });
   hudEl.pause.addEventListener('click', () => { if (g.state === 'play') pause(); else resume(); });
-  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !hudEl.pause.contains(e.target)) pause(); }, true);
+  // «Во весь экран» (/games/full.js): кнопка — перед паузой; выход из полноэкранного режима — пауза, как уход со страницы
+  if (window.CasualFull) window.CasualFull.mount({ stage, before: hudEl.pause, cls: 'btn ghost small cg-pause', onExit: () => pause() });
+  const fullBtn = (el) => !!(el && el.closest && el.closest('[data-full]'));
+  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !hudEl.pause.contains(e.target) && !fullBtn(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { keys.l = keys.r = keys.u = keys.d = false; pause(); });
   // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза

@@ -168,11 +168,13 @@
     const k = shownDiff();
     return `<div class="cr-diff"><p class="label">Сложность</p>${CD.html(k, DESC, { noScore: true, lock: busy || loading })}${k === 0 ? `<p class="cd-note">${esc(CASUAL_NOTE)}</p>` : ''}</div>`;
   }
+  // «Во весь экран» (/games/full.js): кнопка — в строке над карточками, разворачивается весь блок игры (#view)
+  const fsBtn = () => (window.CasualFull ? window.CasualFull.html('btn ghost small cr-fs') : '');
   function board() {
     const done = !!S.result;
     const top = done
-      ? `<div class="cr-top"><span class="eyebrow"><span class="dot" aria-hidden="true"></span><span>Твой порядок</span></span><span class="cr-date">${esc(label())} · ${esc(dayText(S.day))}</span></div>`
-      : `<div class="cr-top"><span class="eyebrow"><span class="dot" aria-hidden="true"></span><span>${esc(label())}</span></span><span class="cr-date">${esc(dayText(S.day))}</span></div>
+      ? `<div class="cr-top"><span class="eyebrow"><span class="dot" aria-hidden="true"></span><span>Твой порядок</span></span><span class="cr-date">${esc(label())} · ${esc(dayText(S.day))}</span>${fsBtn()}</div>`
+      : `<div class="cr-top"><span class="eyebrow"><span class="dot" aria-hidden="true"></span><span>${esc(label())}</span></span><span class="cr-date">${esc(dayText(S.day))}</span>${fsBtn()}</div>
         <p class="cr-rule" id="crRule">Расставь по году выхода: сверху — самое старое, внизу — самое новое.</p>${diffBlock()}`;
     const acts = done ? (msg ? `<div class="cr-acts"><span class="cr-msg ${msgCls}" role="status">${esc(msg)}</span></div>` : '')
       : `<div class="cr-acts"><button type="button" class="btn primary" id="crGo"${busy || loading ? ' disabled' : ''}>${busy ? 'Проверяю…' : 'Проверить'}</button><span class="cr-msg ${msgCls}" role="status">${esc(msg)}</span></div>`;
@@ -314,10 +316,13 @@
     });
   }
   const snd = (n, p) => { if (window.CasualSound) window.CasualSound.play(n, p); }; // звуки — /games/sound.js
+  // музыка (sound.js) — с первого хода и до ответа; вкладку в фоне sound.js глушит сам
+  const bgm = (on) => { if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(on); };
   function move(id, dir, focus) {
     const k = order.indexOf(id), j = k + dir;
     if (k < 0 || j < 0 || j >= order.length || S.result || busy || loading) return;
     snd('tap');
+    bgm(true);
     const was = tops();
     [order[k], order[j]] = [order[j], order[k]];
     renderList(was);
@@ -339,6 +344,7 @@
     const grip = e.target.closest('.cr-grip');
     if (!grip && (e.pointerType === 'touch' || e.target.closest('button, a'))) return;
     drag = { li, id: li.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, sy0: scrollY, y: e.clientY, on: false, raf: 0 };
+    bgm(true);
     try { li.setPointerCapture(e.pointerId); } catch (x) {}
     if (!grip) e.preventDefault();
   });
@@ -431,6 +437,7 @@
     }
     busy = false;
     paint();
+    bgm(false);
     if (fresh) snd(S.result.perfect ? 'win' : S.result.score * 2 >= S.result.max ? 'good' : 'bad');
     // кнопки «Проверить» больше нет: фокус — на счёт (экранный диктор прочтёт итог), страница не прыгает
     const sc = document.getElementById('crScore');
@@ -491,6 +498,7 @@
     move(g.closest('.cr-item').dataset.id, e.key === 'ArrowUp' ? -1 : 1, '.cr-grip');
   });
 
+  if (window.CasualFull) window.CasualFull.mount({ stage: view });
   // вошёл или вышел (в этой вкладке или в соседней) — набор и итог под новый вход; гость сыграл в соседней вкладке — тоже
   document.addEventListener('casualhub:auth', () => { if (token() !== tok) load(); });
   addEventListener('storage', (e) => {
