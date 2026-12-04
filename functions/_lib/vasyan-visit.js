@@ -66,7 +66,7 @@ async function host(env, me, owner) {
 }
 
 // что видит гость: окрас и наряд, отношения к нему, сколько раз сегодня погладил, когда можно снова, угощение дня
-async function stateOf(env, me, owner, now) {
+async function stateOf(env, me, owner, now, mine) {
   const day = dayKey(now, VISIT_TZ);
   const [look, row] = await env.DB.batch([
     env.DB.prepare('SELECT skin, outfit FROM vasyan_look WHERE user_id = ?').bind(owner),
@@ -78,7 +78,7 @@ async function stateOf(env, me, owner, now) {
     bond: +r.bond || 0, pets: r.pet_day === day ? Math.min(PET_DAY, +r.pets || 0) : 0, petMax: PET_DAY,
     petIn: Math.max(0, (+r.pet_at || 0) + PET_GAP - now), gap: PET_GAP,
     treat: { food: treatOf(me, owner, day), done: r.treat_day === day },
-    pal: await palOf(env, me, owner, now),
+    pal: await palOf(env, me, owner, now, mine),
   };
 }
 
@@ -94,8 +94,8 @@ export const PAL_WALK = 3;
 export const palLevel = (v) => PAL.reduce((k, [min], i) => (v >= min ? i : k), 0);
 const pairOf = (x, y) => (x < y ? [x, y] : [y, x]);
 // дружба моего Васяна с Васяном owner: есть ли у меня Васян, насколько дружат, что сегодня уже делали
-async function palOf(env, me, owner, now) {
-  if (!(await vasyanNow(env, me))) return { mine: false };
+async function palOf(env, me, owner, now, mine) {
+  if (!(mine == null ? await vasyanNow(env, me) : mine)) return { mine: false }; // mine — если уже знаем: не спрашивать базу дважды
   const [a, b] = pairOf(me, owner), day = dayKey(now, VISIT_TZ);
   const r = (await env.DB.prepare('SELECT bond, play_day, share_day, groom_day FROM vasyan_pals WHERE a = ? AND b = ?').bind(a, b).first()) || {};
   const bond = +r.bond || 0;
@@ -103,7 +103,7 @@ async function palOf(env, me, owner, now) {
   return { mine: true, bond, level, name: PAL[level][1], done: { play: r.play_day === day, share: r.share_day === day, groom: r.groom_day === day } };
 }
 // встреча в профиле друга: act — play | share | groom, раз в день на пару (условие — в самой записи: два запроса разом не
-// пройдут оба); хозяину того Васяна — новость (пишется, только если запись прошла с этим временем)
+// пройдут оба); хозяину того Васяна — новость (пишется, только если запись пройдёт)
 export async function palAct(env, me, owner, act, now = Date.now()) {
   if (!Object.prototype.hasOwnProperty.call(PAL_ACTS, act)) return { err: [400, 'Неизвестное действие.'] };
   const h = await host(env, me, owner);
@@ -111,16 +111,19 @@ export async function palAct(env, me, owner, act, now = Date.now()) {
   if (h.none) return NOT_HERE;
   if (!(await vasyanNow(env, me))) return { err: [403, 'Знакомить некого: у тебя нет Васяна.'] };
   const day = dayKey(now, VISIT_TZ), [a, b] = pairOf(me, owner), col = act + '_day';
-  const [done] = await env.DB.batch([
+  // новость стоит в пачке первой и с тем же условием, что запись («сегодня ещё не делали»): пачка — одна транзакция,
+  // поэтому новость есть ровно тогда, когда запись пройдёт. Проверять после записи по времени нельзя: отказанный запрос
+  // в ту же миллисекунду (повтор или встречный — от хозяина того Васяна) нашёл бы чужую запись и написал вторую новость
+  const [, done] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO vasyan_news (owner_id, from_id, kind, day, food, n, at) SELECT ?1, ?2, 'pal', ?3, ?4, 1, ?5
+      WHERE NOT EXISTS (SELECT 1 FROM vasyan_pals WHERE a = ?6 AND b = ?7 AND ${col} = ?3)
+      ON CONFLICT(owner_id, from_id, kind, day) DO UPDATE SET n = n + 1, food = excluded.food, at = ?5`).bind(owner, me, day, act, now, a, b),
     env.DB.prepare(`INSERT INTO vasyan_pals (a, b, bond, ${col}, meets, at) VALUES (?1, ?2, ?3, ?4, 1, ?5)
       ON CONFLICT(a, b) DO UPDATE SET bond = MIN(${BOND_MAX}, bond + ?3), ${col} = ?4, meets = meets + 1, at = ?5
       WHERE vasyan_pals.${col} IS NULL OR vasyan_pals.${col} != ?4 RETURNING bond`).bind(a, b, PAL_ACTS[act], day, now),
-    env.DB.prepare(`INSERT INTO vasyan_news (owner_id, from_id, kind, day, food, n, at) SELECT ?1, ?2, 'pal', ?3, ?4, 1, ?5
-      WHERE EXISTS (SELECT 1 FROM vasyan_pals WHERE a = ?6 AND b = ?7 AND ${col} = ?3 AND at = ?5)
-      ON CONFLICT(owner_id, from_id, kind, day) DO UPDATE SET n = n + 1, food = excluded.food, at = ?5`).bind(owner, me, day, act, now, a, b),
     dropOld(env, owner, now),
   ]);
-  const state = await stateOf(env, me, owner, now);
+  const state = await stateOf(env, me, owner, now, true); // Васян у меня есть — проверили выше
   if (!(done.results || []).length) return { err: [409, 'Сегодня они это уже делали. Приходите завтра.'], state };
   return { ok: true, act, state };
 }
@@ -138,14 +141,16 @@ export async function palWalk(env, me, now = Date.now()) {
   for (const r of results || []) if (await vasyanNow(env, r.id)) { to = r.id; break; }
   if (!to) return { ok: false, none: true };
   const [a, b] = pairOf(me, to);
-  const [w] = await env.DB.batch([
-    env.DB.prepare('INSERT INTO vasyan_walks (user_id, day, to_id, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(user_id) DO UPDATE SET day = ?2, to_id = ?3, at = ?4 WHERE vasyan_walks.day != ?2 RETURNING to_id')
-      .bind(me, day, to, now),
-    env.DB.prepare(`INSERT INTO vasyan_pals (a, b, bond, meets, at) SELECT ?1, ?2, ?3, 1, ?4 WHERE EXISTS (SELECT 1 FROM vasyan_walks WHERE user_id = ?5 AND day = ?6 AND at = ?4)
+  // дружба и новость — до записи о походе и с её же условием («сегодня ещё не ходил»): пачка — одна транзакция, и второй
+  // запрос в ту же миллисекунду (две вкладки, два устройства) не прибавит дружбу и не напишет новость ещё раз
+  const [, , w] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO vasyan_pals (a, b, bond, meets, at) SELECT ?1, ?2, ?3, 1, ?4 WHERE NOT EXISTS (SELECT 1 FROM vasyan_walks WHERE user_id = ?5 AND day = ?6)
       ON CONFLICT(a, b) DO UPDATE SET bond = MIN(${BOND_MAX}, bond + ?3), meets = meets + 1, at = ?4`).bind(a, b, PAL_WALK, now, me, day),
     env.DB.prepare(`INSERT INTO vasyan_news (owner_id, from_id, kind, day, food, n, at) SELECT ?1, ?2, 'pal', ?3, 'walk', 1, ?4
-      WHERE EXISTS (SELECT 1 FROM vasyan_walks WHERE user_id = ?2 AND day = ?3 AND at = ?4)
+      WHERE NOT EXISTS (SELECT 1 FROM vasyan_walks WHERE user_id = ?2 AND day = ?3)
       ON CONFLICT(owner_id, from_id, kind, day) DO UPDATE SET n = n + 1, food = excluded.food, at = ?4`).bind(to, me, day, now),
+    env.DB.prepare('INSERT INTO vasyan_walks (user_id, day, to_id, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(user_id) DO UPDATE SET day = ?2, to_id = ?3, at = ?4 WHERE vasyan_walks.day != ?2 RETURNING to_id')
+      .bind(me, day, to, now),
     dropOld(env, to, now),
   ]);
   if (!(w.results || []).length) return { ok: false, already: true };

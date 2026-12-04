@@ -2079,6 +2079,8 @@ window.CasualLangPack = {
 "Не разлей вода":"Inseparable",
 "Позвать своего Васяна":"Bring your Vasyan",
 "Увести своего Васяна":"Take your Vasyan home",
+"Позвать":"Bring",
+"Домой":"Home",
 "Поиграть":"Play",
 "Поесть вместе":"Eat together",
 "Умыть друг друга":"Groom each other",

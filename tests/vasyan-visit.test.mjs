@@ -254,6 +254,27 @@ test('встреча котов: два «Поиграть» разом — за
   assert.equal((await visitState(env, 'f1', 'o1', NOW)).pal.bond, PAL_ACTS.play);
 });
 
+test('встреча котов: отказанный запрос новость хозяину не пишет — ни повтор в ту же миллисекунду, ни встречный', async () => {
+  const { env, q } = await setup();
+  giveCat(q, 'f1');
+  await Promise.all([palAct(env, 'f1', 'o1', 'play', NOW), palAct(env, 'f1', 'o1', 'play', NOW)]);
+  assert.deepEqual((await takeNews(env, 'o1', NOW)).map((g) => [g.id, g.pals]), [['f1', 1]], 'одна встреча — одна новость');
+  // в ту же миллисекунду o1 в профиле f1 жмёт то же самое: пара уже играла — ему отказ, а f1 новость не приходит
+  const [a, b] = await Promise.all([palAct(env, 'f1', 'o1', 'share', NOW), palAct(env, 'o1', 'f1', 'share', NOW)]);
+  assert.deepEqual([!!a.ok, !!b.ok], [true, false]);
+  assert.deepEqual((await takeNews(env, 'f1', NOW)).map((g) => [g.id, g.pals]), []);
+  assert.deepEqual((await takeNews(env, 'o1', NOW)).map((g) => [g.id, g.pals]), [['f1', 1]]);
+});
+
+test('Васян сам ходит в гости: два запроса разом — один поход, дружба выросла один раз, новость одна', async () => {
+  const { env, q } = await setup();
+  giveCat(q, 'f1');
+  const [a, b] = await Promise.all([palWalk(env, 'f1', NOW), palWalk(env, 'f1', NOW)]);
+  assert.deepEqual([a.ok, b.ok].sort(), [false, true]);
+  assert.equal((await visitState(env, 'f1', 'o1', NOW)).pal.bond, PAL_WALK);
+  assert.deepEqual((await takeNews(env, 'o1', NOW)).map((g) => [g.id, g.pals]), [['f1', 1]]);
+});
+
 test('Васян сам ходит в гости: раз в день, к Васяну друга; идти не к кому или своего нет — нет', async () => {
   const { env, q } = await setup();
   assert.deepEqual(plain(await palWalk(env, 'f1', NOW)), { ok: false, none: true }, 'у f1 нет Васяна');

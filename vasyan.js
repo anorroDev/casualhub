@@ -1851,7 +1851,9 @@
     if (leaving) { if (surf) jumpTo(null, x); else leaveWalk(); return; } // уходит навсегда: сначала на пол, потом к краю экрана
     if ((st.hunger > 60 || wantEat) && goEat()) return;
     if (st.thirst > 60 && goDrink()) return;
-    if (walkDue()) startWalk();
+    // собрался в гости: ждёт ответа сервера сидя на полу. Иначе успевал запрыгнуть на карточку или лечь спать — поход на
+    // сервере записан (раз в день), хозяину того Васяна ушла новость, а сам он никуда не уходил
+    if (walkDue()) { startWalk(); mode = 'sit'; until = t + 4000; return; }
     // хочет пить, а пить нечего — думает о воде
     if (st.thirst > 75 && !st.water && Math.random() < 0.35) say('thirst');
     // при «меньше движения» — только спокойные позы на месте. Миску рядом иногда толкает (с карточки — охотнее)
@@ -2030,7 +2032,7 @@
   function loop(t) {
     raf = requestAnimationFrame(loop);
     if (document.hidden || !cat) { lastT = t; return; }
-    if (awayNow()) { lastT = t; if (!cat.hidden) { cat.hidden = true; cardHide(); clearBubble(); } return; }
+    if (awayNow()) { lastT = t; if (!cat.hidden) { cat.hidden = true; cardHide(); clearBubble(); stopPlay(); } return; }
     if (cat.hidden) comeHome(t);
     // на 120–240 Гц шаг не каждый кадр: котику хватает ~60 в секунду, а страница не греет процессор (движение — по времени, dt)
     if (t - lastT < 12.5) return;
@@ -2512,7 +2514,8 @@
   function checkGuests() {
     // вкладка в фоне (открыли средней кнопкой) — не спрашиваем: новости отдаются один раз, и надпись на 7 секунд
     // показалась бы там, где её никто не видит. Вернутся на вкладку — спросит visibilitychange ниже
-    if (!alive || !cat || !own() || document.hidden) return;
+    // Васян в гостях (спрятан) — тоже не спрашиваем: надпись висит над ним. Вернётся — спросит homeAgain
+    if (!alive || !cat || !own() || document.hidden || awayNow() || cat.hidden) return;
     try {
       const { id, tk } = tokenNow();
       if (!tk) return;
@@ -2530,6 +2533,14 @@
     if (k) save();
     const pets = list.filter((g) => +g.pets > 0), fed = list.filter((g) => (g.treats || []).length), pals = list.filter((g) => +g.pals > 0);
     if (!pets.length && !fed.length && !pals.length) return;
+    // ответ пришёл, когда Васян уже ушёл в гости (спрятан): надпись — когда вернётся (homeAgain)
+    if (awayNow() || cat.hidden) { guestsHeld = (guestsHeld || []).concat(list); return; }
+    guestsNote(list);
+  }
+  let guestsHeld = null;
+  function guestsNote(list) {
+    if (!alive || !cat) return;
+    const pets = list.filter((g) => +g.pets > 0), fed = list.filter((g) => (g.treats || []).length), pals = list.filter((g) => +g.pals > 0);
     // ники — текст людей: без перевода; подпись — отдельно, её переводит движок
     const who = (arr) => arr.slice(0, 3).map((g) => `<b translate="no">@${escH(String(g.handle || g.name || '').slice(0, 32))}</b>`).join(', ')
       + (arr.length > 3 ? ` <span>и ещё ${arr.length - 3}</span>` : '');
@@ -2571,7 +2582,7 @@
     try { localStorage.setItem(WALK_KEY, id + '|' + walkDay()); } catch (e) {}
     fetch('/api/vasyan/pals/walk', { method: 'POST', headers: { authorization: 'Bearer ' + tk } })
       .then((r) => (r.ok ? r.json() : null)).then((d) => {
-        if (!d || !d.ok || !d.friend || !alive || !cat || tokenNow().id !== id || leaving || surf || BUSY.includes(mode) || ['eat', 'drink', 'litter', 'squat', 'sleep'].includes(mode)) return;
+        if (!d || !d.ok || !d.friend || !alive || !cat || tokenNow().id !== id || leaving || surf || awayNow() || cat.hidden || BUSY.includes(mode) || ['eat', 'drink', 'litter', 'squat', 'sleep', 'back'].includes(mode)) return;
         st.awayTo = String(d.friend.handle ? '@' + d.friend.handle : d.friend.name || '').slice(0, 40);
         stopPlay(); goal = null; clearBubble();
         dir = x + size.w / 2 < innerWidth / 2 ? -1 : 1; faced = dir;
@@ -2596,11 +2607,16 @@
     x = from < 0 ? -size.w - 24 : innerWidth + 24; y = floorAt(from < 0 ? 0 : innerWidth - 1);
     target = from < 0 ? 40 + Math.random() * 160 : innerWidth - size.w - 40 - Math.random() * 160;
     mode = 'back'; dir = faced = -from; turnUntil = t;
+    // «меньше движения»: через экран не идёт — сразу сидит на месте
+    if (calm) { x = target; y = floorAt(x + size.w / 2); mode = 'sit'; until = t + 2600; homeAgain(); }
   }
   function homeAgain() {
     if (backFrom === 'walk' && st.awayTo) bigText('Гостил у Васяна ' + st.awayTo);
     say('love'); hearts(3);
     backFrom = ''; st.awayTo = ''; st.awayUntil = 0; save();
+    // кто заходил, пока его не было: надпись о гостях — после «Гостил у…»; не спрашивали — спросить сейчас
+    const held = guestsHeld; guestsHeld = null;
+    setTimeout(() => { if (held) guestsNote(held); else checkGuests(); }, 2700);
   }
   // встреча в профиле друга (vasyan-visit.js): пока мой Васян на баннере, здесь его нет
   document.addEventListener('casualhub:vasyan-away', (e) => {

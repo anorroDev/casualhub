@@ -73,6 +73,18 @@
    в него не помещалась — сердечки и крестик уходили за край. Пока есть надпись, строка ступени уступает ей место:
    ступень видна по сердечкам (и в их aria-label) */
 @media (max-width: 720px) { .vv-pop:has(.vv-msg:not(:empty)) .vv-lv { display: none; } }
+/* то же с кнопкой «Позвать своего Васяна» и карточкой котов (три кнопки в два ряда и «Увести…»): отдельной строкой они
+   снова выше низкого баннера. Пока баннер невысокий (31vw, до ~1000 px ширины), кнопка стоит в верхней строке, между
+   сердечками и крестиком, коротким словом (полное — в подсказке и aria-label), а кнопки котов — пониже ростом */
+.vv-call .vv-cs { display: none; }
+@media (max-width: 1000px) {
+  .vv-pop .vv-call { position: absolute; top: 7px; right: 40px; height: 26px; padding: 0 9px; font-size: 12px; white-space: nowrap; }
+  .vv-call .vv-cl { display: none; }
+  .vv-call .vv-cs { display: inline; }
+  .vv-pop .vv-pacts { gap: 6px; }
+  .vv-pop .vv-pacts .btn { height: 28px; padding: 0 8px; font-size: 12px; }
+  .vv-pop.pal:has(.vv-msg:not(:empty)) .vv-lv { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { .vv-cat.hop .vv-body, .vv-pal.hop .vv-pbody, .vv-bub, .vv-hf { animation: none; } }
 @media print { .vv { display: none; } }`;
 
@@ -126,7 +138,7 @@
       + '<button type="button" class="btn ghost vv-treat"><span class="vv-food" aria-hidden="true"></span><span>Угостить</span></button></div>'
       + '<div class="vv-acts vv-pacts" hidden><button type="button" class="btn ghost" data-pal="play">Поиграть</button><button type="button" class="btn ghost" data-pal="share">Поесть вместе</button>'
       + '<button type="button" class="btn ghost" data-pal="groom">Умыть друг друга</button></div>'
-      + '<button type="button" class="btn ghost vv-call" hidden>Позвать своего Васяна</button>'
+      + '<button type="button" class="btn ghost vv-call" hidden><span class="vv-cl">Позвать своего Васяна</span><span class="vv-cs">Позвать</span></button>'
       + '<p class="vv-msg" role="status" aria-live="polite"></p></div>'
       + '<button type="button" class="vv-cat" aria-label="Погладить Васяна" aria-expanded="false"><span class="vv-body"></span></button>';
     banner.appendChild(wrap);
@@ -239,6 +251,8 @@
   // кадры по очереди (frames) каждые ms, всего dur мс, потом — сидит
   function play(kind, frames, ms, dur, done) {
     if (!cur) return;
+    // коты заняты встречей (both): кадры Васяна друга рисует она — два таймера рисовали бы его наперебой
+    if (cur.anim === 'pal') { if (done) done(); return; }
     clearTimeout(cur.animT);
     cur.anim = kind;
     const t0 = Date.now();
@@ -311,7 +325,12 @@
   function paintCall() {
     const b = cur.pop.querySelector('.vv-call'), pal = cur.d.pal;
     b.hidden = !(pal && pal.mine && V().skin);
-    b.textContent = cur.pal ? 'Увести своего Васяна' : 'Позвать своего Васяна';
+    // полная подпись и короткая — для низкого баннера (какая видна, решает CSS)
+    const long = cur.pal ? 'Увести своего Васяна' : 'Позвать своего Васяна';
+    b.querySelector('.vv-cl').textContent = long;
+    b.querySelector('.vv-cs').textContent = cur.pal ? 'Домой' : 'Позвать';
+    b.title = long; b.setAttribute('aria-label', long);
+    cur.pop.classList.toggle('pal', !!cur.pal);
   }
   // карточка про котов: сердечки — их дружба, ступень, что сегодня уже делали
   function paintPal() {
@@ -343,8 +362,8 @@
   function sendHome(talk) {
     const c = cur;
     if (!c || !c.pal) return;
-    clearTimeout(c.pal.animT); clearTimeout(c.pal.blinkT); clearInterval(c.pal.roll); clearInterval(c.pal.hops);
-    c.wrap.querySelectorAll('.vv-thing').forEach((n) => n.remove());
+    clearTimeout(c.pal.animT); clearTimeout(c.pal.blinkT);
+    palClean(c);
     c.pal.el.remove();
     c.pal = null; c.anim = '';
     away(false);
@@ -379,9 +398,17 @@
   }
   // вещь между котами: клубок, миска с едой
   function thing(svg) { const n = document.createElement('span'); n.className = 'vv-thing'; n.innerHTML = svg; cur.wrap.appendChild(n); return n; }
+  // клубок, миска и таймеры прошлой встречи — прочь
+  function palClean(c) {
+    clearInterval(c.pal.roll); clearInterval(c.pal.hops);
+    c.wrap.querySelectorAll('.vv-thing').forEach((n) => n.remove());
+  }
   function animatePal(act, done) {
     const c = cur;
     if (!c || !c.pal) return;
+    // прошлая встреча ещё шла (нажали «Поесть вместе», пока играли): both() её обрывает, и её конец не наступит —
+    // клубок остался бы лежать, а коты прыгали бы до ухода
+    palClean(c);
     if (act === 'play') {
       // клубок катается между ними, коты по очереди на него прыгают
       const y = thing(V().svg('yarnA', null, K()));
