@@ -318,6 +318,7 @@
     // до «Начать попытку» поля ответа нет и картинки нет: время на попытку идёт с кнопки
     const live = !!(S.live && !over), waiting = !over && !live;
     beginEl.hidden = !waiting;
+    if (waiting && !pic) showWait('Картинка появится после старта');
     beginText.textContent = T('На попытку — {} с. Картинка появится, когда нажмёшь «Начать попытку». Ушёл со страницы или сделал снимок экрана — проигрыш.').replace('{}', Math.round((S.limit || TIME[k] || 15e3) / 1000));
     startBtn.disabled = busy;
     game.hidden = over || waiting;

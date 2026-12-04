@@ -1940,6 +1940,7 @@ window.CasualLangPack = {
 "Ищу картинку дня":"Looking for the picture of the day",
 "Не получилось найти картинку дня. Обнови страницу через минуту":"Couldn’t find the picture of the day. Reload the page in a minute",
 "Загружаю картинку":"Loading the picture",
+"Картинка появится после старта":"The picture appears after you start",
 "Пиксели №{}: с {}-й попытки":"Pixels #{}: got it on try {}",
 "Пиксели №{}: не угадал":"Pixels #{}: didn’t get it",
 "Новая картинка через {}":"New picture in {}",
