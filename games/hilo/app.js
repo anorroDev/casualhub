@@ -318,7 +318,12 @@
     // доска видна не целиком (телефон) — её верх (серия, время, первая карточка) к верху экрана
     try {
       const r = board.getBoundingClientRect();
-      if (r.top < 0 || r.bottom > innerHeight) scrollTo({ top: scrollY + r.top - 8, behavior: calm() ? 'auto' : 'smooth' });
+      if (r.top < 0 || r.bottom > innerHeight) {
+        // во весь экран (/games/full.js) прокручивается сам блок игры, окно под ним стоит
+        const st = board.closest('.cf-on');
+        if (st) st.scrollTo({ top: st.scrollTop + r.top - 8, behavior: calm() ? 'auto' : 'smooth' });
+        else scrollTo({ top: scrollY + r.top - 8, behavior: calm() ? 'auto' : 'smooth' });
+      }
     } catch (e) {}
   }
   async function answer(pick) {

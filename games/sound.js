@@ -326,6 +326,7 @@
     if (run && !run.stopT) return;
     if (!ensure()) return;
     track();
+    wake(); // браузер усыпил звук, пока вкладка была в фоне (iPhone), — будим, не дожидаясь нажатия
     try {
       const now = ctx.currentTime;
       if (run) {

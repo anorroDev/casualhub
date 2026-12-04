@@ -102,6 +102,8 @@
     if (S.guest && S.tries.length) guestSave(); // пока попыток нет, хранить нечего (сложность ещё можно поменять)
     // наступил новый день, пока страница была открыта, — новая картинка; строку под полем — о ней
     if (newDay) { setMsg(why === 'day' && was ? 'Наступил новый день — вот новая картинка.' : ''); inp.value = ''; }
+    // игра дня уже кончена (вошёл в аккаунт, где сегодня доиграли) — музыке конец, как после последнего ответа
+    if (done()) bgm(false);
     paint();
     loadPic();
   }
@@ -274,7 +276,9 @@
     const fx = document.createElement('canvas');
     fx.className = 'px-fx';
     fx.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(fx);
+    // во весь экран (/games/full.js) виден только блок игры (и всё, что в нём): холст — в него
+    const st = window.CasualFull && window.CasualFull.on() ? cv.closest('.cf-on') : null;
+    (st || document.body).appendChild(fx);
     const r = cv.getBoundingClientRect();
     const stop = U.confetti(fx, { x: r.left + r.width / 2, y: r.top + r.height / 3, colors: palette(), count: 150, part: (g, w) => { g.fillRect(-w / 2, -w / 2, w, w); return true; } });
     setTimeout(() => { stop(); fx.remove(); }, 4200);

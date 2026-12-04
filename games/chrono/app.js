@@ -16,6 +16,9 @@
   const lang = () => (window.CasualLang && window.CasualLang.lang) || 'ru';
   const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
   const view = document.getElementById('view');
+  // во весь экран (/games/full.js) развёрнут сам #view: он и прокручивается, и только он виден
+  const fullOn = () => !!(window.CasualFull && window.CasualFull.on() && view.classList.contains('cf-on'));
+  let fxCv = null; // холст конфетти, пока оно летит
   const LOCAL = 'casualhub.chrono.v1';
   const TYPE = { game: 'Игра', movie: 'Фильм', series: 'Сериал', anime: 'Аниме' };
   // сложность: подписи кнопок (числа — как LEVELS в functions/_lib/game-chrono.js, сверяет tests/game-chrono.test.mjs)
@@ -127,6 +130,8 @@
       }
     }
     loading = false;
+    // итог пришёл не из «Проверить» (вошёл в аккаунт, где сегодня уже отвечали) — музыке конец, как после ответа
+    if (S && S.result) bgm(false);
     paint();
     loadCovers();
   }
@@ -237,6 +242,7 @@
     const a = document.activeElement, dk = a && view.contains(a) && a.dataset && a.dataset.diff != null;
     view.innerHTML = `<div class="cr-grid"><section class="card cr-board">${board()}</section><aside class="card cr-side">${S.result ? result() : rules()}</aside></div>`;
     if (dk) { const b = view.querySelector(`[data-diff="${shownDiff()}"]`); if (b) b.focus({ preventScroll: true }); }
+    if (fxCv && fxCv.parentNode !== document.body) view.appendChild(fxCv);
     tick();
   }
   function paintActs() {
@@ -336,6 +342,10 @@
   // перетаскивание: мышью — за любое место карточки (после сдвига на 5 px, чтобы клики по кнопкам оставались кликами),
   // пальцем — за ручку слева (на ней touch-action: none), иначе палец прокручивает страницу. Координаты — пиксели страницы:
   // при размере интерфейса не 100 % их подменяет util.js (sizeShim), делить ничего не нужно
+  // Прокрутка: на странице едет окно, а во весь экран (/games/full.js) — сам блок игры (#view, overflow: auto): окно под ним
+  // стоит. Откуда считать, решается в начале перетаскивания (drag.full)
+  const scY = () => (drag && drag.full ? view.scrollTop : scrollY);
+  const scBy = (v) => { if (drag && drag.full) view.scrollTop += v; else scrollBy(0, v); };
   let drag = null;
   view.addEventListener('pointerdown', (e) => {
     if (!S || S.result || busy || loading || drag || (e.button !== undefined && e.button !== 0)) return;
@@ -343,7 +353,8 @@
     if (!li) return;
     const grip = e.target.closest('.cr-grip');
     if (!grip && (e.pointerType === 'touch' || e.target.closest('button, a'))) return;
-    drag = { li, id: li.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, sy0: scrollY, y: e.clientY, on: false, raf: 0 };
+    drag = { li, id: li.dataset.id, pid: e.pointerId, x0: e.clientX, y0: e.clientY, sy0: 0, y: e.clientY, on: false, raf: 0, full: fullOn() };
+    drag.sy0 = scY();
     bgm(true);
     try { li.setPointerCapture(e.pointerId); } catch (x) {}
     if (!grip) e.preventDefault();
@@ -366,7 +377,7 @@
     const list = drag.li.parentElement, items = [...list.children];
     drag.list = list; drag.items = items;
     drag.from = items.indexOf(drag.li); drag.to = drag.from;
-    drag.boxes = items.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top + scrollY, h: r.height }; });
+    drag.boxes = items.map((el) => { const r = el.getBoundingClientRect(); return { top: r.top + scY(), h: r.height }; });
     drag.gap = items.length > 1 ? Math.max(0, drag.boxes[1].top - drag.boxes[0].top - drag.boxes[0].h) : 8;
     drag.on = true;
     drag.li.classList.add('lift');
@@ -374,16 +385,16 @@
     document.documentElement.classList.add('cr-dragging');
     const edge = () => {
       if (!drag || !drag.on) return;
-      // у края окна страница сама едет дальше
+      // у края окна страница (во весь экран — блок игры) сама едет дальше
       const z = 56, v = drag.y < z ? -Math.ceil((z - drag.y) / 5) : drag.y > innerHeight - z ? Math.ceil((drag.y - innerHeight + z) / 5) : 0;
-      if (v) { const was = scrollY; scrollBy(0, v); if (scrollY !== was) place(); }
+      if (v) { const was = scY(); scBy(v); if (scY() !== was) place(); }
       drag.raf = requestAnimationFrame(edge);
     };
     drag.raf = requestAnimationFrame(edge);
   }
   function place() {
     const b = drag.boxes, from = drag.from, me = b[from], last = b[b.length - 1];
-    let dy = drag.y + scrollY - (drag.y0 + drag.sy0);
+    let dy = drag.y + scY() - (drag.y0 + drag.sy0);
     dy = Math.max(b[0].top - me.top - 16, Math.min(last.top + last.h - me.top - me.h + 16, dy));
     drag.li.style.transform = `translateY(${dy}px)`;
     const mid = me.top + me.h / 2 + dy;
@@ -451,11 +462,13 @@
     const cv = document.createElement('canvas');
     cv.className = 'cr-fx';
     cv.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(cv);
+    // во весь экран виден только блок игры (и всё, что в нём): холст — в него; paint() перерисовывает блок — вернёт холст
+    fxCv = cv;
+    (fullOn() ? view : document.body).appendChild(cv);
     const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
     let stop = null;
     try { stop = U.confetti(cv, { x: r.left + r.width / 2, y: Math.min(innerHeight - 40, Math.max(40, r.top + 120)), colors: [v('--accent'), v('--good'), v('--mid'), v('--bad'), '#F2C230'].filter(Boolean), count: 160 }); } catch (e) {}
-    setTimeout(() => { try { if (stop) stop(); } catch (e) {} cv.remove(); }, 6000);
+    setTimeout(() => { try { if (stop) stop(); } catch (e) {} cv.remove(); if (fxCv === cv) fxCv = null; }, 6000);
   }
   async function share() {
     const text = shareLines().join('\n');
