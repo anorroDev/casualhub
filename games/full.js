@@ -52,9 +52,12 @@
     let p = null;
     try { p = (stage.requestFullscreen || stage.webkitRequestFullscreen).call(stage, { navigationUI: 'hide' }); } catch (e) { mode = ''; css(); return; }
     // отказ браузера — разворот на окно. Старый Safari обещания не возвращает (и не всегда шлёт ошибку): не развернулся
-    // за полторы секунды — тоже на окно. У остальных не торопимся: переход на macOS бывает дольше полсекунды
-    if (p && typeof p.then === 'function') p.catch(() => { if (mode === 'ask') { mode = ''; css(); } });
-    else setTimeout(() => { if (mode === 'ask' && cur() !== stage) { mode = ''; css(); } }, 1500);
+    // за полторы секунды — тоже на окно. Встроенные браузеры приложений (WebView) бывает не отвечают вовсе: обещание не
+    // выполняется и не отклоняется, и кнопка была бы мёртвой — им две секунды (переход на macOS бывает дольше полсекунды).
+    // Если полноэкранный режим всё же придёт позже, fullscreenchange заберёт его себе
+    const promised = !!(p && typeof p.then === 'function');
+    if (promised) p.catch(() => { if (mode === 'ask') { mode = ''; css(); } });
+    setTimeout(() => { if (mode === 'ask' && cur() !== stage) { mode = ''; css(); } }, promised ? 2000 : 1500);
   }
   function exit() {
     if (mode === 'api' || (mode === 'ask' && cur())) {

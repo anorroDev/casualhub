@@ -16,7 +16,7 @@ html.unslop svg.u-new { display: inline-block !important; vertical-align: -.2em;
 @keyframes u-pop { from { opacity: 0; transform: translateY(4px) scale(.98); } }
 @keyframes u-fade { from { opacity: 0; } }
 @keyframes u-tap { 50% { transform: scale(1.05); } }
-@keyframes u-hop { 0%, 12%, 100% { translate: 0 0; } 6% { translate: 0 var(--mo-hop, -4px); } }
+/* волна в заголовках — по кадрам: подскок на шаг и сразу на место */ @keyframes u-hop { 0%, 5%, 100% { translate: 0 0; animation-timing-function: steps(1, end); } 2.5% { translate: 0 var(--mo-hop, -4px); animation-timing-function: steps(1, end); } }
 /* howto.js */
 html.unslop .howto { background: var(--panel); border: 1px solid var(--line); box-shadow: 0 30px 70px -24px rgba(0, 0, 0, .55), 0 14px 34px -18px rgb(0 0 0 / .28); border-radius: 22px; }
 html.unslop .howto-modal.in .howto { animation: u-pop var(--mo-in) var(--mo-ease) both; }

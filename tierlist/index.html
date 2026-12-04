@@ -361,8 +361,8 @@ html.theme-swap::view-transition-new(root) { animation: theme-circle .6s cubic-b
 .title .ch { display: inline-block; transform-origin: 50% 100%; animation: ch-in .3s cubic-bezier(.2, .9, .25, 1.25) backwards calc(min(var(--i), 10) * 18ms), ch-wave 8s ease-in-out calc(.5s + var(--i) * 60ms) infinite; transition: color .25s, scale .35s var(--spring); }
 .title .ch:hover { color: var(--accent); scale: 1 1.08; }
 .title .w { display: inline-block; white-space: nowrap; }
-@keyframes ch-in { from { transform: translateY(60%) scaleY(.3); } }
-@keyframes ch-wave { 0%, 12%, 100% { translate: 0 0; } 6% { translate: 0 -5%; } }
+/* буква, до которой очередь ещё не дошла, не видна: сплюснутые буквы под строкой наезжали на текст и выглядели сломанными */ @keyframes ch-in { from { opacity: 0; transform: translateY(40%); animation-timing-function: steps(3, end); } }
+/* волна — по кадрам, как пиксельный шрифт: буква на миг подскакивает на шаг и сразу встаёт на место, без плавного уплывания вниз */ @keyframes ch-wave { 0%, 5%, 100% { translate: 0 0; animation-timing-function: steps(1, end); } 2.5% { translate: 0 -4%; animation-timing-function: steps(1, end); } }
 
 /* Cards: accent light at the top edge and real depth */
 .card {

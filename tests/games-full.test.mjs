@@ -14,8 +14,9 @@ function classes() {
   return { set, add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c), toggle(c, on) { if (on) set.add(c); else set.delete(c); } };
 }
 
-// страница с full.js: api — есть ли у браузера Fullscreen API
-function fullPage({ api = true } = {}) {
+// страница с full.js: api — есть ли у браузера Fullscreen API; hang — браузер не отвечает на запрос вовсе (WebView в
+// приложениях: обещание не выполняется и не отклоняется); timer — свои часы вместо setTimeout
+function fullPage({ api = true, hang = false, timer = setTimeout } = {}) {
   const doc = {}, win = {}, calls = { request: 0, exit: 0, events: [] };
   const node = (inStage) => ({ nodeType: 1, inStage, classList: classes(), closest: () => null, getAttribute: () => null });
   const stage = node(true);
@@ -28,9 +29,9 @@ function fullPage({ api = true } = {}) {
     dispatchEvent(e) { calls.events.push(e.detail.on); },
     exitFullscreen() { calls.exit++; return Promise.resolve(); },
   };
-  if (api) stage.requestFullscreen = () => { calls.request++; return Promise.resolve(); };
+  if (api) stage.requestFullscreen = () => { calls.request++; return hang ? new Promise(() => {}) : Promise.resolve(); };
   const ctx = {
-    document: D, innerHeight: 800, setTimeout, clearTimeout, getComputedStyle: () => ({}),
+    document: D, innerHeight: 800, setTimeout: timer, clearTimeout, getComputedStyle: () => ({}),
     CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o.detail; } },
     addEventListener(type, f) { (win[type] || (win[type] = [])).push(f); },
   };
@@ -101,6 +102,42 @@ test('во весь экран: без Fullscreen API (iPhone) — развор�
   P.F.toggle(); P.F.toggle();
   assert.equal(P.F.on(), false);
   assert.equal(paused, 2);
+});
+
+test('во весь экран: браузер не отвечает на запрос (WebView в приложениях) — через пару секунд разворот на окно, а не мёртвая кнопка', () => {
+  const later = [];
+  const P = fullPage({ hang: true, timer: (f, ms) => later.push({ f, ms }) });
+  let paused = 0;
+  P.F.mount({ stage: P.stage, onExit: () => paused++ });
+  P.F.toggle();
+  assert.equal(P.calls.request, 1);
+  assert.equal(P.F.on(), false, 'пока ждём браузер — не развёрнуто');
+  const spare = later.find((t) => t.ms >= 1500);
+  assert.ok(spare, 'есть запасной таймер');
+  assert.ok(spare.ms <= 3000, 'ждать дольше трёх секунд — человек решит, что кнопка сломана');
+  spare.f();
+  assert.equal(P.F.on(), true);
+  assert.ok(P.stage.classList.contains('cf-on'));
+  assert.ok(P.D.documentElement.classList.contains('cf-lock'));
+  // браузер всё же развернул позже — режим настоящий, страница под ним не заперта
+  P.browser(P.stage);
+  assert.equal(P.F.on(), true);
+  assert.ok(!P.D.documentElement.classList.contains('cf-lock'));
+  P.browser(null);
+  assert.equal(P.F.on(), false);
+  assert.equal(paused, 1);
+});
+
+test('во весь экран: браузер ответил вовремя — запасной таймер ничего не трогает', () => {
+  const later = [];
+  const P = fullPage({ timer: (f, ms) => later.push({ f, ms }) });
+  P.F.mount({ stage: P.stage });
+  P.F.toggle();
+  P.browser(P.stage);
+  later.forEach((t) => t.f());
+  assert.equal(P.F.on(), true);
+  assert.ok(!P.D.documentElement.classList.contains('cf-lock'), 'настоящий полный экран не подменяется разворотом');
+  assert.deepEqual(P.calls.events, [true]);
 });
 
 // ---------- музыка ----------

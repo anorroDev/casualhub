@@ -423,7 +423,7 @@ button.nick-st:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .who { min-width: 0; display: grid; gap: 8px; }
 .name { font-family: var(--font-display); font-weight: 800; font-size: clamp(44px, 7vw, 76px); line-height: .85; overflow-wrap: anywhere; padding-bottom: .06em; } /* снизу место под хвосты «у», «д», «р»: не задевают строку «@ник · в Казуал Хабе с …» */
 .name .ch { display: inline-block; transform-origin: 50% 100%; animation: ch-in .3s cubic-bezier(.2, .9, .25, 1.25) backwards calc(min(var(--i), 10) * 18ms); }
-@keyframes ch-in { from { transform: translateY(60%) scaleY(.3); } }
+/* буква, до которой очередь ещё не дошла, не видна: сплюснутые буквы под строкой наезжали на текст и выглядели сломанными */ @keyframes ch-in { from { opacity: 0; transform: translateY(40%); animation-timing-function: steps(3, end); } }
 .sub { color: var(--ink-2); font-size: 14px; }
 .titles { display: flex; flex-wrap: wrap; gap: 6px; }
 .title-chip {

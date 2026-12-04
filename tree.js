@@ -116,16 +116,17 @@
   const css = document.createElement('style');
   css.id = 'tr-style';
   css.textContent = `
-.tr { position: absolute; right: 22px; bottom: 10px; z-index: 3; line-height: 0; }
-.banner:has(.vv) .tr { right: calc(22px + var(--tr-vv, 72px) + 10px); }
-.banner.posing .tr { display: none; }
+/* свой класс, а не .tr: .tr в профиле — полоски прогресса ачивок, общее правило делало их невидимыми. Слой ниже Васяна друга (.vv, 3): его карточка, сердечки и клубок — поверх ёлки */
+.tr-ban { position: absolute; right: 22px; bottom: 10px; z-index: 2; line-height: 0; }
+.banner:has(.vv) .tr-ban { right: calc(22px + var(--tr-vv, 72px) + 10px); }
+.banner.posing .tr-ban { display: none; }
 .tr-tree { display: block; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; line-height: 0; -webkit-tap-highlight-color: transparent; filter: drop-shadow(0 3px 0 rgb(0 0 0 / .2)); }
 .tr-tree:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
 .tr-tree svg, .tr-toy svg { display: block; }
 .tr-l { animation: tr-blink 1.6s steps(1) infinite; }
 .tr-l.b { animation-delay: -.8s; }
 @keyframes tr-blink { 50% { opacity: .2; } }
-.tr.wob .tr-tree svg { animation: tr-wob .45s steps(3); }
+.tr-ban.wob .tr-tree svg { animation: tr-wob .45s steps(3); }
 @keyframes tr-wob { 33% { translate: -2px 0; } 66% { translate: 2px 0; } }
 .tr-toys { position: absolute; inset: 0; pointer-events: none; }
 .tr-toy { position: absolute; line-height: 0; }
@@ -134,9 +135,9 @@
 @keyframes tr-fall { to { translate: var(--fx, 0) var(--fy, 40px); } }
 @keyframes tr-back { from { translate: var(--fx, 0) var(--fy, 40px); } }
 .tr-more { position: absolute; right: -6px; top: 18%; padding: 2px 6px; border-radius: 999px; background: rgb(10 12 18 / .65); color: #fff; font: 700 12px/1.3 var(--font-body, system-ui), sans-serif; pointer-events: none; }
-@media (max-width: 720px) { .tr { right: 16px; bottom: 8px; } .banner:has(.vv) .tr { right: calc(16px + var(--tr-vv, 60px) + 8px); } }
-@media (prefers-reduced-motion: reduce) { .tr-l, .tr.wob .tr-tree svg, .tr-toy.fall, .tr-toy.back { animation: none; } }
-@media print { .tr, .tr-sheet { display: none; } }
+@media (max-width: 720px) { .tr-ban { right: 16px; bottom: 8px; } .banner:has(.vv) .tr-ban { right: calc(16px + var(--tr-vv, 60px) + 8px); } }
+@media (prefers-reduced-motion: reduce) { .tr-l, .tr-ban.wob .tr-tree svg, .tr-toy.fall, .tr-toy.back { animation: none; } }
+@media print { .tr-ban, .tr-sheet { display: none; } }
 .tr-sheet { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; overscroll-behavior: contain;
   padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
   background: rgb(5 6 10 / .55); }
@@ -224,7 +225,7 @@
     load(w.id).then((s) => {
       if (!s || (cur && cur.id === w.id && cur.wrap.isConnected)) return;
       const w2 = who(); // пока ждали ответа, профиль мог смениться или перерисоваться
-      if (!w2 || w2.id !== w.id || w2.banner.querySelector('.tr')) return;
+      if (!w2 || w2.id !== w.id || w2.banner.querySelector('.tr-ban')) return;
       mount(w.id, s, w2.banner);
     });
   }
@@ -233,7 +234,7 @@
   function mount(id, s, banner) {
     if (!css.isConnected) document.head.appendChild(css);
     const wrap = document.createElement('div');
-    wrap.className = 'tr';
+    wrap.className = 'tr-ban';
     banner.appendChild(wrap);
     cur = { id, s, wrap, banner, swatT: 0, nyT: 0 };
     paint();
