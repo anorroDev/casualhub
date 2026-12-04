@@ -127,6 +127,27 @@ test('лимит на пару людей', async () => {
   assert.equal((await award(env, 'u1', 'react', 'b0', { peer: 'friendB', now: NOON, ...bare })).gained, 3);
 });
 
+test('игры дня: «раз в день» — по дню из ref (Киев), а не по местному: два киевских дня в одну ночь — оба с опытом', async () => {
+  const env = envOf(), tz = 'Europe/Warsaw';
+  // 22:30 в Варшаве 20 ноября — по Киеву 23:30 того же дня; 23:30 в Варшаве (тот же местный день) — по Киеву уже 21-е
+  const late = Date.UTC(2026, 10, 20, 21, 30), next = Date.UTC(2026, 10, 20, 22, 30);
+  assert.equal(dayKey(late, tz), dayKey(next, tz));
+  assert.equal((await award(env, 'u1', 'pixel', '2026-11-20', { now: late, tz, ...bare })).gained, 25);
+  assert.equal((await award(env, 'u1', 'pixel', '2026-11-21', { now: next, tz, ...bare })).gained, 25);
+  // тот же киевский день второй раз — ничего (ref тот же)
+  assert.equal(await award(env, 'u1', 'pixel', '2026-11-21', { now: next + 60e3, tz, ...bare }), null);
+  // рекорд «Васян ловит еду» — ref «день:счёт»: опыт за первый рекорд киевского дня, следующие в тот же день — строка без опыта
+  assert.equal((await award(env, 'u2', 'catch_record', '2026-11-20:500', { now: late, tz, ...bare })).gained, 5);
+  assert.equal((await award(env, 'u2', 'catch_record', '2026-11-21:300', { now: next, tz, ...bare })).gained, 5);
+  const third = await award(env, 'u2', 'catch_record', '2026-11-21:600', { now: next + 60e3, tz, ...bare });
+  assert.equal(third ? third.gained : 0, 0);
+  assert.equal(q(env, "SELECT COUNT(*) AS n FROM xp_log WHERE user_id = 'u2' AND kind = 'catch_record'")[0].n, 3);
+  // лимит по местному дню у остальных правил — как был: второй сбор лотов за местный день без опыта
+  assert.equal((await award(env, 'u3', 'lots_host', 'roomA:2026-11-20', { now: late, tz, ...bare })).gained, 30);
+  const host2 = await award(env, 'u3', 'lots_host', 'roomB:2026-11-21', { now: next, tz, ...bare });
+  assert.equal(host2 ? host2.gained : 0, 0);
+});
+
 test('списание: опыт уходит, уровень остаётся, повтор не начисляется', async () => {
   const env = envOf();
   await awardMany(env, 'u1', Array.from({ length: 12 }, (_, i) => ({ kind: 'rate', ref: 'r' + i })), { now: NOON, ...bare });
@@ -510,17 +531,17 @@ test('сезон: поле season в /levels/me и звание в профил�
   // первый /levels/me: опыт за прошлое (строку уровня завели действия раньше, но он не начислялся) — «Основатель хаба» +100,
   // первый шаг «Первая оценка» +20, бронза «Критика» +50. Он ложится до запуска уровней и до начала сезона: в опыт за всё
   // время идёт, в сезон — нет. «Первая десятка» (+100, уже живое) — со следующим запросом: пересчёт занял этот
-  const first = await atTime(NOON + DAY, () => routes['GET /levels/me']({ env, request: { cf: { timezone: 'Europe/Moscow' } }, me: { id: 'u1' } }));
+  const first = await atTime(NOON + DAY, () => routes['GET /levels/me']({ env, request: { cf: { timezone: 'Europe/Istanbul' } }, me: { id: 'u1' } }));
   assert.equal(first.xp, 500 + 170);
   assert.equal(first.season.xp, 500);
-  const m = await atTime(NOON + DAY, () => routes['GET /levels/me']({ env, request: { cf: { timezone: 'Europe/Moscow' } }, me: { id: 'u1' } }));
+  const m = await atTime(NOON + DAY, () => routes['GET /levels/me']({ env, request: { cf: { timezone: 'Europe/Istanbul' } }, me: { id: 'u1' } }));
   assert.deepEqual({ n: m.season.n, start: m.season.start, end: m.season.end, xp: m.season.xp, rank: m.season.rank }, { n: 1, start: NOV1, end: FEB1, xp: 600, rank: 'couch' });
   assert.deepEqual(m.season.ranks.map((r) => r.id), L.SEASON_RANKS.map((r) => r.id));
   assert.deepEqual(m.season.history, []);
   assert.equal(m.rank, 'Диванный критик');
   assert.equal(m.rankId, 'couch');
   // после сброса: опыт сезона с нуля, прошлый — в истории
-  const after = await atTime(FEB1 + 1000, () => routes['GET /levels/me']({ env, request: { cf: { timezone: 'Europe/Moscow' } }, me: { id: 'u1' } }));
+  const after = await atTime(FEB1 + 1000, () => routes['GET /levels/me']({ env, request: { cf: { timezone: 'Europe/Istanbul' } }, me: { id: 'u1' } }));
   assert.equal(after.season.n, 2);
   assert.equal(after.season.xp, 0);
   assert.equal(after.rank, 'Людишка');
@@ -572,7 +593,7 @@ test('сезон: обращений к D1 — закрытие и /levels/me м
   await L.currentSeason(env, FEB1 + 1); // холодный Worker: таблицы, сезон, закрытие, следующий
   const nClose = close();
   const me = counted(env);
-  await atTime(FEB1 + 2000, () => routes['GET /levels/me']({ env, request: { cf: { timezone: 'Europe/Moscow' } }, me: { id: 'u1' } }));
+  await atTime(FEB1 + 2000, () => routes['GET /levels/me']({ env, request: { cf: { timezone: 'Europe/Istanbul' } }, me: { id: 'u1' } }));
   const nMe = me();
   t.diagnostic(`закрытие сезона: ${nClose} обращений к D1, /levels/me: ${nMe}`);
   assert.ok(nClose < 50 && nMe < 50);

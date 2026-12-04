@@ -2635,11 +2635,13 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
       const pickTop = (list) => list.sort((a, b) => b.total - a.total).slice(0, 6).map((r) => ({ name: r.name, total: r.total }));
       const forMe = pickTop(ratings.filter((r) => r.total != null && r.total >= 8.5 && !mine.has(keyOf(r.name))));
       const forThem = pickTop([...mine.values()].filter((r) => r.total >= 8.5 && !theirs.has(keyOf(r.name))));
-      render({
+      // баннер и аватар приходят отдельно и пишутся и в профиль: иначе перерисовка (категория, «шедевры», сортировка) их теряла
+      const fp = {
         kind: 'friend', limited: !!s.limited, name: s.user.username, sub: [s.user.handle ? '@' + s.user.handle : '', s.limited ? 'видны оценки, открытые всем' : s.updatedAt ? 'оценки обновлены ' + ago(s.updatedAt) : 'оценок пока нет'].filter(Boolean).join(' · '),
         ratings, uid: s.user.id, handle: s.user.handle || '', common, match, forMe, forThem, layout: s.layout || null, followed: (fol.ids || []).includes(s.user.id), isAdmin: !!s.user.admin,
         friends: fr && !fr.hidden ? fr.friends || [] : null, createdAt: s.user.createdAt, lastSeen: s.user.lastSeen, sticker: s.sticker && s.sticker.src, friendCount: s.user.friends != null ? s.user.friends : null,
-      });
+      };
+      render(fp);
       document.title = `${s.user.username} · Казуал Хаб`;
       // в адресной строке — ник, а не id: такую ссылку удобно отправить
       if (s.user.handle && /^[a-z0-9_][a-z0-9_.]{1,18}[a-z0-9_]$/.test(s.user.handle)) {
@@ -2647,8 +2649,8 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
         const want = '/profile/' + s.user.handle + (q.toString() ? '?' + q : '') + location.hash;
         if (location.pathname + location.search + location.hash !== want) history.replaceState(history.state, '', want);
       }
-      api(`/photo/${encodeURIComponent(s.user.id)}/banner`).then((d) => { if (d.data) showBanner(d.data); }, () => {});
-      api(`/photo/${encodeURIComponent(s.user.id)}/avatar`).then((d) => { if (d.data) setAvaEl(d.data); }, () => {});
+      api(`/photo/${encodeURIComponent(s.user.id)}/banner`).then((d) => { if (d.data) { fp.banner = d.data; showBanner(d.data); } }, () => {});
+      api(`/photo/${encodeURIComponent(s.user.id)}/avatar`).then((d) => { if (d.data) { fp.avatar = d.data; setAvaEl(d.data); } }, () => {});
     } catch (e) {
       message('Профиль закрыт', esc(e && e.error ? e.error : 'Не получилось загрузить профиль. Профили видны только друзьям.'), '<a class="btn primary" href="/profile/">Мой профиль</a>');
     }

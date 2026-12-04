@@ -79,7 +79,14 @@ html.unslop:not([data-ui]) :is(.bg-box, .bg-win) { animation: none; }
     }
     // перерисовка только при переменах: снимок колеса приходит часто, а так не пропадают нажатия, раскрытый список и набранное
     const html = `<h3>Бинго для стрима</h3>${body}${msg ? `<p class="bg-msg">${esc(msg)}</p>` : ''}`;
-    if (html !== shown) { box.innerHTML = html; shown = html; }
+    if (html !== shown) {
+      // отказ сервера («нужно от 24 до 60») или новый снимок не стирают свой список клише и не сворачивают его
+      const ta = box.querySelector('[data-bg-items]'), det = ta && ta.closest('details');
+      const draft = ta && ta.value !== ta.defaultValue ? ta.value : null, open = !!(det && det.open);
+      box.innerHTML = html; shown = html;
+      const ta2 = box.querySelector('[data-bg-items]');
+      if (ta2) { if (draft != null) ta2.value = draft; if (open) ta2.closest('details').open = true; }
+    }
     // своя победа — конфетти, если на странице есть эффекты сайта
     if (data.won && !wonSeen) { wonSeen = true; try { if (window.CasualFx && window.CasualFx.confetti) window.CasualFx.confetti(); } catch (e) {} }
   }

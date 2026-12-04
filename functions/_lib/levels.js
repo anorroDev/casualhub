@@ -92,6 +92,9 @@ export function fmtKyiv(t) {
 // xp — опыт; day — сколько раз в день полным опытом; tail — после дневного лимита ещё столько раз по tail.xp;
 // pair — сколько раз в день с одним и тем же человеком (peer); ever — сколько раз за всё время;
 // given — опыт передаёт тот, кто начисляет (серии, первые шаги, задания, опыт за прошлое).
+// kyiv — ref начинается с дня по Киеву («2026-11-20», у рекорда — «день:счёт»): у игр и загадок дня «раз в день» считается
+// по этому дню, а не по местному. Иначе в одну местную ночь попадали два киевских дня, и второй получал 0 опыта навсегда
+// (ref уже записан). В журнал строка всё равно пишется с местным днём — по нему идут задания и серии.
 // Действие сверх лимитов всё равно пишется в журнал с 0 опыта: так оно не даст опыта и потом, при повторе.
 export const RULES = {
   rate: { xp: 10, day: 8, tail: { xp: 2, day: 20 } }, // новая оценка с баллами
@@ -111,8 +114,8 @@ export const RULES = {
   lots_host: { xp: 30, day: 1 }, // провёл сбор лотов до победителя (от 3 участников; раз за сбор в день — lotsWon)
   lot_add: { xp: 5, day: 3 }, // добавил лот в чужой сбор
   lot_win: { xp: 15, day: 3, pair: 2 }, // твой лот победил в чужом сборе (от 3 участников; раз за сбор в день, peer — ведущий)
-  riddle: { xp: 25, day: 1 }, // отгадал загадку дня (opinion/riddle.js)
-  guess: { xp: 10, day: 1 }, // сыграл в «Угадай оценку друга» (opinion/guess.js, functions/_lib/guess.js); ref — день
+  riddle: { xp: 25, day: 1, kyiv: 1 }, // отгадал загадку дня (opinion/riddle.js)
+  guess: { xp: 10, day: 1, kyiv: 1 }, // сыграл в «Угадай оценку друга» (opinion/guess.js, functions/_lib/guess.js); ref — день
   predict_win: { xp: 20, day: 5 },
   bingo_win: { xp: 25, day: 3 },
   king_host: { xp: 30, day: 2 }, // довёл турнир «Царь Горы» до конца (от 4 участников и 2 боёв)
@@ -120,40 +123,40 @@ export const RULES = {
   tier_coop: { xp: 5, day: 5 }, // разложил тир-лист вместе с компанией (хотя бы половину элементов)
   // «Васян ловит еду» (games/catch, functions/_lib/game-catch.js), ref — день по Киеву: первая игра дня хотя бы с одним очком
   // и новый личный рекорд (раз в день; первая игра на сайте рекордом не считается)
-  catch_play: { xp: 10, day: 1 },
-  catch_record: { xp: 5, day: 1 },
+  catch_play: { xp: 10, day: 1, kyiv: 1 },
+  catch_record: { xp: 5, day: 1, kyiv: 1 },
   // «Угадай по пикселям» (games/pixel/, functions/_lib/game-pixel.js): картинка дня одна на всех, ref — день по Киеву
-  pixel: { xp: 25, day: 1 }, // угадал картинку дня
-  pixel_fast: { xp: 10, day: 1 }, // …и с 1-й или 2-й попытки
+  pixel: { xp: 25, day: 1, kyiv: 1 }, // угадал картинку дня
+  pixel_fast: { xp: 10, day: 1, kyiv: 1 }, // …и с 1-й или 2-й попытки
   // мини-игра «Выше или ниже» (games/hilo/, functions/_lib/game-hilo.js): верный ответ — ref «забег:ход», после дневного
   // лимита сервер опыт за ответы уже не спрашивает (hilo_best.day_ok); серия от 10 подряд — раз в день, ref — день по Киеву
   hilo: { xp: 1, day: 20 },
-  hilo_streak: { xp: 15, day: 1 },
+  hilo_streak: { xp: 15, day: 1, kyiv: 1 },
   tier_coop_host: { xp: 25, day: 2 }, // закрыл «Тир-лист вместе», где голосовали хотя бы трое // голос в бою чужого турнира (не больше 5 в день у одного ведущего) // собрал линию в бинго стрима одним из первых трёх (lots/bingo.js) // угадал победителя сбора лотов (прогноз; не в своём сборе, от трёх участников)
   // «Хронология» (games/chrono/, functions/_lib/game-chrono.js): ref — день по Киеву, ответ один раз в день
-  chrono: { xp: 15, day: 1 }, // расставил «Хронологию» дня
-  chrono_perfect: { xp: 10, day: 1 }, // …и без единой ошибки: все пять на своих местах
+  chrono: { xp: 15, day: 1, kyiv: 1 }, // расставил «Хронологию» дня
+  chrono_perfect: { xp: 10, day: 1, kyiv: 1 }, // …и без единой ошибки: все пять на своих местах
   // «Неделя игр» (functions/_lib/games-week.js): сыграл за день во все Игры Казуала (ref — день по Киеву) и первое место
   // недели (ref — понедельник недели; выдаёт settleGamesWeek, с ним — достижение «Король игр»)
-  games_all: { xp: 10, day: 1 },
+  games_all: { xp: 10, day: 1, kyiv: 1 },
   games_king: { xp: 30 },
   // «Васян Арена» (games/arena/, functions/_lib/game-arena.js), ref — день по Киеву: забег хотя бы с одной пройденной
   // волной и победа над финальным боссом
-  arena_play: { xp: 10, day: 1 },
-  arena_win: { xp: 30, day: 1 },
+  arena_play: { xp: 10, day: 1, kyiv: 1 },
+  arena_win: { xp: 30, day: 1, kyiv: 1 },
   // «Тыгыдык» (games/tygydyk/, functions/_lib/game-tygydyk.js), ref — день по Киеву: забег от PLAY_MIN метров и от HIGH метров
-  tygydyk_play: { xp: 10, day: 1 },
-  tygydyk_high: { xp: 15, day: 1 },
+  tygydyk_play: { xp: 10, day: 1, kyiv: 1 },
+  tygydyk_high: { xp: 15, day: 1, kyiv: 1 },
   // «Логика Васяна» (games/logic/, functions/_lib/game-logic.js): решил задачу дня (ref — день по Киеву) и впервые прошёл
   // уровень кампании (ref — id уровня: у каждого — один раз)
-  logic_day: { xp: 15, day: 1 },
+  logic_day: { xp: 15, day: 1, kyiv: 1 },
   logic_level: { xp: 5 },
   // «Не-Васян» (games/night/, functions/_lib/game-night.js): пережил ночь — вернулся на лежанку со всем кормом (ref — день)
-  night_win: { xp: 25, day: 1 },
+  night_win: { xp: 25, day: 1, kyiv: 1 },
   // «Огуречная оборона» (games/cukes/, functions/_lib/game-cukes.js), ref — день по Киеву: игра от PLAY_MIN очков
   // и продержался LONG_MS (три минуты)
-  cukes_play: { xp: 10, day: 1 },
-  cukes_long: { xp: 15, day: 1 },
+  cukes_play: { xp: 10, day: 1, kyiv: 1 },
+  cukes_long: { xp: 15, day: 1, kyiv: 1 },
   visit: { xp: 5, day: 1 }, // зашёл на сайт сегодня
   invite: { xp: 100 }, // друг пришёл по ссылке и дошёл до 3-го уровня (обоим; у новичка ref 'joined')
   mentor: { xp: 150 }, // друг, пришедший по твоей ссылке, дошёл до 10-го уровня (пригласившему)
@@ -451,8 +454,8 @@ export async function currentSeason(env, now = Date.now()) {
   }
   return s;
 }
-// конец «по умолчанию» раньше считался по Москве (1-е число, 00:00 МСК): такой конец переносится на 00:00 по Киеву.
-// Конец, который назначил админ (planned_by), не трогается. Срабатывает один раз: киевский конец уже не 00:00 МСК (а летом совпадает)
+// конец «по умолчанию» раньше считался по UTC+3 (1-е число, 00:00 UTC+3): такой конец переносится на 00:00 по Киеву.
+// Конец, который назначил админ (planned_by), не трогается. Срабатывает один раз: киевский конец уже не 00:00 UTC+3 (а летом совпадает)
 async function toKyivEnd(env, r) {
   if (r.planned_by != null || r.end_at == null) return;
   const t = +r.end_at, d = new Date(t + 3 * 3600e3);
@@ -626,12 +629,17 @@ async function doAward(env, uid, items, opts) {
   }
   if (!list.length) return null;
   const kinds = [...new Set(list.map((x) => x.kind))];
+  // «сегодня» для дневного лимита: у правил kyiv — день из ref, у остальных — местный день человека
+  const dayOf = (it) => (RULES[it.kind].kyiv ? it.ref.slice(0, 10) : today);
   // что уже было и сколько сегодня / с этим человеком / всего — одной пачкой
   const reads = [];
   for (const k of kinds) {
     const refs = list.filter((x) => x.kind === k).map((x) => x.ref);
     for (let i = 0; i < refs.length; i += 90) reads.push({ t: 'has', q: env.DB.prepare(`SELECT kind, ref FROM xp_log WHERE user_id = ? AND kind = ? AND ref IN (${inList(Math.min(90, refs.length - i))})`).bind(uid, k, ...refs.slice(i, i + 90)) });
-    reads.push({ t: 'day', k, q: env.DB.prepare('SELECT peer, COUNT(*) AS n FROM xp_log WHERE user_id = ? AND day = ? AND kind = ? GROUP BY peer').bind(uid, today, k) });
+    if (RULES[k].kyiv) {
+      const ds = [...new Set(refs.map((r) => r.slice(0, 10)))];
+      for (let i = 0; i < ds.length; i += 90) reads.push({ t: 'day', k, q: env.DB.prepare(`SELECT substr(ref, 1, 10) AS d, peer, COUNT(*) AS n FROM xp_log WHERE user_id = ? AND kind = ? AND substr(ref, 1, 10) IN (${inList(Math.min(90, ds.length - i))}) GROUP BY d, peer`).bind(uid, k, ...ds.slice(i, i + 90)) });
+    } else reads.push({ t: 'day', k, q: env.DB.prepare('SELECT peer, COUNT(*) AS n FROM xp_log WHERE user_id = ? AND day = ? AND kind = ? GROUP BY peer').bind(uid, today, k) });
     if (RULES[k].ever != null) reads.push({ t: 'ever', k, q: env.DB.prepare('SELECT COUNT(*) AS n FROM xp_log WHERE user_id = ? AND kind = ?').bind(uid, k) });
   }
   const got = await env.DB.batch(reads.map((r) => r.q));
@@ -639,7 +647,12 @@ async function doAward(env, uid, items, opts) {
   reads.forEach((r, i) => {
     const rows = got[i].results || [];
     if (r.t === 'has') rows.forEach((x) => has.add(x.kind + '\n' + x.ref));
-    else if (r.t === 'day') { dayN[r.k] = 0; pairN[r.k] = {}; rows.forEach((x) => { if (x.peer && x.peer.startsWith(EV_PEER)) return; dayN[r.k] += +x.n || 0; if (x.peer) pairN[r.k][x.peer] = +x.n || 0; }); }
+    else if (r.t === 'day') rows.forEach((x) => {
+      if (x.peer && x.peer.startsWith(EV_PEER)) return;
+      const dk = r.k + '\n' + (x.d || today);
+      dayN[dk] = (dayN[dk] || 0) + (+x.n || 0);
+      if (x.peer) (pairN[dk] = pairN[dk] || {})[x.peer] = +x.n || 0;
+    });
     else everN[r.k] = n0(got[i]);
   });
   const event = opts.past ? null : await currentEvent(env, now);
@@ -647,16 +660,17 @@ async function doAward(env, uid, items, opts) {
   for (let it of list) {
     if (has.has(it.kind + '\n' + it.ref)) continue;
     const rule = RULES[it.kind];
+    const dk = it.kind + '\n' + dayOf(it);
     const free = !opts.past && !rule.given && eventFree(event, it);
     let xp;
     if (opts.past || rule.given) xp = Math.max(0, Math.floor(+it.xp || 0));
     else {
-      xp = free ? rule.xp : priceOf(rule, { day: dayN[it.kind] || 0, pair: it.peer ? (pairN[it.kind] || {})[it.peer] || 0 : 0, ever: everN[it.kind] || 0 });
+      xp = free ? rule.xp : priceOf(rule, { day: dayN[dk] || 0, pair: it.peer ? (pairN[dk] || {})[it.peer] || 0 : 0, ever: everN[it.kind] || 0 });
       if (xp && eventHits(event, it)) xp = Math.round(xp * Math.min(3, Math.max(1, +event.mult || 2)));
     }
     if (free) it = { ...it, peer: (EV_PEER + event.id).slice(0, 64) };
-    else dayN[it.kind] = (dayN[it.kind] || 0) + 1;
-    if (it.peer) { pairN[it.kind] = pairN[it.kind] || {}; pairN[it.kind][it.peer] = (pairN[it.kind][it.peer] || 0) + 1; }
+    else dayN[dk] = (dayN[dk] || 0) + 1;
+    if (it.peer) { pairN[dk] = pairN[dk] || {}; pairN[dk][it.peer] = (pairN[dk][it.peer] || 0) + 1; }
     everN[it.kind] = (everN[it.kind] || 0) + 1;
     rows.push({ ...it, xp, day: opts.past && it.day ? it.day : today, at: opts.past && it.at ? +it.at : now, ev: event && xp && eventHits(event, it) ? event.id : null });
   }

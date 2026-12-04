@@ -363,7 +363,8 @@
       <p class="cg-o-status" id="cuStatus" role="status">${X.token() ? '' : GUEST}</p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё раз</button></div>`, 700);
   }
-  over.addEventListener('click', (e) => { const a = e.target.closest('[data-act]'); if (!a) return; if (a.dataset.act === 'start') start(); else if (a.dataset.act === 'resume') resume(); });
+  // «Ещё раз» появляется сразу и под пальцем, которым ещё стреляли: первые 0,7 с клик по ней не начинает новую игру мимо итога (как пробел и Enter)
+  over.addEventListener('click', (e) => { const a = e.target.closest('[data-act]'); if (!a) return; if (a.dataset.act === 'start') { if (performance.now() > g.guard) start(); } else if (a.dataset.act === 'resume') resume(); });
 
   // ---------- игра ----------
   function start() {

@@ -327,6 +327,8 @@ svg { flex: none; }
 .nv-tip { min-height: 1.4em; font-size: 14px; font-weight: 600; color: var(--ink-2); text-align: center; }
 .nv-touch { position: absolute; inset: auto 6px 6px auto; display: grid; grid-template-columns: repeat(2, auto); gap: 6px; z-index: 2; }
 .nv-touch button { min-width: 64px; height: 40px; padding: 0 10px; border: 1px solid rgb(255 255 255 / .25); border-radius: 10px; background: rgb(0 0 0 / .45); color: #fff; font: 600 12.5px/1 var(--font-body, system-ui), sans-serif; }
+/* «Не дышать» держат пальцем: съехавший палец не листает страницу — иначе браузер шлёт pointercancel и дыхание отпускается */
+.nv-touch button { touch-action: none; }
 .nv-touch button[aria-pressed="true"] { background: rgb(255 255 255 / .2); }
 .nv-warn { max-width: 40ch; font-size: clamp(12px, 4.4cqh, 14px); line-height: 1.4; color: var(--bad-ink); font-weight: 600; text-wrap: pretty; }
 .nv-soft { display: inline-flex; align-items: center; gap: 8px; font-size: clamp(12px, 4.2cqh, 14px); color: var(--ink-2); cursor: pointer; }

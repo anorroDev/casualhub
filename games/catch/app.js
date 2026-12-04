@@ -534,7 +534,8 @@
   over.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]');
     if (!a) return;
-    if (a.dataset.act === 'start') start();
+    // «Ещё раз» появляется сразу и под пальцем: первые 0,7 с клик по ней не начинает новую игру мимо итога (как пробел и Enter)
+    if (a.dataset.act === 'start') { if (performance.now() > g.guard) start(); }
     else if (a.dataset.act === 'resume') resume();
     else if (a.dataset.act === 'restart') start();
   });

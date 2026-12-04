@@ -531,7 +531,8 @@
     if (d) { if (!d.disabled && g.state === 'ready') { g.diff = +d.dataset.diff; if (CD) CD.set('night', g.diff); syncDiff(); } return; }
     const a = e.target.closest('[data-act]');
     if (!a) return;
-    if (a.dataset.act === 'start') start();
+    // «Ещё раз» появляется сразу и под пальцем: первые 0,7 с клик по ней не начинает новую ночь мимо итога (как пробел и Enter)
+    if (a.dataset.act === 'start') { if (performance.now() > g.guard) start(); }
     else if (a.dataset.act === 'resume') resume();
     else if (a.dataset.act === 'ready' && g.state === 'over') showReady();
   });
@@ -676,8 +677,10 @@
     const c = e.code;
     if (g.state === 'play') {
       if (['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'].includes(c)) { keys[c] = true; e.preventDefault(); }
-      else if (c === 'KeyF') { if (g.eyes > 0.05) { g.eyesOn = !g.eyesOn; touchSync(); } e.preventDefault(); }
-      else if (c === 'KeyE') { toggleHide(); e.preventDefault(); }
+      // переключатели — по нажатию, не по автоповтору: зажатая F мигала бы глазами, а зажатая E то прятала, то
+      // вытаскивала из укрытия, и где окажешься, когда отпустишь, — случай
+      else if (c === 'KeyF') { if (!e.repeat && g.eyes > 0.05) { g.eyesOn = !g.eyesOn; touchSync(); } e.preventDefault(); }
+      else if (c === 'KeyE') { if (!e.repeat) toggleHide(); e.preventDefault(); }
       else if (c === 'Space') { if (!e.repeat) g.holding = !!g.hidden && g.breath > 0; e.preventDefault(); }
       else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); if (!e.repeat) pause(); }
       return;

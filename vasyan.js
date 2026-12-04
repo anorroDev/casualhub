@@ -532,6 +532,7 @@
    еда, лоток. Над котиком; у края окна сдвигается (--dx); пока он говорит, летит или в руке — не видно */
 .vy-card { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(calc(-50% + var(--dx, 0px))); min-width: 196px; padding: 10px 12px 11px; border-radius: 12px; background: var(--panel, #1b1d24); color: var(--ink, #f3f4f6); border: 1px solid var(--line, #2b2e38); box-shadow: 0 12px 30px -14px rgb(0 0 0 / .55); font: 600 12px/1.35 system-ui, -apple-system, sans-serif; text-align: left; white-space: nowrap; line-height: 1.35; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s; }
 .vy-card.on { opacity: 1; visibility: visible; }
+.vy-card.below { bottom: auto; top: calc(100% + 10px); }
 .vy-card .vc-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .vy-card .vc-top svg { display: block; flex: none; }
 .vy-card .vc-top b { display: block; font-size: 14px; }
@@ -554,6 +555,7 @@
 /* «Васян в гостях»: кто гладил и угощал, пока тебя не было — надпись над котиком, держится несколько секунд */
 .vy-guest { position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(calc(-50% + var(--dx, 0px))); display: grid; gap: 2px; padding: 7px 11px; border-radius: 12px; background: var(--panel, #1b1d24); color: var(--ink, #f3f4f6); border: 1px solid var(--line, #2b2e38); box-shadow: 0 12px 30px -14px rgb(0 0 0 / .55); font: 600 12.5px/1.35 system-ui, -apple-system, sans-serif; text-align: center; white-space: nowrap; pointer-events: none; animation: vy-guest 7s linear forwards; }
 .vy-guest b { color: var(--accent, #8C9BFF); }
+.vy-guest.below { bottom: auto; top: calc(100% + 12px); }
 @keyframes vy-guest { 0% { opacity: 0; } 4%, 88% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .vy-guest { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .vy-card { transition: none; } }
@@ -1014,8 +1016,9 @@
   function dropSpill(q) { q.el.remove(); sps = sps.filter((v) => v !== q); keepSpills(); }
   // куски на одном блоке не лежат друг на друге и не залезают в миску, лоток и поилку. Раньше куски только отталкивались
   // от соседей — в тесноте (между миской и поилкой) застревали внахлёст и в поилке и дёргались. Теперь у каждого куска
-  // своё место: ближайшее свободное к тому, где он лежит (слева направо: миска, лоток и поилка заняты, занятое кусками
-  // левее — тоже), и кусок плавно, по паре пикселей за кадр, едет к нему; край блока или экрана держит
+  // своё место: ближайшее свободное к тому, где он лежит (миска, лоток и поилка заняты, занятое кусками раньше по списку sps —
+  // тоже), и кусок плавно, по паре пикселей за кадр, едет к нему; край блока или экрана держит. Порядок — по списку, а не по x:
+  // при сортировке по x кучки в тесноте перескакивали друг через друга, порядок менялся каждый кадр, и они не останавливались
   function nudge(q, d) {
     const r = q.s ? q.s.getBoundingClientRect() : null;
     const nx = clamp(q.x + d, r ? (isSeat(q.s) ? seatLeft(r) : r.left) : 4, (r ? r.right : innerWidth - 4) - q.w);
@@ -1039,7 +1042,6 @@
       const r = s ? s.getBoundingClientRect() : null;
       const lo = r ? (isSeat(s) ? seatLeft(r) : r.left) : 4, hi = r ? r.right : innerWidth - 4;
       const busy = [[bw, bowl], [lt, box], [wb, water]].filter(([o, el]) => el && o.mode === 'rest' && o.s === s).map(([o]) => [o.x - K, o.x + o.w + K]);
-      list.sort((a, b) => a.x - b.x);
       for (const q of list) {
         const x = freeSpot(q.x, q.w, lo, hi, busy);
         busy.push([x, x + q.w]);
@@ -1111,7 +1113,7 @@
         wb.vy = Math.min(1700, wb.vy + 2200 * dt); wb.y += wb.vy * dt; wb.x += wb.vx * dt;
         if (wb.x < 4) { wb.x = 4; wb.vx = Math.abs(wb.vx) * 0.4; } else if (wb.x > innerWidth - wb.w - 4) { wb.x = innerWidth - wb.w - 4; wb.vx = -Math.abs(wb.vx) * 0.4; }
         // летит с водой и задела котика — облила его
-        if (st.water > 0 && !wb.splashed && cat && !leaving && wb.x < x + size.w && wb.x + wb.w > x && wb.y - wb.h < y && wb.y > y - size.h) { wb.splashed = true; splashCat(); }
+        if (st.water > 0 && !wb.splashed && cat && !cat.hidden && !leaving && wb.x < x + size.w && wb.x + wb.w > x && wb.y - wb.h < y && wb.y > y - size.h) { wb.splashed = true; splashCat(); }
         if (wb.vy > 0) { const hit = hitBelow(wb, prev); if (hit !== undefined) waterLand(hit); }
       } else if (wb.mode !== 'drag') {
         if (wb.s && !surfaceOk(wb.s)) waterFall('scroll'); else onSurf(wb);
@@ -1266,7 +1268,7 @@
     setOn(wb, s, wb.x);
     if (!wb.s) { st.wx = Math.round(wb.x); save(); }
     // поставили поилку с водой туда, куда можно дойти, а он хочет пить — пойдёт
-    if (st.thirst > 50 && st.water > 0) setTimeout(() => { if (alive && cat && !BUSY.includes(mode) && !['eat', 'goEat', 'drink', 'drag', 'fall', 'jump', 'climb', 'prep', 'push', 'scared', 'litter'].includes(mode)) goDrink(); }, 500);
+    if (st.thirst > 50 && st.water > 0) setTimeout(() => { if (alive && cat && !awayNow() && !BUSY.includes(mode) && !['eat', 'goEat', 'drink', 'drag', 'fall', 'jump', 'climb', 'prep', 'push', 'scared', 'litter'].includes(mode)) goDrink(); }, 500);
     if (!water || calm) return;
     water.classList.remove('land'); void water.offsetWidth; water.classList.add('land');
     setTimeout(() => { if (water) water.classList.remove('land'); }, 320);
@@ -1518,11 +1520,18 @@
       + (palsList.length ? `<span class="vc-pals"><span>Дружит с</span> ${palsList.slice(0, 3).map((p) => `<b translate="no">${escH(p.handle ? '@' + p.handle : p.name)}</b> <small>${escH(p.levelName)}</small>`).join(', ')}</span>` : '')
       + (b.v < 10 ? '<span class="vc-warn">Отношения почти на нуле: ещё немного — и Васян уйдёт навсегда</span>' : '');
   }
-  // у края окна карточка сдвигается внутрь (--dx), чтобы не уходить за экран
+  // у края окна карточка сдвигается внутрь (--dx), чтобы не уходить за экран; у верха окна (котик на высокой карточке,
+  // на баннере профиля) — встаёт под котика, если там она вылезает меньше
   function cardClamp() {
     if (!card || !cat) return;
     card.style.setProperty('--dx', '0px');
-    const r = card.getBoundingClientRect();
+    card.classList.remove('below');
+    let r = card.getBoundingClientRect();
+    if (r.top < 8) {
+      card.classList.add('below');
+      const b = card.getBoundingClientRect();
+      if (b.bottom - (innerHeight - 8) < 8 - r.top) r = b; else card.classList.remove('below');
+    }
     const dx = r.left < 8 ? 8 - r.left : r.right > innerWidth - 8 ? innerWidth - 8 - r.right : 0;
     if (dx) card.style.setProperty('--dx', Math.round(dx) + 'px');
   }
@@ -1797,7 +1806,7 @@
   // миска встала на новое место: Васян идёт к ней — поесть, если есть что, или понюхать пустую. Сам столкнул —
   // сначала смотрит, что вышло (рассыпал — «!»), а к еде идёт, только если голоден
   function afterBowl(why, spilt) {
-    if (!alive || !cat || calm) return;
+    if (!alive || !cat || calm || awayNow()) return; // в гостях — не видит; вернётся — решит сам (decide)
     if (why === 'push') { if (spilt) say('bang'); if (st.hunger <= 60) return; }
     wantEat = foodAvail();
     if (BUSY.includes(mode) || mode === 'prep' || mode === 'push') return; // встанет на лапы — пойдёт сам (land → resumeGoal)
@@ -1853,6 +1862,8 @@
     if (st.thirst > 60 && goDrink()) return;
     // собрался в гости: ждёт ответа сервера сидя на полу. Иначе успевал запрыгнуть на карточку или лечь спать — поход на
     // сервере записан (раз в день), хозяину того Васяна ушла новость, а сам он никуда не уходил
+    if (walkGo && (Date.now() - walkGo.at > 10 * 60e3 || tokenNow().id !== walkGo.id || leaving || st.gone || awayNow())) walkGo = null;
+    if (walkGo) { if (surf) jumpTo(null, x); else walkOff(); return; } // поход прервали — сначала на пол, потом к краю
     if (walkDue()) { startWalk(); mode = 'sit'; until = t + 4000; return; }
     // хочет пить, а пить нечего — думает о воде
     if (st.thirst > 75 && !st.water && Math.random() < 0.35) say('thirst');
@@ -2032,7 +2043,12 @@
   function loop(t) {
     raf = requestAnimationFrame(loop);
     if (document.hidden || !cat) { lastT = t; return; }
-    if (awayNow()) { lastT = t; if (!cat.hidden) { cat.hidden = true; cardHide(); clearBubble(); stopPlay(); } return; }
+    if (awayNow()) {
+      if (!cat.hidden) { cat.hidden = true; cardHide(); clearBubble(); stopPlay(); }
+      // котика нет, а миска, лоток, поилка и кучки держатся своих блоков и падают, как обычно: иначе при прокрутке висели бы на месте
+      if (t - lastT >= 12.5) { const dt = Math.min(100, t - lastT) / 1000; lastT = t; if (t - measureT > 2000) { measureT = t; measure(); } stepThings(dt); }
+      return;
+    }
     if (cat.hidden) comeHome(t);
     // на 120–240 Гц шаг не каждый кадр: котику хватает ~60 в секунду, а страница не греет процессор (движение — по времени, dt)
     if (t - lastT < 12.5) return;
@@ -2552,8 +2568,10 @@
     note.innerHTML = (pets.length ? line(pets, 'гладил Васяна', 'гладили Васяна') : '') + (fed.length ? line(fed, 'угостил Васяна', 'угостили Васяна') : '')
       + (pals.length ? line(pals, '— его Васян заходил в гости', '— их Васяны заходили в гости') : '');
     cat.appendChild(note);
-    // у края окна — сдвинуть внутрь, как карточку
-    const r = note.getBoundingClientRect(), dx = r.left < 8 ? 8 - r.left : r.right > innerWidth - 8 ? innerWidth - 8 - r.right : 0;
+    // у края окна — сдвинуть внутрь, как карточку; у верха окна — под котика
+    let r = note.getBoundingClientRect();
+    if (r.top < 8) { note.classList.add('below'); r = note.getBoundingClientRect(); }
+    const dx = r.left < 8 ? 8 - r.left : r.right > innerWidth - 8 ? innerWidth - 8 - r.right : 0;
     if (dx) note.style.setProperty('--dx', Math.round(dx) + 'px');
     setTimeout(() => note.remove(), 7000);
     if (!BUSY.includes(mode) && mode !== 'sleep') { hop(); hearts(3); }
@@ -2568,6 +2586,9 @@
   // для вкладок (adopt), в других вкладках его тоже нет. Когда в последний раз пробовал — casualhub.vasyan.walk («аккаунт|день»)
   const WALK_KEY = 'casualhub.vasyan.walk', WALK_AWAY = [45e3, 75e3], WALK_CHANCE = 0.05;
   let visitAway = false, awayKind = '', backFrom = '', mountedAt = 0, palsList = [], palsAt = 0;
+  // поход в гости, который сервер уже записал: { id, at } — пока Васян не дошёл до края (погладили, схватили, прокрутка —
+  // decide вернёт его к походу). Без этого поход терялся до завтра, а другу уже ушла новость «заходил в гости»
+  let walkGo = null;
   const awayNow = () => visitAway || (+st.awayUntil || 0) > Date.now();
   const walkDay = () => new Date().toISOString().slice(0, 10);
   function walkDue() {
@@ -2584,15 +2605,20 @@
       .then((r) => (r.ok ? r.json() : null)).then((d) => {
         if (!d || !d.ok || !d.friend || !alive || !cat || tokenNow().id !== id || leaving || surf || awayNow() || cat.hidden || BUSY.includes(mode) || ['eat', 'drink', 'litter', 'squat', 'sleep', 'back'].includes(mode)) return;
         st.awayTo = String(d.friend.handle ? '@' + d.friend.handle : d.friend.name || '').slice(0, 40);
-        stopPlay(); goal = null; clearBubble();
-        dir = x + size.w / 2 < innerWidth / 2 ? -1 : 1; faced = dir;
-        target = dir < 0 ? -size.w - 20 : innerWidth + 20;
-        mode = 'walkoff';
+        walkGo = { id, at: Date.now() };
+        walkOff();
       }, () => {});
+  }
+  function walkOff() {
+    stopPlay(); goal = null; clearBubble();
+    dir = x + size.w / 2 < innerWidth / 2 ? -1 : 1; faced = dir;
+    target = dir < 0 ? -size.w - 20 : innerWidth + 20;
+    mode = 'walkoff';
   }
   // дошёл до края — в гостях: прячется до st.awayUntil (общее для вкладок)
   function goAway(kind) {
     awayKind = kind;
+    if (kind === 'walk') walkGo = null;
     st.awayFrom = dir < 0 ? -1 : 1;
     if (kind === 'walk') { st.awayUntil = Date.now() + WALK_AWAY[0] + Math.random() * (WALK_AWAY[1] - WALK_AWAY[0]); save(); }
     mode = 'sit';
@@ -2623,7 +2649,7 @@
     const on = !!(e.detail && e.detail.on);
     if (on === visitAway) return;
     visitAway = on;
-    if (on) { awayKind = 'visit'; stopPlay(); goal = null; if (alive && mode === 'walkoff') mode = 'sit'; }
+    if (on) { awayKind = 'visit'; walkGo = null; stopPlay(); goal = null; if (alive && mode === 'walkoff') mode = 'sit'; }
   });
   // с кем дружит (для карточки): не чаще раза в минуту
   function loadPals() {
@@ -2658,7 +2684,7 @@
   addEventListener('resize', () => {
     if (!alive) return;
     measure();
-    for (const o of [bw, lt, ...sps, ...poos]) if (o.mode === 'rest' || o.mode === 'slide') setOn(o, o.s && o.s.isConnected ? o.s : null, o.x);
+    for (const o of [bw, lt, ...(water ? [wb] : []), ...sps, ...poos]) if (o.mode === 'rest' || o.mode === 'slide') setOn(o, o.s && o.s.isConnected ? o.s : null, o.x);
   });
   addEventListener('mousemove', (e) => { mouse = { x: e.clientX, y: e.clientY, t: performance.now() }; }, { passive: true });
   addEventListener('pagehide', () => { if (alive) save(); });
@@ -2721,7 +2747,7 @@
     const t = performance.now();
     // очень резкая прокрутка (рывок колесом или «в начало») — иногда пугается: хвост трубой, «!»
     if (Math.abs(dy) > 900 && !BUSY.includes(mode) && mode !== 'scared' && Math.random() < 0.35) { stopPlay(); scrollHop = t; scare(t); return; }
-    if (t - scrollHop < 600 || ['drag', 'jump', 'climb', 'fall', 'prep', 'eat', 'drink', 'goEat', 'sniff', 'push', 'scared', 'litter', 'refuse', 'squat', 'hiss'].includes(mode)) return;
+    if (t - scrollHop < 600 || ['drag', 'jump', 'climb', 'fall', 'prep', 'eat', 'drink', 'goEat', 'sniff', 'push', 'scared', 'litter', 'refuse', 'squat', 'hiss', 'walkoff', 'back', 'leave'].includes(mode)) return;
     if ((dy > 0 && !surf) || t - scrollLook < 160) return; // на полу и листают вниз — прыгать некуда; площадки ищем не на каждое событие
     scrollLook = t;
     const cx = x + size.w / 2, near = (p) => Math.abs((p.r.left + p.r.right) / 2 - cx);

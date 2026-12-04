@@ -115,7 +115,7 @@ function fakeD1() {
       return { results: [], meta: { changes: Number(p.run(...args).changes) } };
     },
   });
-  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER);
+  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER, banned INTEGER);
     CREATE TABLE friendships (a TEXT, b TEXT, status TEXT, requested_by TEXT, created_at INTEGER, PRIMARY KEY (a, b));`);
   return {
     raw: db,
@@ -208,6 +208,9 @@ test('лучшие «Забега дня» сегодня: я и друзья; �
   await play(R, env, 'f1', NOW + 100e3, ms + 9e3, 'day', { waves: 2, kills: 20, bosses: 0, win: false, ms });
   top = await at(NOW + 200e3, () => R['GET /games/arena/top']({ env, me: { id: 'u1' } }));
   assert.deepEqual(top.board.map((x) => [x.id, x.score]), [['f1', 220], ['u1', 210]]);
+  env.DB.raw.prepare("UPDATE users SET banned = 1 WHERE id = 'f1'").run(); // заблокированного админом в списке нет
+  top = await at(NOW + 200e3, () => R['GET /games/arena/top']({ env, me: { id: 'u1' } }));
+  assert.deepEqual(top.board.map((x) => x.id), ['u1']);
 });
 
 test('сложность: от «Казуального» до «Хардкорщика» — враги злее, очков больше; без неё и с чужой — «Дефолтный»', () => {

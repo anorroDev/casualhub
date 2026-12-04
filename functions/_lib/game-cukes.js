@@ -68,7 +68,7 @@ async function stateOf(env, uid, now) {
   const [today, all, board, fr] = await env.DB.batch([
     env.DB.prepare('SELECT best, games FROM cukes_days WHERE user_id = ? AND day = ?').bind(uid, day),
     env.DB.prepare('SELECT MAX(best) AS best, SUM(games) AS games FROM cukes_days WHERE user_id = ?').bind(uid),
-    env.DB.prepare(`SELECT d.user_id AS id, d.best AS score, d.best_diff AS diff, u.username, u.uname FROM cukes_days d JOIN users u ON u.id = d.user_id
+    env.DB.prepare(`SELECT d.user_id AS id, d.best AS score, d.best_diff AS diff, u.username, u.uname FROM cukes_days d JOIN users u ON u.id = d.user_id AND COALESCE(u.banned, 0) = 0
       WHERE d.day = ?2 AND d.games > 0 AND (d.user_id = ?1 OR d.user_id IN (SELECT CASE WHEN f.a = ?1 THEN f.b ELSE f.a END FROM friendships f WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted'))
       ORDER BY d.best DESC, d.best_at ASC LIMIT ${BOARD_N}`).bind(uid, day),
     env.DB.prepare("SELECT COUNT(*) AS n FROM friendships WHERE (a = ?1 OR b = ?1) AND status = 'accepted'").bind(uid),

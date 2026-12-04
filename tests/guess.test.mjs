@@ -19,7 +19,7 @@ function fakeD1() {
       return { results: [], meta: { changes: p.run(...args).changes } };
     },
   });
-  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER);
+  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER, banned INTEGER);
     CREATE TABLE friendships (a TEXT, b TEXT, status TEXT, requested_by TEXT, created_at INTEGER, PRIMARY KEY (a, b));
     CREATE TABLE shelves (user_id TEXT PRIMARY KEY, data TEXT, updated_at INTEGER);`);
   return {
@@ -142,6 +142,9 @@ test('игра: набор без баллов, ответы один раз, о
   const b = (await at(NOW + 240e3, () => routes['GET /guess']({ env, me }))).board;
   assert.deepEqual(b.map((x) => x.id), ['u1', 'f1']);
   assert.ok(b[0].me && b[0].score === res.score);
+  env.DB.raw.prepare("UPDATE users SET banned = 1 WHERE id = 'f1'").run(); // заблокированного админом в таблице нет
+  assert.deepEqual((await at(NOW + 240e3, () => routes['GET /guess']({ env, me }))).board.map((x) => x.id), ['u1']);
+  env.DB.raw.prepare("UPDATE users SET banned = NULL WHERE id = 'f1'").run();
   // ответы — числа от 1 до 10; не на всё ответил — 0 очков за пропущенное
   const s2 = await at(NOW + DAY, () => routes['GET /guess']({ env, me }));
   const part = { [s2.items[0].k]: 42 };

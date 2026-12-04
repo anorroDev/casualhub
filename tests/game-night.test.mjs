@@ -79,7 +79,7 @@ function fakeD1() {
     run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
     exec() { const p = db.prepare(sql); if (isRead(sql)) return { results: p.all(...args), meta: { changes: 0 } }; return { results: [], meta: { changes: Number(p.run(...args).changes) } }; },
   });
-  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER);
+  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER, banned INTEGER);
     CREATE TABLE friendships (a TEXT, b TEXT, status TEXT, requested_by TEXT, created_at INTEGER, PRIMARY KEY (a, b));`);
   return { raw: db, prepare: (sql) => stmt(sql), async batch(list) { db.exec('BEGIN'); try { const out = list.map((s) => s.exec()); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
 }
@@ -112,6 +112,9 @@ test('ночь: побег засчитывается со всем кормом
   await night('f1', NOW, 200e3, { won: true, ms: 170e3, food: N.FOOD });
   const top = await at(NOW + 700e3, () => R['GET /games/night/top']({ env, me: { id: 'u1' } }));
   assert.deepEqual(top.board.map((x) => [x.id, x.ms]), [['u1', 150e3], ['f1', 170e3]]);
+  env.DB.raw.prepare("UPDATE users SET banned = 1 WHERE id = 'f1'").run(); // заблокированного админом в списке нет
+  const noBan = await at(NOW + 700e3, () => R['GET /games/night/top']({ env, me: { id: 'u1' } }));
+  assert.deepEqual(noBan.board.map((x) => x.id), ['u1']);
 });
 
 // ---------- сложность ----------

@@ -74,16 +74,25 @@ html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none
     const marks = S.tries.map((t, i) => (S.solved && i === S.tries.length - 1 ? '🟩' : '🟥')).join('');
     return `${T('Загадка дня')} №${S.n} — ${S.solved ? S.tries.length : 'X'}/${S.max}\n${marks}\n${location.origin}/opinion/`;
   }
+  // перерисовка (догрузились загадка или названия, поделился) не стирает начатый ответ и не уводит фокус из окна
   function paint() {
     if (!ov) return;
     const card = ov.querySelector('.rd-card');
+    const was = card.querySelector('[data-rd-form] input'), typed = was ? was.value : '';
+    const inField = !!was && document.activeElement === was, inside = ov.contains(document.activeElement);
+    const sel = inField ? [was.selectionStart, was.selectionEnd] : null;
+    card.innerHTML = cardHTML();
+    const now = card.querySelector('[data-rd-form] input');
+    if (now && typed) now.value = typed;
+    if (now && inField) { now.focus(); try { now.setSelectionRange(sel[0], sel[1]); } catch (e) {} } else if (inside) keepFocus();
+  }
+  function cardHTML() {
     if (!token()) {
-      card.innerHTML = `<div class="rd-head"><h2>${T('Загадка дня')}</h2><button type="button" class="rd-x" data-rd-x aria-label="Закрыть">✕</button></div>
+      return `<div class="rd-head"><h2>${T('Загадка дня')}</h2><button type="button" class="rd-x" data-rd-x aria-label="Закрыть">✕</button></div>
         <p class="rd-sub">Каждый день одна загадка на всех: угадай игру, фильм, сериал или аниме по подсказкам.</p>
         <p class="rd-msg">Войди в аккаунт, чтобы отгадывать и получать опыт.</p>`;
-      return;
     }
-    if (!S) { card.innerHTML = `<div class="rd-head"><h2>${T('Загадка дня')}</h2><button type="button" class="rd-x" data-rd-x aria-label="Закрыть">✕</button></div><p class="rd-sub">${esc(msg || 'Загружаю…')}</p>`; return; }
+    if (!S) return `<div class="rd-head"><h2>${T('Загадка дня')}</h2><button type="button" class="rd-x" data-rd-x aria-label="Закрыть">✕</button></div><p class="rd-sub">${esc(msg || 'Загружаю…')}</p>`;
     const done = S.solved || S.over, left = S.max - S.tries.length;
     const hints = S.hints.map((h, i) => `<li><b>${i + 1}</b>${esc(h)}</li>`).join('')
       + (done ? '' : Array.from({ length: Math.max(0, S.total - S.hints.length) }, (_, i) => `<li class="lock"><b>${S.hints.length + i + 1}</b>${T('Откроется после неверной попытки')}</li>`).join(''));
@@ -91,7 +100,7 @@ html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none
     const res = done ? `<div class="rd-res"><p>${S.solved ? `<b>${T('Отгадал с попытки')} ${S.tries.length}!</b> ${T('Опыт уже начислен.')}` : `<b>${T('Попытки кончились.')}</b>`} ${T('Ответ')}: <b>${esc(S.answer || '')}</b></p>
         <p>${T('Серия')}: <b>${S.streak || 0}</b> ${T('дн. подряд')}. ${T('Завтра — новая загадка.')}</p><button type="button" class="rd-share" data-rd-share>${T('Поделиться результатом')}</button></div>` : '';
     const fr = (S.friends || []).length ? `<div class="rd-fr"><h3>${T('Друзья сегодня')}</h3><ul>${S.friends.map((f) => `<li><span>${esc(f.name)}</span><b>${f.solved ? `${f.tries}/${S.max}` : 'X'}</b></li>`).join('')}</ul></div>` : '';
-    card.innerHTML = `<div class="rd-head"><h2>${T('Загадка дня')} №${S.n}</h2><button type="button" class="rd-x" data-rd-x aria-label="Закрыть">✕</button></div>
+    return `<div class="rd-head"><h2>${T('Загадка дня')} №${S.n}</h2><button type="button" class="rd-x" data-rd-x aria-label="Закрыть">✕</button></div>
       <p class="rd-sub">${T('Угадай игру, фильм, сериал или аниме.')} ${done ? '' : `${T('Попыток осталось')}: <b>${left}</b>.`}</p>
       <ol class="rd-hints">${hints}</ol>
       ${done ? '' : `<form class="rd-form" data-rd-form><input name="g" list="rdNames" autocomplete="off" maxlength="80" placeholder="${esc(T('Твой ответ'))}" aria-label="${esc(T('Твой ответ'))}" required><button type="submit"${busy ? ' disabled' : ''}>${T('Ответить')}</button></form><datalist id="rdNames">${(names || []).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`}
@@ -102,24 +111,31 @@ html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none
     try { S = await api('/riddle'); msg = ''; } catch (e) { msg = e.message; }
     mountBtn(); paint();
   }
+  // Esc — на всём документе: поля ответа нет (отгадано, без входа) или перерисовка увела фокус — окно всё равно закрывается
+  const onKey = (e) => { if (e.key === 'Escape' && ov) close(); };
+  // фокус остался снаружи (на кнопке под окном или ушёл с перерисованным полем) — на крестик: клавиатура остаётся в окне
+  const keepFocus = () => { if (ov && !ov.contains(document.activeElement)) { const x = ov.querySelector('[data-rd-x]'); if (x) x.focus({ preventScroll: true }); } };
   function close() {
     if (!ov) return;
     ov.remove(); ov = null;
+    document.removeEventListener('keydown', onKey);
     document.documentElement.style.overflow = '';
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   }
   function open() {
+    if (ov) return; // повторный Enter на кнопке под окном — второго окна нет
     lastFocus = document.activeElement;
     ov = document.createElement('div');
     ov.className = 'rd-ov';
     ov.innerHTML = '<div class="rd-card" role="dialog" aria-modal="true" aria-label="Загадка дня"></div>';
     ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('[data-rd-x]')) close(); else if (e.target.closest('[data-rd-share]')) share(); });
-    ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    document.addEventListener('keydown', onKey);
     ov.addEventListener('submit', onGuess);
     document.body.appendChild(ov);
     document.documentElement.style.overflow = 'hidden';
     msg = '';
     paint();
+    keepFocus();
     if (token() && !names) api('/riddle/names').then((d) => { names = d.names || []; paint(); }, () => {});
     load().then(() => { const i = ov && ov.querySelector('[data-rd-form] input'); if (i) i.focus(); });
   }
@@ -131,6 +147,9 @@ html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none
     busy = true; msg = '';
     try {
       S = await api('/riddle/guess', { g });
+      // ответ принят — поле пустое для следующей попытки; не дошёл — текст остаётся, чтобы отправить снова
+      const cur = ov && ov.querySelector('[data-rd-form] input');
+      if (cur && cur.value.trim() === g) cur.value = '';
       if (S.ok) { msg = T('Верно!'); msgCls = 'ok'; } else if (!S.over) { msg = T('Мимо. Открылась ещё одна подсказка.'); msgCls = 'err'; } else { msg = ''; }
     } catch (err) { msg = err.message; msgCls = 'err'; }
     busy = false;

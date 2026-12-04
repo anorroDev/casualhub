@@ -659,6 +659,9 @@
   // клавиатуры после каждой покупки пришлось бы идти Tab с начала страницы
   const FOCUS = ['mode', 'diff', 'start', 'buy', 'lock', 'sell', 'act'];
   function show(html) {
+    // строка над полем видна и в магазине, а цикл кадров стоит (halt в конце волны): монетки, здоровье и уровень после
+    // покупки, продажи, переброса и улучшения обновляются здесь, иначе вверху оставалось старое число
+    hud();
     const a = document.activeElement, k = a && panel.contains(a) ? FOCUS.find((x) => a.dataset[x] != null) : '';
     const sel = k ? `[data-${k}="${a.dataset[k]}"]` : '';
     panel.innerHTML = html; panel.hidden = false;
@@ -966,7 +969,8 @@
     if (!a) return;
     if (a.dataset.act === 'resume') resume();
     else if (a.dataset.act === 'quit') { g.state = 'play'; finish('quit'); }
-    else if (a.dataset.act === 'again') begin();
+    // «Ещё раз» появляется сразу и под пальцем: первые 0,7 с клик по ней не начинает новый забег мимо итога (как пробел и Enter)
+    else if (a.dataset.act === 'again') { if (performance.now() > g.guard) begin(); }
     else if (a.dataset.act === 'prep') showReady();
   });
 

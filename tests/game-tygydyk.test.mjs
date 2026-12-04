@@ -69,7 +69,7 @@ function fakeD1() {
       return { results: [], meta: { changes: Number(p.run(...args).changes) } };
     },
   });
-  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER);
+  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER, banned INTEGER);
     CREATE TABLE friendships (a TEXT, b TEXT, status TEXT, requested_by TEXT, created_at INTEGER, PRIMARY KEY (a, b));`);
   return {
     raw: db,
@@ -138,6 +138,9 @@ test('лучшие «Забега дня» сегодня: я и друзья; �
   await play(R, env, 'f1', NOW + 100e3, 61e3, 'day', { score: 300, ms: 60e3 });
   top = await at(NOW + 200e3, () => R['GET /games/tygydyk/top']({ env, me: { id: 'u1' } }));
   assert.deepEqual(top.board.map((x) => [x.id, x.score]), [['f1', 300], ['u1', 150]]);
+  env.DB.raw.prepare("UPDATE users SET banned = 1 WHERE id = 'f1'").run(); // заблокированного админом в списке нет
+  top = await at(NOW + 200e3, () => R['GET /games/tygydyk/top']({ env, me: { id: 'u1' } }));
+  assert.deepEqual(top.board.map((x) => x.id), ['u1']);
 });
 
 test('«идеальный» Васян в потолок не упирается: весь корм со всех полок, тыгыдык цепочкой, прыжки быстрее обычного', () => {

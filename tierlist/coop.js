@@ -10,7 +10,7 @@
     const t = token();
     const r = await fetch('/api' + path, { method, cache: 'no-store', headers: { ...(t ? { authorization: 'Bearer ' + t } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || 'Не получилось, попробуй ещё раз');
+    if (!r.ok) throw Object.assign(new Error(d.error || 'Не получилось, попробуй ещё раз'), { status: r.status });
     return d;
   }
   const css = document.createElement('style');
@@ -85,8 +85,9 @@ html.unslop:not([data-ui]) :is(.tc-ov, .tc-card) { animation: none; }
   // ---------- комната ----------
   const code = (/^[A-Za-z0-9]{12}$/.exec(new URLSearchParams(location.search).get('coop') || '') || [''])[0];
   if (!code) return;
-  // edits — сколько раз раскладку меняли здесь; asked — номер последнего запроса, shown — того, чей ответ уже на экране
-  let D = null, tab = 'mine', picks = {}, sel = '', msg = '', ov = null, timer = 0, saveT = 0, dirty = false, edits = 0, asked = 0, shown = 0;
+  // edits — сколько раз раскладку меняли здесь; asked — номер последнего запроса, shown — того, чей ответ уже на экране;
+  // gone — комнаты нет (404): опрос не нужен; painted — что уже в карточке (опрос без перемен её не перерисовывает)
+  let D = null, tab = 'mine', picks = {}, sel = '', msg = '', ov = null, timer = 0, saveT = 0, dirty = false, edits = 0, asked = 0, shown = 0, gone = false, painted = '';
   const it = (id) => D.room.items.find((x) => x.id === id) || { n: '?', img: '' };
   // названия, ряды, заголовок и ник — от людей: translate="no", перевод сайта (lang-core.js) их не трогает.
   // Комната без своего названия — «Тир-лист вместе» от сервера, его переводим
@@ -95,7 +96,13 @@ html.unslop:not([data-ui]) :is(.tc-ov, .tc-card) { animation: none; }
     return `<button type="button" class="tc-it${sel === id ? ' sel' : ''}${extra && extra.hot ? ' hot' : ''}" data-it="${esc(id)}" title="${esc(x.n)}" translate="no">${x.img ? `<img src="${esc(x.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}<span>${esc(x.n)}</span>${extra && extra.n ? `<em>${extra.n}</em>` : ''}</button>`;
   }
   function paint() {
-    if (!ov || !D) return;
+    if (!ov) return;
+    // раз в 5 с приходит опрос: без перемен карточку не трогать — иначе слетают фокус и «Скопировано»
+    const html = D ? roomHTML() : `<div class="tc-head"><div><h2>${T('Тир-лист вместе')}</h2></div><div class="tc-acts"><button type="button" class="tc-btn" data-tc="x" aria-label="${T('Закрыть')}">✕</button></div></div>
+      ${msg ? `<p class="tc-msg">${esc(msg)}</p>` : `<p class="tc-note">${T('Загружаю…')}</p>`}`;
+    if (html !== painted) { ov.querySelector('.tc-card').innerHTML = html; painted = html; }
+  }
+  function roomHTML() {
     const R = D.room, open = R.status === 'open', mine = tab === 'mine';
     const avg = new Map(D.avg.map((a) => [a.id, a]));
     const rowsHTML = R.rows.map((r, k) => {
@@ -105,7 +112,7 @@ html.unslop:not([data-ui]) :is(.tc-ov, .tc-card) { animation: none; }
     }).join('');
     const rest = mine ? R.items.filter((x) => picks[x.id] == null).map((x) => x.id) : R.items.filter((x) => (avg.get(x.id) || {}).row < 0).map((x) => x.id);
     const note = !open ? T('Голосование закрыто: это итог компании.') : mine ? (token() ? T('Нажми на элемент, потом на ряд. Раскладка сохраняется сама.') : T('Войди в аккаунт, чтобы разложить по-своему.')) : T('Средний тир-лист: элемент стоит там, куда его в среднем ставили. Цифра — сколько голосов, красная рамка — мнения сильно разошлись.');
-    ov.querySelector('.tc-card').innerHTML = `<div class="tc-head"><div><h2${R.title === 'Тир-лист вместе' ? '' : ' translate="no"'}>${esc(R.title)}</h2><small>${T('Тир-лист вместе')} · ${T('ведёт')} <span translate="no">${esc(R.owner)}</span> · ${T('голосов')}: ${D.voters}${open ? '' : ` · ${T('закрыт')}`}</small></div>
+    return `<div class="tc-head"><div><h2${R.title === 'Тир-лист вместе' ? '' : ' translate="no"'}>${esc(R.title)}</h2><small>${T('Тир-лист вместе')} · ${T('ведёт')} <span translate="no">${esc(R.owner)}</span> · ${T('голосов')}: ${D.voters}${open ? '' : ` · ${T('закрыт')}`}</small></div>
       <div class="tc-acts"><button type="button" class="tc-btn" data-tab="mine" aria-pressed="${mine}">${T('Моя раскладка')}</button><button type="button" class="tc-btn" data-tab="avg" aria-pressed="${!mine}">${T('Средний')}</button><button type="button" class="tc-btn" data-tc="share">${T('Ссылка')}</button>${R.own && open ? `<button type="button" class="tc-btn" data-tc="close">${T('Закрыть голосование')}</button>` : ''}<button type="button" class="tc-btn" data-tc="x" aria-label="${T('Закрыть')}">✕</button></div></div>
       <div class="tc-rows">${rowsHTML}</div>
       ${rest.length ? `<div class="tc-pool"><h3>${mine ? T('Ещё не разложено') : T('Пока без голосов')}</h3><div class="tc-its">${rest.map((id) => tile(id)).join('')}</div></div>` : ''}
@@ -124,10 +131,11 @@ html.unslop:not([data-ui]) :is(.tc-ov, .tc-card) { animation: none; }
       if (first && (D.room.status !== 'open' || !token())) tab = 'avg';
       msg = '';
     }
-    catch (e) { msg = e.message; }
+    catch (e) { msg = e.message; if (e.status === 404) gone = true; }
     paint();
   }
-  function poll() { clearTimeout(timer); timer = setTimeout(async () => { if (!document.hidden && ov) await load(); if (ov) poll(); }, 5000); }
+  // комнаты нет (ссылка с ошибкой или её удалили) — не спрашивать её каждые 5 с
+  function poll() { clearTimeout(timer); if (gone) return; timer = setTimeout(async () => { if (!document.hidden && ov) await load(); if (ov) poll(); }, 5000); }
   function save() {
     clearTimeout(saveT); dirty = true;
     const at = ++edits;
@@ -142,9 +150,12 @@ html.unslop:not([data-ui]) :is(.tc-ov, .tc-card) { animation: none; }
       paint();
     }, 600);
   }
+  // Esc — на всём документе: фокус часто не в окне (страница под ним, перерисованная карточка)
+  const onKey = (e) => { if (e.key === 'Escape' && ov) close(); };
   function close() {
     if (!ov) return;
     ov.remove(); ov = null; clearTimeout(timer);
+    document.removeEventListener('keydown', onKey);
     document.documentElement.style.overflow = '';
     history.replaceState(history.state, '', '/tierlist/');
   }
@@ -152,13 +163,14 @@ html.unslop:not([data-ui]) :is(.tc-ov, .tc-card) { animation: none; }
     ov = document.createElement('div');
     ov.className = 'tc-ov';
     ov.innerHTML = `<div class="tc-card" role="dialog" aria-modal="true" aria-label="${esc(T('Тир-лист вместе'))}"><p>${T('Загружаю…')}</p></div>`;
-    ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    painted = '';
+    document.addEventListener('keydown', onKey);
     ov.addEventListener('click', async (e) => {
       if (e.target === ov) return close();
       const b = e.target.closest('[data-it], [data-row], [data-tab], [data-tc]');
+      if (b && b.dataset.tc === 'x') return close(); // крестик есть и до загрузки комнаты, и когда её нет
       if (!b || !D) return;
       if (b.dataset.tab) { tab = b.dataset.tab; sel = ''; return paint(); }
-      if (b.dataset.tc === 'x') return close();
       if (b.dataset.tc === 'share') {
         const url = `${location.origin}/tierlist/?coop=${code}`;
         try { await navigator.clipboard.writeText(url); msg = ''; b.textContent = T('Скопировано'); } catch (er) { msg = url; paint(); }

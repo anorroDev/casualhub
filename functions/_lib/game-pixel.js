@@ -401,7 +401,7 @@ async function userView(env, uid, day, pick, now, extra, want = DIFF_DEF) {
     // друзья, которые сегодня уже доиграли не на «Казуальном»: сколько попыток и на какой сложности (без их ответов)
     env.DB.prepare(`SELECT u.username AS name, u.uname AS handle, t.n AS n, t.solved AS solved, t.diff AS diff FROM friendships f
       JOIN pixel_tries t ON t.user_id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END AND t.day = ?2
-      JOIN users u ON u.id = t.user_id WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' AND t.diff <> 0 AND (t.solved = 1 OR t.done_at IS NOT NULL) LIMIT 50`).bind(uid, day),
+      JOIN users u ON u.id = t.user_id AND COALESCE(u.banned, 0) = 0 WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' AND t.diff <> 0 AND (t.solved = 1 OR t.done_at IS NOT NULL) LIMIT 50`).bind(uid, day),
   ]);
   const cur = (row.results || [])[0], n = cur ? +cur.n || 0 : 0;
   const diff = n > 0 ? diffOf(cur.diff) : diffOf(want);

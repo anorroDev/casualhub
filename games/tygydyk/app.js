@@ -95,7 +95,8 @@
   // ---------- состояние ----------
   // state: load → ready → play ⇄ pause → over → play …
   // diff — сложность, выбранная для следующего забега (запоминается для игры в CasualDiff); runDiff — сложность идущего
-  // забега; runTok — вход, с которым он начался (вход сменился посреди забега — счёт чужим токеном не шлём)
+  // забега; runTok — кто его начал (who(): вышел или сменил аккаунт посреди забега — счёт чужим входом не шлём; тот же
+  // аккаунт с новым токеном — вошёл заново в соседней вкладке — свой)
   const g = { state: 'load', mode: pref.mode === 'free' ? 'free' : 'day', seed: '', rng: null, t: 0, camY: 0, nextY: 0, plats: [], loot: [], foes: [], clouds: [], drops: [], fx: [], pops: [],
     maxH: 0, zoom: 0, rocket: 0, shield: false, wet: 0, slip: 0, cloudAt: 0, runP: null, runTok: '', overT: 0, guard: 0, idle: 0, why: '', beat: false,
     diff: CD ? CD.get('tygydyk') : 1, runDiff: 1 };
@@ -105,6 +106,7 @@
   const cat = { x: W / 2, y: 0, vx: 0, vy: 0, face: 1, landT: 0 };
   const keys = { l: false, r: false };
   let ptr = null, mouseX = null, best = 0, guestBest = 0, seenToken = null;
+  const who = () => { if (!X.token()) return ''; try { return String((JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null') || {}).id || ''); } catch (e) { return ''; } };
 
   function newRun() {
     g.seed = g.mode === 'day' ? 'tygydyk:' + X.kyivDay() : 'tygydyk:free:' + Math.random().toString(36).slice(2);
@@ -448,7 +450,8 @@
     if (d) { if (!d.disabled) { g.diff = +d.dataset.diff; if (CD) CD.set('tygydyk', g.diff); snd('tap'); syncPick(); } return; }
     const a = e.target.closest('[data-act]');
     if (!a) return;
-    if (a.dataset.act === 'start') start();
+    // «Ещё раз» появляется сразу и под пальцем: первые 0,7 с клик по ней не начинает новую игру мимо итога (как пробел и Enter)
+    if (a.dataset.act === 'start') { if (performance.now() > g.guard) start(); }
     else if (a.dataset.act === 'resume') resume();
   });
 
@@ -465,7 +468,7 @@
     pauseBtn.disabled = false;
     pauseIcon(false);
     hudZoom();
-    g.runTok = X.token();
+    g.runTok = who();
     g.runP = g.runTok ? X.api('POST', '/games/tygydyk/start', { mode: g.mode, diff: g.runDiff }).catch((e) => ({ error: e.message })) : null;
     bgm(true);
     const r = frame.getBoundingClientRect();
@@ -515,7 +518,7 @@
     if (!runP) { if (X.token()) say('<span>Этот забег начался без входа — счёт не сохранился</span>', true); return; }
     // забег начинал другой вход (вышел или сменил аккаунт посреди забега): чужим токеном счёт не шлём — раньше уходил
     // запрос с новым входом и чужим номером забега, и вместо понятного ответа было «уже сохранён или не начинался»
-    const moved = () => { if (X.token() === tok) return false; say('<span>Вход сменился посреди забега — счёт не сохранился</span>', true); return true; };
+    const moved = () => { if (who() === tok) return false; say('<span>Вход сменился посреди забега — счёт не сохранился</span>', true); return true; };
     if (moved()) return;
     say('<span>Сохраняю…</span>');
     const run = await runP;
@@ -523,7 +526,7 @@
     if (!run || !run.run) { say(`<span>${esc((run && run.error) || 'Нет связи с сервером. Счёт не сохранился')}</span>`, true); return; }
     try {
       const d = await X.api('POST', '/games/tygydyk/score', { run: run.run, score, ms });
-      if (X.token() === tok) applyTop(d); // пока шёл ответ, вход сменился: чужие рекорды в панель не пишем
+      if (who() === tok) applyTop(d); // пока шёл ответ, вход сменился: чужие рекорды в панель не пишем
       say(`<span>Сохранено</span>${d.xp ? ` · <span class="xp">+${d.xp} опыта</span>` : ''}`);
     } catch (e) { say(`<span>${esc(e.message)}</span>`, true); }
   }

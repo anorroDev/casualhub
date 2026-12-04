@@ -147,7 +147,7 @@ async function stateOf(env, me, now) {
     env.DB.prepare('SELECT day FROM riddle_tries WHERE user_id = ? AND solved = 1 ORDER BY day DESC LIMIT 120').bind(me.id),
     env.DB.prepare(`SELECT u.username AS name, t.tries AS tries, t.solved AS solved FROM friendships f
       JOIN riddle_tries t ON t.user_id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END AND t.day = ?2
-      JOIN users u ON u.id = t.user_id WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' LIMIT 50`).bind(me.id, day),
+      JOIN users u ON u.id = t.user_id AND COALESCE(u.banned, 0) = 0 WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' LIMIT 50`).bind(me.id, day),
   ]);
   const r = row.results && row.results[0];
   const fr = (friends.results || []).map((x) => { const t = parse(x.tries); const s = !!x.solved; return { name: x.name, tries: t.length, solved: s, over: !s && t.length >= MAX_TRIES }; })

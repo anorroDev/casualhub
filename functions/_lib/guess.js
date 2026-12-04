@@ -105,7 +105,7 @@ async function stateOf(env, uid, now) {
   });
   // таблица недели: я и друзья, кто уже ответил с понедельника
   const ids = [uid, ...friends.map((f) => f.id)].slice(0, 91);
-  const { results: rows } = await env.DB.prepare(`SELECT g.user_id AS id, SUM(g.score) AS s, COUNT(*) AS n, u.username, u.uname FROM guess_days g JOIN users u ON u.id = g.user_id
+  const { results: rows } = await env.DB.prepare(`SELECT g.user_id AS id, SUM(g.score) AS s, COUNT(*) AS n, u.username, u.uname FROM guess_days g JOIN users u ON u.id = g.user_id AND COALESCE(u.banned, 0) = 0
     WHERE g.day >= ? AND g.answers IS NOT NULL AND g.user_id IN (${ids.map(() => '?').join(',')}) GROUP BY g.user_id ORDER BY s DESC, n ASC LIMIT 10`).bind(weekStart(day), ...ids).all();
   const board = (rows || []).map((x) => ({ id: x.id, username: x.username || '', handle: x.uname || '', score: +x.s || 0, days: +x.n || 0, me: x.id === uid }));
   return { day, done, items, score: done ? st.score : 0, max: st.items.length * 3, empty: st.empty || null, board };

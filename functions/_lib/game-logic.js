@@ -64,7 +64,7 @@ async function stateOf(env, uid, now) {
   const [mine, board, fr, lv] = await env.DB.batch([
     env.DB.prepare('SELECT tries, solved, items, ms, diff FROM logic_days WHERE user_id = ? AND day = ?').bind(uid, day),
     // друзья — без «Казуального» (тренировка); при равных попытках выше та, что решена на более трудной сложности
-    env.DB.prepare(`SELECT d.user_id AS id, d.tries, d.solved, d.items, d.ms, d.diff, u.username, u.uname FROM logic_days d JOIN users u ON u.id = d.user_id
+    env.DB.prepare(`SELECT d.user_id AS id, d.tries, d.solved, d.items, d.ms, d.diff, u.username, u.uname FROM logic_days d JOIN users u ON u.id = d.user_id AND COALESCE(u.banned, 0) = 0
       WHERE d.day = ?2 AND d.tries > 0 AND d.diff > 0 AND (d.user_id = ?1 OR d.user_id IN (SELECT CASE WHEN f.a = ?1 THEN f.b ELSE f.a END FROM friendships f WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted'))
       ORDER BY d.solved DESC, d.tries ASC, d.diff DESC, d.items ASC, d.ms ASC LIMIT ${BOARD_N}`).bind(uid, day),
     env.DB.prepare("SELECT COUNT(*) AS n FROM friendships WHERE (a = ?1 OR b = ?1) AND status = 'accepted'").bind(uid),

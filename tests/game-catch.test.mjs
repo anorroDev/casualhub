@@ -123,7 +123,7 @@ function fakeD1() {
       return { results: [], meta: { changes: p.run(...args).changes } };
     },
   });
-  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER);
+  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER, banned INTEGER);
     CREATE TABLE friendships (a TEXT, b TEXT, status TEXT, requested_by TEXT, created_at INTEGER, PRIMARY KEY (a, b));`);
   return {
     raw: db,
@@ -236,6 +236,10 @@ test('лучшие за сегодня: я и друзья (только при�
     { id: 'f1', username: 'Боря', handle: 'borya', score: 180, diff: 1, me: false },
     { id: 'u1', username: 'Аня', handle: 'anya', score: 120, diff: 1, me: true },
   ]);
+  env.DB.raw.prepare("UPDATE users SET banned = 1 WHERE id = 'f1'").run(); // заблокированного админом в списке нет
+  const noBan = await at(NOW + 70e3, () => R['GET /games/catch/top']({ env, me: { id: 'u1' } }));
+  assert.deepEqual(noBan.board.map((x) => x.id), ['u1']);
+  env.DB.raw.prepare("UPDATE users SET banned = NULL WHERE id = 'f1'").run();
   const solo = await at(NOW + 70e3, () => R['GET /games/catch/top']({ env, me: { id: 's1' } }));
   assert.equal(solo.friends, 0);
   assert.deepEqual(solo.board.map((x) => x.id), ['s1']);

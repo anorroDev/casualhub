@@ -26,7 +26,13 @@
   // все оценённые треки альбома по номерам: { n, v, t, g, s, rid, l }. Отдельная оценка трека (4+ критерия) главнее записи в tracks
   function entriesOf(al) {
     const m = new Map();
-    for (const e of (al && al.tracks) || []) m.set(e.n, { ...e, g: e.g || [] });
+    // ссылка на оценку, которой больше нет (сингл или трек удалили), — не «отдельная оценка» со стрелкой в никуда
+    let ids = null;
+    for (const e of (al && al.tracks) || []) {
+      const x = { ...e, g: e.g || [] };
+      if (x.rid && !(ids || (ids = new Set(state.ratings.map((r) => r.id)))).has(x.rid)) delete x.rid;
+      m.set(e.n, x);
+    }
     for (const r of state.ratings) {
       if (r.albumOf !== (al && al.id) || !(r.trackNo >= 1)) continue;
       const e = m.get(r.trackNo) || { n: r.trackNo, t: titleOf(r), g: [] };
@@ -591,6 +597,14 @@
       ses.crit = true;
       paint();
       toast('У трека своя оценка по критериям — поменяй баллы здесь, тогда её заметки и комментарии останутся');
+      return;
+    }
+    // балл трека берётся из сингла (отдельная оценка не из этого альбома, entriesOf): запись шкалой или до TRACK_FULL
+    // критериев он перекрыл бы, и новый балл молча пропал бы. Тот же балл — просто дальше, другой — сказать, где его поменять
+    const solo = !own && prev && prev.single ? albumOf(prev.rid) : null;
+    if (solo && critN(scores) < TRACK_FULL) {
+      if (scoreOf(solo) != null && Math.round(scoreOf(solo)) === Math.round(total)) { ses.crit = false; advance(); return; }
+      toast(`Балл этого трека — из отдельной оценки «${solo.name}». Поменяй его там`);
       return;
     }
     if (critN(scores) < TRACK_FULL && !own) {

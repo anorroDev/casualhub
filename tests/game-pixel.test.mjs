@@ -26,7 +26,7 @@ function fakeD1() {
       return { results: [], meta: { changes: p.run(...args).changes } };
     },
   });
-  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER);
+  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, created_at INTEGER, banned INTEGER);
     CREATE TABLE friendships (a TEXT, b TEXT, status TEXT, requested_by TEXT, created_at INTEGER, PRIMARY KEY (a, b));`);
   return {
     raw: db,
@@ -311,6 +311,9 @@ test('игра: обложка ищется один раз в день, до к
   assert.deepEqual(given[1], { uid: 'f1', items: [{ kind: 'pixel', ref: day }, { kind: 'pixel_fast', ref: day }] });
   const mine = await at(T, () => call('GET /games/pixel', { user: u1 }));
   assert.deepEqual(mine.friends, [{ name: 'Боря', handle: 'borya', tries: 1, solved: true, diff: 1 }]);
+  env.DB.raw.prepare("UPDATE users SET banned = 1 WHERE id = 'f1'").run(); // заблокированного админом в списке нет
+  assert.deepEqual((await at(T, () => call('GET /games/pixel', { user: u1 }))).friends, []);
+  env.DB.raw.prepare("UPDATE users SET banned = NULL WHERE id = 'f1'").run();
   // шесть раз мимо — игра окончена, ответ открыт, опыта нет
   const u9 = { id: 'u9' };
   for (let i = 0; i < 6; i++) x = await at(T, () => call('POST /games/pixel/guess', { user: u9, body: { day, guess: wrongFor(r, i), at: i } }));

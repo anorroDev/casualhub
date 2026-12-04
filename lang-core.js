@@ -66,7 +66,7 @@
     for (const t of tpls) {
       const g = t.re.exec(core);
       if (!g) continue;
-      if (t.needNum && !/^\s*\d/.test(g[1] || '')) continue; // «Девушка из Омска» — не «{} из {}»
+      if (t.needNum && !/^\s*\d/.test(g[1] || '')) continue; // «Девушка из Харькова» — не «{} из {}»
       let i = 1;
       return t.v.replace(/\{\}/g, () => tr(g[i++] || ''));
     }

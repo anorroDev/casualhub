@@ -399,17 +399,17 @@ test('напоминание о сбросе званий: за 3 дня до с
   const fr = fakeResend();
   try {
     const end = T0 + 10 * DAY;
-    const p = await M.planSeasonReminder(env, { n: 1, end, whenText: '22 ноября в 12:00 по Москве', origin: ORIGIN, by: 'adm', remind: true, now: T0 });
+    const p = await M.planSeasonReminder(env, { n: 1, end, whenText: '22 ноября в 12:00 по Киеву', origin: ORIGIN, by: 'adm', remind: true, now: T0 });
     assert.equal(p.at, end - 3 * DAY);
     assert.equal((await M.mailoutStep(env, { now: T0 })).idle, true); // ещё рано
     // перенесли — прежнее напоминание снято, новое — к новой дате
-    const p2 = await M.planSeasonReminder(env, { n: 1, end: end + DAY, whenText: '23 ноября в 12:00 по Москве', origin: ORIGIN, by: 'adm', remind: true, now: T0 });
+    const p2 = await M.planSeasonReminder(env, { n: 1, end: end + DAY, whenText: '23 ноября в 12:00 по Киеву', origin: ORIGIN, by: 'adm', remind: true, now: T0 });
     assert.equal((await M.seasonReminderOf(env, 1)).id, p2.id);
     assert.equal(q(env, "SELECT COUNT(*) AS n FROM mailouts WHERE kind = 'season' AND canceled = 0")[0].n, 1);
     const s = await M.mailoutStep(env, { now: p2.at + 1000 });
     assert.equal(s.sentNow, 1);
     assert.equal(fr.calls[0].body[0].subject, 'Через 3 дня сброс званий');
-    assert.match(fr.calls[0].body[0].text, /Сезон 1 закончится 23 ноября в 12:00 по Москве\./);
+    assert.match(fr.calls[0].body[0].text, /Сезон 1 закончится 23 ноября в 12:00 по Киеву\./);
     // украинское и английское напоминания — со своей датой (по Киеву), а не с русской строкой
     const c = M.seasonReminderContent(1, '23 ноября в 12:00 по Киеву', ORIGIN, Date.UTC(2026, 10, 23, 10));
     assert.match(c.uk.teaser, /^Сезон 1 закінчиться 23 листопада о 12:00 за Києвом\./);

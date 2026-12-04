@@ -80,15 +80,22 @@
     }
   }
   const who = (x) => esc(x.friend.username || (x.friend.handle ? '@' + x.friend.handle : ''));
+  // перерисовка («Проверить» не дошло, догрузился набор) не сбрасывает выставленные баллы и не уводит фокус из окна
   function paint() {
     if (!ov) return;
     const card = ov.querySelector('.rd-card');
+    const vals = new Map([...card.querySelectorAll('input[data-k]')].map((i) => [i.dataset.k, i.value]));
+    const a = document.activeElement, inside = ov.contains(a), fk = inside && a.matches('input[data-k]') ? a.dataset.k : null;
+    card.innerHTML = cardHTML();
+    card.querySelectorAll('input[data-k]').forEach((i) => { if (vals.has(i.dataset.k)) { i.value = vals.get(i.dataset.k); i.nextElementSibling.value = i.value; } });
+    const back = fk != null && [...card.querySelectorAll('input[data-k]')].find((i) => i.dataset.k === fk);
+    if (back) back.focus({ preventScroll: true }); else if (inside) keepFocus();
+    loadPics();
+  }
+  function cardHTML() {
     const head = `<div class="rd-head"><h2>${T('Угадай оценку друга')}</h2><button type="button" class="rd-x" data-rd-x aria-label="${esc(T('Закрыть'))}">✕</button></div>`;
-    if (!S) { card.innerHTML = `${head}<p class="rd-sub">${esc(msg || T('Загружаю…'))}</p>`; return; }
-    if (!S.items.length) {
-      card.innerHTML = `${head}<p class="rd-sub">${S.empty === 'friends' ? T('Здесь угадывают, как друзья оценили игры, фильмы и музыку. Добавь друзей — кнопка «Друзья» в шапке.') : T('Друзья пока не оценили ничего, что тебе видно. Загляни позже.')}</p>`;
-      return;
-    }
+    if (!S) return `${head}<p class="rd-sub">${esc(msg || T('Загружаю…'))}</p>`;
+    if (!S.items.length) return `${head}<p class="rd-sub">${S.empty === 'friends' ? T('Здесь угадывают, как друзья оценили игры, фильмы и музыку. Добавь друзей — кнопка «Друзья» в шапке.') : T('Друзья пока не оценили ничего, что тебе видно. Загляни позже.')}</p>`;
     const rows = S.items.map((x) => {
       const top = `<div class="gs-top">${cover(x)}<div><b>${esc(x.name)}</b><small>${who(x)}${x.cat ? ` · ${esc(x.cat)}` : ''}</small></div></div>`;
       if (!S.done) return `<li class="gs-q">${top}<div class="gs-sl"><input type="range" min="1" max="10" step="0.5" value="5.5" data-k="${x.k}" aria-label="${esc(T('Балл друга'))}: ${esc(x.name)}"><output>5.5</output></div></li>`;
@@ -96,36 +103,41 @@
     }).join('');
     const board = (S.board || []).length ? `<div class="rd-fr gs-fr"><h3>${T('Неделя с друзьями')}</h3><ul>${S.board.map((b) => `<li class="${b.me ? 'me' : ''}"><span>${esc(b.username || '@' + b.handle)}</span><b>${b.score}</b></li>`).join('')}</ul></div>` : '';
     const res = S.done ? `<div class="rd-res"><p><b>${T(`Очки: ${S.score} из ${S.max}`)}</b></p><p>${T('Завтра — новые оценки друзей.')}</p></div>` : '';
-    card.innerHTML = `${head}
+    return `${head}
       <p class="rd-sub">${S.done ? T('Вот как друзья оценили на самом деле.') : T('Как друзья это оценили? Ближе к их баллу — больше очков: в точку — 3, рядом — 2, почти — 1.')}</p>
       <ol class="gs-list">${rows}</ol>
       ${S.done ? '' : `<button type="button" class="gs-go" data-gs-go${busy ? ' disabled' : ''}>${T('Проверить')}</button>`}
       ${msg ? `<p class="rd-msg err">${esc(msg)}</p>` : ''}${res}${board}`;
-    loadPics();
   }
   async function load() {
     if (!token()) { S = null; mountBtn(); return; }
     try { S = await api('/guess'); msg = ''; } catch (e) { msg = e.message; }
     mountBtn(); paint();
   }
+  // Esc — на всём документе, как в «Загадке дня»: фокус мог остаться на кнопке под окном или уйти с перерисованной кнопкой
+  const onKey = (e) => { if (e.key === 'Escape' && ov) close(); };
+  const keepFocus = () => { if (ov && !ov.contains(document.activeElement)) { const x = ov.querySelector('[data-rd-x]'); if (x) x.focus({ preventScroll: true }); } };
   function close() {
     if (!ov) return;
     ov.remove(); ov = null;
+    document.removeEventListener('keydown', onKey);
     document.documentElement.style.overflow = '';
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   }
   function open() {
+    if (ov) return; // повторный Enter на кнопке под окном — второго окна нет
     lastFocus = document.activeElement;
     ov = document.createElement('div');
     ov.className = 'rd-ov';
     ov.innerHTML = `<div class="rd-card" role="dialog" aria-modal="true" aria-label="${esc(T('Угадай оценку друга'))}"></div>`;
     ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('[data-rd-x]')) close(); else if (e.target.closest('[data-gs-go]')) check(); });
-    ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    document.addEventListener('keydown', onKey);
     ov.addEventListener('input', (e) => { const i = e.target.closest('input[data-k]'); if (i) i.nextElementSibling.value = i.value; });
     document.body.appendChild(ov);
     document.documentElement.style.overflow = 'hidden';
     msg = '';
     paint();
+    keepFocus();
     load().then(() => { const f = ov && ov.querySelector('input[data-k], [data-rd-x]'); if (f) f.focus({ preventScroll: true }); });
   }
   async function check() {
@@ -139,8 +151,16 @@
     const card = ov && ov.querySelector('.rd-card');
     if (card) card.scrollTop = 0;
   }
-  // вошёл или вышел в соседней вкладке или в окне входа — кнопка и набор под другой аккаунт
-  document.addEventListener('casualhub:auth', () => { S = null; load(); });
-  addEventListener('storage', (e) => { if (e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') { S = null; load(); } });
+  // вошёл или вышел в соседней вкладке или в окне входа — кнопка и набор под другой аккаунт.
+  // Сигнал приходит и при первой синхронизации: перечитываем, только если вход правда поменялся (как в riddle.js)
+  let me = token();
+  const reauth = () => {
+    if (token() === me) return;
+    me = token(); S = null; msg = '';
+    if (!me) close(); // вышел — без входа набора нет, окно закрывается вместе с кнопкой
+    mountBtn(); paint(); load();
+  };
+  document.addEventListener('casualhub:auth', reauth);
+  addEventListener('storage', (e) => { if (e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') reauth(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { mountBtn(); load(); }); else { mountBtn(); load(); }
 })();

@@ -58,7 +58,7 @@ function fakeD1() {
       return { results: [], meta: { changes: p.run(...args).changes } };
     },
   });
-  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT);
+  db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT, banned INTEGER);
     CREATE TABLE friendships (a TEXT, b TEXT, status TEXT, PRIMARY KEY (a, b));`);
   return {
     raw: db,
@@ -120,6 +120,19 @@ test('ответы сразу: попыток не больше шести, от
   [a, b] = await s.both(RIGHT, RIGHT);
   assert.deepEqual(s.row(), { tries: [RIGHT], solved: 1 });
   assert.equal(s.given.length, 1);
+});
+
+test('друзья сегодня: кто отгадал или потратил все попытки, заблокированного админом в списке нет', { skip: NO_KEY }, async () => {
+  const { env, routes } = await setup();
+  const q = (sql, ...a) => env.DB.raw.prepare(sql).run(...a);
+  q("INSERT INTO users (id, username, uname, banned) VALUES ('u1', 'Аня', 'anya', NULL), ('f1', 'Боря', 'borya', NULL), ('f2', 'Вика', 'vika', 1)");
+  q("INSERT INTO friendships (a, b, status) VALUES ('f1', 'u1', 'accepted'), ('f2', 'u1', 'accepted')");
+  for (const id of ['f1', 'f2']) q('INSERT INTO riddle_tries (user_id, day, tries, solved, at) VALUES (?, ?, ?, 0, ?)', id, DAY, JSON.stringify(wrong(MAX_TRIES)), NOW);
+  const real = Date.now;
+  Date.now = () => NOW;
+  let s;
+  try { s = await routes['GET /riddle']({ env, me: { id: 'u1' } }); } finally { Date.now = real; }
+  assert.deepEqual(s.friends.map((x) => [x.name, x.over]), [['Боря', true]]);
 });
 
 // Старый список загадок с подсказками утёк (PR #6–28 и клоны до 2 декабря): по открытому порядку из него считался бы ответ
