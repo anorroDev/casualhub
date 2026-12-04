@@ -616,7 +616,7 @@ async function doAward(env, uid, items, opts) {
   const now = opts.now || Date.now();
   const tzIn = cleanTz(opts.tz);
   const known = await env.DB.prepare('SELECT * FROM user_level WHERE user_id = ?').bind(uid).first();
-  const tz = tzIn || (known && known.tz) || 'UTC';
+  const tz = (known && known.tz) || tzIn || 'UTC';
   const today = dayKey(now, tz);
   // одинаковые действия в одном вызове — одно
   const seen = new Set();
@@ -684,7 +684,7 @@ async function doAward(env, uid, items, opts) {
   // участие в тематической неделе: отметка на каждое событие, по ней ачивка «Участник события»
   const evIds = [...new Set(rows.map((r) => r.ev).filter(Boolean))];
   for (const id of evIds) writes.push(env.DB.prepare('INSERT OR IGNORE INTO xp_log (user_id, kind, ref, xp, day, peer, at) VALUES (?, ?, ?, 0, ?, NULL, ?)').bind(uid, 'event', String(id).slice(0, 60), today, now));
-  if (tzIn && (!known || known.tz !== tzIn)) writes.push(env.DB.prepare('INSERT INTO user_level (user_id, tz, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET tz = excluded.tz').bind(uid, tzIn, now));
+  if (tzIn && !(known && known.tz)) writes.push(env.DB.prepare('INSERT INTO user_level (user_id, tz, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET tz = excluded.tz').bind(uid, tzIn, now));
   const season = await currentSeason(env, now);
   const s = await settle(env, uid, now, writes, season);
   const inserted = s.res.slice(0, Math.ceil(rows.length / CHUNK)).reduce((a, r) => a + ((r.meta && r.meta.changes) || 0), 0);
@@ -1124,7 +1124,7 @@ export async function visit(env, uid, tz, now = Date.now()) {
   try {
     await ensureLevels(env);
     const row = await env.DB.prepare('SELECT tz, news IS NOT NULL AS pending FROM user_level WHERE user_id = ?').bind(uid).first();
-    const zone = cleanTz(tz) || (row && row.tz) || 'UTC';
+    const zone = (row && row.tz) || cleanTz(tz) || 'UTC';
     const today = dayKey(now, zone);
     const r = await awardMany(env, uid, [{ kind: 'visit', ref: today }], { tz: zone, now });
     // вернулся после долгого перерыва: прошлый заход (строка visit, ref — день) больше 30 дней назад. По последнему
