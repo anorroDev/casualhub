@@ -5566,14 +5566,16 @@ function renderTierView() {
   const list = tierPool();
   const mode = state.tierOpts.mode;
   const base = state.ratings.some(r => !r.example) ? state.ratings.filter(r => !r.example) : state.ratings;
+  // без итогового балла — отдельный ряд «Не оценено» в конце, а не в D (тот же отбор по категориям и жанрам)
+  const unrated = base.filter(r => r.total == null && (!sel || sel.includes(catKey(r))) && hasGenres(r)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ru'));
   const gs2 = genreChipsHTML(base.filter(r => r.total != null && (!sel || sel.includes(catKey(r)))));
   const chip = (id, name, n, on) => `<button type="button" class="chip-btn" data-tlcat="${esc(id)}" aria-pressed="${on}">${esc(name)}${n != null ? ` <b>${n}</b>` : ''}</button>`;
   const item = (r) => {
     const pUrl = resolvePhotoUrl(r.photo);
     const aUrl = pUrl ? '' : artistAvaUrl(r);
     const letter = esc([...String(r.name).trim()][0] || '?');
-    return `<button type="button" class="tl-item" data-tier-goto="${esc(r.id)}" data-tier="${tierT(r.total)}" title="${esc(r.name)} · ${fmt(r.total)}">
-      <span class="tl-pic">${pUrl ? `<img${adultAttr(r)} src="${esc(pUrl)}" alt="" loading="lazy" decoding="async" data-photo="thumb">` : aUrl ? `<img class="ava" src="${esc(aUrl)}" alt="" loading="lazy" decoding="async">` : `<span>${letter}</span>`}${mode === 'scores' ? `<b>${fmt(r.total)}</b>` : ''}</span>
+    return `<button type="button" class="tl-item" data-tier-goto="${esc(r.id)}" data-tier="${tierT(r.total)}" title="${esc(r.name)} · ${r.total == null ? '—' : fmt(r.total)}">
+      <span class="tl-pic">${pUrl ? `<img${adultAttr(r)} src="${esc(pUrl)}" alt="" loading="lazy" decoding="async" data-photo="thumb">` : aUrl ? `<img class="ava" src="${esc(aUrl)}" alt="" loading="lazy" decoding="async">` : `<span>${letter}</span>`}${mode === 'scores' ? `<b>${r.total == null ? '—' : fmt(r.total)}</b>` : ''}</span>
       ${mode === 'names' ? `<span class="tl-name">${esc(r.name)}</span>` : ''}
     </button>`;
   };
@@ -5587,10 +5589,13 @@ function renderTierView() {
       </div></div>
       <div class="tl-acts"><button type="button" class="btn small ghost" data-tl="mine" title="Разложить оценки по рядам самому, а не по баллу"><span class="u-old">✍️ </span>Свой тир-лист</button><button type="button" class="btn small primary" data-tl="png">Скачать PNG</button>${window.ClipboardItem && navigator.clipboard && navigator.clipboard.write ? '<button type="button" class="btn small ghost" data-tl="copy">Скопировать картинку</button>' : ''}</div>
     </div>
-    ${list.length ? `<div class="tl" data-mode="${mode}">${tierBuckets(list).map(({ t, items }) => `<div class="tl-row">
+    ${list.length || unrated.length ? `<div class="tl" data-mode="${mode}">${tierBuckets(list).map(({ t, items }) => `<div class="tl-row">
       <div class="tl-head" style="--c:${t.col}"><b>${t.id}</b><small>${t.range}</small></div>
       <div class="tl-items">${items.length ? items.map(item).join('') : '<span class="tl-empty">пусто</span>'}</div>
-    </div>`).join('')}</div>` : '<div class="empty"><p><strong>Тир-лист пуст.</strong> Здесь появятся оценки с баллом из выбранных категорий.</p></div>'}`;
+    </div>`).join('')}${unrated.length ? `<div class="tl-row" data-unrated>
+      <div class="tl-head" style="--c:var(--ink-3)" title="Без итогового балла"><b>?</b><small>Не оценено</small></div>
+      <div class="tl-items">${unrated.map(item).join('')}</div>
+    </div>` : ''}</div>` : '<div class="empty"><p><strong>Тир-лист пуст.</strong> Здесь появятся оценки с баллом из выбранных категорий.</p></div>'}`;
 }
 // «Свой тир-лист» (tier-maker.js): те же оценки, что в тир-листе сейчас (категории и жанры), но и без балла тоже
 function openTierMaker() {
