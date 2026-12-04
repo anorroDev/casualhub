@@ -253,7 +253,7 @@ async function stateOf(env, me, now, want = DIFF_DEF) {
 }
 
 // адреса без обязательного входа (API добавляет их в PUBLIC): гость играет, но ничего не записывается
-export const CHRONO_PUBLIC = ['GET /games/chrono', 'POST /games/chrono', 'GET /games/chrono/covers'];
+export const CHRONO_PUBLIC = [];
 export function makeChronoRoutes(h) {
   const { json, fail } = h;
   const userOf = async (env, request) => {

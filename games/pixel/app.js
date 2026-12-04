@@ -79,24 +79,7 @@
       return;
     }
     load.tries = 0;
-    const g = guestRead(), mine = !!(g && g.day === d.day && g.tries.length);
-    if (d.guest) {
-      // гость: попытки в браузере — сервер сверит их (по сложности гостя) и скажет, кончилась ли игра (и ответ, если да).
-      // Не ответил — как было
-      if (mine) {
-        try { d = await api('POST', '/games/pixel/guess', { day: d.day, prev: g.tries, diff: g.diff, peek: true }); }
-        catch (e) {
-          if (e.auth) return; // вошёл или вышел, пока ждали: игру перечитает authChanged
-          const k = Number.isInteger(g.diff) && d.levels && d.levels[g.diff] ? g.diff : DEF;
-          d = { ...d, tries: g.tries, solved: !!g.solved, over: !!g.over, answer: g.answer || null, diff: k, lock: true };
-        }
-        if (my !== loadN) return;
-      }
-    } else if (mine && !d.tries.length) {
-      // сыграл сегодня без входа, а потом вошёл: сыгранное — в аккаунт (с той сложностью, на которой играл), пока там сегодня пусто
-      try { d = await api('POST', '/games/pixel/claim', { day: d.day, tries: g.tries, diff: g.diff }); guestDrop(); } catch (e) { if (e.auth) return; }
-      if (my !== loadN) return;
-    } else if (g) guestDrop(); // вчерашнее или аккаунт уже играл сегодня
+    guestDrop(); // игра только со входом: остаток старой игры без входа в браузере стираем
     const was = S && S.day, newDay = !S || S.day !== d.day;
     S = d;
     if (S.guest && S.tries.length) guestSave(); // пока попыток нет, хранить нечего (сложность ещё можно поменять)
@@ -520,12 +503,6 @@
   const authChanged = () => { const t = token(); if (t === who) return; who = t; load(); };
   addEventListener('storage', (e) => {
     if (e.key === 'casualhub.tokens.v1' || e.key === 'ocenshik.user.v1') authChanged();
-    // гость сыграл в соседней вкладке: здесь — то же, иначе следующая попытка отсюда затёрла бы ту (те же попытки — не перечитываем)
-    else if (e.key === GUEST && S && S.guest && !busy) {
-      let v = null;
-      try { v = JSON.parse(e.newValue || 'null'); } catch (x) {}
-      if (!(v && v.day === S.day && JSON.stringify(v.tries) === JSON.stringify(S.tries))) load();
-    }
   });
   document.addEventListener('casualhub:auth', authChanged);
   // вкладка пролежала до следующего дня — новая картинка

@@ -109,7 +109,7 @@ test('списки: сотни известных тайтлов без повт
   for (const id of GAMES) assert.ok(Number.isInteger(id) && id > 0, String(id));
   for (const [id, ru] of ANIME) assert.ok(Number.isInteger(id) && /[а-яё]/i.test(ru), String(id));
   for (const [id, en, ru, y] of MOVIES) assert.ok(/^tt\d{7,8}$/.test(id) && en && /[а-яё0-9]/i.test(ru) && y > 1900 && y < 2030, id);
-  assert.deepEqual(HILO_PUBLIC.sort(), ['GET /games/hilo', 'POST /games/hilo/answer', 'POST /games/hilo/lose', 'POST /games/hilo/start']);
+  assert.deepEqual(HILO_PUBLIC, [], 'игра только со входом');
 });
 
 test('баллы: доля положительных отзывов Steam и средний балл AniList — по шкале 0–10, лишнее пропускается', () => {

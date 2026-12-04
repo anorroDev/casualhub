@@ -153,7 +153,7 @@ test('день: №1 — 1 декабря 2026, свой порядок, не з
   assert.equal(namesOf().length, POOL.length);
   assert.ok(namesOf().every((x) => typeof x.a === 'string' && Array.isArray(x.al)));
   assert.deepEqual(STEPS, [6, 9, 14, 22, 36, 0]);
-  assert.ok(PIXEL_PUBLIC.includes('GET /games/pixel/img') && !PIXEL_PUBLIC.some((k) => k.includes('claim')), 'перенос в аккаунт — только со входом');
+  assert.deepEqual(PIXEL_PUBLIC, [], 'игра только со входом');
 });
 
 test('новая картинка: полночь по Киеву зимой и летом', () => {
@@ -338,45 +338,6 @@ test('попытки атомарны: двойное нажатие засчи�
   assert.equal(env.DB.raw.prepare("SELECT n FROM pixel_tries WHERE user_id = 'u7'").get().n, MAX_TRIES);
 });
 
-test('гость: попытки из браузера, сервер только сверяет; ответ — в конце; перенос в аккаунт после входа', { skip: NO_KEY }, async () => {
-  const day = dayOf('series'), T = noon(day);
-  const { env, call, given } = setup();
-  const g0 = await at(T, () => call('GET /games/pixel'));
-  assert.deepEqual([g0.guest, g0.stats, g0.tries], [true, null, []]);
-  const r = POOL[pickRow(env, day).idx], w = (k) => wrongFor(r, k);
-  let g = await at(T, () => call('POST /games/pixel/guess', { body: { day, guess: w(0) } }));
-  assert.deepEqual([g.guest, g.right, g.tries, g.answer], [true, false, [w(0)], null]);
-  g = await at(T, () => call('POST /games/pixel/guess', { body: { day, skip: true, prev: g.tries } }));
-  assert.deepEqual(g.tries, [w(0), '']);
-  assert.equal((await at(T, () => call('POST /games/pixel/guess', { body: { day, guess: w(0), prev: g.tries } }))).status, 400);
-  g = await at(T, () => call('POST /games/pixel/guess', { body: { day, prev: [w(0), ''], peek: true } }));
-  assert.deepEqual([g.tries.length, g.answer], [2, null], 'после обновления страницы — как было, без ответа');
-  g = await at(T, () => call('POST /games/pixel/guess', { body: { day, prev: [w(0), '', w(1), w(2), w(3)], guess: r.a } }));
-  assert.deepEqual([g.solved, g.answer.title], [true, r.a]);
-  const over = await at(T, () => call('POST /games/pixel/guess', { body: { day, prev: [1, 2, 3, 4, 5, 6].map((k) => w(k)), peek: true } }));
-  assert.deepEqual([over.over, over.answer.title], [true, r.a]);
-  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM pixel_tries').get().n, 0, 'у гостя в базе ничего нет');
-  assert.equal(given.length, 0, 'и опыта нет');
-  // вошёл: сыгранное переносится (ответы сверяются заново, после верного ничего не считается) — в рекорды, но без опыта:
-  // попытки гостя сервер не видел, а гость мог подсмотреть ответ шестью пропусками и перенести его «с первой попытки»
-  const u2 = { id: 'u2' };
-  let a = await at(T, () => call('POST /games/pixel/claim', { user: u2, body: { day, tries: [w(0), r.a, w(1)] } }));
-  assert.deepEqual([a.guest, a.solved, a.tries], [false, true, [w(0), r.a]]);
-  assert.equal(given.length, 0, 'перенесённое — без опыта');
-  assert.equal(env.DB.raw.prepare("SELECT guest FROM pixel_tries WHERE user_id = 'u2'").get().guest, 1, 'и мимо очков «Недели игр»');
-  const u4 = { id: 'u4' };
-  a = await at(T, () => call('POST /games/pixel/claim', { user: u4, body: { day, tries: [over.answer.title] } }));
-  assert.deepEqual([a.solved, a.tries.length, given.length], [true, 1, 0], 'подсмотренный ответ «с первой попытки» — без опыта');
-  a = await at(T, () => call('POST /games/pixel/claim', { user: u2, body: { day, tries: [r.a] } }));
-  assert.deepEqual([a.tries.length, given.length], [2, 0], 'второй раз не переносится');
-  // в аккаунте уже есть попытка — перенос не трогает её
-  const u3 = { id: 'u3' };
-  await at(T, () => call('POST /games/pixel/guess', { user: u3, body: { day, guess: w(4), at: 0 } }));
-  a = await at(T, () => call('POST /games/pixel/claim', { user: u3, body: { day, tries: [r.a] } }));
-  assert.deepEqual([a.tries, a.solved, given.length], [[w(4)], false, 0]);
-  assert.equal((await at(T, () => call('POST /games/pixel/claim', { user: u3, body: { day: shift(day, -1), tries: [r.a] } }))).status, 409);
-});
-
 test('картинка: только через наш адрес, без метаданных; завтрашняя и неизвестные дни — 404', { skip: NO_KEY }, async () => {
   const day = dayOf('game'), T = noon(day);
   const { env, call, cache } = setup();
@@ -498,26 +459,6 @@ test('сложность на сервере: выбирается до перв
   const row = env.DB.raw.prepare("SELECT n, diff FROM pixel_tries WHERE user_id = 'u3'").get();
   assert.equal(row.n, 1);
   assert.ok(both.every((y) => y.diff === row.diff), 'обе вкладки видят записанную сложность');
-});
-
-test('сложность у гостя: попытки по его сложности, перенос в аккаунт — с ней', { skip: NO_KEY }, async () => {
-  const day = dayOf('anime'), T = noon(day);
-  const { env, call, given } = setup();
-  await at(T, () => call('GET /games/pixel'));
-  const r = POOL[pickRow(env, day).idx], w = (k) => wrongFor(r, k);
-  let g = await at(T, () => call('POST /games/pixel/guess', { body: { day, guess: w(0), diff: 3 } }));
-  assert.deepEqual([g.guest, g.diff, g.lock, g.max, g.over], [true, 3, true, 4, false]);
-  g = await at(T, () => call('POST /games/pixel/guess', { body: { day, prev: [w(0), '', w(1)], skip: true, diff: 3 } }));
-  assert.deepEqual([g.over, g.tries.length, g.answer && g.answer.title], [true, 4, r.a], 'на «Жестоком» четыре попытки');
-  g = await at(T, () => call('POST /games/pixel/guess', { body: { day, prev: [w(0), '', w(1), ''], peek: true, diff: 0 } }));
-  assert.deepEqual([g.over, g.diff, g.max], [false, 0, 8], 'на «Казуальном» те же четыре — ещё не конец');
-  // перенос: сверяется по попыткам сложности гостя; без опыта, guest = 1
-  const a = await at(T, () => call('POST /games/pixel/claim', { user: { id: 'u5' }, body: { day, tries: [w(0), w(1), r.a], diff: 4 } }));
-  assert.deepEqual([a.solved, a.tries.length, a.diff, a.lock], [true, 3, 4, true]);
-  const b = await at(T, () => call('POST /games/pixel/claim', { user: { id: 'u6' }, body: { day, tries: [w(0), w(1), w(2), r.a], diff: 4 } }));
-  assert.deepEqual([b.solved, b.over, b.tries.length], [false, true, 3], 'четвёртой попытки у «Хардкорщика» нет');
-  assert.deepEqual(env.DB.raw.prepare("SELECT user_id, diff, guest FROM pixel_tries ORDER BY user_id").all().map((x) => ({ ...x })), [{ user_id: 'u5', diff: 4, guest: 1 }, { user_id: 'u6', diff: 4, guest: 1 }]);
-  assert.equal(given.length, 0);
 });
 
 // старый список тайтлов утёк: по открытому порядку из него считалась бы картинка любого дня. Дни до SECRET_FROM — как раньше

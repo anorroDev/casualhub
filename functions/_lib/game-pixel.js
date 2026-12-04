@@ -49,7 +49,7 @@ const diffQ = (request) => {
   return /^\d$/.test(s || '') ? diffOf(+s) : DIFF_DEF;
 };
 // эти адреса открыты без входа: гость тоже играет (API добавляет их в PUBLIC)
-export const PIXEL_PUBLIC = ['GET /games/pixel', 'GET /games/pixel/names', 'GET /games/pixel/img', 'POST /games/pixel/guess'];
+export const PIXEL_PUBLIC = [];
 const LAUNCH = Date.UTC(2026, 10, 26); // №1
 const RECENT = 14; // что было картинкой последние две недели, снова не берём
 const LOOKUP = 32; // подзапросов на поиск обложки в одном запросе
@@ -517,25 +517,6 @@ export function makePixelRoutes(h) {
       const counted = !!(w.meta && w.meta.changes);
       if (counted) await giveXp(env, request, me, day, n + 1, ok, now, diff);
       return json(await userView(env, me.id, day, pick, now, counted ? { right: ok } : { right: null, stale: true }, want));
-    },
-    // сыгранное сегодня без входа — в аккаунт, если в нём сегодня ещё ни одной попытки: { day, tries, diff }. Ответы
-    // сверяются заново, по попыткам той сложности, на которой играл гость. Опыта за перенесённое нет: эти попытки сервер не
-    // видел (гость мог подсмотреть ответ и прислать его первой попыткой)
-    async 'POST /games/pixel/claim'({ env, request, me }) {
-      if (slow('pixelc:' + me.id, 10)) return fail(429, 'Слишком часто. Подожди немного.');
-      const b = await h.readBody(request);
-      const { now, day, pick } = await today(env);
-      if (b.day !== day) return fail(409, NEW_DAY);
-      if (!pick) return fail(503, NOT_READY);
-      const diff = diffOf(b.diff), st = replay(POOL[pick.idx], Array.isArray(b.tries) ? b.tries : [], triesOf(diff));
-      if (st.tries.length) {
-        const fin = st.solved || st.over;
-        // guest = 1: попытки из игры без входа — в рекорды, но без опыта и мимо очков «Недели игр»
-        await env.DB.prepare(`INSERT INTO pixel_tries (user_id, day, tries, n, solved, at, done_at, guest, diff) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
-          ON CONFLICT(user_id, day) DO UPDATE SET tries = excluded.tries, n = excluded.n, solved = excluded.solved, at = excluded.at, done_at = excluded.done_at, guest = 1, diff = excluded.diff WHERE pixel_tries.n = 0`)
-          .bind(me.id, day, JSON.stringify(st.tries), st.tries.length, st.solved ? 1 : 0, now, fin ? now : null, diff).run();
-      }
-      return json(await userView(env, me.id, day, pick, now, {}, diff));
     },
   });
 }

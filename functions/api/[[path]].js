@@ -15,8 +15,8 @@ import { makeMailoutRoutes, rememberLang } from '../_lib/mailout.js';
 import { makePredictRoutes } from '../_lib/lots-predict.js';
 import { makeRiddleRoutes } from '../_lib/riddle.js';
 import { makeCatchRoutes } from '../_lib/game-catch.js';
-import { makePixelRoutes, PIXEL_PUBLIC } from '../_lib/game-pixel.js';
-import { makeHiloRoutes, HILO_PUBLIC } from '../_lib/game-hilo.js';
+import { makePixelRoutes } from '../_lib/game-pixel.js';
+import { makeHiloRoutes } from '../_lib/game-hilo.js';
 import { makeArenaRoutes } from '../_lib/game-arena.js';
 import { makeTygydykRoutes } from '../_lib/game-tygydyk.js';
 import { makeLogicRoutes } from '../_lib/game-logic.js';
@@ -26,7 +26,7 @@ import { makeGamesWeekRoutes } from '../_lib/games-week.js';
 import { makeVasyanVisitRoutes } from '../_lib/vasyan-visit.js';
 import { makeTreeRoutes, unfriended as treeUnfriended } from '../_lib/tree.js';
 import { makeGuessRoutes } from '../_lib/guess.js';
-import { makeChronoRoutes, CHRONO_PUBLIC } from '../_lib/game-chrono.js';
+import { makeChronoRoutes } from '../_lib/game-chrono.js';
 import { makeTgRoutes, tgNotify } from '../_lib/tg.js';
 import { cleanTwitchLots, twitchCounts } from '../_lib/lots-twitch.js';
 import { makeSteamRoutes } from '../_lib/steam.js';
@@ -1332,7 +1332,7 @@ const routes = {
   },
   // профиль по имени: /u/<@юзернейм или ник>. Сначала точный @юзернейм, потом ник; одинаковых ников — список на выбор
   async 'GET /users/resolve'({ env, request, me }) {
-    if (burst('resolve:' + me.id, 60, 60e3)) return tooMany(1);
+    if (burst('resolve:' + (me ? me.id : clientIp(request)), 60, 60e3)) return tooMany(1);
     const raw = String(new URL(request.url).searchParams.get('q') || '').trim().slice(0, 40);
     if (!raw) return fail(400, 'Нужен @юзернейм или ник.');
     const h = cleanHandle(raw);
@@ -1551,7 +1551,7 @@ const routes = {
     const s = readShelf(shelf);
     // свои категории видит только хозяин
     // друзьям — только очищенные оценки (вдруг в базе лежит что-то записанное до проверки типов)
-    return json({ user, limited: friend ? undefined : true, ratings: arg === me.id ? s.ratings : s.ratings.map(cleanRating).filter((r) => r && (adm || (friend ? r.vis !== 'private' : r.vis === 'public'))), deleted: s.deleted, cats: arg === me.id ? s.cats || null : undefined, profile: s.profile || null, sticker: s.sticker || null, layout: s.layout || null, updatedAt: shelf ? shelf.updated_at : null, now: arg === me.id ? Date.now() : undefined });
+    return json({ user, limited: friend ? undefined : true, ratings: me && arg === me.id ? s.ratings : s.ratings.map(cleanRating).filter((r) => r && (adm || (friend ? r.vis !== 'private' : r.vis === 'public'))), deleted: s.deleted, cats: me && arg === me.id ? s.cats || null : undefined, profile: s.profile || null, sticker: s.sticker || null, layout: s.layout || null, updatedAt: shelf ? shelf.updated_at : null, now: me && arg === me.id ? Date.now() : undefined });
   },
 
   // подписки на оценки друзей: список id, хранится в своей полке, виден только хозяину
@@ -2562,14 +2562,14 @@ const routes = {
   },
   async 'GET /photo/:uid/:rid'({ env, request, me, arg }) {
     const [uid, rid] = arg;
-    if (HIST_RE.test(rid) && uid !== me.id) return json({ data: null }); // историю аватарок и баннеров видит только хозяин
+    if (HIST_RE.test(rid) && !(me && uid === me.id)) return json({ data: null }); // историю аватарок и баннеров видит только хозяин
     const q = new URL(request.url).searchParams, base = rid.replace(/\.t$/, '');
     const seen = await canSee(env, me, uid), adm = !seen && (await adminActiveCached(env, request, me));
     if (!seen && !adm) {
       // не другу: аватарка, баннер и фото оценок, открытых всем
       const open = await publicOf(env, uid);
       if (!open.any || !(rid === 'avatar' || rid === 'banner' || open.ids.includes(base))) return fail(403, 'Фото видны только друзьям.');
-    } else if (uid !== me.id && !adm && !HIST_KINDS.has(base) && (await privateOf(env, uid)).has(base)) {
+    } else if (!(me && uid === me.id) && !adm && !HIST_KINDS.has(base) && (await privateOf(env, uid)).has(base)) {
       // другу — без фото оценок «только я»: ответ как у оценки без фото, по нему не понять, что она есть
       // (аватарку и баннер спрашивают чаще всего — у них не проверяем, это не оценки)
       return json(q.has('meta') ? { updatedAt: null } : { data: null });
@@ -3560,10 +3560,10 @@ Object.assign(routes, makePredictRoutes({ json, fail, readBody, burst, currentUs
 // загадка дня (/api/riddle…) — functions/_lib/riddle.js
 Object.assign(routes, makeRiddleRoutes({ json, fail, readBody, burst, lvGive }));
 Object.assign(routes, makeCatchRoutes({ json, fail, readBody, burst, lvGive })); // «Васян ловит еду» (/api/games/catch…) — functions/_lib/game-catch.js, страница /games/catch/
-// «Угадай по пикселям» (/api/games/pixel…; играть можно и без входа — PIXEL_PUBLIC ниже) — functions/_lib/game-pixel.js, страница /games/pixel/
+// «Угадай по пикселям» (/api/games/pixel…, только со входом) — functions/_lib/game-pixel.js, страница /games/pixel/
 Object.assign(routes, makePixelRoutes({ json, fail, readBody, burst, lvGive, currentUser, clientIp, works: { cover: coverSearch, latin: latinTitles, translit, steam: steamCards, genres: genresRu } }));
 Object.assign(routes, makeChronoRoutes({ json, fail, readBody, burst, clientIp, currentUser, lvGive, cachedJson })); // «Хронология» (/api/games/chrono…, и без входа) — functions/_lib/game-chrono.js, страница games/chrono/
-// мини-игра «Выше или ниже» (/api/games/hilo…, гости играют без входа — HILO_PUBLIC) — functions/_lib/game-hilo.js, страница /games/hilo/
+// мини-игра «Выше или ниже» (/api/games/hilo…, только со входом) — functions/_lib/game-hilo.js, страница /games/hilo/
 Object.assign(routes, makeHiloRoutes({ json, fail, readBody, burst, lvGive, currentUser, clientIp }));
 // мини-игра «Васян Арена» (/api/games/arena…, только со входом; гость играет без сохранения) — functions/_lib/game-arena.js, страница /games/arena/
 Object.assign(routes, makeArenaRoutes({ json, fail, readBody, burst, lvGive }));
@@ -3607,6 +3607,7 @@ Object.assign(routes, makeChatRoutes({ json, fail, readBody, burst, clientIp, cu
 // в PUBLIC) — functions/_lib/qr-login.js
 Object.assign(routes, makeQrLoginRoutes({ json, fail, readBody, burst, bump, tooMany, clientIp, sha256, randHex, newSession, ownUser, deviceLabel, findLogin, totpOf, totpStep, secondFactor, passOk, BAD_CODE }));
 
+const OPTIONAL = new Set(['GET /users/resolve', 'GET /shelf/:id', 'GET /photo/:uid/:rid']);
 const PUBLIC = new Set(['GET /chat', 'GET /chat/ws', 'GET /king/img', 'GET /plan/info', 'GET /lots/:code/predict', 'GET /lots/:code/veto', 'GET /lots/:code/bingo', 'GET /shop/look', 'GET /auth/options', 'POST /password/forgot', 'POST /password/reset', 'POST /email/verify', 'POST /imdb', 'POST /register', 'POST /login', 'POST /logout', 'POST /qr/new', 'POST /qr/poll', 'POST /login/code', 'POST /ping', 'GET /share/:id/img', 'GET /announce', 'GET /lots/:code', 'GET /lots/:code/hub', 'GET /lots/:code/ws', 'GET /presence/ws', 'GET /tierlist/:uid/:id', 'POST /tierlist-imgs/:uid', 'GET /mail/unsub', 'POST /mail/unsub', 'GET /levels/invite/who', 'POST /tg/hook']);
 // код ссылки на отзыв: 12 знаков из 62 — около 71 бита случайности
 const SHARE_RE = /^[A-Za-z0-9]{12}$/;
@@ -3694,7 +3695,10 @@ export async function onRequest({ request, env, params, waitUntil }) {
   try {
     await ensureScheme(env);
     let me = null;
-    if (!PUBLIC.has(key)) {
+    if (OPTIONAL.has(key)) { // профиль по ссылке: гость тоже читает, но только открытое всем
+      try { me = await currentUser(env, request); } catch (e) {}
+      if (me && me.banned) me = null;
+    } else if (!PUBLIC.has(key)) {
       me = await currentUser(env, request);
       if (!me) return fail(401, 'Нужно войти в онлайн-аккаунт.');
       if (me.banned) return fail(403, 'Аккаунт заблокирован администрацией' + (me.ban_reason ? ': ' + me.ban_reason : '.'));

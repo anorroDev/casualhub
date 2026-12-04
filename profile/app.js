@@ -46,7 +46,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
   const user = read('ocenshik.user.v1');
   const tokens = read('casualhub.tokens.v1') || {};
   const token = user && tokens[user.id];
-  const api = (path) => fetch('/api' + path, { headers: { authorization: 'Bearer ' + token } }).then((r) => (r.ok ? r.json() : r.json().then((d) => Promise.reject(d), () => Promise.reject({}))));
+  const api = (path) => fetch('/api' + path, { headers: token ? { authorization: 'Bearer ' + token } : {} }).then((r) => (r.ok ? r.json() : r.json().then((d) => Promise.reject(d), () => Promise.reject({}))));
   const wantId = new URLSearchParams(location.search).get('id');
   const profUrl = (id, h) => (typeof h === 'string' && /^[a-z0-9_][a-z0-9_.]{1,18}[a-z0-9_]$/.test(h) ? '/profile/' + h : '/profile/?id=' + encodeURIComponent(id));
   // профиль по имени: /profile/<юзернейм или ник>, /u/<@юзернейм или ник> или /profile/?u=<имя>
@@ -2615,10 +2615,6 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
 
   // ---------- профиль друга ----------
   async function showFriend(id) {
-    if (!token) {
-      message('Профиль друга', 'Профили друзей видны после входа в аккаунт, подключённый к друзьям.', '<a class="btn primary" href="/opinion/#login">Войти</a><a class="btn ghost" href="/profile/">Мой профиль</a>');
-      return;
-    }
     app.innerHTML = '<section class="card state"><p class="muted">Загружаю профиль…</p></section>';
     try {
       // друзья друга видны, если он не скрыл блок «Друзья»
@@ -2660,7 +2656,6 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
     let meServer = null;
     if (token) { try { meServer = (await api('/me')).user; } catch (e) {} }
     if (!wantId && wantName) {
-      if (!token) { message('Профиль', 'Профили открываются после входа в аккаунт.', '<a class="btn primary" href="/opinion/#login">Войти</a><a class="btn ghost" href="/profile/">Мой профиль</a>'); return; }
       try {
         const d = await api('/users/resolve?q=' + encodeURIComponent(wantName));
         if (d.user) {

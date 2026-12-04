@@ -205,7 +205,9 @@ html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none
   addEventListener('keyup', shot);
   document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else comeBack(); });
   addEventListener('pagehide', leave);
-  addEventListener('blur', leave);
+  // потеря фокуса окна ловит снимок экрана программами-«ножницами» — но только на компьютере; на телефоне фокус прыгает сам по себе
+  const touch = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  addEventListener('blur', () => { if (!touch()) leave(); });
   addEventListener('focus', comeBack);
   // подсказки нельзя выделить и скопировать (в поле ответа — можно)
   const guard = (e) => { const el = e.target && (e.target.nodeType === 1 ? e.target : e.target.parentElement); if (ov && el && ov.contains(el) && !el.closest('input')) e.preventDefault(); };

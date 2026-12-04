@@ -39,7 +39,7 @@ export const STREAK_BONUS = 10; // серия, за которую раз в д�
 // ступени достижения «Чуйка» (лучшая серия, мерка @hilo): на них строка за ответ пишется и после дневного лимита опыта
 const HUNCH = (ACHIEVEMENTS.find((a) => a.code === 'hunch') || {}).tiers || [];
 // адреса без входа (гости тоже играют); подключаются к PUBLIC в API
-export const HILO_PUBLIC = ['GET /games/hilo', 'POST /games/hilo/start', 'POST /games/hilo/answer', 'POST /games/hilo/lose'];
+export const HILO_PUBLIC = [];
 const RUN_RE = /^[0-9a-f]{32}$/;
 const GUEST_RE = /^[a-z0-9]{12,40}$/; // как в presence.js (casualhub.guestId.v1 на странице)
 const CHUNK = 40; // кусок списка: один подзапрос к источнику и одна запись в кэше
