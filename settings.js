@@ -161,7 +161,7 @@ label.st-row { cursor: pointer; }
 .st-langrow { container-type: inline-size; flex-wrap: wrap; }
 /* подписи — не меньше 200 px рядом с кнопками: иначе (flex: 1 — основа 0) строка не переносилась, и на 768 px
    «Язык писем» с пояснением сжимались в столбик по слову, а кнопки занимали всю ширину. Не влезает — кнопки встают под подпись */
-.st-langrow > .st-t { flex: 1 1 200px; }
+.st-row.st-langrow > .st-t { flex: 1 1 200px; } /* с .st-row: иначе на телефоне эти 200 px перебивало общее «.st-row > .st-t» (120 px) */
 @container (max-width: 380px) {
   .st-lang { display: grid; flex: 1 1 100%; min-width: 0; }
   .st-lang button { justify-content: flex-start; }

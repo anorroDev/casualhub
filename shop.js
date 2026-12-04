@@ -396,7 +396,8 @@
 .sh-tabs button { flex: none; padding: 8px 15px; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink-2, #b5b5b5); font: inherit; font-weight: 600; font-size: 13px; line-height: 1.2; cursor: pointer; }
 .sh-tabs button[aria-selected="true"] { background: var(--accent, #3550E8); border-color: transparent; color: #fff; }
 @media (max-width: 700px) { .sh-tabs { -webkit-mask: linear-gradient(90deg, #000 82%, transparent); mask: linear-gradient(90deg, #000 82%, transparent); } }
-.sh-body { overflow-y: auto; padding: 18px 26px 24px; display: grid; gap: 14px; align-content: start; }
+/* одна колонка ровно по ширине окна, как у «Прогресса» (.lv-body): широкая кнопка шрифтом вида не раздвигает её, и окно не едет вбок */
+.sh-body { overflow-y: auto; padding: 18px 26px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
 .sh-note { margin: 0; font-size: 13px; color: var(--ink-3, #8a8f9e); line-height: 1.45; }
 .sh-bond { display: grid; gap: 7px; padding: 12px 14px; border: 1px solid var(--line, #2b2e38); border-radius: 14px; }
 .sh-bond-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 14px; }

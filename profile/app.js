@@ -373,13 +373,22 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
   const flying = new Set();
   function moving(boxes, change) {
     const nodes = () => boxes.flatMap((s) => { const b = $(s); return b ? [...b.querySelectorAll('.chip, [data-st], a[href]')] : []; });
-    if (calm) { change(); return; }
+    // чипы и статусы пересобираются заново: нажали с клавиатуры — фокус возвращается на ту же кнопку, а не теряется (Tab шёл бы с начала страницы)
+    const act = document.activeElement;
+    const fk = act && act !== document.body && boxes.some((s) => { const b = $(s); return b && b.contains(act); }) ? motionKey(act) : '';
+    const refocus = () => {
+      if (!fk || (document.activeElement && document.activeElement !== document.body)) return;
+      const el = nodes().find((n) => motionKey(n) === fk);
+      if (el) el.focus({ preventScroll: true });
+    };
+    if (calm) { change(); refocus(); return; }
     flying.forEach((a) => a.finish());
     flying.clear();
     const at = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, r }; };
     const before = new Map();
     nodes().forEach((el) => { const k = motionKey(el); if (k) before.set(k, at(el)); });
     change();
+    refocus();
     const go = (a) => { flying.add(a); a.finished.then(() => flying.delete(a), () => flying.delete(a)); };
     let fresh = 0;
     const seen = (r) => r.bottom > 0 && r.top < innerHeight;
