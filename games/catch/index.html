@@ -346,6 +346,14 @@ svg { flex: none; }
   .masthead-right > .user-bar { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; gap: 6px; }
   .oc-t, .fb-t { display: none; }
 }
+/* с кнопкой «Во весь экран» строка счёта на телефоне не помещалась: пауза уходила за край карточки, и тем дальше, чем больше цифр
+   в счёте и рекорде. Здесь два ряда с самого начала: счёт и рекорд, под ними жизни и кнопки. Поле на такой ширине упирается
+   в ширину, а не в высоту, — второй ряд его не уменьшает, а посреди игры строка не переносится, и поле не прыгает */
+@media (max-width: 400px) {
+  .cg-hud { flex-wrap: wrap; row-gap: 6px; }
+  .cg-right { flex: 1 0 100%; margin-left: 0; }
+  .cg-right .cg-lives { margin-right: auto; }
+}
 @media (max-width: 360px) {
   #backLink { width: 36px; padding: 0; font-size: 0; }
   .cg-hud { gap: 4px 8px; }
