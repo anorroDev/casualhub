@@ -510,3 +510,23 @@ test('профиль закрыт для чужих, но админ со вхо
   const w = await call('POST', `/comments/${bob.id}/wall`, { ...as(adm), body: { text: 'привет, это админ' } });
   assert.equal(w.status, 403);
 });
+
+test('профиль по ссылке: гость читает только открытое всем, остальное без входа — 401', async () => {
+  const { join, call, env } = await site();
+  const bob = await join('bob');
+  const mk = (id, vis) => ({ id, name: 'Фильм ' + id, cat: 'c1', catName: 'Фильмы', scores: [{ id: 'k', v: 8 }], total: 8, at: 1, vis });
+  env.DB.raw.prepare('INSERT INTO shelves (user_id, data, updated_at, pub) VALUES (?, ?, 1, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, pub = excluded.pub').run(bob.id, JSON.stringify({ ratings: [mk('pub', 'public'), mk('fr', 'friends'), mk('me', 'private')], deleted: [] }), JSON.stringify(['pub']));
+  const r = await call('GET', '/users/resolve?q=bob');
+  assert.equal(r.status, 200, 'ник разрешается без входа');
+  assert.equal(r.data.user.id, bob.id);
+  const s = await call('GET', '/shelf/' + bob.id);
+  assert.equal(s.status, 200);
+  assert.deepEqual(s.data.ratings.map((x) => x.id), ['pub'], 'гость видит только открытые всем');
+  assert.equal(s.data.limited, true);
+  assert.equal(s.data.cats, undefined);
+  assert.equal((await call('GET', `/photo/${bob.id}/avatar`)).status, 200);
+  assert.equal((await call('GET', `/photo/${bob.id}/avatar.h.1`)).data.data, null, 'историю аватарок гость не видит');
+  for (const [m, p] of [['GET', '/friends'], ['GET', '/follow'], ['GET', '/me'], ['GET', '/friends/of/' + bob.id], ['GET', '/games/pixel'], ['GET', '/games/chrono'], ['GET', '/games/hilo'], ['POST', '/games/hilo/start'], ['GET', '/riddle'], ['GET', '/users/search?q=bo']]) {
+    assert.equal((await call(m, p)).status, 401, m + ' ' + p);
+  }
+});
