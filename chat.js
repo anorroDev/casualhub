@@ -265,6 +265,8 @@ html.unslop .ch-m.ch-fresh { animation: u-in var(--mo-in, .22s) var(--mo-ease, e
       if (!window.CasualRT || S.sock || S.dead) return;
       let opened = false;
       S.sock = window.CasualRT.open(`/api/chat/ws?${q}`, {
+        // чат «Царя горы» только со входом: токен идёт подпротоколом (у сокета нет заголовков), сервер его проверяет
+        protocols: () => { const t = token(); return t ? ['casualhub', 'bearer.' + t] : ['casualhub']; },
         onMessage(m) {
           if (!el.isConnected) { destroy(); return; }
           if (m.t === 'chat' && m.m) add([m.m], true);

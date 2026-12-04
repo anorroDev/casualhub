@@ -383,6 +383,8 @@ test('сложность: пять уровней — срок хода и бл�
   assert.ok(html.indexOf('<script src="/games/diff.js">') > 0 && html.indexOf('<script src="/games/diff.js">') < html.indexOf('<script src="/games/hilo/app.js">'));
   assert.ok(app.includes('noScore: true') && app.includes("CD.get('hilo')") && app.includes("CD.set('hilo'"));
   assert.ok(app.includes('translate="no">${esc(f.username || f.handle)}'), 'ник в таблице друзей переводчик не трогает');
+  // /lose — только со входом, а у sendBeacon заголовка входа нет: при уходе страница шлёт fetch с keepalive
+  assert.ok(!app.includes('sendBeacon(') && app.includes("api('POST', '/lose', body, true)"), 'уход со страницы — fetch keepalive с токеном, не sendBeacon');
 });
 
 test('близость баллов пары: на трудных — ближе, на «Казуальном» — дальше; подходящей нигде нет — ближайшая', async () => {

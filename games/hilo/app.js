@@ -290,7 +290,8 @@
     if (moved) renderBoard(); else showOver();
     const body = { run, why };
     // страница уходит: ответа уже не прочитать. Вернутся «Назад» (страница из кэша браузера) — «Ещё раз» должна работать
-    if (beacon && navigator.sendBeacon) { try { if (navigator.sendBeacon(API + '/lose', JSON.stringify(body))) { S.over.pending = false; showOver(); return; } } catch (e) {} }
+    // sendBeacon не умеет слать заголовок входа, а /lose теперь только со входом: уходим через fetch с keepalive
+    if (beacon) { api('POST', '/lose', body, true).catch(() => {}); S.over.pending = false; showOver(); return; }
     api('POST', '/lose', body, true).then((d) => finish(d.over, run)).catch(() => { if (S.run === run && S.over && S.over.pending) { S.over.pending = false; showOver(); } });
   }
   const leave = (beacon) => endLocal('left', beacon);

@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
 import { CHAT, cleanText, cleanSticker, cleanMessage, digest, makeChatRoutes, chatDrop, ensureChat, CHAT_USER_SQL } from '../functions/_lib/chat.js';
 
 function fakeD1() {
@@ -194,4 +195,23 @@ test('удаление сбора и аккаунта уносит чат', asyn
   assert.deepEqual((await t.get(`s=lots&r=${ROOM}`)).body.msgs.map((m) => m.text), ['четыре']);
   await t.env.DB.batch([t.env.DB.prepare(CHAT_USER_SQL).bind('host')]);
   assert.equal(t.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM chat_msgs').get().n, 0, 'чат сбора хозяина уходит вместе с ним');
+});
+
+test('сокет чата «Царя горы»: без токена в подпротоколе — 401, с токеном вошедшего — пускает; чат сбора открыт', async () => {
+  const TOKEN = 'a'.repeat(64);
+  const seen = [];
+  const t = setup({ currentUser: async (e, req, token) => (token === TOKEN ? { id: 'viewer', banned: 0 } : token === 'b'.repeat(64) ? { id: 'bad', banned: 1 } : null) });
+  t.env.DB.raw.exec("CREATE TABLE king_rooms (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL); INSERT INTO king_rooms VALUES ('KiNg00000001', 'host')");
+  t.env.LOT_RT = { idFromName: (n) => n, get: () => ({ fetch: async (url, init) => { seen.push(url); return new Response('ok'); } }) };
+  const ws = (s, r, proto) => t.r['GET /chat/ws']({ env: t.env, request: { url: `https://x/api/chat/ws?s=${s}&r=${r}`, headers: new Headers({ upgrade: 'websocket', ...(proto ? { 'sec-websocket-protocol': proto } : {}) }) } });
+  assert.equal((await ws('king', 'KiNg00000001', 'casualhub')).status, 401, 'без токена');
+  assert.equal((await ws('king', 'KiNg00000001', 'casualhub, bearer.' + 'c'.repeat(64))).status, 401, 'чужой токен');
+  assert.equal((await ws('king', 'KiNg00000001', 'casualhub, bearer.' + 'b'.repeat(64))).status, 401, 'заблокированный');
+  assert.equal((await ws('king', 'KiNg00000001', 'casualhub, bearer.zz')).status, 401, 'не токен');
+  assert.deepEqual(seen, [], 'до комнаты гость не дошёл');
+  assert.equal((await ws('king', 'KiNg00000001', 'casualhub, bearer.' + TOKEN)).status, 200, 'вошедший');
+  assert.equal((await ws('lots', ROOM, 'casualhub')).status, 200, 'чат сбора читает любой со ссылкой');
+  assert.equal(seen.length, 2);
+  // страница: токен уходит в подпротоколе, иначе живой чат «Царя горы» всегда получал бы 401
+  assert.ok(readFileSync(new URL('../chat.js', import.meta.url), 'utf8').includes("'bearer.' + t"));
 });
