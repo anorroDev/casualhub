@@ -17,11 +17,14 @@ const TYPE = { game: 'Игра', movie: 'Фильм', series: 'Сериал', an
 // withPool — сначала loadPool. Какая загадка в какой день — ниже (SECRET_FROM). Новые загадки — в конец списка
 // (node tools/answers.mjs open / seal) с from — днём, с которого она в игре (не раньше дня после выкладки); порядок не менять.
 export const POOL = [];
+// «Загадка дня» берёт тайтлы из отдельного списка daily (по 365 на год, формат тот же): старый список с подсказками утёк.
+export const DAILY = [];
 export async function loadPool(env) {
   if (!POOL.length) {
     const d = await answers(env);
     if (!Array.isArray(d.riddles) || !d.riddles.length) throw new Error('В ответах нет загадок (riddles).');
     if (!POOL.length) POOL.push(...d.riddles);
+    if (Array.isArray(d.daily) && !DAILY.length) DAILY.push(...d.daily);
   }
   if (env && env.ANSWERS_KEY) await loadOrderKey(env); // порядок дней с SECRET_FROM — по ключу (уже расшифрованному POOL ключ не нужен)
   return POOL;
@@ -106,13 +109,26 @@ export function riddleOf(day) {
   const { seq, at } = cycleAt('riddle', O, CUT, idx, LAUNCH);
   return { n: idx + 1, r: POOL[seq[at]] };
 }
+// загадка дня у каждого игрока своя: 365 тайтлов года (DAILY_LEN) в порядке по ключу ответов и id игрока. Следующий год —
+// следующие 365 из DAILY (кончились — круг заново). Весь год у игрока один порядок, день года → место в нём
+export const DAILY_LEN = 365, DAILY_YEAR0 = 2026;
+export const TRY_MS = 15e3, GRACE_MS = 2500; // 15 секунд на попытку; запас на сеть
+export function dailyOf(day, uid) {
+  if (!DAILY.length) throw new Error('В ответах нет списка daily.');
+  const [y, m, d] = String(day).split('-').map(Number);
+  const doy = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 864e5);
+  const n = Math.min(DAILY_LEN, DAILY.length), chunks = Math.max(1, Math.floor(DAILY.length / DAILY_LEN));
+  const base = ((((y - DAILY_YEAR0) % chunks) + chunks) % chunks) * DAILY_LEN;
+  const order = shuffleBy(Array.from({ length: n }, (_, i) => i), keyedRng('daily:' + uid + ':' + y));
+  return { n: dayNo(day) + 1, r: DAILY[base + order[doy % n]] };
+}
 export function hintsOf(r) {
   const letters = norm(r.a);
   return [`${TYPE[r.t] || 'Тайтл'}, ${r.y} год`, `Жанр: ${r.g}`, r.by, r.d, `Название начинается на «${r.a[0].toUpperCase()}», длина — ${letters.length} (буквы и цифры без пробелов)`];
 }
 let NAMES = null, namesN = -1;
 export const namesOf = () => {
-  if (!NAMES || namesN !== POOL.length) { namesN = POOL.length; NAMES = [...new Set(POOL.flatMap((r) => [r.a, r.en].filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'ru')); }
+  if (!NAMES || namesN !== POOL.length + DAILY.length) { namesN = POOL.length + DAILY.length; NAMES = [...new Set(POOL.concat(DAILY).flatMap((r) => [r.a, r.en].filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'ru')); }
   return NAMES;
 };
 
@@ -121,7 +137,21 @@ let ready = null;
 async function ensure(env) {
   if (ready === env.DB) return;
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS riddle_tries (user_id TEXT NOT NULL, day TEXT NOT NULL, tries TEXT NOT NULL DEFAULT '[]', solved INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, day))").run();
+  // live_until — до какой миллисекунды идёт текущая попытка (15 с); lost — ушёл со страницы или снял экран: загадка проиграна
+  for (const c of ['live_until INTEGER', 'lost INTEGER NOT NULL DEFAULT 0']) { try { await env.DB.prepare('ALTER TABLE riddle_tries ADD COLUMN ' + c).run(); } catch (e) { /* колонка уже есть */ } }
   ready = env.DB;
+}
+// попытка шла дольше 15 с (и запаса на сеть), а ответа нет — пустая попытка: она потрачена, подсказка открыта
+async function settle(env, uid, day, now) {
+  let cur = null;
+  for (let k = 0; k < 3; k++) {
+    cur = await env.DB.prepare('SELECT tries, solved, lost, live_until FROM riddle_tries WHERE user_id = ? AND day = ?').bind(uid, day).first();
+    if (!cur || cur.solved || cur.lost || !cur.live_until || now <= cur.live_until + GRACE_MS) return cur;
+    const next = JSON.stringify([...parse(cur.tries), '']);
+    const w = await env.DB.prepare('UPDATE riddle_tries SET tries = ?, live_until = NULL, at = ? WHERE user_id = ? AND day = ? AND tries = ? AND live_until = ?').bind(next, now, uid, day, cur.tries, cur.live_until).run();
+    if (w.meta && w.meta.changes) return { ...cur, tries: next, live_until: null };
+  }
+  return cur;
 }
 const parse = (s) => { try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
 // сколько дней подряд отгадывал (до сегодня; если сегодня ещё нет — до вчера)
@@ -132,37 +162,67 @@ export function streakOf(days, today) {
   while (set.has(back(today, k))) { n++; k++; }
   return n;
 }
-function viewOf(day, row, extra) {
-  const { n, r } = riddleOf(day);
-  const tries = row ? parse(row.tries) : [], solved = !!(row && row.solved), over = !solved && tries.length >= MAX_TRIES;
+function viewOf(day, row, uid, extra) {
+  const { n, r } = dailyOf(day, uid);
+  const tries = row ? parse(row.tries) : [], solved = !!(row && row.solved), lost = !!(row && row.lost), over = !solved && !lost && tries.length >= MAX_TRIES;
   const all = hintsOf(r), wrong = tries.length - (solved ? 1 : 0);
-  const done = solved || over;
-  return { day, n, max: MAX_TRIES, tries, solved, over, hints: done ? all : all.slice(0, Math.min(all.length, 1 + wrong)), total: all.length, answer: done ? r.a + (r.en && r.en !== r.a ? ` (${r.en})` : '') : null, ...extra };
+  const done = solved || over || lost;
+  return { day, n, max: MAX_TRIES, tries, solved, over, lost, hints: done ? all : all.slice(0, Math.min(all.length, 1 + wrong)), total: all.length, answer: done ? r.a + (r.en && r.en !== r.a ? ` (${r.en})` : '') : null, tryMs: TRY_MS, ...extra };
 }
+const liveLeft = (row, now) => (row && row.live_until && !row.solved && !row.lost ? Math.max(0, row.live_until - now) : 0);
 async function stateOf(env, me, now) {
   await ensure(env);
   const day = dayKey(now, RIDDLE_TZ);
-  const [row, past, friends] = await env.DB.batch([
-    env.DB.prepare('SELECT tries, solved FROM riddle_tries WHERE user_id = ? AND day = ?').bind(me.id, day),
+  const r = await settle(env, me.id, day, now);
+  const [past, friends] = await env.DB.batch([
     env.DB.prepare('SELECT day FROM riddle_tries WHERE user_id = ? AND solved = 1 ORDER BY day DESC LIMIT 120').bind(me.id),
-    env.DB.prepare(`SELECT u.username AS name, t.tries AS tries, t.solved AS solved FROM friendships f
+    env.DB.prepare(`SELECT u.username AS name, t.tries AS tries, t.solved AS solved, t.lost AS lost FROM friendships f
       JOIN riddle_tries t ON t.user_id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END AND t.day = ?2
       JOIN users u ON u.id = t.user_id AND COALESCE(u.banned, 0) = 0 WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' LIMIT 50`).bind(me.id, day),
   ]);
-  const r = row.results && row.results[0];
-  const fr = (friends.results || []).map((x) => { const t = parse(x.tries); const s = !!x.solved; return { name: x.name, tries: t.length, solved: s, over: !s && t.length >= MAX_TRIES }; })
+  const fr = (friends.results || []).map((x) => { const t = parse(x.tries); const s = !!x.solved; return { name: x.name, tries: t.length, solved: s, over: !s && (!!x.lost || t.length >= MAX_TRIES) }; })
     .filter((x) => x.solved || x.over).sort((a, b) => (b.solved - a.solved) || (a.tries - b.tries));
-  return viewOf(day, r, { streak: streakOf((past.results || []).map((x) => x.day), day), friends: fr });
+  return viewOf(day, r, me.id, { streak: streakOf((past.results || []).map((x) => x.day), day), friends: fr, ms: liveLeft(r, now) });
 }
 
 export function makeRiddleRoutes(h) {
   const { json, fail } = h;
   return withPool({
-    // сегодняшняя загадка: открытые подсказки, свои попытки, серия, кто из друзей уже отгадал
-    async 'GET /riddle'({ env, me }) { return json(await stateOf(env, me, Date.now())); },
+    // сегодняшняя загадка игрока: открытые подсказки, свои попытки, серия, кто из друзей уже отгадал.
+    // Открыли страницу заново, пока шла попытка, — это уход со страницы: загадка проиграна
+    async 'GET /riddle'({ env, me }) {
+      const now = Date.now();
+      await ensure(env);
+      const day = dayKey(now, RIDDLE_TZ);
+      const cur = await settle(env, me.id, day, now);
+      if (liveLeft(cur, now) > 0) await env.DB.prepare('UPDATE riddle_tries SET lost = 1, live_until = NULL, at = ? WHERE user_id = ? AND day = ? AND solved = 0 AND lost = 0').bind(now, me.id, day).run();
+      return json(await stateOf(env, me, now));
+    },
     // все названия — подсказки при вводе (ответ среди них, но какой — не видно)
     async 'GET /riddle/names'() { return json({ names: namesOf() }); },
-    // { g } — попытка
+    // начать попытку: у игрока 15 секунд на ответ, отсчёт — на сервере
+    async 'POST /riddle/start'({ env, me }) {
+      const now = Date.now();
+      await ensure(env);
+      const day = dayKey(now, RIDDLE_TZ);
+      const cur = await settle(env, me.id, day, now);
+      const done = cur && (cur.solved || cur.lost || parse(cur.tries).length >= MAX_TRIES);
+      if (!done && !(cur && cur.live_until)) {
+        if (cur) await env.DB.prepare('UPDATE riddle_tries SET live_until = ? WHERE user_id = ? AND day = ? AND live_until IS NULL AND solved = 0 AND lost = 0').bind(now + TRY_MS, me.id, day).run();
+        else await env.DB.prepare('INSERT OR IGNORE INTO riddle_tries (user_id, day, tries, solved, at, live_until) VALUES (?, ?, ?, 0, ?, ?)').bind(me.id, day, '[]', now, now + TRY_MS).run();
+      }
+      return json(await stateOf(env, me, now));
+    },
+    // ушёл со страницы, закрыл окно или снял экран посреди попытки — загадка проиграна, опыта нет
+    async 'POST /riddle/leave'({ env, me }) {
+      const now = Date.now();
+      await ensure(env);
+      const day = dayKey(now, RIDDLE_TZ);
+      const cur = await settle(env, me.id, day, now);
+      if (liveLeft(cur, now) > 0) await env.DB.prepare('UPDATE riddle_tries SET lost = 1, live_until = NULL, at = ? WHERE user_id = ? AND day = ? AND solved = 0 AND lost = 0').bind(now, me.id, day).run();
+      return json(await stateOf(env, me, now));
+    },
+    // { g } — попытка; только пока идут 15 секунд
     async 'POST /riddle/guess'({ env, request, me }) {
       if (h.burst && h.burst('riddle:' + me.id, 20, 60e3)) return fail(429, 'Слишком часто. Подожди немного.');
       const b = await h.readBody(request);
@@ -170,21 +230,18 @@ export function makeRiddleRoutes(h) {
       if (!norm(g)) return fail(400, 'Напиши ответ.');
       await ensure(env);
       const now = Date.now(), day = dayKey(now, RIDDLE_TZ);
-      const ok = isRight(riddleOf(day).r, g);
-      // два ответа сразу (две вкладки, двойное нажатие): запись проходит, только если попытки с чтения никто не поменял,
-      // иначе читаем заново. Так попыток не больше MAX_TRIES и отгадку не затрёт неверный ответ. Каждая чужая запись
-      // добавляет попытку или закрывает загадку, поэтому круг кончается не позже, чем через MAX_TRIES перечитываний
+      const ok = isRight(dailyOf(day, me.id).r, g);
+      // два ответа сразу (две вкладки, двойное нажатие): запись проходит, только если попытки с чтения никто не поменял, а
+      // попытка ещё идёт. Одна попытка — один ответ; попыток не больше MAX_TRIES
       for (let k = 0; k <= MAX_TRIES; k++) {
-        const cur = await env.DB.prepare('SELECT tries, solved FROM riddle_tries WHERE user_id = ? AND day = ?').bind(me.id, day).first();
+        const cur = await settle(env, me.id, day, now);
         const tries = cur ? parse(cur.tries) : [];
-        if ((cur && cur.solved) || tries.length >= MAX_TRIES) return json({ ...(await stateOf(env, me, now)), ok: !!(cur && cur.solved) });
+        if ((cur && (cur.solved || cur.lost)) || tries.length >= MAX_TRIES) return json({ ...(await stateOf(env, me, now)), ok: !!(cur && cur.solved) });
+        if (!cur || !cur.live_until) return fail(409, 'Время на попытку вышло. Открылась подсказка — начни новую попытку.');
         if (tries.some((t) => norm(t) === norm(g))) return fail(400, 'Этот ответ уже был.');
         const next = JSON.stringify([...tries, g]);
-        const w = cur
-          ? await env.DB.prepare('UPDATE riddle_tries SET tries = ?, solved = ?, at = ? WHERE user_id = ? AND day = ? AND tries = ? AND solved = 0')
-            .bind(next, ok ? 1 : 0, now, me.id, day, cur.tries).run()
-          : await env.DB.prepare('INSERT OR IGNORE INTO riddle_tries (user_id, day, tries, solved, at) VALUES (?, ?, ?, ?, ?)')
-            .bind(me.id, day, next, ok ? 1 : 0, now).run();
+        const w = await env.DB.prepare('UPDATE riddle_tries SET tries = ?, solved = ?, at = ?, live_until = NULL WHERE user_id = ? AND day = ? AND tries = ? AND live_until = ? AND solved = 0 AND lost = 0')
+          .bind(next, ok ? 1 : 0, now, me.id, day, cur.tries, cur.live_until).run();
         if (!(w.meta && w.meta.changes)) continue; // кто-то записал раньше — попытки уже другие
         if (ok && h.lvGive) { try { await h.lvGive(env, request, me, me.id, [{ kind: 'riddle', ref: day }]); } catch (e) { console.error('riddle xp', e && e.message); } }
         return json({ ...(await stateOf(env, me, now)), ok });

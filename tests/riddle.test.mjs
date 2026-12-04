@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { POOL, loadPool, riddleOf, hintsOf, isRight, norm, streakOf, makeRiddleRoutes, MAX_TRIES, SECRET_FROM, OLD_N } from '../functions/_lib/riddle.js';
+import { POOL, DAILY, DAILY_LEN, GRACE_MS, dailyOf, loadPool, riddleOf, hintsOf, isRight, norm, streakOf, makeRiddleRoutes, MAX_TRIES, SECRET_FROM, OLD_N } from '../functions/_lib/riddle.js';
 import { dayKey } from '../functions/_lib/levels.js';
 import { ANSWERS_KEY, NO_KEY } from './answers-key.mjs';
 import { loadOrderKey } from '../functions/_lib/answers.js';
@@ -71,7 +71,8 @@ function fakeD1() {
 }
 const NOW = Date.UTC(2026, 10, 20, 10);
 const DAY = dayKey(NOW, 'Europe/Kiev');
-const RIGHT = ANSWERS_KEY ? riddleOf(DAY).r.a : '';
+const RIGHT = ANSWERS_KEY ? dailyOf(DAY, 'u1').r.a : '';
+const at = async (ts, fn) => { const real = Date.now; Date.now = () => ts; try { return await fn(); } finally { Date.now = real; } };
 async function setup(before = []) {
   const env = { DB: fakeD1() };
   const given = [];
@@ -80,48 +81,107 @@ async function setup(before = []) {
     lvGive: async (e, req, me, uid, items) => { given.push(items); },
   });
   const me = { id: 'u1' };
-  const real = Date.now;
-  Date.now = () => NOW;
-  try { await routes['GET /riddle']({ env, me }); } finally { Date.now = real; } // заводит таблицу
+  await at(NOW, () => routes['GET /riddle']({ env, me })); // заводит таблицу
   if (before.length) env.DB.raw.prepare('INSERT INTO riddle_tries (user_id, day, tries, solved, at) VALUES (?, ?, ?, 0, ?)').run('u1', DAY, JSON.stringify(before), NOW);
-  // ответы сразу: оба запроса читают попытки до того, как кто-то из них записал
-  const both = async (...gs) => { const real = Date.now; Date.now = () => NOW; try { return await Promise.all(gs.map((g) => routes['POST /riddle/guess']({ env, request: { body: { g } }, me }))); } finally { Date.now = real; } };
-  const row = () => { const x = env.DB.raw.prepare('SELECT tries, solved FROM riddle_tries WHERE user_id = ? AND day = ?').get('u1', DAY); return { tries: JSON.parse(x.tries), solved: x.solved }; };
-  return { env, routes, given, both, row };
+  const start = (ts = NOW) => at(ts, () => routes['POST /riddle/start']({ env, me }));
+  const guess = (g, ts = NOW) => at(ts, () => routes['POST /riddle/guess']({ env, request: { body: { g } }, me }));
+  const both = (...gs) => at(NOW, () => Promise.all(gs.map((g) => routes['POST /riddle/guess']({ env, request: { body: { g } }, me }))));
+  const row = () => { const x = env.DB.raw.prepare('SELECT tries, solved, lost FROM riddle_tries WHERE user_id = ? AND day = ?').get('u1', DAY); return { tries: JSON.parse(x.tries), solved: x.solved, lost: x.lost }; };
+  return { env, routes, me, given, start, guess, both, row };
 }
 const wrong = (n) => Array.from({ length: n }, (_, i) => `мимо ${i + 1}`);
 
-test('ответы сразу: каждая неверная попытка засчитана, ни одна не потерялась', { skip: NO_KEY }, async () => {
-  const { both, row } = await setup();
-  const [a, b] = await both('мимо а', 'мимо б');
-  assert.equal(row().tries.length, 2);
-  assert.deepEqual(row().tries.sort(), ['мимо а', 'мимо б']);
-  assert.equal(b.tries.length, 2, 'второй ответ видит обе попытки');
+test('каждая неверная попытка засчитана и открывает подсказку; ответ без старта попытки не принимается', { skip: NO_KEY }, async () => {
+  const s = await setup();
+  assert.equal((await s.guess('мимо а')).status, 409, 'без старта — отказ');
+  const st = await s.start();
+  assert.equal(st.tryMs, 15000);
+  assert.ok(st.ms > 0 && st.ms <= 15000);
+  const a = await s.guess('мимо а', NOW + 3000);
+  assert.equal(a.tries.length, 1);
+  assert.equal(a.hints.length, 2, 'после неверной — вторая подсказка');
+  assert.equal(a.ms, 0, 'попытка закрыта, новая — только по старту');
+  assert.equal((await s.guess('мимо б', NOW + 4000)).status, 409);
+  await s.start(NOW + 5000);
+  const b = await s.guess('мимо б', NOW + 6000);
+  assert.deepEqual(s.row().tries, ['мимо а', 'мимо б']);
   assert.ok(!a.ok && !b.ok);
 });
 
-test('ответы сразу: попыток не больше шести, отгадку неверный ответ не затирает', { skip: NO_KEY }, async () => {
-  // последняя попытка: верный и неверный ответ сразу — засчитан первый, второй уже видит итог
-  let s = await setup(wrong(MAX_TRIES - 1));
-  let [a, b] = await s.both(RIGHT, 'мимо последний');
-  assert.equal(s.row().solved, 1, 'отгадка осталась');
-  assert.equal(s.row().tries.length, MAX_TRIES);
-  assert.ok(a.ok && a.solved && b.solved);
-  assert.equal(s.given.length, 1, 'опыт — один раз');
-  // неверный первым: попытки кончились, верный ответ седьмой попыткой не засчитывается
-  s = await setup(wrong(MAX_TRIES - 1));
-  [a, b] = await s.both('мимо последний', RIGHT);
-  assert.equal(s.row().solved, 0);
-  assert.equal(s.row().tries.length, MAX_TRIES);
-  assert.ok(b.over && !b.ok);
-  assert.equal(s.given.length, 0);
-  // отгадал — повтор того же ответа ничего не меняет и опыт второй раз не даёт
-  s = await setup();
-  [a, b] = await s.both(RIGHT, RIGHT);
-  assert.deepEqual(s.row(), { tries: [RIGHT], solved: 1 });
+test('ответы сразу: одна попытка — один ответ, отгадку неверный не затирает, опыт один раз', { skip: NO_KEY }, async () => {
+  let s = await setup();
+  await s.start();
+  await s.both(RIGHT, RIGHT);
+  assert.deepEqual(s.row(), { tries: [RIGHT], solved: 1, lost: 0 });
   assert.equal(s.given.length, 1);
+  s = await setup();
+  await s.start();
+  await s.both('мимо последний', RIGHT);
+  assert.equal(s.row().tries.length, 1, 'второй ответ на той же попытке отклонён');
+  assert.equal(s.row().solved, 0);
+  assert.equal(s.given.length, 0);
 });
 
+test('шестая попытка — последняя: верный ответ засчитан, седьмой попытки нет', { skip: NO_KEY }, async () => {
+  let s = await setup(wrong(MAX_TRIES - 1));
+  await s.start();
+  const a = await s.guess(RIGHT);
+  assert.ok(a.ok && a.solved);
+  assert.equal(s.row().tries.length, MAX_TRIES);
+  assert.equal(s.given.length, 1);
+  s = await setup(wrong(MAX_TRIES));
+  const st = await s.start();
+  assert.ok(st.over && st.ms === 0, 'все шесть потрачены — новая попытка не начинается');
+  assert.equal((await s.guess(RIGHT)).ok, false);
+  assert.equal(s.given.length, 0);
+});
+
+test('15 секунд: ответ позже не принимается, попытка сгорает пустой, подсказка открывается', { skip: NO_KEY }, async () => {
+  const s = await setup();
+  await s.start();
+  const late = await s.guess(RIGHT, NOW + 15000 + GRACE_MS + 500);
+  assert.equal(late.status, 409);
+  assert.deepEqual(s.row().tries, [''], 'пустая попытка');
+  assert.equal(s.row().solved, 0);
+  assert.equal(s.given.length, 0);
+  // в запас на сеть ответ ещё принимается
+  const s2 = await setup();
+  await s2.start();
+  assert.ok((await s2.guess(RIGHT, NOW + 15000 + 1000)).ok);
+});
+
+test('ушёл со страницы или снял экран посреди попытки — проиграно, опыта нет, ответ показан', { skip: NO_KEY }, async () => {
+  let s = await setup();
+  await s.start();
+  const v = await at(NOW + 2000, () => s.routes['POST /riddle/leave']({ env: s.env, me: s.me }));
+  assert.ok(v.lost && !v.solved && v.answer);
+  assert.equal((await s.guess(RIGHT, NOW + 3000)).ok, false);
+  assert.equal(s.row().lost, 1);
+  assert.equal(s.given.length, 0);
+  assert.equal((await s.start(NOW + 4000)).ms, 0, 'после проигрыша новой попытки нет');
+  // открыл страницу заново, пока шла попытка — тоже уход
+  s = await setup();
+  await s.start();
+  const re = await at(NOW + 1000, () => s.routes['GET /riddle']({ env: s.env, me: s.me }));
+  assert.ok(re.lost && re.answer);
+  // попытки не было — ухода нет
+  s = await setup();
+  const idle = await at(NOW + 1000, () => s.routes['POST /riddle/leave']({ env: s.env, me: s.me }));
+  assert.ok(!idle.lost);
+});
+
+test('загадка дня — своя у каждого: за год 365 разных, у разных игроков порядок не совпадает, все с подсказками', { skip: NO_KEY }, () => {
+  assert.ok(DAILY.length >= DAILY_LEN);
+  const year = (uid) => daysFrom('2027-01-01', '2027-12-31').map((d) => dailyOf(d, uid).r.a);
+  const a = year('u1'), b = year('u2');
+  assert.equal(a.length, 365);
+  assert.equal(new Set(a).size, 365, 'ни одна не повторяется за год');
+  assert.deepEqual(year('u1'), a, 'порядок у игрока постоянный');
+  assert.notDeepEqual(a, b, 'у другого игрока — другой порядок');
+  for (const r of DAILY) { assert.equal(hintsOf(r).length, 5); assert.ok(r.y > 1900 && r.y < 2030, r.a); }
+  const seen = new Set(DAILY.flatMap((r) => [r.a, r.en, ...(r.al || [])].filter(Boolean).map(norm)));
+  for (const r of POOL) assert.ok(![r.a, r.en].filter(Boolean).some((x) => seen.has(norm(x))), 'нет пересечения с утёкшим списком');
+});
 test('друзья сегодня: кто отгадал или потратил все попытки, заблокированного админом в списке нет', { skip: NO_KEY }, async () => {
   const { env, routes } = await setup();
   const q = (sql, ...a) => env.DB.raw.prepare(sql).run(...a);

@@ -51,6 +51,8 @@
 .rd-fr ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13.5px; }
 .rd-fr li { display: flex; justify-content: space-between; gap: 8px; }
 .rd-fr li b { font-variant-numeric: tabular-nums; }
+.rd-card, .rd-card * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.rd-card input { -webkit-user-select: text; user-select: text; }
 @media (prefers-reduced-motion: reduce) { .rd-ov, .rd-card, .rd-hints li { animation: none; } .rd-open { transition: none; } }
 html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none; }
 `;
@@ -66,7 +68,7 @@ html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none
   function mountBtn() {
     const at = document.querySelector('.masthead > div:first-child');
     if (at && !btn.isConnected) at.appendChild(btn);
-    const done = S && (S.solved || S.over);
+    const done = S && (S.solved || S.over || S.lost);
     btn.classList.toggle('done', !!done);
     btn.querySelector('span').textContent = S ? `${T('Загадка дня')} №${S.n}${done ? '' : ` · ${T('отгадай')}`}` : T('Загадка дня');
   }
@@ -93,23 +95,23 @@ html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none
         <p class="rd-msg">Войди в аккаунт, чтобы отгадывать и получать опыт.</p>`;
     }
     if (!S) return `<div class="rd-head"><h2>${T('Загадка дня')}</h2><button type="button" class="rd-x" data-rd-x aria-label="Закрыть">✕</button></div><p class="rd-sub">${esc(msg || 'Загружаю…')}</p>`;
-    const done = S.solved || S.over, left = S.max - S.tries.length;
+    const done = S.solved || S.over || S.lost, left = S.max - S.tries.length, isLive = live();
     const hints = S.hints.map((h, i) => `<li><b>${i + 1}</b>${esc(h)}</li>`).join('')
       + (done ? '' : Array.from({ length: Math.max(0, S.total - S.hints.length) }, (_, i) => `<li class="lock"><b>${S.hints.length + i + 1}</b>${T('Откроется после неверной попытки')}</li>`).join(''));
     const tries = S.tries.length ? `<ul class="rd-tries">${S.tries.map((t, i) => `<li class="${S.solved && i === S.tries.length - 1 ? 'ok' : ''}">${esc(t)}</li>`).join('')}</ul>` : '';
-    const res = done ? `<div class="rd-res"><p>${S.solved ? `<b>${T('Отгадал с попытки')} ${S.tries.length}!</b> ${T('Опыт уже начислен.')}` : `<b>${T('Попытки кончились.')}</b>`} ${T('Ответ')}: <b>${esc(S.answer || '')}</b></p>
+    const res = done ? `<div class="rd-res"><p>${S.solved ? `<b>${T('Отгадал с попытки')} ${S.tries.length}!</b> ${T('Опыт уже начислен.')}` : `<b>${S.lost ? T('Ты ушёл со страницы или снял экран: загадка проиграна, опыта нет.') : T('Попытки кончились.')}</b>`} ${T('Ответ')}: <b>${esc(S.answer || '')}</b></p>
         <p>${T('Серия')}: <b>${S.streak || 0}</b> ${T('дн. подряд')}. ${T('Завтра — новая загадка.')}</p><button type="button" class="rd-share" data-rd-share>${T('Поделиться результатом')}</button></div>` : '';
     const fr = (S.friends || []).length ? `<div class="rd-fr"><h3>${T('Друзья сегодня')}</h3><ul>${S.friends.map((f) => `<li><span>${esc(f.name)}</span><b>${f.solved ? `${f.tries}/${S.max}` : 'X'}</b></li>`).join('')}</ul></div>` : '';
     return `<div class="rd-head"><h2>${T('Загадка дня')} №${S.n}</h2><button type="button" class="rd-x" data-rd-x aria-label="Закрыть">✕</button></div>
       <p class="rd-sub">${T('Угадай игру, фильм, сериал или аниме.')} ${done ? '' : `${T('Попыток осталось')}: <b>${left}</b>.`}</p>
       <ol class="rd-hints">${hints}</ol>
-      ${done ? '' : `<form class="rd-form" data-rd-form><input name="g" list="rdNames" autocomplete="off" maxlength="80" placeholder="${esc(T('Твой ответ'))}" aria-label="${esc(T('Твой ответ'))}" required><button type="submit"${busy ? ' disabled' : ''}>${T('Ответить')}</button></form><datalist id="rdNames">${(names || []).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`}
+      ${done ? '' : S.wait ? `<p class="rd-msg err">${T('Время вышло…')}</p>` : !isLive ? `<button type="button" class="rd-share" data-rd-start>${T('Начать попытку')} (15 ${T('с')})</button>` : `<p class="rd-msg" data-rd-timer>15 ${T('с')}</p><form class="rd-form" data-rd-form><input name="g" list="rdNames" autocomplete="off" maxlength="80" placeholder="${esc(T('Твой ответ'))}" aria-label="${esc(T('Твой ответ'))}" required><button type="submit"${busy ? ' disabled' : ''}>${T('Ответить')}</button></form><datalist id="rdNames">${(names || []).map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`}
       ${tries}${msg ? `<p class="rd-msg ${msgCls}">${esc(msg)}</p>` : ''}${res}${fr}`;
   }
   async function load() {
     if (!token()) { S = null; mountBtn(); return; }
     try { S = await api('/riddle'); msg = ''; } catch (e) { msg = e.message; }
-    mountBtn(); paint();
+    arm(); mountBtn(); paint();
   }
   // Esc — на всём документе: поля ответа нет (отгадано, без входа) или перерисовка увела фокус — окно всё равно закрывается
   const onKey = (e) => { if (e.key === 'Escape' && ov) close(); };
@@ -117,6 +119,7 @@ html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none
   const keepFocus = () => { if (ov && !ov.contains(document.activeElement)) { const x = ov.querySelector('[data-rd-x]'); if (x) x.focus({ preventScroll: true }); } };
   function close() {
     if (!ov) return;
+    leave();
     ov.remove(); ov = null;
     document.removeEventListener('keydown', onKey);
     document.documentElement.style.overflow = '';
@@ -128,7 +131,7 @@ html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none
     ov = document.createElement('div');
     ov.className = 'rd-ov';
     ov.innerHTML = '<div class="rd-card" role="dialog" aria-modal="true" aria-label="Загадка дня"></div>';
-    ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('[data-rd-x]')) close(); else if (e.target.closest('[data-rd-share]')) share(); });
+    ov.addEventListener('click', (e) => { if (e.target === ov || e.target.closest('[data-rd-x]')) close(); else if (e.target.closest('[data-rd-share]')) share(); else if (e.target.closest('[data-rd-start]')) start(); });
     document.addEventListener('keydown', onKey);
     ov.addEventListener('submit', onGuess);
     document.body.appendChild(ov);
@@ -146,7 +149,7 @@ html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none
     if (!g || busy) return;
     busy = true; msg = '';
     try {
-      S = await api('/riddle/guess', { g });
+      S = await api('/riddle/guess', { g }); arm();
       // ответ принят — поле пустое для следующей попытки; не дошёл — текст остаётся, чтобы отправить снова
       const cur = ov && ov.querySelector('[data-rd-form] input');
       if (cur && cur.value.trim() === g) cur.value = '';
@@ -163,6 +166,50 @@ html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none
   }
   // вошёл или вышел в соседней вкладке или в окне входа — кнопка и загадка под другой аккаунт (как в opinion/guess.js).
   // Сигнал приходит и при первой синхронизации: перечитываем, только если вход правда поменялся
+  // ---------- 15 секунд на попытку: отсчёт ведёт сервер, здесь только показ ----------
+  let tick = null;
+  const live = () => !!(S && S.ms > 0 && !S.solved && !S.over && !S.lost);
+  function arm() {
+    clearInterval(tick); tick = null;
+    if (S && S.ms > 0) S.end = Date.now() + S.ms;
+    if (!live()) return;
+    tick = setInterval(() => {
+      if (!S || !live()) { clearInterval(tick); tick = null; return; }
+      const left = Math.max(0, Math.ceil((S.end - Date.now()) / 1000));
+      const t = ov && ov.querySelector('[data-rd-timer]');
+      if (t) t.textContent = left + ' ' + T('с');
+      if (left <= 0) { clearInterval(tick); tick = null; S.ms = 0; S.wait = true; paint(); setTimeout(load, 2800); } // сервер засчитает пустую попытку после небольшого запаса на сеть
+    }, 250);
+  }
+  async function start() {
+    if (busy) return;
+    busy = true; msg = '';
+    try { S = await api('/riddle/start', {}); } catch (err) { msg = err.message; msgCls = 'err'; }
+    busy = false;
+    arm(); mountBtn(); paint();
+    const i = ov && ov.querySelector('[data-rd-form] input');
+    if (i) i.focus();
+  }
+  // ушёл со страницы, свернул, переключил окно, снял экран — загадка проиграна (сервер так же: открыл страницу посреди попытки — проиграл)
+  function leave() {
+    if (!live()) return;
+    const t = token();
+    if (!t) return;
+    try { fetch('/api/riddle/leave', { method: 'POST', keepalive: true, headers: { authorization: 'Bearer ' + t } }); } catch (e) {}
+    S.ms = 0; S.lost = true; clearInterval(tick); tick = null;
+    if (ov) paint();
+  }
+  const comeBack = () => { if (S && S.lost && !S.answer) load(); };
+  const shot = (e) => { if (!live()) return; const k = String(e.key || ''); if (k === 'PrintScreen' || (k.toLowerCase() === 's' && e.shiftKey && e.metaKey)) { try { navigator.clipboard.writeText(''); } catch (x) {} leave(); } };
+  addEventListener('keydown', shot);
+  addEventListener('keyup', shot);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else comeBack(); });
+  addEventListener('pagehide', leave);
+  addEventListener('blur', leave);
+  addEventListener('focus', comeBack);
+  // подсказки нельзя выделить и скопировать (в поле ответа — можно)
+  const guard = (e) => { const el = e.target && (e.target.nodeType === 1 ? e.target : e.target.parentElement); if (ov && el && ov.contains(el) && !el.closest('input')) e.preventDefault(); };
+  for (const ev of ['copy', 'cut', 'contextmenu', 'selectstart', 'dragstart']) document.addEventListener(ev, guard);
   let who = token();
   const reauth = () => {
     if (token() === who) return;
