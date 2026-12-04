@@ -217,7 +217,7 @@ function pageGame({ diff = 1, mode = 'day', seed = 1 } = {}) {
   for (const f of ['games/pix.js', 'games/tygydyk/rules.js', 'games/diff.js']) vm.runInContext(src(f), ctx);
   const app = src('games/tygydyk/app.js');
   assert.match(app, /\}\)\(\);\s*$/);
-  vm.runInContext(app.replace(/\}\)\(\);\s*$/, 'window.__T = { g, gen, dif }; })();'), ctx);
+  vm.runInContext(app.replace(/\}\)\(\);\s*$/, 'window.__T = { g, gen, dif, pause, lose }; })();'), ctx);
   return ctx.__T;
 }
 // башня до высоты top: все полки (с ловушками), корм и враги — как их строит gen() по мере подъёма камеры
@@ -332,4 +332,27 @@ test('таблицы «Тыгыдыка», созданные до сложно�
   // забег, начатый до сложности, досохраняется как «Дефолтный»
   const res = await at(NOW, () => R['POST /games/tygydyk/score']({ env, request: { body: { run: 'a'.repeat(32), score: 400, ms: 50e3 } }, me: { id: 'u1' } }));
   assert.deepEqual([res.diff, res.rated, res.today.best], [1, true, 400]);
+});
+
+test('пауза — не время подумать: три на забег, после — P не работает, а уход со страницы её проигрыш; на паузе поле скрыто', async () => {
+  const T = pageGame({ diff: 1 });
+  await new Promise((r) => setImmediate(r));
+  const { g } = T;
+  const PAUSES = +/const PAUSES = (\d+);/.exec(src('games/tygydyk/app.js'))[1];
+  assert.equal(PAUSES, 3);
+  // игру вручную в состояние play: пауза считается на забег
+  g.pauses = 0;
+  for (let i = 1; i <= PAUSES; i++) { g.state = 'play'; T.pause(); assert.equal(g.state, 'pause', 'пауза ' + i); assert.equal(g.pauses, i); g.state = 'play'; }
+  // пауз больше нет: P и кнопка — ничего, игра идёт
+  T.pause();
+  assert.equal(g.state, 'play');
+  assert.equal(g.pauses, PAUSES);
+  // уход со страницы (вкладка, окно, фокус) без пауз — проигрыш
+  T.pause('away');
+  assert.equal(g.state, 'over');
+  assert.equal(g.why, 'left');
+  // рисуется на паузе только фон
+  const app = src('games/tygydyk/app.js');
+  assert.ok(app.includes("g.state !== 'load' && g.state !== 'pause'"), 'на паузе башню не рисуем');
+  assert.ok(['visibilitychange', 'blur', 'focusin'].every((e) => new RegExp(e + '[^\\n]*pause\\(.away.\\)').test(app)), 'уход из игры зовёт pause(away)');
 });

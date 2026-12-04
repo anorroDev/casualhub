@@ -2335,6 +2335,8 @@ window.CasualLangPack = {
 "Свободная игра: башня каждый раз новая":"Free play: a new tower every time",
 "Прыгать":"Jump",
 "Васян упал":"Vasyan fell",
+"Осталось пауз: {}":"Pauses left: {}",
+"Ушёл с игры":"Left the game",
 "Засосал пылесос":"Sucked up by the vacuum",
 "Высота и время игры — целые числа":"Height and game time are whole numbers",
 "Так высоко за это время не запрыгнуть":"You can’t jump that high in that time",

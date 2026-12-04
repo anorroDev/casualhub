@@ -98,7 +98,7 @@
   // забега; runTok — кто его начал (who(): вышел или сменил аккаунт посреди забега — счёт чужим входом не шлём; тот же
   // аккаунт с новым токеном — вошёл заново в соседней вкладке — свой)
   const g = { state: 'load', mode: pref.mode === 'free' ? 'free' : 'day', seed: '', rng: null, t: 0, camY: 0, nextY: 0, plats: [], loot: [], foes: [], clouds: [], drops: [], fx: [], pops: [],
-    maxH: 0, zoom: 0, rocket: 0, shield: false, wet: 0, slip: 0, cloudAt: 0, runP: null, runTok: '', overT: 0, guard: 0, idle: 0, why: '', beat: false,
+    maxH: 0, zoom: 0, rocket: 0, shield: false, wet: 0, slip: 0, cloudAt: 0, runP: null, runTok: '', overT: 0, guard: 0, idle: 0, why: '', beat: false, pauses: 0,
     diff: CD ? CD.get('tygydyk') : 1, runDiff: 1 };
   if (!R.DIFF[g.diff]) g.diff = 1;
   const dif = () => R.DIFF[g.runDiff] || R.DIFF[1];
@@ -113,7 +113,7 @@
     g.rng = X.rng(g.seed);
     g.runDiff = g.diff;
     Object.assign(g, { t: 0, camY: -H + 22, nextY: 0, plats: [{ type: 'floor', w: W, x: 0, y: 0, vx: 0, t: 0, press: 0 }], loot: [], foes: [], clouds: [], drops: [], fx: [], pops: [],
-      maxH: 0, zoom: 0, rocket: 0, shield: false, wet: 0, slip: 0, cloudAt: 0, overT: 0, why: '', beat: false });
+      maxH: 0, zoom: 0, rocket: 0, shield: false, wet: 0, slip: 0, cloudAt: 0, overT: 0, why: '', beat: false, pauses: 0 });
     Object.assign(cat, { x: W / 2, y: 0, vx: 0, vy: -J.v, face: 1, landT: 0 });
     gen();
     hudAll();
@@ -262,7 +262,7 @@
   function lose(why) {
     if (g.state !== 'play') return;
     g.why = why;
-    if (why !== 'fall') bits(cat.x, cat.y - 5, ['#FFFFFF', '#E8483B'], 8);
+    if (why !== 'fall' && why !== 'left') bits(cat.x, cat.y - 5, ['#FFFFFF', '#E8483B'], 8);
     end();
   }
 
@@ -351,7 +351,7 @@
   function draw() {
     if (!C) colors();
     background();
-    if (S && g.state !== 'load') {
+    if (S && g.state !== 'load' && g.state !== 'pause') { // на паузе поле пустое: башню не разглядеть
       for (const p of g.plats) drawPlat(p);
       for (const l of g.loot) { if (l.taken) continue; const s = S[l.k], x = l.plat.x + l.ox, y = sy(l.plat.y) - 1 - s.hh; put(s, x, y + (calm ? 0 : Math.round(Math.sin((g.t + l.ox) * 4)))); }
       for (const f of g.foes) { if (f.gone) continue; const s = S[f.k === 'drone' ? 'drone' : 'cuke']; put(s, f.x, sy(f.yy) + (f.k === 'cuke' ? 0 : 0)); }
@@ -435,7 +435,8 @@
       ${diffHTML(true)}
       <button type="button" class="btn primary" data-act="start">Прыгать</button>${X.token() ? '' : `<p class="cg-o-note">${GUEST}</p>`}`);
   }
-  const WHY = { fall: 'Васян упал', cuke: 'Огурец!', vacuum: 'Засосал пылесос' };
+  const PAUSES = 3; // пауз за забег (ту же число сверяет tests/game-tygydyk.test.mjs)
+  const WHY = { fall: 'Васян упал', cuke: 'Огурец!', vacuum: 'Засосал пылесос', left: 'Ушёл с игры' };
   function showOver(score, ms, rec) {
     overlay(`<p class="cg-o-title${rec ? ' rec' : ''}" id="tyOverT">${rec ? 'Новый рекорд!' : WHY[g.why] || 'Игра окончена'}</p>
       <p class="cg-o-score">${score}</p>
@@ -475,15 +476,19 @@
     if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
     loop.run(60);
   }
-  function pause() {
+  // пауза — не время подумать: за забег их PAUSES, на паузе поле скрыто (башню не разглядеть и по кадру не вести).
+  // Кончились: P и кнопка не работают, а уход со страницы (вкладка, окно, выход из полного экрана; by = 'away') — проигрыш
+  function pause(by) {
     if (g.state !== 'play') return;
+    if (g.pauses >= PAUSES) { if (by === 'away') lose('left'); return; }
+    g.pauses++;
     g.state = 'pause';
     keys.l = keys.r = false; ptr = null;
     frame.classList.remove('playing');
     loop.halt(); draw();
     bgm(false);
     pauseIcon(true); hudZoom();
-    overlay(`<p class="cg-o-title">Пауза</p><div class="cg-o-acts"><button type="button" class="btn primary" data-act="resume">Продолжить</button></div>`, 60);
+    overlay(`<p class="cg-o-title">Пауза</p><p class="cg-o-meta"><span>Осталось пауз: ${PAUSES - g.pauses}</span></p><div class="cg-o-acts"><button type="button" class="btn primary" data-act="resume">Продолжить</button></div>`, 60);
   }
   function resume() {
     if (g.state !== 'pause') return;
@@ -606,13 +611,13 @@
   zoomBtn.addEventListener('click', () => zoomUp());
   pauseBtn.addEventListener('click', () => { if (g.state === 'play') pause(); else resume(); });
   // «Во весь экран» (/games/full.js): кнопка — перед паузой; выход из полноэкранного режима — пауза, как уход со страницы
-  if (window.CasualFull) window.CasualFull.mount({ stage, before: pauseBtn, cls: 'btn ghost small cg-pause', onExit: () => pause() });
+  if (window.CasualFull) window.CasualFull.mount({ stage, before: pauseBtn, cls: 'btn ghost small cg-pause', onExit: () => pause('away') });
   const fullBtn = (el) => !!(el && el.closest && el.closest('[data-full]'));
   document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !zoomBtn.contains(e.target) && !fullBtn(e.target)) pause(); }, true);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  addEventListener('blur', () => { keys.l = keys.r = false; pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pause('away'); });
+  addEventListener('blur', () => { keys.l = keys.r = false; pause('away'); });
   // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза
-  document.addEventListener('focusin', (e) => { if (g.state === 'play' && !here(e.target)) pause(); });
+  document.addEventListener('focusin', (e) => { if (g.state === 'play' && !here(e.target)) pause('away'); });
 
   const recolor = () => { colors(); draw(); };
   new MutationObserver(recolor).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-ui', 'class'] });
