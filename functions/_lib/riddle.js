@@ -3,7 +3,7 @@
 // подсказка. Ответ уходит на страницу только когда отгадал или кончились попытки. День — по Киеву.
 // Опыт за отгадку — правило riddle (functions/_lib/levels.js), один раз в день; достижение «Отгадчик» — по журналу.
 import { dayKey } from './levels.js';
-import { answers } from './answers.js';
+import { answers, loadOrderKey, keyedRng, orderKeyGen } from './answers.js';
 
 export const MAX_TRIES = 6;
 export const RIDDLE_TZ = 'Europe/Kiev';
@@ -12,10 +12,10 @@ const TYPE = { game: 'Игра', movie: 'Фильм', series: 'Сериал', an
 
 // t — тип; a — ответ, как его показывают; en — английское название; y — год; g — жанр; by — кто сделал; d — описание без названия;
 // al — ещё варианты написания (сравнение без регистра, «ё» = «е», без знаков)
-// Сами загадки — в зашифрованных ответах (answers.js, riddles): репозиторий открытый, а по списку и его порядку видно,
-// какая загадка в какой день, и все подсказки. Пока не расшифрованы, POOL пустой: адреса игр, которым он нужен (загадка,
-// «Угадай по пикселям», «Хронология»), оборачивает withPool — сначала loadPool. Новые загадки — в конец списка
-// (node tools/answers.mjs open / seal), порядок не менять: по нему считается загадка дня.
+// Сами загадки — в зашифрованных ответах (answers.js, riddles): репозиторий открытый, а в списке все подсказки. Пока не
+// расшифрованы, POOL пустой: адреса игр, которым он нужен (загадка, «Угадай по пикселям», «Хронология»), оборачивает
+// withPool — сначала loadPool. Какая загадка в какой день — ниже (SECRET_FROM). Новые загадки — в конец списка
+// (node tools/answers.mjs open / seal) с from — днём, с которого она в игре (не раньше дня после выкладки); порядок не менять.
 export const POOL = [];
 export async function loadPool(env) {
   if (!POOL.length) {
@@ -23,6 +23,7 @@ export async function loadPool(env) {
     if (!Array.isArray(d.riddles) || !d.riddles.length) throw new Error('В ответах нет загадок (riddles).');
     if (!POOL.length) POOL.push(...d.riddles);
   }
+  if (env && env.ANSWERS_KEY) await loadOrderKey(env); // порядок дней с SECRET_FROM — по ключу (уже расшифрованному POOL ключ не нужен)
   return POOL;
 }
 // все адреса игры — после loadPool: без ключа ответов они отвечают ошибкой, остальной сайт работает
@@ -50,24 +51,60 @@ export function isRight(r, guess) {
   return g.length >= 6 && all.some((x) => x.length >= 6 && digits(x) === digits(g) && lev1(g, x));
 }
 
-// ---------- загадка дня ----------
-// день по Киеву → номер загадки (№1 — 12 ноября 2026) → место в перемешанном с постоянным зерном списке
-function order() {
-  let s = 20261112 >>> 0;
+// ---------- какой тайтл в какой день (общее для загадки, «Пикселей» и «Хронологии») ----------
+// До SECRET_FROM (день по Киеву) порядок был открытым: список, перемешанный постоянным зерном. Старый список с подсказками
+// утёк (PR #6–28 и клоны до 2 декабря 2026), и по открытому порядку из него считался бы ответ любого дня. Поэтому с
+// SECRET_FROM — случай по ключу ответов (keyedRng в answers.js). Дни до него считаются как раньше, по первым OLD_N тайтлам:
+// SECRET_FROM — всегда день после выкладки, иначе у сегодняшнего дня посреди дня сменится загадка.
+export const SECRET_FROM = '2026-12-05';
+export const OLD_N = 64; // столько тайтлов было до SECRET_FROM
+const GAP = 14; // на стыке кругов: что было в последние GAP дней круга, не встаёт в первые GAP дней следующего
+export const shuffleBy = (a, rnd) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// открытый порядок первых OLD_N по зерну (как до SECRET_FROM)
+export function openOrder(seed) {
+  let s = seed >>> 0;
   const rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const a = POOL.map((_, i) => i);
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a;
+  return shuffleBy(Array.from({ length: Math.min(OLD_N, POOL.length) }, (_, i) => i), rnd);
 }
+// тайтл в игре с этого дня: новые (после первых OLD_N) — со своего from, не раньше дня после выкладки. Иначе дописанный
+// тайтл поменял бы уже начатый круг, а с ним и сегодняшний день
+export const liveOn = (i, day) => i < OLD_N || (!!POOL[i].from && POOL[i].from <= day);
+// круги дней игры с меткой tag (launch — её день №1, мс UTC): круг 0 — открытый порядок open, но с дня cut (номер дня от
+// запуска) его остаток — в порядке по ключу; каждый следующий круг — весь POOL, что в игре к его первому дню, по ключу
+// (метка «tag:круг»). → { seq, at }: порядок круга дня и место дня в нём. Посчитанное запоминается, пока те же POOL и
+// ключ (orderKeyGen)
+const CYCLES = new Map(); // tag → { key, list: [{ start, seq }] }
+export function cycleAt(tag, open, cut, idx, launch) {
+  if (!POOL.length) return { seq: [], at: 0 }; // кто-то позвал раньше loadPool
+  const key = POOL.length + ':' + orderKeyGen();
+  let m = CYCLES.get(tag);
+  if (!m || m.key !== key) CYCLES.set(tag, m = { key, list: [{ start: 0, seq: open.slice(0, cut).concat(shuffleBy(open.slice(cut), keyedRng(tag + ':0'))) }] });
+  for (let last = m.list[m.list.length - 1]; idx >= last.start + last.seq.length; last = m.list[m.list.length - 1]) {
+    const first = new Date(launch + (last.start + last.seq.length) * 864e5).toISOString().slice(0, 10);
+    const fresh = shuffleBy(POOL.map((_, i) => i).filter((i) => liveOn(i, first)), keyedRng(tag + ':' + m.list.length));
+    const late = new Set(last.seq.slice(-GAP)), head = [], rest = [];
+    for (const i of fresh) (head.length < GAP && !late.has(i) ? head : rest).push(i);
+    m.list.push({ start: last.start + last.seq.length, seq: head.concat(rest) });
+  }
+  let k = m.list.length - 1;
+  while (k > 0 && m.list[k].start > idx) k--;
+  return { seq: m.list[k].seq, at: idx - m.list[k].start };
+}
+const mod = (i, n) => ((i % n) + n) % n;
+
+// ---------- загадка дня ----------
+// день по Киеву → номер загадки (№1 — 12 ноября 2026) → место в открытом порядке или в круге по ключу
+const dayNo = (day) => { const [y, m, d] = String(day).split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - LAUNCH) / 864e5); };
+const CUT = dayNo(SECRET_FROM);
 // порядок — когда POOL уже расшифрован. Посчитанное по пустому POOL (кто-то позвал раньше loadPool) не запоминается навсегда:
 // порядок и названия сверяются с длиной POOL
 let ORDER = null;
 export function riddleOf(day) {
-  const O = ORDER && ORDER.length === POOL.length ? ORDER : (ORDER = order());
-  const [y, m, d] = String(day).split('-').map(Number);
-  const idx = Math.round((Date.UTC(y, m - 1, d) - LAUNCH) / 864e5);
-  const k = ((idx % POOL.length) + POOL.length) % POOL.length;
-  return { n: idx + 1, r: POOL[O[k]] };
+  const O = ORDER && ORDER.length === Math.min(OLD_N, POOL.length) ? ORDER : (ORDER = openOrder(20261112));
+  const idx = dayNo(day);
+  if (idx < CUT) return { n: idx + 1, r: POOL[O[mod(idx, O.length)]] };
+  const { seq, at } = cycleAt('riddle', O, CUT, idx, LAUNCH);
+  return { n: idx + 1, r: POOL[seq[at]] };
 }
 export function hintsOf(r) {
   const letters = norm(r.a);

@@ -5,9 +5,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { chronoOf, setOf, scoreOf, numberOf, nextDayAt, coverPick, coverQuery, makeChronoRoutes, CHRONO_N, CHRONO_MAX, LEVELS, maxOf, COVER_GETS } from '../functions/_lib/game-chrono.js';
 import { DIFF } from '../functions/_lib/game-diff.js';
-import { POOL, loadPool, riddleOf } from '../functions/_lib/riddle.js';
+import { POOL, loadPool, riddleOf, SECRET_FROM } from '../functions/_lib/riddle.js';
 import { ANSWERS_KEY, NO_KEY } from './answers-key.mjs';
-import { blindId } from '../functions/_lib/answers.js';
+import { blindId, loadOrderKey } from '../functions/_lib/answers.js';
+import { createHash } from 'node:crypto';
 if (ANSWERS_KEY) await loadPool({ ANSWERS_KEY }); // тайтлы и годы — в зашифрованных ответах (answers.js)
 
 function fakeD1() {
@@ -354,4 +355,23 @@ test('id карточек — непрозрачные: не место в POOL,
   assert.notEqual(await blindId(env, `chrono:2026-12-04:${i}`), a.items[0].id, 'тот же тайтл назавтра — другой id');
   assert.notEqual(await blindId({ ANSWERS_KEY: 'другой ключ' }, `chrono:${a.day}:${i}`), a.items[0].id, 'id зависит от ключа');
   await assert.rejects(() => blindId({}, 'chrono:x:1'), /ANSWERS_KEY/, 'без ключа — ошибка, а не id без секрета');
+});
+
+// старый список тайтлов утёк: по открытому зерну из него и набора дня вычислялась бы загадка дня (её в наборе нет). Дни до
+// SECRET_FROM — как раньше (хеш — снимок старого кода), с него — случай по ключу ответов
+const daysFrom = (from, to) => { const out = []; for (let t = Date.parse(from + 'T12:00:00Z'); t <= Date.parse(to + 'T12:00:00Z'); t += 864e5) out.push(new Date(t).toISOString().slice(0, 10)); return out; };
+const digest = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
+
+test('«Хронология»: до SECRET_FROM — как раньше, с него — по ключу ответов', { skip: NO_KEY }, async () => {
+  const PAST = daysFrom('2026-11-26', '2026-12-04'), NEXT = daysFrom(SECRET_FROM, '2027-01-31');
+  const sets = (list) => [0, 1, 2, 3, 4].map((x) => list.map((d) => chronoOf(d, x).ids));
+  const next = sets(NEXT);
+  assert.equal(digest(sets(PAST)), '377b7c5d35e34691', 'прошлые дни не поменялись');
+  assert.notEqual(digest(next), '5856319c5b014a0f', 'будущие дни — не открытым зерном');
+  await loadOrderKey({ ANSWERS_KEY: 'чужой ключ' });
+  try {
+    assert.equal(digest(sets(PAST)), '377b7c5d35e34691', 'прошлые дни от ключа не зависят');
+    assert.notDeepEqual(sets(NEXT), next, 'будущие дни зависят от ключа');
+  } finally { await loadOrderKey({ ANSWERS_KEY }); }
+  assert.deepEqual(sets(NEXT), next, 'вернули ключ — вернулся и порядок');
 });

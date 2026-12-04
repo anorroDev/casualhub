@@ -3,7 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { POOL, loadPool, riddleOf, norm, isRight } from '../functions/_lib/riddle.js';
+import { POOL, loadPool, riddleOf, norm, isRight, SECRET_FROM } from '../functions/_lib/riddle.js';
+import { loadOrderKey } from '../functions/_lib/answers.js';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { makePixelRoutes, candidatesOf, numberOf, replay, statsOf, stripMeta, coverFor, nextDay, namesOf, PIXEL_PUBLIC, STEPS, MAX_TRIES, LEVELS, triesOf } from '../functions/_lib/game-pixel.js';
 import { DIFF } from '../functions/_lib/game-diff.js';
@@ -513,4 +515,23 @@ test('сложность у гостя: попытки по его сложно�
   assert.deepEqual([b.solved, b.over, b.tries.length], [false, true, 3], 'четвёртой попытки у «Хардкорщика» нет');
   assert.deepEqual(env.DB.raw.prepare("SELECT user_id, diff, guest FROM pixel_tries ORDER BY user_id").all().map((x) => ({ ...x })), [{ user_id: 'u5', diff: 4, guest: 1 }, { user_id: 'u6', diff: 4, guest: 1 }]);
   assert.equal(given.length, 0);
+});
+
+// старый список тайтлов утёк: по открытому порядку из него считалась бы картинка любого дня. Дни до SECRET_FROM — как раньше
+// (хеш — снимок старого кода), с него — по ключу ответов
+const daysFrom = (from, to) => { const out = []; for (let t = Date.parse(from + 'T12:00:00Z'); t <= Date.parse(to + 'T12:00:00Z'); t += 864e5) out.push(new Date(t).toISOString().slice(0, 10)); return out; };
+const digest = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
+
+test('«Пиксели»: до SECRET_FROM — как раньше, с него — по ключу ответов', { skip: NO_KEY }, async () => {
+  const PAST = daysFrom('2026-11-26', '2026-12-04'), NEXT = daysFrom(SECRET_FROM, '2027-03-31');
+  const firsts = () => NEXT.map((d) => candidatesOf(d)[0]);
+  const next = firsts();
+  assert.equal(digest(PAST.map((d) => candidatesOf(d))), '1fcf6c1d12d8f77e', 'прошлые дни не поменялись');
+  assert.notEqual(digest(next), '13d7c6bc5efb8356', 'будущие дни — не открытым порядком');
+  await loadOrderKey({ ANSWERS_KEY: 'чужой ключ' });
+  try {
+    assert.equal(digest(PAST.map((d) => candidatesOf(d))), '1fcf6c1d12d8f77e', 'прошлые дни от ключа не зависят');
+    assert.notDeepEqual(firsts(), next, 'будущие дни зависят от ключа');
+  } finally { await loadOrderKey({ ANSWERS_KEY }); }
+  assert.deepEqual(firsts(), next, 'вернули ключ — вернулся и порядок');
 });

@@ -2,9 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { POOL, loadPool, riddleOf, hintsOf, isRight, norm, streakOf, makeRiddleRoutes, MAX_TRIES } from '../functions/_lib/riddle.js';
+import { POOL, loadPool, riddleOf, hintsOf, isRight, norm, streakOf, makeRiddleRoutes, MAX_TRIES, SECRET_FROM, OLD_N } from '../functions/_lib/riddle.js';
 import { dayKey } from '../functions/_lib/levels.js';
 import { ANSWERS_KEY, NO_KEY } from './answers-key.mjs';
+import { loadOrderKey } from '../functions/_lib/answers.js';
+import { createHash } from 'node:crypto';
 if (ANSWERS_KEY) await loadPool({ ANSWERS_KEY }); // загадки — в зашифрованных ответах (answers.js)
 
 test('загадка выбирается по дню, одна на всех; №1 — 12 ноября 2026', { skip: NO_KEY }, () => {
@@ -118,4 +120,44 @@ test('ответы сразу: попыток не больше шести, от
   [a, b] = await s.both(RIGHT, RIGHT);
   assert.deepEqual(s.row(), { tries: [RIGHT], solved: 1 });
   assert.equal(s.given.length, 1);
+});
+
+// Старый список загадок с подсказками утёк (PR #6–28 и клоны до 2 декабря): по открытому порядку из него считался бы ответ
+// любого дня. Дни до SECRET_FROM — как раньше (хеш — снимок старого кода), с него — по ключу ответов
+const daysFrom = (from, to) => { const out = []; for (let t = Date.parse(from + 'T12:00:00Z'); t <= Date.parse(to + 'T12:00:00Z'); t += 864e5) out.push(new Date(t).toISOString().slice(0, 10)); return out; };
+const digest = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
+
+test('загадка дня: до SECRET_FROM — как раньше, с него — по ключу ответов', { skip: NO_KEY }, async () => {
+  assert.equal(SECRET_FROM, '2026-12-05');
+  const idx = (list) => list.map((d) => POOL.indexOf(riddleOf(d).r));
+  const PAST = daysFrom('2026-11-12', '2026-12-04'), NEXT = daysFrom(SECRET_FROM, '2027-03-31');
+  const next = idx(NEXT);
+  assert.equal(digest(idx(PAST)), '8fd0ea80f74be213', 'прошлые дни не поменялись');
+  assert.notEqual(digest(next), 'fe84503a2ac7c47a', 'будущие дни — не открытым порядком');
+  await loadOrderKey({ ANSWERS_KEY: 'чужой ключ' });
+  try {
+    assert.equal(digest(idx(PAST)), '8fd0ea80f74be213', 'прошлые дни от ключа не зависят');
+    assert.notDeepEqual(idx(NEXT), next, 'будущие дни зависят от ключа');
+  } finally { await loadOrderKey({ ANSWERS_KEY }); }
+  assert.deepEqual(idx(NEXT), next, 'вернули ключ — вернулся и порядок');
+});
+
+test('загадка дня по ключу: в каждом круге все загадки по разу, на стыке кругов повтор — не раньше чем через 15 дней', { skip: NO_KEY }, () => {
+  const seq = daysFrom('2026-11-12', '2029-12-31').map((d) => POOL.indexOf(riddleOf(d).r));
+  for (let k = 0; (k + 1) * POOL.length <= seq.length; k++) assert.equal(new Set(seq.slice(k * POOL.length, (k + 1) * POOL.length)).size, POOL.length, 'круг ' + k);
+  const last = new Map();
+  seq.forEach((i, t) => { if (last.has(i)) assert.ok(t - last.get(i) >= 15, `загадка повторилась через ${t - last.get(i)} дн.`); last.set(i, t); });
+});
+
+test('новая загадка — с from: входит только в круги, что начались с её дня, начатый круг и прошлые дни не меняются', { skip: NO_KEY }, () => {
+  assert.ok(POOL.slice(OLD_N).every((r) => /^\d{4}-\d\d-\d\d$/.test(r.from || '')), 'у загадок после первых OLD_N есть from');
+  const idx = (list) => list.map((d) => POOL.indexOf(riddleOf(d).r));
+  const before = daysFrom('2026-11-12', '2027-03-19'), after = daysFrom('2027-03-20', '2027-06-30');
+  const was = idx(before);
+  try {
+    POOL.push({ t: 'game', a: 'Выдумка', en: 'Fiction', y: 2001, g: 'жанр', by: 'кто-то', d: 'описание', from: '2027-02-01' });
+    assert.deepEqual(idx(before), was, 'круги, начатые до from, не поменялись');
+    assert.ok(idx(after).includes(POOL.length - 1), 'со следующего круга (20 марта 2027) — в игре');
+  } finally { POOL.pop(); }
+  assert.deepEqual(idx(before), was);
 });

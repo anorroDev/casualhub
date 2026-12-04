@@ -22,7 +22,7 @@
 // браузере, перенос — с ней). «Казуальный» — тренировка: день засчитан как сыгранный («Игроман»), но без опыта, рекордов и
 // серии, не в списке друзей и не в «Неделе игр».
 import { dayKey, shiftDay } from './levels.js';
-import { POOL, norm, isRight, riddleOf, streakOf, withPool } from './riddle.js';
+import { POOL, norm, isRight, riddleOf, streakOf, withPool, SECRET_FROM, OLD_N, openOrder, cycleAt } from './riddle.js';
 import { findWorks } from './works.js';
 import { weekColumns, allPlayedItem } from './games-week.js';
 import { DIFF_DEF, diffOf, isRated } from './game-diff.js';
@@ -62,24 +62,21 @@ const DAY_RE = /^\d{4}-\d\d-\d\d$/;
 const IMG_HOST = /^https:\/\/(?:[a-z0-9-]+\.)*(?:steamstatic\.com|akamaihd\.net|media-amazon\.com|anilist\.co|wikimedia\.org|kitsu\.(?:app|io)|myanimelist\.net)\//;
 
 // ---------- какой тайтл в какой день ----------
-// перемешано постоянным зерном, не тем, что у загадки дня: порядок тайтлов другой
-function shuffled(seed) {
-  let s = seed >>> 0;
-  const rnd = () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const a = POOL.map((_, i) => i);
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a;
-}
+// до SECRET_FROM — открытый порядок со своим зерном (не тем, что у загадки дня: порядок тайтлов другой), с него — круги по
+// ключу ответов (cycleAt в riddle.js): по старому списку, который утёк, и открытому порядку считалась бы картинка любого дня
 let ORDER = null; // «PIXE»; считается, когда POOL уже расшифрован (riddle.js)
-const order = () => (ORDER && ORDER.length === POOL.length ? ORDER : (ORDER = shuffled(0x50495845))); // по пустому POOL — не навсегда
+const order = () => (ORDER && ORDER.length === Math.min(OLD_N, POOL.length) ? ORDER : (ORDER = openOrder(0x50495845))); // по пустому POOL — не навсегда
 const dayIdx = (day) => { const [y, m, d] = String(day).split('-').map(Number); return Math.round((Date.UTC(y, m - 1, d) - LAUNCH) / 864e5); };
+const CUT = dayIdx(SECRET_FROM);
 export const numberOf = (day) => Math.max(1, dayIdx(day) + 1);
 // тайтлы дня по порядку (номера в POOL): свой, а если у него нет обложки — следующие по тому же кругу. Без загадки дня
 // (не одно и то же сегодня в двух играх) и без того, что было картинкой недавно (recent — номера в POOL)
 export function candidatesOf(day, recent = new Set()) {
-  const O = order(), L = O.length, base = ((dayIdx(day) % L) + L) % L, riddle = POOL.indexOf(riddleOf(day).r);
+  const idx = dayIdx(day), riddle = POOL.indexOf(riddleOf(day).r);
+  let seq = order(), at = ((idx % seq.length) + seq.length) % seq.length;
+  if (idx >= CUT) ({ seq, at } = cycleAt('pixel', seq, CUT, idx, LAUNCH));
   const out = [];
-  for (let k = 0; k < L; k++) { const i = O[(base + k) % L]; if (i !== riddle && !recent.has(i)) out.push(i); }
+  for (let k = 0; k < seq.length; k++) { const i = seq[(at + k) % seq.length]; if (i !== riddle && !recent.has(i)) out.push(i); }
   return out;
 }
 // все названия — подсказки при вводе (ответ среди них, но какой — не видно): как показывать (a, en) и как ещё пишут (al)

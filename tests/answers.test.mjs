@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { seal, open, answers } from '../functions/_lib/answers.js';
+import { seal, open, answers, sipHash, loadOrderKey, keyedRng } from '../functions/_lib/answers.js';
 import SEALED from '../functions/_lib/answers.sealed.js';
 import '../games/logic/levels.js';
 import { ANSWERS_KEY, NO_KEY } from './answers-key.mjs';
@@ -44,13 +44,15 @@ test('порядок и названия, посчитанные по пусто
   const pixel = await import('../functions/_lib/game-pixel.js');
   assert.equal(POOL.length, 0, 'в этом файле POOL не расшифрован');
   assert.equal(riddleOf('2026-12-03').r, undefined); // кто-то позвал раньше loadPool
+  assert.equal(riddleOf('2027-02-03').r, undefined, 'и в днях по ключу — без ключа и без зацикливания');
   assert.deepEqual(namesOf(), []);
   assert.deepEqual(pixel.namesOf(), []);
   assert.deepEqual(pixel.candidatesOf('2026-12-03'), []);
   try {
     POOL.push(...Array.from({ length: 7 }, (_, i) => ({ t: 'game', a: 'Выдумка ' + i, en: 'Fiction ' + i, y: 1990 + i, g: 'жанр', by: 'кто-то', d: 'описание' })));
     const seen = new Set();
-    for (let i = 0; i < 7; i++) { const r = riddleOf('2026-12-0' + (i + 1)).r; assert.ok(r && r.a, 'загадка дня есть'); seen.add(r.a); }
+    // дни до SECRET_FROM: с него круги считаются по ключу, а его в этом файле нет
+    for (let i = 0; i < 7; i++) { const r = riddleOf('2026-11-2' + i).r; assert.ok(r && r.a, 'загадка дня есть'); seen.add(r.a); }
     assert.equal(seen.size, 7, 'за круг — все загадки');
     assert.equal(namesOf().length, 14);
     assert.equal(pixel.namesOf().length, 7);
@@ -81,4 +83,24 @@ test('с ключом: все загадки и решения всех зада
   assert.ok(Array.isArray(d.riddles) && d.riddles.length >= 60, 'загадок: ' + (d.riddles || []).length);
   for (const r of d.riddles) assert.ok(r.t && r.a && Number.isInteger(r.y), 'загадка: ' + r.a);
   assert.deepEqual(Object.keys(d.logic), globalThis.CasualLogicLevels.DAILY.map((L) => L.id), 'решения — у всех задач дня, по порядку');
+});
+
+// порядок дней загадки, «Пикселей» и «Хронологии» с SECRET_FROM (riddle.js) — случай по ключу: SipHash-2-4 по ключу,
+// выведенному из ANSWERS_KEY, даёт зерно sfc32 на каждую метку
+test('SipHash-2-4: эталонные значения из статьи авторов', () => {
+  const k0 = 0x0706050403020100n, k1 = 0x0f0e0d0c0b0a0908n; // ключ 00 01 … 0f
+  assert.equal(sipHash(k0, k1, new Uint8Array(0)), 0x726fdb47dd0e0e31n);
+  assert.equal(sipHash(k0, k1, Uint8Array.from({ length: 15 }, (_, i) => i)), 0xa129ca6149be45e5n);
+});
+
+test('случай по ключу ответов: та же метка — те же числа, другая метка или другой ключ — другие', async () => {
+  const take = (r) => Array.from({ length: 12 }, () => r());
+  await loadOrderKey({ ANSWERS_KEY: 'ключ-один' });
+  const a = take(keyedRng('riddle:1'));
+  assert.deepEqual(take(keyedRng('riddle:1')), a);
+  assert.ok(a.every((x) => x >= 0 && x < 1) && new Set(a).size === a.length);
+  assert.notDeepEqual(take(keyedRng('riddle:2')), a);
+  await loadOrderKey({ ANSWERS_KEY: 'ключ-два' });
+  assert.notDeepEqual(take(keyedRng('riddle:1')), a);
+  await assert.rejects(loadOrderKey({}), /ANSWERS_KEY/);
 });

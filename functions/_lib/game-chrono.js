@@ -14,9 +14,9 @@
 // («Игроман»), но без опыта, серии и «Недели игр».
 import { dayKey, shiftDay } from './levels.js';
 import { allPlayedItem, weekColumns } from './games-week.js';
-import { POOL, riddleOf, streakOf, withPool } from './riddle.js';
+import { POOL, riddleOf, streakOf, withPool, SECRET_FROM, liveOn } from './riddle.js';
 import { DIFF, DIFF_DEF, diffOf, isRated } from './game-diff.js';
-import { blindId } from './answers.js';
+import { blindId, keyedRng, orderKeyGen } from './answers.js';
 
 export const CHRONO_TZ = 'Europe/Kiev';
 export const CHRONO_N = 5; // карточек у «Дефолтного»
@@ -77,8 +77,10 @@ export function scoreOf(set, pick) {
 // блока из BLOCK дней от №1, так что считать приходится не больше BLOCK дней, а не всё время с запуска. На прошлый блок
 // первые дни не смотрят. Посчитанное запоминается в этом Worker'е: обычно это один шаг от вчера
 const BLOCK = 28;
-const chain = new Map(); // «сложность:день» → набор
+const chain = new Map(); // «сложность:день» → набор (по ключу порядка chainGen: сменился ключ — считать заново)
+let chainGen = -1;
 export function chronoOf(day, diff = DIFF_DEF) {
+  if (chainGen !== orderKeyGen()) { chain.clear(); chainGen = orderKeyGen(); }
   const n = numberOf(day), d0 = diffOf(diff), key = (d) => d0 + ':' + d;
   if (n < 1) return { n, ids: pickFor(day, new Set(), d0) };
   if (!chain.has(key(day))) {
@@ -97,9 +99,11 @@ export function chronoOf(day, diff = DIFF_DEF) {
 // первая карточка перемешанного списка (с какого края — случайно), и все карточки из него
 function pickFor(day, avoid, diff = DIFF_DEF) {
   const L = LEVELS[diff];
-  const rnd = rng('chrono:' + day + (diff === DIFF_DEF ? '' : ':' + DIFF[diff].id));
+  // с SECRET_FROM — случай по ключу ответов: по открытому зерну, старому списку (он утёк) и набору дня вычислялась бы загадка
+  // дня — её в наборе нет. До него — прежнее зерно и только первые тайтлы (liveOn): прошлые дни не меняются
+  const rnd = day >= SECRET_FROM ? keyedRng('chrono:' + day + ':' + DIFF[diff].id) : rng('chrono:' + day + (diff === DIFF_DEF ? '' : ':' + DIFF[diff].id));
   const skip = POOL.indexOf(riddleOf(day).r);
-  const all = POOL.map((_, i) => i).filter((i) => i !== skip && !avoid.has(i) && Number.isInteger(POOL[i].y));
+  const all = POOL.map((_, i) => i).filter((i) => liveOn(i, day) && i !== skip && !avoid.has(i) && Number.isInteger(POOL[i].y));
   // strict — с пределом на вид; wide — без окна лет и с просто разными годами (запасной путь)
   const take = (strict, wide) => {
     const got = [], years = [], kinds = {}, gap = wide ? 1 : L.gap;
