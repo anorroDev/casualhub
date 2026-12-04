@@ -530,3 +530,30 @@ test('профиль по ссылке: гость читает только о�
     assert.equal((await call(m, p)).status, 401, m + ' ' + p);
   }
 });
+
+test('админка, «Пользователи»: у тех, кто сейчас на сайте, online: true — независимо от дружбы и настройки «скрыть, что в сети»', async () => {
+  const { join, call, env } = await site();
+  const adm = await join('adminka'), bob = await join('bob'), hid = await join('hidden'), gone = await join('gone');
+  env.DB.raw.prepare("UPDATE users SET uname = 'anorro' WHERE id = ?").run(adm.id);
+  const now = Date.now();
+  env.DB.raw.prepare('UPDATE users SET last_seen = ? WHERE id = ?').run(now - 30e3, bob.id);
+  env.DB.raw.prepare('UPDATE users SET last_seen = ?, hide_online = 1 WHERE id = ?').run(now - 10e3, hid.id);
+  env.DB.raw.prepare('UPDATE users SET last_seen = ? WHERE id = ?').run(now - 3600e3, gone.id);
+  env.DB.raw.prepare("INSERT INTO admins (user_id, handle, at) VALUES (?, 'anorro', 1)").run(adm.id);
+  assert.equal((await call('GET', '/admin/users')).status, 401);
+  assert.equal((await call('GET', '/admin/users', { token: bob.token })).status, 404, 'обычному игроку адреса нет');
+  assert.equal((await call('GET', '/admin/users', { token: adm.token })).status, 404, 'без входа в админку');
+  const th = createHash('sha256').update(adm.token).digest('hex');
+  env.DB.raw.prepare('INSERT INTO admin_sessions (token_hash, user_id, until) VALUES (?, ?, ?)').run(th, adm.id, now + 3600e3);
+  const r = await call('GET', '/admin/users', { token: adm.token });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const by = Object.fromEntries(r.data.users.map((u) => [u.handle, u]));
+  assert.equal(by.bob.online, true, 'не друг, но в сети');
+  assert.equal(by.hidden.online, true, 'скрыл от друзей — админу виден');
+  assert.equal(by.hidden.hiddenOnline, true);
+  assert.equal(by.bob.hiddenOnline, false);
+  assert.equal(by.gone.online, false, 'давно не заходил');
+  // вёрстка: метка «в сети» рядом с ником в строке пользователя
+  const page = readFileSync(fileURLToPath(new URL('../admin/app.js', import.meta.url)), 'utf8');
+  assert.ok(/\$\{u\.online \?[^}]*в сети/.test(page), 'метка «в сети» в userRow');
+});

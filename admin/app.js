@@ -336,7 +336,7 @@
     const sec = (u.email ? (u.emailOk ? ' <em class="adm-badge ok" title="Почта подтверждена письмом">✓ почта</em>' : ' <em class="adm-badge mute" title="Почта не подтверждена">почта не подтверждена</em>') : ' <em class="adm-badge mute">без почты</em>')
       + (u.twoFactor ? ' <em class="adm-badge ok" title="Вход с кодом из приложения">🔐 2FA</em>' : '');
     return `<li class="adm-row${u.banned ? ' banned' : ''}" style="--k:${Math.min(i, 12)}" data-uid="${esc(u.id)}"${u.admin ? ' data-admin="1"' : ''}>
-          <div class="adm-who"><b>${esc(u.username)}</b> <a href="${profUrl(u.id, u.handle)}">@${esc(u.handle)}</a>${u.admin ? ' <em class="adm-badge">админ</em>' : ''}${sec}${u.banned ? ` <em class="adm-badge bad">бан${u.banReason ? ': ' + esc(u.banReason) : ''}</em>` : ''}
+          <div class="adm-who"><b>${esc(u.username)}</b> <a href="${profUrl(u.id, u.handle)}">@${esc(u.handle)}</a>${u.online ? ` <em class="adm-badge ok" title="${u.hiddenOnline ? 'Скрыл от друзей, что в сети, но админу виден' : 'Заходил за последние 2,5 минуты'}">🟢 в сети</em>` : ''}${u.admin ? ' <em class="adm-badge">админ</em>' : ''}${sec}${u.banned ? ` <em class="adm-badge bad">бан${u.banReason ? ': ' + esc(u.banReason) : ''}</em>` : ''}
             <small>${facts}</small></div>
           <div class="adm-acts">${edit}${u.admin ? '' : hard}</div>
         </li>`;
