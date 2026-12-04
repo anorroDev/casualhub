@@ -375,11 +375,14 @@ test('сложность: пять уровней — срок хода и бл�
   for (let d = 1; d < HILO_DIFF.length; d++) assert.ok(HILO_DIFF[d].round < HILO_DIFF[d - 1].round, 'срок короче: ' + d);
   for (let d = 2; d < HILO_DIFF.length; d++) assert.ok(hi(d) < hi(d - 1), 'баллы ближе: ' + d);
   assert.ok(HILO_DIFF[0].near[0] > 0 && HILO_DIFF.slice(1).every((x) => x.near[0] === 0));
-  assert.deepEqual([roundOf(0), roundOf(4), roundOf('2'), roundOf(9), roundOf(undefined)], [30000, 5000, 15000, 15000, 15000]);
+  assert.deepEqual([roundOf(0), roundOf(4), roundOf('2'), roundOf(9), roundOf(undefined)], [20000, 5000, 15000, 15000, 15000]);
   assert.deepEqual([nearMiss(80, 82, [0, 3]), nearMiss(80, 85, [0, 3]), nearMiss(80, 85, [10, 0]), nearMiss(80, 95, [10, 0]), nearMiss(80, null, [0, 3]), nearMiss(80, 50, null)], [0, 2, 5, 0, 0, 0]);
   // страница: секунды для подписей — копия срока сервера; выбор — /games/diff.js до app.js, без множителя очков (счёт — серия)
   const app = src('games/hilo/app.js'), html = src('games/hilo/index.html');
   assert.deepEqual(JSON.parse(app.match(/const SEC = (\[[^\]]+\])/)[1]), HILO_DIFF.map((d) => d.round / 1000));
+  assert.deepEqual(HILO_DIFF.map((d) => d.round / 1000), [20, 15, 10, 7, 5], 'время на ход по сложностям');
+  for (let d = 1; d < HILO_DIFF.length; d++) assert.ok(HILO_DIFF[d].round <= HILO_DIFF[d - 1].round, 'чем выше сложность — тем короче');
+  assert.ok(HILO_DIFF.every((d) => d.round <= 20000), 'не дольше 20 с: загуглить или сфоткать балл не успеть');
   assert.ok(html.indexOf('<script src="/games/diff.js">') > 0 && html.indexOf('<script src="/games/diff.js">') < html.indexOf('<script src="/games/hilo/app.js">'));
   assert.ok(app.includes('noScore: true') && app.includes("CD.get('hilo')") && app.includes("CD.set('hilo'"));
   assert.ok(app.includes('translate="no">${esc(f.username || f.handle)}'), 'ник в таблице друзей переводчик не трогает');
@@ -420,7 +423,7 @@ test('сложность забега: приходит в start, срок хо�
     assert.deepEqual([x.diff, x.ms], [1, ROUND_MS], 'сложность ' + bad);
   }
   const c = await call('POST /games/hilo/start', { diff: 0 }, null, NOW + 20e3);
-  assert.deepEqual([c.diff, c.ms, runRow(c.run).deadline], [0, 30000, NOW + 20e3 + 30000]);
+  assert.deepEqual([c.diff, c.ms, runRow(c.run).deadline], [0, 20000, NOW + 20e3 + 20000]);
 });
 
 test('срок хода — с той минуты, когда пара готова: медленный источник баллов ход не съедает', async () => {
@@ -448,7 +451,7 @@ test('«Казуальный» — тренировка: серия не в ре
   for (let i = 1; i <= 12; i++) {
     t += 2000;
     const r = await call('POST /games/hilo/answer', { run: s.run, pick: rightPick(s.run) }, 'u1', t);
-    assert.deepEqual([r.ok, r.xp, r.ms], [true, 0, 30000], 'ход ' + i);
+    assert.deepEqual([r.ok, r.xp, r.ms], [true, 0, 20000], 'ход ' + i);
   }
   const wrong = rightPick(s.run) === 'higher' ? 'lower' : 'higher';
   const { over } = await call('POST /games/hilo/answer', { run: s.run, pick: wrong }, 'u1', t + 2000);
