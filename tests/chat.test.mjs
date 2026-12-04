@@ -118,13 +118,14 @@ test('комнаты нет — 404; турнира нет, пока нет и �
   assert.equal((await t.post({ s: 'lots', r: OTHER, text: 'эй' }, t.users.viewer)).status, 404);
   assert.equal((await t.get(`s=lots&r=${OTHER}`)).status, 404);
   assert.equal((await t.post({ s: 'king', r: ROOM, text: 'эй' }, t.users.viewer)).status, 404);
-  assert.equal((await t.get(`s=king&r=${ROOM}`)).status, 404);
+  assert.equal((await t.get(`s=king&r=${ROOM}`, t.users.viewer)).status, 404);
   assert.equal((await t.get('s=nope&r=' + ROOM)).status, 404);
   assert.equal((await t.post({ s: 'lots', r: 'short', text: 'эй' }, t.users.viewer)).status, 404);
   t.env.DB.raw.exec("CREATE TABLE king_rooms (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL); INSERT INTO king_rooms VALUES ('KiNg00000001', 'host')");
   const k = await t.post({ s: 'king', r: 'KiNg00000001', text: 'за царя' }, t.users.viewer);
   assert.equal(k.status, 200);
-  assert.deepEqual((await t.get('s=king&r=KiNg00000001')).body.msgs.map((m) => m.text), ['за царя']);
+  assert.equal((await t.get('s=king&r=KiNg00000001')).status, 401, 'гость чат царя не читает');
+  assert.deepEqual((await t.get('s=king&r=KiNg00000001', t.users.viewer)).body.msgs.map((m) => m.text), ['за царя']);
   assert.deepEqual((await t.get(`s=lots&r=${ROOM}`)).body.msgs, [], 'чаты комнат не смешиваются');
   // сбор заблокированного ведущего не виден — и его чат тоже
   t.env.DB.raw.prepare('INSERT INTO lot_rooms (id, owner_id) VALUES (?, ?)').run(OTHER, 'bad');

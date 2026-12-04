@@ -147,6 +147,7 @@ export function makeChatRoutes(h) {
       const sp = new URL(request.url).searchParams;
       const scope = scopeOf(sp.get('s')), code = codeOf(sp.get('r'));
       if (!scope || !code) return fail(404, NO_ROOM);
+      if (scope === 'king') { let u = null; try { u = h.currentUser ? await h.currentUser(env, request) : null; } catch (e) {} if (!u || u.banned) return fail(401, 'Нужно войти в онлайн-аккаунт.'); }
       if (slow('chatget:' + ipOf(request), 600, 60e3)) return fail(429, 'Слишком часто. Подожди немного.');
       await ensureChat(env);
       const a = sp.get('after');
@@ -238,6 +239,7 @@ export function makeChatRoutes(h) {
       const sp = new URL(request.url).searchParams;
       const scope = scopeOf(sp.get('s')), code = codeOf(sp.get('r'));
       if (!scope || !code) return fail(404, NO_ROOM);
+      if (scope === 'king') { let u = null; try { u = h.currentUser ? await h.currentUser(env, request) : null; } catch (e) {} if (!u || u.banned) return fail(401, 'Нужно войти в онлайн-аккаунт.'); }
       const room = await roomOf(env, scope, code);
       if (!room || room.banned) return fail(404, NO_ROOM);
       const protos = (request.headers.get('sec-websocket-protocol') || '').split(',').map((x) => x.trim());
