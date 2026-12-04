@@ -239,7 +239,7 @@ export function makeChatRoutes(h) {
       const sp = new URL(request.url).searchParams;
       const scope = scopeOf(sp.get('s')), code = codeOf(sp.get('r'));
       if (!scope || !code) return fail(404, NO_ROOM);
-      if (scope === 'king') { let u = null; try { u = h.currentUser ? await h.currentUser(env, request) : null; } catch (e) {} if (!u || u.banned) return fail(401, 'Нужно войти в онлайн-аккаунт.'); }
+      if (scope === 'king') { const bp = (request.headers.get('sec-websocket-protocol') || '').split(',').map((x) => x.trim()).find((x) => /^bearer\.[0-9a-f]{64}$/.test(x)); let u = null; try { u = h.currentUser && bp ? await h.currentUser(env, request, bp.slice(7)) : null; } catch (e) {} if (!u || u.banned) return fail(401, 'Нужно войти в онлайн-аккаунт.'); }
       const room = await roomOf(env, scope, code);
       if (!room || room.banned) return fail(404, NO_ROOM);
       const protos = (request.headers.get('sec-websocket-protocol') || '').split(',').map((x) => x.trim());
