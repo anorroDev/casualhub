@@ -1,7 +1,7 @@
 /* Казуал Хаб: подсказки для новичков на всех страницах — отдельным окном поверх размытой страницы.
    При первом заходе на страницу окно «Впервые тут? Всё просто» открывается само один раз и только у гостя без аккаунта.
    Закрыли его любым способом («Понятно 👍», ✕, Esc, клик мимо) — на этой странице оно само больше не появляется.
-   Открыть его можно всегда: «❓ Помощь» в шапке (в меню ☰), круглая «❓» в углу, когда шапка уехала, или клавиша «?». */
+   Открыть его можно всегда: «❓ Помощь» в шапке (в меню ☰), круглая «❓» в углу, когда шапка уехала (её можно выключить в Настройках), или клавиша «?». */
 (() => {
   const KEY = 'casualhub.howto.v1';
   const path = location.pathname;
@@ -207,13 +207,14 @@ body.howto-lock { overflow: hidden; }
     if (newbie || lotsNews) setTimeout(() => { if (modal.hidden && !otherOpen() && !document.querySelector('.lots-gone')) open(); }, calm ? 200 : 900);
 
     // круглая «❓» видна, когда шапка (кнопка «Помощь» или меню ☰) уехала за экран; держится над нижними панелями
+    const fabOff = () => { try { return localStorage.getItem('casualhub.howto.fab') === '0'; } catch (e) { return false; } };
     let q = false;
     function place() {
       q = false;
       const vh = innerHeight;
       const head = document.querySelector('header, .top, .masthead');
       const off = (el) => { if (!el) return true; const r = el.getBoundingClientRect(); return !r.height || r.bottom < 0 || r.top > vh; };
-      const want = modal.hidden && off(head);
+      const want = modal.hidden && off(head) && !fabOff(); // выключить круглую «❓» можно в Настройках (casualhub.howto.fab = 0)
       let lift = 0;
       if (want) {
         for (const el of document.querySelectorAll('.scorebar, [data-fab-avoid]')) {
@@ -229,6 +230,8 @@ body.howto-lock { overflow: hidden; }
     function later() { if (!q) { q = true; requestAnimationFrame(place); } }
     addEventListener('scroll', later, { passive: true });
     addEventListener('resize', later);
+    addEventListener('storage', (e) => { if (e.key === 'casualhub.howto.fab') later(); }); // выбор в другой вкладке
+    document.addEventListener('casualhub:howto-fab', later); // выбор в Настройках
     addEventListener('click', () => setTimeout(later, 80));
     place();
   }

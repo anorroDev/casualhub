@@ -488,7 +488,8 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
         + `<div class="st-row st-langrow"><span class="st-t"><b>Язык писем</b><small data-maillang-note>${MAIL_LANG_AUTO}</small></span><span class="st-seg st-lang" role="group" aria-label="Язык писем">${langBtns('data-maillang', '', true)}</span></div>`)
         // уведомления в Telegram (functions/_lib/tg.js): группа появится, только если бот на сайте подключён — loadTg()
         + '<div data-tg-grp hidden></div>' : '')
-      + grp('Подсказки', `<div class="st-row"><span class="st-t"><b>Показать подсказки снова</b><small>Окно «Впервые тут?» снова откроется на каждой странице при следующем заходе</small></span><button type="button" class="st-btn" data-do="howto">Показать</button></div>`);
+      + grp('Подсказки', `<div class="st-row"><span class="st-t"><b>Показать подсказки снова</b><small>Окно «Впервые тут?» снова откроется на каждой странице при следующем заходе</small></span><button type="button" class="st-btn" data-do="howto">Показать</button></div>`
+        + toggle({ name: 'Круглая кнопка помощи в углу', desc: 'Появляется внизу справа, когда шапка уехала вверх. «Помощь» в меню и клавиша «?» остаются', attr: 'data-howtofab', on: (() => { try { return localStorage.getItem('casualhub.howto.fab') !== '0'; } catch (e) { return true; } })() }));
   };
 
   async function loadDevices() {
@@ -764,6 +765,11 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
         t.disabled = true;
         try { await api('/tg/prefs', 'PUT', { [t.dataset.tgKind]: t.checked }); } catch (er) { t.checked = !t.checked; toast(er.message); }
         t.disabled = false;
+      }
+      if (t.matches('[data-howtofab]')) {
+        try { localStorage.setItem('casualhub.howto.fab', t.checked ? '1' : '0'); } catch (er) {}
+        document.dispatchEvent(new CustomEvent('casualhub:howto-fab'));
+        toast(t.checked ? 'Кнопка помощи в углу включена' : 'Кнопка помощи в углу выключена');
       }
       if (t.matches('[data-snow]')) { window.CasualUtil.snow.set(t.checked); toast(t.checked ? 'Снег пошёл' : 'Снег выключен'); }
       // «Казуальный вид» (data-unslop) переключает themes.js сам, «Котика Васяна» (data-vasyan) — vasyan.js
