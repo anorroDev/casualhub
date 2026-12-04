@@ -435,7 +435,8 @@
       ${diffHTML(true)}
       <button type="button" class="btn primary" data-act="start">Прыгать</button>${X.token() ? '' : `<p class="cg-o-note">${GUEST}</p>`}`);
   }
-  const PAUSES = 3; // пауз за забег (ту же число сверяет tests/game-tygydyk.test.mjs)
+  const PAUSES = [3, 3, 3, 3, 0]; // пауз за забег по сложности: на «Хардкорщике» пауз нет (числа сверяет tests/game-tygydyk.test.mjs)
+  const pausesOf = () => (PAUSES[g.runDiff] == null ? 3 : PAUSES[g.runDiff]);
   const WHY = { fall: 'Васян упал', cuke: 'Огурец!', vacuum: 'Засосал пылесос', left: 'Ушёл с игры' };
   function showOver(score, ms, rec) {
     overlay(`<p class="cg-o-title${rec ? ' rec' : ''}" id="tyOverT">${rec ? 'Новый рекорд!' : WHY[g.why] || 'Игра окончена'}</p>
@@ -466,7 +467,7 @@
     snd('tap');
     over.hidden = true;
     frame.classList.add('playing');
-    pauseBtn.disabled = false;
+    pauseBtn.disabled = pausesOf() === 0; // на «Хардкорщике» пауз нет
     pauseIcon(false);
     hudZoom();
     g.runTok = who();
@@ -480,7 +481,7 @@
   // Кончились: P и кнопка не работают, а уход со страницы (вкладка, окно, выход из полного экрана; by = 'away') — проигрыш
   function pause(by) {
     if (g.state !== 'play') return;
-    if (g.pauses >= PAUSES) { if (by === 'away') lose('left'); return; }
+    if (g.pauses >= pausesOf()) { if (by === 'away') lose('left'); return; }
     g.pauses++;
     g.state = 'pause';
     keys.l = keys.r = false; ptr = null;
@@ -488,7 +489,7 @@
     loop.halt(); draw();
     bgm(false);
     pauseIcon(true); hudZoom();
-    overlay(`<p class="cg-o-title">Пауза</p><p class="cg-o-meta"><span>Осталось пауз: ${PAUSES - g.pauses}</span></p><div class="cg-o-acts"><button type="button" class="btn primary" data-act="resume">Продолжить</button></div>`, 60);
+    overlay(`<p class="cg-o-title">Пауза</p><p class="cg-o-meta"><span>Осталось пауз: ${pausesOf() - g.pauses}</span></p><div class="cg-o-acts"><button type="button" class="btn primary" data-act="resume">Продолжить</button></div>`, 60);
   }
   function resume() {
     if (g.state !== 'pause') return;

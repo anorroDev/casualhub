@@ -334,25 +334,27 @@ test('таблицы «Тыгыдыка», созданные до сложно�
   assert.deepEqual([res.diff, res.rated, res.today.best], [1, true, 400]);
 });
 
-test('пауза — не время подумать: три на забег, после — P не работает, а уход со страницы её проигрыш; на паузе поле скрыто', async () => {
-  const T = pageGame({ diff: 1 });
-  await new Promise((r) => setImmediate(r));
-  const { g } = T;
-  const PAUSES = +/const PAUSES = (\d+);/.exec(src('games/tygydyk/app.js'))[1];
-  assert.equal(PAUSES, 3);
-  // игру вручную в состояние play: пауза считается на забег
-  g.pauses = 0;
-  for (let i = 1; i <= PAUSES; i++) { g.state = 'play'; T.pause(); assert.equal(g.state, 'pause', 'пауза ' + i); assert.equal(g.pauses, i); g.state = 'play'; }
-  // пауз больше нет: P и кнопка — ничего, игра идёт
-  T.pause();
-  assert.equal(g.state, 'play');
-  assert.equal(g.pauses, PAUSES);
-  // уход со страницы (вкладка, окно, фокус) без пауз — проигрыш
-  T.pause('away');
-  assert.equal(g.state, 'over');
-  assert.equal(g.why, 'left');
-  // рисуется на паузе только фон
+test('пауза — не время подумать: три на забег, на «Хардкорщике» ни одной; после доступных — P не работает, а уход со страницы её проигрыш; на паузе поле скрыто', async () => {
   const app = src('games/tygydyk/app.js');
+  const PAUSES = JSON.parse(/const PAUSES = (\[[^\]]+\]);/.exec(app)[1]);
+  assert.deepEqual(PAUSES, [3, 3, 3, 3, 0], 'по сложностям; на максимуме пауз нет');
+  assert.equal(PAUSES.length, DIFF.length);
+  for (let d = 0; d < DIFF.length; d++) {
+    const T = pageGame({ diff: d });
+    await new Promise((r) => setImmediate(r));
+    const { g } = T;
+    g.runDiff = d; g.pauses = 0;
+    for (let i = 1; i <= PAUSES[d]; i++) { g.state = 'play'; T.pause(); assert.equal(g.state, 'pause', `сложность ${d}, пауза ${i}`); }
+    // пауз больше нет: P и кнопка — ничего, игра идёт
+    g.state = 'play'; T.pause();
+    assert.equal(g.state, 'play', `сложность ${d}: лишней паузы нет`);
+    assert.equal(g.pauses, PAUSES[d]);
+    // уход со страницы (вкладка, окно, фокус) без пауз — проигрыш
+    T.pause('away');
+    assert.equal(g.state, 'over', `сложность ${d}`);
+    assert.equal(g.why, 'left');
+  }
+  assert.ok(app.includes('pauseBtn.disabled = pausesOf() === 0'), 'на максимуме кнопка паузы выключена');
   assert.ok(app.includes("g.state !== 'load' && g.state !== 'pause'"), 'на паузе башню не рисуем');
   assert.ok(['visibilitychange', 'blur', 'focusin'].every((e) => new RegExp(e + '[^\\n]*pause\\(.away.\\)').test(app)), 'уход из игры зовёт pause(away)');
 });
