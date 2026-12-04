@@ -582,7 +582,7 @@ const USER_DROP = [
   ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear',
     'tg_links', 'tg_codes', 'tg_sent', 'mail_prefs', 'mailout_queue', 'recs', 'ann_seen', 'guess_days', 'riddle_tries',
     // мини-игры (/games/): рекорды, попытки и начатые игры
-    'catch_days', 'catch_runs', 'pixel_tries', 'chrono_days', 'hilo_runs', 'hilo_best', 'arena_days', 'arena_runs', 'tygydyk_days', 'tygydyk_runs', 'logic_days', 'logic_levels', 'night_days', 'night_runs', 'cukes_days', 'cukes_runs', 'vasyan_gone', 'vasyan_given', 'vasyan_bond', 'vasyan_look'].map((t) => [[t], `DELETE FROM ${t} WHERE user_id = ?1`]),
+    'catch_days', 'catch_runs', 'pixel_tries', 'chrono_days', 'chrono_live', 'hilo_runs', 'hilo_best', 'arena_days', 'arena_runs', 'tygydyk_days', 'tygydyk_runs', 'logic_days', 'logic_levels', 'night_days', 'night_runs', 'cukes_days', 'cukes_runs', 'vasyan_gone', 'vasyan_given', 'vasyan_bond', 'vasyan_look'].map((t) => [[t], `DELETE FROM ${t} WHERE user_id = ?1`]),
   [['vasyan_given'], 'DELETE FROM vasyan_given WHERE to_id = ?1'], // кому он подарил Васяна: уйдёт человек — отдавший снова может вернуть котика за рофланы
   // «Васян в гостях»: отношения и новости его Васяна и те, где он гость у чужого
   [['vasyan_guests'], 'DELETE FROM vasyan_guests WHERE owner_id = ?1 OR from_id = ?1'],

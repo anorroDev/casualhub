@@ -7,6 +7,10 @@
 // ответ получает уже записанный итог; у гостей сервер только считает, итог хранит браузер. Опыт — chrono (сыграл)
 // и chrono_perfect (без ошибок), по разу в день (levels.js). Обложки — с IMDb (там есть и игры): по названию, виду и году;
 // не нашлось — карточка без обложки.
+// Игра только со входом. «Начать» (POST /games/chrono/start) — с этой секунды сервер ведёт время на весь набор (chrono_live.until; LEVELS[].ms:
+// 30/30/25/20/15 с, чем выше сложность — тем короче) и только после него страница получает карточки. Ответ позже срока
+// (и GRACE_MS запаса на сеть), уход со страницы или снимок экрана — проигрыш: день сыгран со счётом 0 (chrono_days.lost), годы показаны,
+// опыта и серии нет. У гостей без входа игры нет: карточек они не получают.
 // Сложность (game-diff.js, номер 0–4; LEVELS): сколько карточек и как близко их годы. Сказанное выше — про «Дефолтный»
 // (он такой, как был до сложностей). У каждой сложности свой набор дня, один на всех, кто на ней играет (зерно — день и
 // сложность), со своей цепочкой «без двух прошлых дней». Счёт — так же: места и пары соседей, всего 2n − 1. Сложность дня —
@@ -30,12 +34,15 @@ const HISTORY = 7; // прошлые дни под итогом
 // не меньше; within — не больше (0 — без предела: «Сложный» и выше берут годы из окна, чем дальше — тем уже); kind — одного
 // вида не больше; start — перемешанный порядок набирает не больше (из 2n − 1). Годы в наборе всегда разные: верный порядок один
 export const LEVELS = [
-  { n: 4, gap: 4, span: 16, within: 0, kind: 2, start: 3 }, // «Казуальный»: годы далеко друг от друга
-  { n: CHRONO_N, gap: 1, span: SPAN, within: 0, kind: PER_KIND, start: START_MAX }, // «Дефолтный» — как было
-  { n: 6, gap: 1, span: 8, within: 20, kind: 2, start: 4 }, // «Сложный»: годы — в пределах 8–20 лет
-  { n: 7, gap: 1, span: 0, within: 14, kind: 3, start: 5 }, // «Жестокий»: в пределах 14 лет
-  { n: 8, gap: 1, span: 0, within: 10, kind: 3, start: 6 }, // «Хардкорщик»: восемь разных лет из одиннадцати подряд
+  { n: 4, gap: 4, span: 16, within: 0, kind: 2, start: 3, ms: 30e3 }, // «Казуальный»: годы далеко друг от друга
+  { n: CHRONO_N, gap: 1, span: SPAN, within: 0, kind: PER_KIND, start: START_MAX, ms: 30e3 }, // «Дефолтный» — как было
+  { n: 6, gap: 1, span: 8, within: 20, kind: 2, start: 4, ms: 25e3 }, // «Сложный»: годы — в пределах 8–20 лет
+  { n: 7, gap: 1, span: 0, within: 14, kind: 3, start: 5, ms: 20e3 }, // «Жестокий»: в пределах 14 лет
+  { n: 8, gap: 1, span: 0, within: 10, kind: 3, start: 6, ms: 15e3 }, // «Хардкорщик»: восемь разных лет из одиннадцати подряд
 ];
+// время на расстановку всего набора (ms): чем выше сложность, тем короче — не спеть загуглить или сфоткать в нейронку; GRACE_MS — запас на сеть
+export const GRACE_MS = 2500;
+export const timeOf = (d) => LEVELS[diffOf(d)].ms;
 export const sizeOf = (d) => LEVELS[diffOf(d)].n;
 export const maxOf = (n) => n * 2 - 1; // n мест и n − 1 пар соседей
 // уровень из адреса запроса (?d=2): нет или чужое — «Дефолтный»
@@ -202,10 +209,28 @@ export async function coversOf(day, ids, get) {
 const ready = new WeakSet(); // по базе: в тестах их несколько, в Worker'е одна
 async function ensure(env) {
   if (ready.has(env.DB)) return;
-  // diff — сложность ответа (0 «Казуальный» — без опыта, серии и «Недели игр»), у строк до сложностей — 1 «Дефолтный»
+  // diff — сложность ответа (0 «Казуальный» — без опыта, серии и «Недели игр»), у строк до сложностей — 1 «Дефолтный»;
+  // lost — набор проигран (время вышло или ушёл со страницы): счёт 0, годы показаны, опыта нет
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS chrono_days (user_id TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL, items TEXT NOT NULL, pick TEXT NOT NULL, score INTEGER NOT NULL, perfect INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, diff INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (user_id, day))').run();
   await weekColumns(env); // у таблицы, созданной раньше, колонки diff ещё нет
+  try { await env.DB.prepare('ALTER TABLE chrono_days ADD COLUMN lost INTEGER NOT NULL DEFAULT 0').run(); } catch (e) { /* колонка уже есть */ }
+  // идущий набор: карточки видны с «Начать» до until (до GRACE_MS запаса на сеть); одна строка на человека и день
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS chrono_live (user_id TEXT NOT NULL, day TEXT NOT NULL, diff INTEGER NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (user_id, day))').run();
   ready.add(env.DB);
+}
+// набор проигран (ушёл со страницы или время вышло): записывается как сыгранный день со счётом 0, опыта нет
+async function lose(env, uid, day, diff, now) {
+  const d = diffOf(diff), { n, ids } = chronoOf(day, d), set = setOf(ids);
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO chrono_days (user_id, day, n, items, pick, score, perfect, at, diff, lost) VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?, 1)').bind(uid, day, n, JSON.stringify(set), JSON.stringify(ids), now, d),
+    env.DB.prepare('DELETE FROM chrono_live WHERE user_id = ? AND day = ?').bind(uid, day),
+  ]);
+}
+// идущий набор человека; шёл дольше времени (и запаса на сеть), а ответа нет — проигран
+async function settle(env, uid, day, now) {
+  const live = await env.DB.prepare('SELECT diff, until FROM chrono_live WHERE user_id = ? AND day = ?').bind(uid, day).first();
+  if (live && now > live.until + GRACE_MS) { await lose(env, uid, day, live.diff, now); return null; }
+  return live || null;
 }
 // id карточек на странице — непрозрачные (blindId в answers.js: HMAC от ключа ответов, свой на каждый день). Внутри
 // (chronoOf, scoreOf, chrono_days) карточка — место тайтла в POOL, а по месту и открытому порядку дней (riddle.js,
@@ -222,29 +247,33 @@ const resView = (r, pub) => ({ ...r, order: r.order.map((i) => pub.get(i)), righ
 const okSet = (set) => Array.isArray(set) && LEVELS.some((l) => l.n === set.length) && set.every((x) => x && Number.isInteger(x.id) && Number.isInteger(x.y));
 const okPick = (pick, ids) => Array.isArray(pick) && pick.length === ids.length && new Set(pick).size === ids.length && pick.every((id) => ids.includes(id));
 // сложности для кнопок страницы: сколько карточек и очков
-const LEVELS_VIEW = LEVELS.map((l) => ({ size: l.n, max: maxOf(l.n) }));
+const LEVELS_VIEW = LEVELS.map((l) => ({ size: l.n, max: maxOf(l.n), ms: l.ms }));
 
-// что видит страница: набор дня сложности want без годов; если сегодня уже отвечал — итог с годами (сложность — та, на
-// которой отвечал, lock), серия (дни подряд не на «Казуальном») и прошлые дни
+// что видит страница: без начатого набора карточек нет (только размер, очки и время на набор); с «Начать» — карточки без годов
+// сложности, на которой начат, и сколько осталось (ms); если сегодня уже отвечал или проиграл — итог с годами (сложность — та,
+// на которой отвечал, lock), серия (дни подряд не на «Казуальном») и прошлые дни
 async function stateOf(env, me, now, want = DIFF_DEF) {
-  const day = dayKey(now, CHRONO_TZ), d0 = diffOf(want);
+  const day = dayKey(now, CHRONO_TZ);
+  let d0 = diffOf(want), live = null;
+  if (me) { await ensure(env); live = await settle(env, me.id, day, now); if (live) d0 = diffOf(live.diff); }
   const { n, ids } = chronoOf(day, d0);
-  const st = { day, n, diff: d0, lock: false, max: maxOf(ids.length), size: ids.length, levels: LEVELS_VIEW, now, next: nextDayAt(now), signed: !!me, items: [], result: null, streak: 0, history: [] };
-  let set = setOf(ids), res = null;
-  const show = async () => { const pub = await pubOf(env, day, set.map((x) => x.id)); st.items = set.map((x) => itemView(x, pub)); st.result = res && resView(res, pub); return st; };
+  const st = { day, n, diff: d0, lock: !!live, max: maxOf(ids.length), size: ids.length, levels: LEVELS_VIEW, limit: timeOf(d0), live: !!live, ms: live ? Math.max(0, live.until - now) : 0, lost: false, now, next: nextDayAt(now), signed: !!me, items: [], result: null, streak: 0, history: [] };
+  let set = setOf(ids), res = null, shown = !!live;
+  const show = async () => { if (!shown) return st; const pub = await pubOf(env, day, set.map((x) => x.id)); st.items = set.map((x) => itemView(x, pub)); st.result = res && resView(res, pub); return st; };
   if (!me) return show();
-  await ensure(env);
   const [cur, past, days] = await env.DB.batch([
-    env.DB.prepare('SELECT items, pick, diff FROM chrono_days WHERE user_id = ? AND day = ?').bind(me.id, day),
+    env.DB.prepare('SELECT items, pick, diff, lost FROM chrono_days WHERE user_id = ? AND day = ?').bind(me.id, day),
     env.DB.prepare('SELECT day, n, score, perfect, diff, json_array_length(items) AS size FROM chrono_days WHERE user_id = ? AND day < ? ORDER BY day DESC LIMIT ?').bind(me.id, day, HISTORY),
-    env.DB.prepare('SELECT day FROM chrono_days WHERE user_id = ? AND diff <> 0 ORDER BY day DESC LIMIT 4000').bind(me.id),
+    env.DB.prepare('SELECT day FROM chrono_days WHERE user_id = ? AND diff <> 0 AND lost = 0 ORDER BY day DESC LIMIT 4000').bind(me.id),
   ]);
   const row = (cur.results || [])[0];
   if (row) {
     const saved = parse(row.items, null), pick = parse(row.pick, null);
     if (okSet(saved) && okPick(pick, saved.map((x) => x.id))) {
-      set = saved; res = scoreOf(saved, pick);
-      Object.assign(st, { diff: diffOf(row.diff), lock: true, size: saved.length, max: maxOf(saved.length) });
+      set = saved; shown = true;
+      const base = scoreOf(saved, pick);
+      res = row.lost ? { ...base, ok: base.ok.map(() => false), pos: 0, pairs: 0, score: 0, perfect: false } : base;
+      Object.assign(st, { diff: diffOf(row.diff), lock: true, size: saved.length, max: maxOf(saved.length), limit: timeOf(row.diff), live: false, ms: 0, lost: !!row.lost });
     }
   }
   st.streak = streakOf((days.results || []).map((r) => r.day), day);
@@ -261,30 +290,72 @@ export function makeChronoRoutes(h) {
     try { me = h.currentUser ? await h.currentUser(env, request) : null; } catch (e) {}
     return me && !me.banned ? me : null;
   };
+  const NEED_LOGIN = 'Нужно войти в онлайн-аккаунт.';
+  const NEW_DAY = 'Наступил новый день: обнови страницу, там новая «Хронология».';
+  const guard = (me, request) => (!me ? fail(401, NEED_LOGIN) : h.burst && h.burst('chrono:' + me.id, 12, 60e3) ? fail(429, 'Слишком часто. Подожди немного.') : null);
   return withPool({
-    // набор дня (без годов) сложности ?d= (нет — «Дефолтный»), а у вошедшего — ещё его итог за сегодня (на той сложности,
-    // на которой отвечал), серия и прошлые дни
-    async 'GET /games/chrono'({ env, request }) { return json(await stateOf(env, await userOf(env, request), Date.now(), diffQ(request))); },
-    // { order: [id × n], day, diff } — ответ на наборе сложности diff. Вошедший — один раз в день (повторный получает
-    // записанный итог на той сложности, на которой отвечал, again: true), опыт (не на «Казуальном»); гость — только счёт и
-    // верный порядок с годами, без записи
-    async 'POST /games/chrono'({ env, request }) {
+    // состояние: без начатого набора — без карточек; открыли страницу заново посреди набора — это уход со страницы, набор проигран
+    async 'GET /games/chrono'({ env, request }) {
+      const me = await userOf(env, request), now = Date.now();
+      if (me) {
+        await ensure(env);
+        const day = dayKey(now, CHRONO_TZ), cur = await settle(env, me.id, day, now);
+        if (cur) await lose(env, me.id, day, cur.diff, now);
+      }
+      return json(await stateOf(env, me, now, diffQ(request)));
+    },
+    // начать набор сложности { diff, day }: с этой секунды идут timeOf(diff) мс, карточки приходят в ответе; идущий набор не
+    // перезапускается (сложность — та, что начата)
+    async 'POST /games/chrono/start'({ env, request }) {
+      const me = await userOf(env, request), bad = guard(me, request);
+      if (bad) return bad;
+      const b = (await h.readBody(request)) || {};
+      const now = Date.now(), day = dayKey(now, CHRONO_TZ), want = diffOf(b.diff);
+      if (typeof b.day === 'string' && b.day && b.day !== day) return fail(409, NEW_DAY);
+      await ensure(env);
+      const cur = await settle(env, me.id, day, now);
+      const done = await env.DB.prepare('SELECT 1 AS ok FROM chrono_days WHERE user_id = ? AND day = ?').bind(me.id, day).first();
+      if (!done && !cur) {
+        await env.DB.prepare('INSERT OR IGNORE INTO chrono_live (user_id, day, diff, until) VALUES (?, ?, ?, ?)').bind(me.id, day, want, now + timeOf(want)).run();
+        if (Math.random() < 0.02) await env.DB.prepare('DELETE FROM chrono_live WHERE until < ?').bind(now - 2 * 864e5).run();
+      }
+      return json(await stateOf(env, me, now, want));
+    },
+    // ушёл со страницы, свернул, снял экран посреди набора — набор проигран, опыта нет
+    async 'POST /games/chrono/leave'({ env, request }) {
       const me = await userOf(env, request);
-      const who = me ? me.id : 'ip:' + (h.clientIp ? h.clientIp(request) : '');
-      if (h.burst && h.burst('chrono:' + who, 12, 60e3)) return fail(429, 'Слишком часто. Подожди немного.');
-      const b = await h.readBody(request);
-      const now = Date.now(), day = dayKey(now, CHRONO_TZ), want = diffOf(b && b.diff);
-      if (b && typeof b.day === 'string' && b.day && b.day !== day) return fail(409, 'Наступил новый день: обнови страницу, там новая «Хронология».');
-      const { n, ids } = chronoOf(day, want);
+      if (!me) return fail(401, NEED_LOGIN);
+      const now = Date.now(), day = dayKey(now, CHRONO_TZ);
+      await ensure(env);
+      const cur = await settle(env, me.id, day, now);
+      if (cur) await lose(env, me.id, day, cur.diff, now);
+      return json(await stateOf(env, me, now));
+    },
+    // { order: [id × n], day } — ответ на идущем наборе (его сложность — та, что начата, и она же на весь день). Только пока
+    // идёт время; без «Начать» — 409; повторный ответ (и после проигрыша) получает записанный итог, again: true. Опыт — не на
+    // «Казуальном»
+    async 'POST /games/chrono'({ env, request }) {
+      const me = await userOf(env, request), bad = guard(me, request);
+      if (bad) return bad;
+      const b = (await h.readBody(request)) || {};
+      const now = Date.now(), day = dayKey(now, CHRONO_TZ);
+      if (typeof b.day === 'string' && b.day && b.day !== day) return fail(409, NEW_DAY);
+      await ensure(env);
+      const cur = await settle(env, me.id, day, now);
+      const done = await env.DB.prepare('SELECT 1 AS ok FROM chrono_days WHERE user_id = ? AND day = ?').bind(me.id, day).first();
+      if (done) return json({ ...(await stateOf(env, me, now)), saved: true, again: true });
+      if (!cur) return fail(409, 'Сначала нажми «Начать»: время на набор идёт с него.');
+      const want = diffOf(cur.diff), { n, ids } = chronoOf(day, want);
       // порядок приходит непрозрачными id (pubOf) — обратно в места POOL; чужой или старый id — не карточка этого набора
       const pub = await pubOf(env, day, ids), back = new Map([...pub].map(([i, id]) => [id, i]));
-      const pick = Array.isArray(b && b.order) ? b.order.slice(0, 20).map((id) => back.get(String(id))) : [];
+      const pick = Array.isArray(b.order) ? b.order.slice(0, 20).map((id) => back.get(String(id))) : [];
       if (!okPick(pick, ids)) return fail(400, 'Нужен порядок всех карточек. Обнови страницу и попробуй ещё раз.');
+      // время уже проверил settle (просроченный набор он записывает проигранным). Итог записывает только первый ответ
+      // (INSERT OR IGNORE, потом убираем chrono_live): второй (две вкладки, двойное нажатие) читает уже записанный итог
       const set = setOf(ids), res = scoreOf(set, pick);
-      if (!me) return json({ ...(await stateOf(env, null, now, want)), result: resView(res, pub), lock: true, saved: false });
-      await ensure(env);
       const w = await env.DB.prepare('INSERT OR IGNORE INTO chrono_days (user_id, day, n, items, pick, score, perfect, at, diff) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .bind(me.id, day, n, JSON.stringify(set), JSON.stringify(pick), res.score, res.perfect ? 1 : 0, now, want).run();
+      await env.DB.prepare('DELETE FROM chrono_live WHERE user_id = ? AND day = ?').bind(me.id, day).run();
       const fresh = !!(w.meta && w.meta.changes);
       if (fresh && h.lvGive) {
         try {
@@ -295,12 +366,21 @@ export function makeChronoRoutes(h) {
           if (items.length || more.length) await h.lvGive(env, request, me, me.id, [...items, ...more]);
         } catch (e) { console.error('chrono xp', e && e.message); }
       }
-      return json({ ...(await stateOf(env, me, now, want)), saved: true, again: !fresh });
+      return json({ ...(await stateOf(env, me, now)), saved: true, again: !fresh });
     },
-    // обложки набора дня сложности ?d=: { day, covers: { id: картинка } } — у кого не нашлась, того нет (id — как у карточек)
+    // обложки идущего (или сегодня сыгранного) набора: { day, covers: { id: картинка } } — у кого не нашлась, того нет (id — как у
+    // карточек). Без начатого набора — пусто: по обложкам карточки не угадать раньше времени
     async 'GET /games/chrono/covers'({ env, request } = {}) {
-      const day = dayKey(Date.now(), CHRONO_TZ);
-      const { ids } = chronoOf(day, diffQ(request));
+      const me = request ? await userOf(env, request) : null, now = Date.now(), day = dayKey(now, CHRONO_TZ);
+      let diff = null;
+      if (me) {
+        await ensure(env);
+        const live = await settle(env, me.id, day, now);
+        if (live) diff = diffOf(live.diff);
+        else { const row = await env.DB.prepare('SELECT diff FROM chrono_days WHERE user_id = ? AND day = ?').bind(me.id, day).first(); if (row) diff = diffOf(row.diff); }
+      }
+      if (diff == null) return json({ day, covers: {} });
+      const { ids } = chronoOf(day, diff);
       let covers = {};
       try { covers = await coversOf(day, ids, h.cachedJson); } catch (e) {}
       const pub = await pubOf(env, day, ids);

@@ -3808,6 +3808,8 @@ window.CasualLangPack = {
 "Без итогового балла":"No final score",
 "Начать попытку":"Start the attempt",
 "Время вышло…":"Time’s up…",
+"Ты ушёл со страницы, время вышло или снял экран: набор проигран, опыта нет.":"You left the page, ran out of time or took a screenshot: the set is lost, no XP.",
+"Нажми «Начать» — карточки появятся и пойдёт время, затем «Проверить». Попытка одна, завтра — новый набор.":"Press “Start” — the cards appear and the clock starts, then “Check”. One try, a new set tomorrow.",
 "Ты ушёл со страницы или снял экран: загадка проиграна, опыта нет.":"You left the page or took a screenshot: the riddle is lost, no XP.",
 "Время на попытку вышло. Открылась подсказка — начни новую попытку.":"Time for the attempt ran out. A hint is open — start a new attempt.",
 "Отгадал с попытки":"Solved on try",

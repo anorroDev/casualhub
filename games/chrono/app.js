@@ -1,9 +1,10 @@
 // Казуал Хаб: «Хронология» — игра дня (страница games/chrono/, сервер — functions/_lib/game-chrono.js, /api/games/chrono…).
-// Пять карточек — расставить по году выхода: перетаскиванием (мышью — за любое место карточки, пальцем — за ручку слева)
+// Карточки (от 4 до 8 по сложности) — расставить по году выхода: перетаскиванием (мышью — за любое место карточки, пальцем — за ручку слева)
 // или стрелками ↑/↓ (кнопки на карточке; на ручке — клавиши со стрелками). «Проверить» — одна попытка в день: у карточек
 // появляются годы и отметки «на своём месте», справа — счёт из 9, верный порядок и строка «поделиться» из ■ и □.
-// Вошедшему итог и опыт записывает сервер. Гость играет так же, итог хранится в этом браузере (casualhub.chrono.v1),
-// а после входа сегодняшний ответ гостя уходит в аккаунт тем же порядком — новой попыткой он не становится.
+// Игра только со входом: «Начать» — с него идёт время на весь набор (30/30/25/20/15 с по сложности, отсчёт ведёт сервер), карточки
+// приходят только после него. Ушёл со страницы, свернул вкладку, потерял фокус (на компьютере) или снял экран — набор проигран.
+// Итог и опыт записывает сервер.
 // Годы приходят только с итогом; обложки (IMDb) — отдельным запросом, без них карточка показывает букву.
 // Сложность (/games/diff.js, CasualDiff) — над карточками, до ответа: у каждой свой набор дня (сколько карточек и как близко
 // годы — LEVELS в game-chrono.js), сменил — пришёл набор этой сложности. Ответ запоминает и сложность: до конца дня — она.
@@ -19,15 +20,13 @@
   // во весь экран (/games/full.js) развёрнут сам #view: он и прокручивается, и только он виден
   const fullOn = () => !!(window.CasualFull && window.CasualFull.on() && view.classList.contains('cf-on'));
   let fxCv = null; // холст конфетти, пока оно летит
-  const LOCAL = 'casualhub.chrono.v1';
   const TYPE = { game: 'Игра', movie: 'Фильм', series: 'Сериал', anime: 'Аниме' };
   // сложность: подписи кнопок (числа — как LEVELS в functions/_lib/game-chrono.js, сверяет tests/game-chrono.test.mjs)
   const CD = window.CasualDiff || null, DEF = 1;
-  const DESC = ['4 карточки, годы далеко друг от друга', '5 карточек, как задумано', '6 карточек, годы ближе друг к другу', '7 карточек, годы ещё ближе', '8 карточек, почти год за годом'];
+  const DESC = ['4 карточки, годы далеко друг от друга, 30 с', '5 карточек, как задумано, 30 с', '6 карточек, годы ближе друг к другу, 25 с', '7 карточек, годы ещё ближе, 20 с', '8 карточек, почти год за годом, 15 с'];
+  const MS = [30e3, 30e3, 25e3, 20e3, 15e3]; // время на набор, копия LEVELS[].ms из game-chrono.js (сверяет tests/game-chrono.test.mjs)
   const CASUAL_NOTE = '«Казуальный» — для тренировки: без опыта и серии, в «Неделю игр» не идёт';
   const diffName = (i) => (CD ? CD.name(i) : '');
-  // сложность записанного в браузере ответа (у записей до сложностей её нет — «Дефолтный»)
-  const recDiff = (rec) => (rec && Number.isInteger(rec.diff) && rec.diff >= 0 && rec.diff <= 4 ? rec.diff : DEF);
   const ICON = {
     grip: '<svg viewBox="0 0 12 18" width="12" height="18" fill="currentColor" aria-hidden="true"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></svg>',
     up: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg>',
@@ -46,39 +45,6 @@
     return d;
   }
 
-  // ---------- гость: итоги в этом браузере ----------
-  const local = () => { const v = read(LOCAL); return v && typeof v === 'object' && v.days && typeof v.days === 'object' ? v : { days: {} }; };
-  function saveLocal(day, rec) {
-    const v = local();
-    v.days[day] = rec;
-    const keys = Object.keys(v.days).sort();
-    while (keys.length > 40) delete v.days[keys.shift()];
-    try { localStorage.setItem(LOCAL, JSON.stringify(v)); } catch (e) {}
-  }
-  // записанный ответ подходит к сегодняшнему набору: та же сложность, те же карточки и годы у всех
-  const fits = (rec, st) => {
-    const ids = st.items.map((x) => x.id);
-    return !!rec && recDiff(rec) === st.diff && Array.isArray(rec.order) && rec.order.length === ids.length && ids.every((id) => rec.order.includes(id))
-      && !!rec.result && rec.result.years && ids.every((id) => Number.isInteger(rec.result.years[id])) && Array.isArray(rec.result.ok);
-  };
-  const back = (d, k) => new Date(Date.parse(d + 'T12:00:00Z') - k * 864e5).toISOString().slice(0, 10);
-  // дней подряд до сегодня (если сегодня ещё не играл — до вчера), как streakOf на сервере
-  function streakOf(days, today) {
-    const set = new Set(days);
-    let k = set.has(today) ? 0 : 1, n = 0;
-    while (set.has(back(today, k))) { n++; k++; }
-    return n;
-  }
-  // гость: итог сегодня, серия (дни подряд не на «Казуальном») и прошлые дни — из этого браузера
-  function withLocal(st) {
-    const days = local().days;
-    const played = Object.keys(days).filter((k) => days[k] && days[k].result);
-    const history = played.filter((k) => k < st.day).sort().reverse().slice(0, 7)
-      .map((k) => ({ day: k, n: +days[k].n || 0, score: +days[k].result.score || 0, perfect: !!days[k].result.perfect, diff: recDiff(days[k]), max: +days[k].result.max || 0 }));
-    const mine = days[st.day], ok = !st.result && fits(mine, st);
-    return { ...st, result: st.result || (ok ? mine.result : null), lock: !!st.result || ok, history, streak: streakOf(played.filter((k) => recDiff(days[k]) !== 0), st.day) };
-  }
-
   // ---------- состояние ----------
   let S = null, order = [], covers = {}, coversKey = '', loadErr = '';
   let busy = false, loading = false, msg = '', msgCls = '', copyMsg = '', fresh = false, skew = 0, tok = token(), timer = 0, first = true, loadN = 0;
@@ -93,24 +59,8 @@
     const my = ++loadN;
     tok = token();
     try {
-      let st = await api('GET', '/games/chrono?d=' + cur);
+      const st = await api('GET', '/games/chrono?d=' + cur);
       if (my !== loadN) return;
-      // сегодня в этом браузере уже отвечали (гостем) на другой сложности — набор той сложности: ответ один на день
-      const mine = local().days[st.day];
-      if (!st.lock && mine && mine.result && recDiff(mine) !== st.diff && (!st.signed || !mine.synced)) {
-        st = await api('GET', '/games/chrono?d=' + recDiff(mine));
-        if (my !== loadN) return;
-      }
-      if (!st.signed) st = withLocal(st);
-      else if (!st.result && fits(mine, st) && !mine.synced) {
-        // сыграл гостем, потом вошёл: тот же ответ на той же сложности — в аккаунт (опыт за сегодня, если его ещё не было)
-        try {
-          st = await api('POST', '/games/chrono', { order: mine.order, day: st.day, diff: st.diff });
-          saveLocal(st.day, { ...mine, synced: true });
-          if (st.saved && !st.again) { msg = 'Сегодняшний ответ сохранён в аккаунте.'; msgCls = 'ok'; }
-        } catch (e) { if (e.auth) return; }
-        if (my !== loadN) return;
-      }
       if (S && S.day !== st.day) { copyMsg = ''; if (!keep) msg = ''; }
       S = st;
       skew = (+S.now || Date.now()) - Date.now();
@@ -119,6 +69,7 @@
       const ids = S.items.map((x) => x.id), key = S.day + ':' + S.diff, was = orders.get(key);
       order = was && was.length === ids.length && ids.every((id) => was.includes(id)) ? was : ids;
       orders.set(key, order);
+      arm();
     } catch (e) {
       if (e.auth || my !== loadN) return; // вошёл или вышел, пока ждали: игру перечитает обработчик входа
       loadErr = e.message;
@@ -131,12 +82,12 @@
     }
     loading = false;
     // итог пришёл не из «Проверить» (вошёл в аккаунт, где сегодня уже отвечали) — музыке конец, как после ответа
-    if (S && S.result) bgm(false);
+    if (S && (S.result || !S.live)) bgm(false);
     dropDrag();
     paint();
     loadCovers();
   }
-  // набор перечитан посреди перетаскивания (вошёл или вышел в соседней вкладке, гость сыграл там): карточка остаётся на
+  // набор перечитан посреди перетаскивания (вошёл или вышел в соседней вкладке): карточка остаётся на
   // своём месте. Иначе отпускание переставило бы новый список по старым номерам — и с чужим набором в порядке оказалась бы
   // карточка, которой в нём нет
   function dropDrag() {
@@ -182,23 +133,25 @@
   function diffBlock() {
     if (!CD || S.result) return '';
     const k = shownDiff();
-    return `<div class="cr-diff"><p class="label">Сложность</p>${CD.html(k, DESC, { noScore: true, lock: busy || loading })}${k === 0 ? `<p class="cd-note">${esc(CASUAL_NOTE)}</p>` : ''}</div>`;
+    return `<div class="cr-diff"><p class="label">Сложность</p>${CD.html(k, DESC, { noScore: true, lock: busy || loading || S.live })}${k === 0 ? `<p class="cd-note">${esc(CASUAL_NOTE)}</p>` : ''}</div>`;
   }
   // «Во весь экран» (/games/full.js): кнопка — в строке над карточками, разворачивается весь блок игры (#view)
   const fsBtn = () => (window.CasualFull ? window.CasualFull.html('btn ghost small cr-fs') : '');
   function board() {
-    const done = !!S.result;
+    const done = !!S.result, waiting = !done && !S.live;
     const top = done
       ? `<div class="cr-top"><span class="eyebrow"><span class="dot" aria-hidden="true"></span><span>Твой порядок</span></span><span class="cr-date">${esc(label())} · ${esc(dayText(S.day))}</span>${fsBtn()}</div>`
       : `<div class="cr-top"><span class="eyebrow"><span class="dot" aria-hidden="true"></span><span>${esc(label())}</span></span><span class="cr-date">${esc(dayText(S.day))}</span>${fsBtn()}</div>
         <p class="cr-rule" id="crRule">Расставь по году выхода: сверху — самое старое, внизу — самое новое.</p>${diffBlock()}`;
+    if (waiting) return `${top}<div class="cr-start"><p class="cr-rule">${esc(`На набор — ${Math.round((S.limit || MS[S.diff] || 30e3) / 1000)} с. Карточки появятся, когда нажмешь «Начать». Ушёл со страницы, свернул вкладку или сделал снимок экрана — проигрыш.`)}</p><div class="cr-acts"><button type="button" class="btn primary" id="crStart"${busy || loading ? ' disabled' : ''}>${esc(T('Начать'))}</button><span class="cr-msg ${msgCls}" role="status">${esc(msg)}</span></div></div>`;
     const acts = done ? (msg ? `<div class="cr-acts"><span class="cr-msg ${msgCls}" role="status">${esc(msg)}</span></div>` : '')
-      : `<div class="cr-acts"><button type="button" class="btn primary" id="crGo"${busy || loading ? ' disabled' : ''}>${busy ? 'Проверяю…' : 'Проверить'}</button><span class="cr-msg ${msgCls}" role="status">${esc(msg)}</span></div>`;
+      : `<div class="cr-acts"><button type="button" class="btn primary" id="crGo"${busy || loading ? ' disabled' : ''}>${busy ? 'Проверяю…' : 'Проверить'}</button><b class="cr-time" id="crTime" role="timer">${esc(secs(S.ms))}</b><span class="cr-msg ${msgCls}" role="status">${esc(msg)}</span></div>`;
     return `${top}<div class="cr-edge" aria-hidden="true"><span>Раньше</span></div>`
       + `<ol class="cr-list ${done ? 'over' : 'play'}${done && fresh && !calm() ? ' reveal' : ''}${loading ? ' wait' : ''}" id="crList"${done ? '' : ' aria-describedby="crRule"'}>${listHTML()}</ol>`
       + `<div class="cr-edge end" aria-hidden="true"><span>Позже</span></div>${acts}<p class="vh" aria-live="polite" id="crLive"></p>`;
   }
-  const guestNote = () => (S.signed ? '' : `<p class="cr-note">Войди, чтобы сохранять рекорды и получать опыт. <a href="/opinion/#login">Войти</a></p>`);
+  const guestNote = () => (S.lost ? `<p class="cr-note">${esc(T('Ты ушёл со страницы, время вышло или снял экран: набор проигран, опыта нет.'))}</p>` : '');
+  const secs = (ms) => `${Math.ceil(Math.max(0, ms) / 1000)} с`;
   // прошлые дни: счёт из очков своей сложности, сложность — в подсказке; «Казуальные» — бледнее (не в серии)
   function history() {
     const h = S.history || [];
@@ -214,7 +167,7 @@
     return `<h2 class="cr-h">Как играть</h2>
       <ol class="cr-how">
         <li>Перетащи карточки или двигай их стрелками: сверху — самое старое, внизу — самое новое.</li>
-        <li>Нажми «Проверить». Попытка одна, завтра — новый набор.</li>
+        <li>Нажми «Начать» — карточки появятся и пойдёт время, затем «Проверить». Попытка одна, завтра — новый набор.</li>
         <li>${esc(`Очко за каждую карточку на своём месте и за каждую пару соседей в верном порядке — всего ${S.max}.`)}</li>
       </ol>${guestNote()}${history()}`;
   }
@@ -257,12 +210,14 @@
     tick();
   }
   function paintActs() {
+    const st = document.getElementById('crStart');
+    if (st) st.disabled = busy || loading;
     const go = document.getElementById('crGo');
     if (go) { go.disabled = busy || loading; go.textContent = T(busy ? 'Проверяю…' : 'Проверить'); }
     const m = view.querySelector('.cr-board .cr-msg');
     if (m) { m.className = 'cr-msg ' + msgCls; m.textContent = msg; }
     // пока проверяем, сложность не сменить
-    view.querySelectorAll('.cr-diff [data-diff]').forEach((b) => { b.disabled = (busy || loading) && +b.dataset.diff !== shownDiff(); });
+    view.querySelectorAll('.cr-diff [data-diff]').forEach((b) => { b.disabled = S.live || ((busy || loading) && +b.dataset.diff !== shownDiff()); });
   }
 
   // ---------- до новой «Хронологии» ----------
@@ -434,6 +389,71 @@
     if (g && document.activeElement && document.activeElement.closest && document.activeElement.closest('.cr-grip')) g.focus();
   }
 
+  // ---------- время на набор: отсчёт ведёт сервер, здесь только показ ----------
+  let tickT = null;
+  const running = () => !!(S && S.live && !S.result && S.ms > 0);
+  function arm() {
+    clearInterval(tickT); tickT = null;
+    if (S && S.ms > 0) S.end = Date.now() + S.ms;
+    if (!running()) return;
+    tickT = setInterval(() => {
+      if (!running()) { clearInterval(tickT); tickT = null; return; }
+      const left = Math.max(0, S.end - Date.now());
+      const el = document.getElementById('crTime');
+      if (el) el.textContent = secs(left);
+      if (left <= 0) { clearInterval(tickT); tickT = null; S.ms = 0; msg = T('Время вышло…'); msgCls = 'err'; paintActs(); setTimeout(() => load(true), 2800); } // сервер запишет проигрыш после небольшого запаса на сеть
+    }, 250);
+  }
+  async function start() {
+    if (busy || loading || !S || S.result || S.live) return;
+    busy = true; msg = ''; msgCls = '';
+    paintActs();
+    const my = loadN;
+    try {
+      const r = await api('POST', '/games/chrono/start', { diff: S.diff, day: S.day });
+      if (my !== loadN) { busy = false; paint(); return; }
+      S = r;
+      skew = (+S.now || Date.now()) - Date.now();
+      const ids = S.items.map((x) => x.id), key = S.day + ':' + S.diff, was = orders.get(key);
+      order = was && was.length === ids.length && ids.every((id) => was.includes(id)) ? was : ids;
+      orders.set(key, order);
+      bgm(true);
+      arm();
+      loadCovers();
+    } catch (e) {
+      busy = false;
+      if (e.auth) { paint(); return; }
+      if (e.status === 409) { msg = 'Наступил новый день — вот новая «Хронология».'; msgCls = ''; await load(true); return; }
+      msg = e.message; msgCls = 'err'; paint();
+      return;
+    }
+    busy = false;
+    paint();
+  }
+  // ушёл со страницы, свернул вкладку, потерял фокус (на компьютере), снял экран — набор проигран
+  function leave() {
+    if (!running()) return;
+    const t = token();
+    if (!t) return;
+    try { fetch('/api/games/chrono/leave', { method: 'POST', keepalive: true, headers: { authorization: 'Bearer ' + t } }); } catch (e) {}
+    clearInterval(tickT); tickT = null;
+    S.ms = 0; S.live = false; S.lost = true;
+    msg = ''; msgCls = '';
+    bgm(false);
+    load(true);
+  }
+  const comeBack = () => { if (S && !S.live && !S.result && !loading) load(true); };
+  const shot = (e) => { if (!running()) return; const k = String(e.key || ''); if (k === 'PrintScreen' || (k.toLowerCase() === 's' && e.shiftKey && e.metaKey)) { try { navigator.clipboard.writeText(''); } catch (x) {} leave(); } };
+  addEventListener('keydown', shot);
+  addEventListener('keyup', shot);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+  addEventListener('pagehide', leave);
+  const touch = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  addEventListener('blur', () => { if (!touch()) leave(); }); // потеря фокуса ловит «ножницы», но только на компьютере: на телефоне фокус прыгает сам
+  // текст карточек нельзя выделить и скопировать
+  const guard = (e) => { const el = e.target && (e.target.nodeType === 1 ? e.target : e.target.parentElement); if (running() && el && el.closest && el.closest('#crList')) e.preventDefault(); };
+  for (const ev of ['copy', 'cut', 'contextmenu', 'selectstart', 'dragstart']) document.addEventListener(ev, guard);
+
   // ---------- ответ ----------
   async function check() {
     if (busy || loading || !S || S.result) return;
@@ -442,9 +462,8 @@
     const my = loadN;
     try {
       // diff — сложность набора на экране: с ответом она становится сложностью дня
-      let r = await api('POST', '/games/chrono', { order, day: S.day, diff: S.diff });
+      const r = await api('POST', '/games/chrono', { order, day: S.day });
       if (my !== loadN) { busy = false; paint(); return; } // пока ждали, игру перечитали (вход сменился) — ответ не про неё
-      if (!r.signed) { saveLocal(r.day, { n: r.n, order: r.result.order, result: r.result, at: Date.now(), diff: r.diff }); r = withLocal(r); }
       S = r;
       fresh = !r.again;
       if (r.again) { msg = 'Сегодня ты уже отвечал — вот твой итог.'; msgCls = ''; }
@@ -500,13 +519,14 @@
     if (b.matches('.cr-up')) move(id, -1, '.cr-up');
     else if (b.matches('.cr-dn')) move(id, 1, '.cr-dn');
     else if (b.id === 'crGo') check();
+    else if (b.id === 'crStart') start();
     else if (b.matches('[data-share]')) share();
     else if (b.matches('[data-retry]')) { loadErr = ''; paint(); load(); }
     else if (b.dataset.diff != null) pickDiff(+b.dataset.diff);
   });
   // другая сложность до ответа: её набор дня (у каждой свой); расставленный порядок прежней сложности запомнен
   function pickDiff(k) {
-    if (!S || S.result || busy || loading || drag || !Number.isInteger(k) || k === S.diff) return;
+    if (!S || S.result || S.live || busy || loading || drag || !Number.isInteger(k) || k === S.diff) return;
     cur = k;
     if (CD) CD.set('chrono', k);
     snd('tap');
@@ -523,11 +543,10 @@
   });
 
   if (window.CasualFull) window.CasualFull.mount({ stage: view });
-  // вошёл или вышел (в этой вкладке или в соседней) — набор и итог под новый вход; гость сыграл в соседней вкладке — тоже
+  // вошёл или вышел (в этой вкладке или в соседней) — набор и итог под новый вход
   document.addEventListener('casualhub:auth', () => { if (token() !== tok) load(); });
   addEventListener('storage', (e) => {
     if ((e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') && token() !== tok) load();
-    else if (e.key === LOCAL && S && !S.signed && !S.result) load();
   });
   // вернулся на вкладку на следующий день — новый набор
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S && Date.now() + skew >= S.next && !drag) load(); });
