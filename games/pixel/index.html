@@ -325,6 +325,8 @@ html::after {
 @media (hover: hover) { .px-sug li:hover { background: var(--accent-soft); } }
 .px-sug b { font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
 .px-sug small { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.px-begin { display: grid; gap: 12px; }
+.px-time { font-family: var(--font-display); font-weight: 800; font-size: 22px; font-variant-numeric: tabular-nums; min-width: 3ch; margin-left: 12px; }
 .px-msg { font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .px-msg:empty { display: none; }
 .px-msg.err { color: var(--bad-ink); }
@@ -472,7 +474,8 @@ html[data-ui="pixel"] .px-cv { border-radius: 0; }
 
     <section class="card px-play" id="pxPlay">
       <div class="px-diff" id="pxDiff" hidden></div>
-      <div id="pxGame">
+      <div class="px-begin" id="pxBegin" hidden><p class="px-sub" id="pxBeginText"></p><div class="px-row"><button type="button" class="btn primary" id="pxStart">Начать попытку</button></div></div>
+<div id="pxGame">
         <h2 class="px-q">Что это?</h2>
         <p class="px-sub">Игра, фильм, сериал или аниме — по-русски или по-английски, написание не важно.</p>
         <form class="px-form" id="pxForm" autocomplete="off">
@@ -483,6 +486,7 @@ html[data-ui="pixel"] .px-cv { border-radius: 0; }
           <div class="px-row">
             <button type="submit" class="btn primary" id="pxGo">Угадать</button>
             <button type="button" class="btn ghost" id="pxSkip">Пропустить</button>
+<b class="px-time" id="pxTime" role="timer"></b>
           </div>
           <p class="px-hint">Пропуск тоже тратит попытку, зато картинка станет чётче.</p>
         </form>

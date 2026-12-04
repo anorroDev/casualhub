@@ -1,8 +1,8 @@
 // Казуал Хаб: «Угадай по пикселям» (/games/pixel/, сервер — functions/_lib/game-pixel.js). Обложка дня — крупными
 // пикселями на холсте: картинка приходит с нашего адреса (/api/games/pixel/img?d=день), клетка — средний цвет её куска,
 // клеток в ширину столько, сколько говорит steps с сервера (с каждой попыткой больше), на последней — картинка целиком.
-// Название страница узнаёт только в конце игры. Без входа попытки живут в этом браузере (casualhub.pixel.v1) и уходят на
-// сервер списком prev — он только сверяет ответ; вошёл в тот же день — сыгранное переносится в аккаунт (/games/pixel/claim).
+// Название страница узнаёт только в конце игры. Игра только со входом: картинка приходит только с «Начать попытку», время
+// на попытку (25/15/10/8/6 с по сложностям) ведёт сервер; опоздал — пустая попытка, ушёл со страницы или снял экран — проигрыш.
 // Сложность (/games/diff.js, CasualDiff) выбирается над полем ответа до первой попытки: сколько попыток и пикселей у каждой —
 // levels с сервера (LEVELS в game-pixel.js); с первой попыткой сервер её запоминает (у гостя — этот браузер), выбор закрыт.
 // Тексты пишутся по-русски целыми фразами: перевод (lang-core.js) меняет их в разметке и в скопированном итоге.
@@ -11,6 +11,8 @@
   const esc = U.esc || ((s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const read = U.read || ((k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } });
   const lang = () => (window.CasualLang && window.CasualLang.lang) || 'ru';
+  const T = (s) => (window.CasualLang && window.CasualLang.t ? window.CasualLang.t(s) : s);
+  const secs = (ms) => `${Math.ceil(Math.max(0, ms) / 1000)} с`;
   const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
   const token = () => { const u = read('ocenshik.user.v1'); return (u && (read('casualhub.tokens.v1') || {})[u.id]) || ''; };
   const $ = (id) => document.getElementById(id);
@@ -18,7 +20,8 @@
   const TYPE = { game: 'Игра', movie: 'Фильм', series: 'Сериал', anime: 'Аниме' };
   // сложность: подписи кнопок (числа — как LEVELS в functions/_lib/game-pixel.js, сверяет tests/game-pixel.test.mjs)
   const CD = window.CasualDiff || null, DEF = 1;
-  const DESC = ['8 попыток, картинка целиком с 5-й', '6 попыток, как задумано', '5 попыток, пиксели крупнее', '4 попытки, пиксели ещё крупнее', '3 попытки, самые крупные пиксели'];
+  const DESC = ['8 попыток, картинка целиком с 5-й, 25 с', '6 попыток, как задумано, 15 с', '5 попыток, пиксели крупнее, 10 с', '4 попытки, пиксели ещё крупнее, 8 с', '3 попытки, самые крупные пиксели, 6 с'];
+  const TIME = [25e3, 15e3, 10e3, 8e3, 6e3]; // время на попытку, копия TRY_MS из game-pixel.js (сверяет tests/game-pixel.test.mjs)
   const CASUAL_NOTE = '«Казуальный» — для тренировки: без опыта и рекордов, в список друзей и «Неделю игр» не идёт';
   const diffName = (i) => (CD ? CD.name(i) : '');
   // как norm в functions/_lib/riddle.js: без регистра, «ё» = «е», без знаков
@@ -32,6 +35,7 @@
 
   const cv = $('pxCv'), wait = $('pxWait'), cells = $('pxCells'), no = $('pxNo'), res = $('pxRes');
   const game = $('pxGame'), form = $('pxForm'), inp = $('pxIn'), sug = $('pxSug'), go = $('pxGo'), skipBtn = $('pxSkip');
+  const beginEl = $('pxBegin'), beginText = $('pxBeginText'), startBtn = $('pxStart');
   const msgEl = $('pxMsg'), triesEl = $('pxTries'), endEl = $('pxEnd'), guestEl = $('pxGuest'), statsEl = $('pxStats'), frEl = $('pxFriends'), diffEl = $('pxDiff');
   let S = null; // состояние с сервера
   let names = []; // все названия: { a, en, al }
@@ -49,9 +53,7 @@
     if (!r.ok) { const e = new Error(d.error || 'Не получилось, попробуй ещё раз'); e.status = r.status; throw e; }
     return d;
   }
-  const guestRead = () => { const g = read(GUEST); return g && typeof g.day === 'string' && Array.isArray(g.tries) ? g : null; };
-  const guestSave = () => { try { localStorage.setItem(GUEST, JSON.stringify({ day: S.day, tries: S.tries, solved: S.solved, over: S.over, answer: S.answer, diff: S.diff })); } catch (e) {} };
-  const guestDrop = () => { try { localStorage.removeItem(GUEST); } catch (e) {} };
+  const guestDrop = () => { try { localStorage.removeItem(GUEST); } catch (e) {} }; // остаток старой игры без входа в браузере стираем
   const done = () => !!(S && (S.solved || S.over));
   // сложность игры: с первой попытки — та, что запомнил сервер (у гостя — этот браузер), до неё — выбранная
   const lv = () => (S && S.lock && Number.isInteger(S.diff) ? S.diff : cur);
@@ -82,11 +84,11 @@
     guestDrop(); // игра только со входом: остаток старой игры без входа в браузере стираем
     const was = S && S.day, newDay = !S || S.day !== d.day;
     S = d;
-    if (S.guest && S.tries.length) guestSave(); // пока попыток нет, хранить нечего (сложность ещё можно поменять)
     // наступил новый день, пока страница была открыта, — новая картинка; строку под полем — о ней
     if (newDay) { setMsg(why === 'day' && was ? 'Наступил новый день — вот новая картинка.' : ''); inp.value = ''; }
     // игра дня уже кончена (вошёл в аккаунт, где сегодня доиграли) — музыке конец, как после последнего ответа
     if (done()) bgm(false);
+    arm();
     paint();
     loadPic();
   }
@@ -103,12 +105,13 @@
     });
   }
   async function loadPic() {
-    if (!S || !S.ready || picDay === S.day) { draw(); return; }
+    if (!S || !S.ready || !S.img || picDay === S.day) { draw(); return; }
     const day = S.day;
     picDay = day;
     showWait('Загружаю картинку…');
     try {
-      const r = await fetch(S.img);
+      const tk = token(); // картинку сервер отдаёт только вошедшему и только пока идёт попытка
+      const r = await fetch(S.img, { cache: 'no-store', headers: tk ? { authorization: 'Bearer ' + tk } : {} });
       if (!r.ok) throw new Error(String(r.status));
       const bmp = await decode(await r.blob());
       if (!S || S.day !== day) return;
@@ -312,9 +315,16 @@
       if (i < n) { const c = S.solved && i === n - 1 ? 'good' : t ? 'bad' : 'skip'; return `<li class="${c}">${ICON[c]}</li>`; }
       return `<li class="${i === n && !over ? 'now' : ''}">${i + 1}</li>`;
     }).join('');
-    game.hidden = over;
+    // до «Начать попытку» поля ответа нет и картинки нет: время на попытку идёт с кнопки
+    const live = !!(S.live && !over), waiting = !over && !live;
+    beginEl.hidden = !waiting;
+    beginText.textContent = T('На попытку — {} с. Картинка появится, когда нажмёшь «Начать попытку». Ушёл со страницы или сделал снимок экрана — проигрыш.').replace('{}', Math.round((S.limit || TIME[k] || 15e3) / 1000));
+    startBtn.disabled = busy;
+    game.hidden = over || waiting;
     go.disabled = busy;
     skipBtn.disabled = busy;
+    const tm = $('pxTime');
+    if (tm) tm.textContent = secs(S.ms);
     // попытки: свежие первыми; верный ответ — в итогах
     const shown = S.tries.map((t, i) => ({ t, i })).filter((x) => !(S.solved && x.i === n - 1)).reverse();
     // свои ответы — текст человека: перевод их не трогает («Игра» в ответе — не подпись сайта)
@@ -331,7 +341,7 @@
       endEl.hidden = false;
       clock();
     } else { endEl.hidden = true; endEl.innerHTML = ''; }
-    guestEl.hidden = !S.guest;
+    guestEl.hidden = true;
     // рекорды — у вошедшего, без «Казуального»: сегодняшняя полоска отмечена, только если день в них попал
     const st = S.stats;
     if (st && st.played) {
@@ -362,6 +372,69 @@
   // музыка (sound.js) — с первого действия в игре (ответ, пропуск, набор ответа) и до итога дня
   const bgm = (on) => { if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(on); };
   const music = () => { if (S && S.ready && !done()) bgm(true); };
+  // ---------- время на попытку: отсчёт ведёт сервер, здесь только показ ----------
+  let tickT = null;
+  const running = () => !!(S && S.live && !S.solved && !S.over && !S.lost && S.ms > 0);
+  function arm() {
+    clearInterval(tickT); tickT = null;
+    if (S && S.ms > 0) S.end = Date.now() + S.ms;
+    if (!running()) return;
+    tickT = setInterval(() => {
+      if (!running()) { clearInterval(tickT); tickT = null; return; }
+      const left = Math.max(0, S.end - Date.now());
+      const el = $('pxTime');
+      if (el) el.textContent = secs(left);
+      if (left <= 0) { clearInterval(tickT); tickT = null; S.ms = 0; setMsg(T('Время вышло…'), 'err'); setTimeout(() => load('time'), 2800); } // сервер запишет пустую попытку после небольшого запаса на сеть
+    }, 250);
+  }
+  async function begin() {
+    if (busy || !S || !S.ready || done() || S.live) return;
+    busy = true; setMsg('');
+    paint();
+    const my = loadN;
+    try {
+      const d = await api('POST', '/games/pixel/start', { day: S.day, diff: cur });
+      if (my !== loadN) { busy = false; paint(); return; }
+      S = d;
+      skew = (+d.now || Date.now()) - Date.now();
+      bgm(true);
+      arm();
+      picDay = '';
+    } catch (e) {
+      busy = false;
+      if (e.auth) { paint(); return; }
+      if (e.status === 409) { load('day'); return; }
+      setMsg(e.message, 'err'); paint();
+      return;
+    }
+    busy = false;
+    paint();
+    loadPic();
+    if (!matchMedia('(pointer: coarse)').matches) inp.focus({ preventScroll: true });
+  }
+  // ушёл со страницы, свернул вкладку, потерял фокус (на компьютере), снял экран — игра проиграна
+  function leave() {
+    if (!running()) return;
+    const t = token();
+    if (!t) return;
+    try { fetch('/api/games/pixel/leave', { method: 'POST', keepalive: true, headers: { authorization: 'Bearer ' + t } }); } catch (e) {}
+    clearInterval(tickT); tickT = null;
+    S.ms = 0; S.live = false; S.lost = true;
+    bgm(false);
+    load('left');
+  }
+  const comeBack = () => { if (S && S.ready && !S.live && S.lost && !busy) load('left'); };
+  const shot = (e) => { if (!running()) return; const k = String(e.key || ''); if (k === 'PrintScreen' || (k.toLowerCase() === 's' && e.shiftKey && e.metaKey)) { try { navigator.clipboard.writeText(''); } catch (x) {} leave(); } };
+  addEventListener('keydown', shot);
+  addEventListener('keyup', shot);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else comeBack(); });
+  addEventListener('pagehide', leave);
+  const touch = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+  addEventListener('blur', () => { if (!touch()) leave(); }); // потеря фокуса ловит «ножницы», но только на компьютере
+  const noCopy = (e) => { const el = e.target && (e.target.nodeType === 1 ? e.target : e.target.parentElement); if (running() && el && el.closest && el.closest('.px-frame') ) e.preventDefault(); };
+  for (const ev of ['copy', 'cut', 'contextmenu', 'selectstart', 'dragstart']) document.addEventListener(ev, noCopy);
+  startBtn.addEventListener('click', begin);
+
   // ---------- ответ ----------
   async function submit(skip) {
     if (busy || !S || !S.ready || done()) return;
@@ -371,14 +444,13 @@
     closeSug();
     busy = true;
     paint();
-    // diff — сложность: для первой попытки дня — выбранная, дальше сервер (и гость — этот браузер) держит записанную
-    const body = { day: S.day, at: S.tries.length, diff: lv(), ...(skip ? { skip: true } : { guess: g }), ...(S.guest ? { prev: S.tries } : {}) };
+    const body = { day: S.day, at: S.tries.length, ...(skip ? { skip: true } : { guess: g }) };
     const my = loadN;
     try {
       const d = await api('POST', '/games/pixel/guess', body);
       if (my !== loadN) { busy = false; paint(); return; } // пока ждали, игру перечитали (новый день, вход) — этот ответ уже не про неё
       S = d;
-      if (S.guest) guestSave();
+      arm();
       if (d.right != null) snd(S.solved && d.right ? 'win' : done() ? 'lose' : skip ? 'skip' : 'bad');
       if (done()) bgm(false);
       // верный ответ и конец игры объявляет сам итог; мимо — строка под полем
