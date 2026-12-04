@@ -1447,3 +1447,22 @@ test('снять опыт сразу у многих (реакции и комм
   await L.revokeAcross(env, new Map([['p00', [{ kind: 'react', ref: 'own:r1' }]]]), { now: NOON + 2000 });
   assert.equal((await readLevel(env, 'p00')).xp, 0, 'повтор ничего не ломает');
 });
+
+test('часовой пояс привязывается при первом визите и больше нигде не перезаписывается', async () => {
+  const env = envOf();
+  const tz = (id) => (q(env, 'SELECT tz FROM user_level WHERE user_id = ?', id)[0] || {}).tz;
+  await L.awardMany(env, 'u1', [{ kind: 'rate', ref: 'a' }], { now: NOON, tz: 'Europe/Istanbul', noExtras: true });
+  assert.equal(tz('u1'), 'Europe/Istanbul');
+  await L.awardMany(env, 'u1', [{ kind: 'rate', ref: 'b' }], { now: NOON + 1000, tz: 'Asia/Tbilisi', noExtras: true });
+  assert.equal(tz('u1'), 'Europe/Istanbul', 'другой пояс в запросе строку не меняет');
+  await L.visit(env, 'u1', 'Europe/Warsaw', NOON + 2000);
+  await L.visit(env, 'u1', 'Europe/Berlin', NOON + DAY);
+  assert.equal(tz('u1'), 'Europe/Istanbul', 'визиты тоже');
+  // у человека без привязанного пояса первый же визит его записывает
+  await L.visit(env, 'u2', 'Asia/Baku', NOON);
+  assert.equal(tz('u2'), 'Asia/Baku');
+  // показ дня (levels-api) берёт сохранённый пояс раньше пояса запроса
+  const src = readFileSync(new URL('../functions/_lib/levels-api.js', import.meta.url), 'utf8');
+  assert.ok(!src.includes('tzOf(request) || row.tz'), 'пояс запроса не перебивает сохранённый');
+  assert.equal((src.match(/row\.tz \|\| tzOf\(request\) \|\| 'UTC'/g) || []).length, 3);
+});

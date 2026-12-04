@@ -160,7 +160,7 @@ export function makeLevelsRoutes(h) {
       // и «Неделя игр»: топ-3 сайта по очкам Игр Казуала — рофланы письмом, первому — «Король игр» (games-week.js)
       if (!past) try { await settleGamesWeek(env, now); } catch (e) { console.error('levels games week', e && e.message); }
       const row = (await userRow(env, me.id)) || {};
-      const tz = tzOf(request) || row.tz || 'UTC';
+      const tz = row.tz || tzOf(request) || 'UTC';
       const today = dayKey(now, tz);
       const lv = levelView(+row.xp || 0, +row.level || 1);
       const prefs = prefsOf(row);
@@ -265,7 +265,7 @@ export function makeLevelsRoutes(h) {
       const { code } = await h.readBody(request);
       const now = Date.now();
       const row = (await userRow(env, me.id)) || {};
-      const r = await swapQuest(env, me.id, String(code || ''), { now, today: dayKey(now, tzOf(request) || row.tz || 'UTC') });
+      const r = await swapQuest(env, me.id, String(code || ''), { now, today: dayKey(now, row.tz || tzOf(request) || 'UTC') });
       return r.ok ? json(r) : fail(r.status || 400, r.error);
     },
     // новые награды (плашки): отдаются один раз
@@ -356,7 +356,7 @@ export function makeLevelsRoutes(h) {
       await ensureLevels(env);
       const scope = new URL(request.url).searchParams.get('scope') === 'all' ? 'all' : 'friends';
       const row = (await userRow(env, me.id)) || {};
-      const today = dayKey(Date.now(), tzOf(request) || row.tz || 'UTC');
+      const today = dayKey(Date.now(), row.tz || tzOf(request) || 'UTC');
       const wk = weekStart(today), prev = shiftDay(wk, -7);
       let ids = null;
       if (scope === 'friends') {
