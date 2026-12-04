@@ -167,24 +167,25 @@ test('выбор карточки: без повторов и без балла 
   assert.equal(view(movie, true).src, 'IMDb');
 });
 
-test('забег гостя: пара без балла второй, верный ответ — новая пара, неверный — конец с баллом', async () => {
+test('забег: гостю — 401; пара без балла второй, верный ответ — новая пара, неверный — конец с баллом', async () => {
   const { call, runRow, rightPick } = setup();
-  const s = await call('POST /games/hilo/start', { guest: 'g0123456789abcdef' });
+  assert.equal((await call('POST /games/hilo/start', { guest: 'g0123456789abcdef' })).status, 401, 'гостю игры нет, даже с кодом гостя');
+  assert.equal((await call('GET /games/hilo', null, null)).signed, false);
+  const s = await call('POST /games/hilo/start', {}, 'u1');
   assert.ok(/^[0-9a-f]{32}$/.test(s.run));
   assert.equal(typeof s.a.s, 'number');
   assert.equal(s.b.s, undefined, 'балл второй до ответа не уходит');
   assert.equal(s.ms, ROUND_MS);
-  assert.equal(s.signed, false);
+  assert.equal(s.signed, true);
   const row = runRow(s.run);
-  assert.equal(row.user_id, null);
-  assert.equal(row.guest, 'g0123456789abcdef');
+  assert.equal(row.user_id, 'u1');
+  assert.ok(!('guest' in row), 'у забега больше нет гостевого кода');
   assert.equal(row.deadline, NOW + ROUND_MS);
   const hidden = JSON.parse(row.b).v / 10;
-  const ok = await call('POST /games/hilo/answer', { run: s.run, pick: rightPick(s.run) }, null, NOW + 3000);
+  const ok = await call('POST /games/hilo/answer', { run: s.run, pick: rightPick(s.run) }, 'u1', NOW + 3000);
   assert.equal(ok.ok, true);
   assert.equal(ok.score, hidden);
   assert.equal(ok.streak, 1);
-  assert.equal(ok.xp, 0, 'гостю опыта нет');
   assert.deepEqual(ok.a, { ...s.b, s: hidden }, 'вторая стала первой — уже с баллом');
   assert.equal(ok.b.s, undefined);
   assert.ok(ok.a.s !== ok.b.s);
@@ -192,37 +193,39 @@ test('забег гостя: пара без балла второй, верны
   assert.equal(runRow(s.run).deadline, NOW + 3000 + REVEAL_MS + ROUND_MS, 'срок — с выдачи плюс показ балла');
   const wrong = rightPick(s.run) === 'higher' ? 'lower' : 'higher';
   const hidden2 = JSON.parse(runRow(s.run).b).v / 10;
-  const bad = await call('POST /games/hilo/answer', { run: s.run, pick: wrong }, null, NOW + 6000);
+  const bad = await call('POST /games/hilo/answer', { run: s.run, pick: wrong }, 'u1', NOW + 6000);
   assert.equal(bad.ok, false);
   assert.equal(bad.score, hidden2);
   assert.deepEqual({ why: bad.over.why, streak: bad.over.streak, s: bad.over.b.s }, { why: 'wrong', streak: 1, s: hidden2 });
-  assert.equal(bad.over.best, undefined, 'у гостя рекордов нет');
   // законченный забег не продолжается
-  const again = await call('POST /games/hilo/answer', { run: s.run, pick: 'higher' }, null, NOW + 7000);
+  const again = await call('POST /games/hilo/answer', { run: s.run, pick: 'higher' }, 'u1', NOW + 7000);
   assert.deepEqual([again.ok, again.over.why], [false, 'wrong']);
-  assert.equal((await call('POST /games/hilo/answer', { run: 'f'.repeat(32), pick: 'higher' })).status, 404);
-  assert.equal((await call('POST /games/hilo/answer', { run: s.run, pick: 'maybe' })).status, 400);
-  assert.equal((await call('POST /games/hilo/answer', { run: [s.run], pick: 'higher' })).status, 400, 'код игры — только строка');
+  assert.equal((await call('POST /games/hilo/answer', { run: 'f'.repeat(32), pick: 'higher' }, 'u1')).status, 404);
+  assert.equal((await call('POST /games/hilo/answer', { run: s.run, pick: 'maybe' }, 'u1')).status, 400);
+  assert.equal((await call('POST /games/hilo/answer', { run: [s.run], pick: 'higher' }, 'u1')).status, 400, 'код игры — только строка');
 });
 
-test('срок хода и «ушёл со страницы»: позже срока — проигрыш, lose без входа заканчивает забег', async () => {
+test('срок хода и «ушёл со страницы»: позже срока — проигрыш, lose заканчивает забег только хозяину', async () => {
   const { call, runRow, rightPick } = setup();
-  const s = await call('POST /games/hilo/start', {});
-  const late = await call('POST /games/hilo/answer', { run: s.run, pick: rightPick(s.run) }, null, NOW + ROUND_MS + GRACE_MS + 1);
+  const s = await call('POST /games/hilo/start', {}, 'u1');
+  const late = await call('POST /games/hilo/answer', { run: s.run, pick: rightPick(s.run) }, 'u1', NOW + ROUND_MS + GRACE_MS + 1);
   assert.deepEqual([late.ok, late.over.why, late.over.streak], [false, 'time', 0]);
   assert.equal(typeof late.over.b.s, 'number', 'после конца балл второй виден');
-  const s2 = await call('POST /games/hilo/start', {}, null, NOW + 60e3);
-  const ok = await call('POST /games/hilo/answer', { run: s2.run, pick: rightPick(s2.run) }, null, NOW + 61e3);
+  const s2 = await call('POST /games/hilo/start', {}, 'u1', NOW + 60e3);
+  const ok = await call('POST /games/hilo/answer', { run: s2.run, pick: rightPick(s2.run) }, 'u1', NOW + 61e3);
   assert.equal(ok.ok, true);
-  const gone = await call('POST /games/hilo/lose', { run: s2.run, why: 'left' }, null, NOW + 62e3);
+  const gone = await call('POST /games/hilo/lose', { run: s2.run, why: 'left' }, 'u1', NOW + 62e3);
   assert.deepEqual([gone.over.why, gone.over.streak], ['left', 1]);
   assert.equal(runRow(s2.run).status, 'lost');
-  const after = await call('POST /games/hilo/answer', { run: s2.run, pick: rightPick(s2.run) }, null, NOW + 63e3);
+  const after = await call('POST /games/hilo/answer', { run: s2.run, pick: rightPick(s2.run) }, 'u1', NOW + 63e3);
   assert.deepEqual([after.ok, after.over.why], [false, 'left'], 'после ухода ответ не засчитывается');
   // таймер на странице дошёл до нуля
-  const s3 = await call('POST /games/hilo/start', {}, null, NOW + 120e3);
-  assert.equal((await call('POST /games/hilo/lose', { run: s3.run, why: 'time' }, null, NOW + 121e3)).over.why, 'time');
-  assert.equal((await call('POST /games/hilo/lose', { run: 'nope' })).status, 400);
+  const s3 = await call('POST /games/hilo/start', {}, 'u1', NOW + 120e3);
+  assert.equal((await call('POST /games/hilo/lose', { run: s3.run, why: 'time' }, null, NOW + 121e3)).status, 403, 'lose без входа забег не закрывает');
+  assert.equal((await call('POST /games/hilo/lose', { run: s3.run, why: 'time' }, 'u2', NOW + 121e3)).status, 403, 'lose чужого забега — нельзя');
+  assert.equal(runRow(s3.run).status, 'live', 'чужой lose забег не тронул');
+  assert.equal((await call('POST /games/hilo/lose', { run: s3.run, why: 'time' }, 'u1', NOW + 121e3)).over.why, 'time');
+  assert.equal((await call('POST /games/hilo/lose', { run: 'nope' }, 'u1')).status, 400);
 });
 
 test('«Чуйка»: серия 30 после дневного лимита опыта — строка без опыта, чтобы достижение пересчиталось сразу', async () => {
@@ -300,21 +303,20 @@ test('таблица друзей: только принятые друзья, �
   assert.equal((await call2('GET /games/hilo', null, null)).xp, null);
 });
 
-test('чужой забег не продолжить; гость с кодом забега — может; новый старт закрывает прежний', async () => {
+test('чужой забег не продолжить и не закрыть, гость — тем более; новый старт закрывает прежний', async () => {
   const { call, runRow, rightPick } = setup();
   const s = await call('POST /games/hilo/start', {}, 'u1');
   assert.equal((await call('POST /games/hilo/answer', { run: s.run, pick: rightPick(s.run) }, 'u2')).status, 403);
   assert.equal((await call('POST /games/hilo/answer', { run: s.run, pick: rightPick(s.run) }, null)).status, 403);
-  // уход со страницы приходит без входа (sendBeacon) — забег всё равно заканчивается
-  const lost = await call('POST /games/hilo/lose', { run: s.run }, null);
+  // уход со страницы тоже только со входом и только хозяина (fetch с keepalive, не sendBeacon)
+  assert.equal((await call('POST /games/hilo/lose', { run: s.run }, null)).status, 403);
+  assert.equal((await call('POST /games/hilo/lose', { run: s.run }, 'u2')).status, 403);
+  assert.equal(runRow(s.run).status, 'live');
+  const lost = await call('POST /games/hilo/lose', { run: s.run }, 'u1');
   assert.equal(lost.over.why, 'left');
-  assert.equal(lost.over.best, undefined, 'без входа — без рекордов в ответе');
   const s2 = await call('POST /games/hilo/start', {}, 'u1', NOW + 1000);
   const s3 = await call('POST /games/hilo/start', {}, 'u1', NOW + 2000);
   assert.deepEqual([runRow(s2.run).status, runRow(s2.run).why, runRow(s3.run).status], ['lost', 'left', 'live']);
-  const g1 = await call('POST /games/hilo/start', { guest: 'guestaaaaaaaaaaaa' }, null, NOW + 3000);
-  const g2 = await call('POST /games/hilo/start', { guest: 'guestaaaaaaaaaaaa' }, null, NOW + 4000);
-  assert.deepEqual([runRow(g1.run).status, runRow(g2.run).status], ['lost', 'live']);
 });
 
 test('двойное нажатие: засчитывается один ответ', async () => {
@@ -330,13 +332,13 @@ test('источник не ответил: без AniList играем игра
   const { call } = setup();
   down.ani = true;
   for (let i = 0; i < 5; i++) {
-    const s = await call('POST /games/hilo/start', {}, null, NOW + i * 1000);
+    const s = await call('POST /games/hilo/start', {}, 'u1', NOW + i * 1000);
     assert.equal(s.a.kind, 'game');
     assert.equal(s.b.kind, 'game');
   }
   forgetScores();
   down.steam = true;
-  const none = await call('POST /games/hilo/start', {}, null, NOW + 10e3);
+  const none = await call('POST /games/hilo/start', {}, 'u1', NOW + 10e3);
   assert.equal(none.status, 503);
 });
 
@@ -419,10 +421,10 @@ test('сложность забега: приходит в start, срок хо�
   const late = await call('POST /games/hilo/answer', { run: s.run, pick: rightPick(s.run) }, 'u1', NOW + 2000 + REVEAL_MS + 5000 + GRACE_MS + 1);
   assert.deepEqual([late.ok, late.over.why, late.over.diff, late.over.rated], [false, 'time', 4, true]);
   for (const bad of [undefined, 7, -1, '3', 2.5, null]) {
-    const x = await call('POST /games/hilo/start', bad === undefined ? {} : { diff: bad }, null, NOW + 10e3);
+    const x = await call('POST /games/hilo/start', bad === undefined ? {} : { diff: bad }, 'u1', NOW + 10e3);
     assert.deepEqual([x.diff, x.ms], [1, ROUND_MS], 'сложность ' + bad);
   }
-  const c = await call('POST /games/hilo/start', { diff: 0 }, null, NOW + 20e3);
+  const c = await call('POST /games/hilo/start', { diff: 0 }, 'u1', NOW + 20e3);
   assert.deepEqual([c.diff, c.ms, runRow(c.run).deadline], [0, 20000, NOW + 20e3 + 20000]);
 });
 

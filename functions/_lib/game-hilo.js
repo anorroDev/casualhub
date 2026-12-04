@@ -9,7 +9,7 @@
 // Против подглядывания (так просил владелец сайта): у хода срок ROUND_MS с выдачи, ответ позже — проигрыш; страница,
 // потеряв фокус или видимость, шлёт POST /games/hilo/lose (при уходе со страницы — sendBeacon, без входа: хватает кода
 // забега), и забег окончен; балл второй карточки уходит на страницу только после ответа.
-// Гости играют без входа (адреса — HILO_PUBLIC), но без рекордов и опыта. Забег — строка hilo_runs (через пару дней
+// Игра только со входом (HILO_PUBLIC пуст): гостей и гостевых забегов нет. Забег — строка hilo_runs (через пару дней
 // удаляется), рекорды вошедших — hilo_best: лучшая серия за всё время и за день по Киеву, сколько верных ответов сегодня
 // (опыт за ответ — только за первые RULES.hilo.day в день: дальше сервер его и не спрашивает, журнал не пухнет).
 // Сложность (HILO_DIFF, номер — как в game-diff.js) выбирается перед игрой и приходит в start, лежит в hilo_runs.diff: срок
@@ -38,10 +38,9 @@ export const GRACE_MS = 1500; // запас на дорогу запроса
 export const STREAK_BONUS = 10; // серия, за которую раз в день — опыт hilo_streak
 // ступени достижения «Чуйка» (лучшая серия, мерка @hilo): на них строка за ответ пишется и после дневного лимита опыта
 const HUNCH = (ACHIEVEMENTS.find((a) => a.code === 'hunch') || {}).tiers || [];
-// адреса без входа (гости тоже играют); подключаются к PUBLIC в API
+// адресов без входа нет (игра только со входом): к PUBLIC в API ничего не подключается
 export const HILO_PUBLIC = [];
 const RUN_RE = /^[0-9a-f]{32}$/;
-const GUEST_RE = /^[a-z0-9]{12,40}$/; // как в presence.js (casualhub.guestId.v1 на странице)
 const CHUNK = 40; // кусок списка: один подзапрос к источнику и одна запись в кэше
 const TTL = 3 * 86400; // ответ источника в Cache API, с
 const MEM_MS = 600e3; // и в памяти Worker'а
@@ -345,9 +344,8 @@ async function ensure(env) {
   if (ready.has(env.DB)) return;
   await env.DB.batch([
     // diff — сложность забега (HILO_DIFF)
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS hilo_runs (id TEXT PRIMARY KEY, user_id TEXT, guest TEXT, status TEXT NOT NULL, why TEXT, step INTEGER NOT NULL DEFAULT 0, a TEXT NOT NULL, b TEXT NOT NULL, used TEXT NOT NULL, deadline INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, diff INTEGER NOT NULL DEFAULT 1)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS hilo_runs (id TEXT PRIMARY KEY, user_id TEXT, status TEXT NOT NULL, why TEXT, step INTEGER NOT NULL DEFAULT 0, a TEXT NOT NULL, b TEXT NOT NULL, used TEXT NOT NULL, deadline INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, diff INTEGER NOT NULL DEFAULT 1)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS hilo_runs_user ON hilo_runs(user_id, status)'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS hilo_runs_guest ON hilo_runs(guest, status)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS hilo_runs_at ON hilo_runs(updated_at)'),
     // best_diff — сложность лучшей серии (при равной серии — более трудная); серии «Казуального» сюда не пишутся
     env.DB.prepare('CREATE TABLE IF NOT EXISTS hilo_best (user_id TEXT PRIMARY KEY, best INTEGER NOT NULL DEFAULT 0, best_run TEXT, best_at INTEGER, day TEXT, day_best INTEGER NOT NULL DEFAULT 0, day_ok INTEGER NOT NULL DEFAULT 0, runs INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, wk TEXT, wk_best INTEGER NOT NULL DEFAULT 0, pwk TEXT, pwk_best INTEGER NOT NULL DEFAULT 0, best_diff INTEGER NOT NULL DEFAULT 1)'),
@@ -417,7 +415,7 @@ export function makeHiloRoutes(h) {
   const slow = (key, max, win) => (h.burst ? h.burst(key, max, win) : 0);
   const busy = () => fail(429, 'Слишком часто. Подожди немного.');
   const ipOf = (request) => (h.clientIp ? h.clientIp(request) : '') || '';
-  // кто спрашивает: адреса открыты без входа, поэтому вход проверяем сами; заблокированный играет как гость
+  // кто спрашивает: вход проверяем сами; заблокированный считается без входа (выше — 401)
   const who = async (env, request) => {
     if (!h.currentUser) return null;
     try { const u = await h.currentUser(env, request); return u && !u.banned ? u : null; } catch (e) { return null; }
@@ -437,14 +435,14 @@ export function makeHiloRoutes(h) {
       if (me) Object.assign(out, await statsOf(env, me.id, Date.now()));
       return json(out);
     },
-    // новый забег: { guest?, diff? } → { run, a (с баллом), b (без), ms, wait, diff }. Сложность — с начала забега до конца
+    // новый забег (только со входом): { diff? } → { run, a (с баллом), b (без), ms, wait, diff }. Сложность — с начала забега до конца
     // (нет или чужая — «Дефолтный»). Прежний незаконченный забег того же человека закрывается
     async 'POST /games/hilo/start'({ env, request }) {
       const ip = ipOf(request);
       const me = await who(env, request);
-      if (slow('hilostart:' + (me ? me.id : ip), 30, 60e3) || slow('hilostartip:' + ip, 90, 60e3)) return busy();
+      if (!me) return fail(401, 'Нужно войти в онлайн-аккаунт.');
+      if (slow('hilostart:' + me.id, 30, 60e3) || slow('hilostartip:' + ip, 90, 60e3)) return busy();
       const body = await readBody(request);
-      const guest = !me && typeof body.guest === 'string' && GUEST_RE.test(body.guest) ? body.guest : null;
       const diff = diffOf(body.diff), D = HILO_DIFF[diff];
       await ensure(env);
       const used = new Set();
@@ -456,10 +454,9 @@ export function makeHiloRoutes(h) {
       const now = Date.now();
       const id = runId();
       const q = [];
-      if (me) q.push(env.DB.prepare("UPDATE hilo_runs SET status = 'lost', why = 'left', updated_at = ? WHERE user_id = ? AND status = 'live'").bind(now, me.id));
-      else if (guest) q.push(env.DB.prepare("UPDATE hilo_runs SET status = 'lost', why = 'left', updated_at = ? WHERE guest = ? AND user_id IS NULL AND status = 'live'").bind(now, guest));
-      q.push(env.DB.prepare("INSERT INTO hilo_runs (id, user_id, guest, status, why, step, a, b, used, deadline, created_at, updated_at, diff) VALUES (?, ?, ?, 'live', NULL, 0, ?, ?, ?, ?, ?, ?, ?)")
-        .bind(id, me ? me.id : null, guest, JSON.stringify(a), JSON.stringify(b), JSON.stringify([a.k, b.k]), now + D.round, now, now, diff));
+      q.push(env.DB.prepare("UPDATE hilo_runs SET status = 'lost', why = 'left', updated_at = ? WHERE user_id = ? AND status = 'live'").bind(now, me.id));
+      q.push(env.DB.prepare("INSERT INTO hilo_runs (id, user_id, status, why, step, a, b, used, deadline, created_at, updated_at, diff) VALUES (?, ?, 'live', NULL, 0, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(id, me.id, JSON.stringify(a), JSON.stringify(b), JSON.stringify([a.k, b.k]), now + D.round, now, now, diff));
       if (me) q.push(env.DB.prepare('INSERT INTO hilo_best (user_id, runs, updated_at) VALUES (?1, 1, ?2) ON CONFLICT(user_id) DO UPDATE SET runs = runs + 1, updated_at = ?2').bind(me.id, now));
       // изредка — уборка: законченные и брошенные забеги старше двух дней (рекорды — в hilo_best)
       if (Math.random() < 0.02) q.push(env.DB.prepare('DELETE FROM hilo_runs WHERE updated_at < ?').bind(now - 2 * 864e5));
@@ -480,7 +477,7 @@ export function makeHiloRoutes(h) {
       const now = Date.now();
       const run = await env.DB.prepare('SELECT * FROM hilo_runs WHERE id = ?').bind(id).first();
       if (!run) return fail(404, 'Игра не найдена. Начни новую.');
-      if (run.user_id && (!me || me.id !== run.user_id)) return fail(403, 'Это не твоя игра.');
+      if (!me || me.id !== run.user_id) return fail(403, 'Это не твоя игра.');
       const reread = async () => env.DB.prepare('SELECT * FROM hilo_runs WHERE id = ?').bind(id).first();
       if (run.status !== 'live') return json({ ok: false, over: await overOf(env, run, me, now) });
       const a = parse(run.a, {}), b = parse(run.b, {});
@@ -535,8 +532,9 @@ export function makeHiloRoutes(h) {
       const now = Date.now();
       const run = await env.DB.prepare('SELECT * FROM hilo_runs WHERE id = ?').bind(id).first();
       if (!run) return fail(404, 'Игра не найдена. Начни новую.');
-      if (run.status === 'live') await finish(env, id, body.why === 'time' || now > +run.deadline + GRACE_MS ? 'time' : 'left', now);
       const me = await who(env, request);
+      if (!me || me.id !== run.user_id) return fail(403, 'Это не твоя игра.');
+      if (run.status === 'live') await finish(env, id, body.why === 'time' || now > +run.deadline + GRACE_MS ? 'time' : 'left', now);
       const cur = await env.DB.prepare('SELECT * FROM hilo_runs WHERE id = ?').bind(id).first();
       return json({ ok: false, over: await overOf(env, cur, me, now) });
     },

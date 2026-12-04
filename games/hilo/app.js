@@ -31,8 +31,6 @@
     if (!r.ok) { const er = new Error(d.error || 'Не получилось, попробуй ещё раз'); er.status = r.status; throw er; }
     return d;
   }
-  // гость: тот же код, что у счётчика «на сайте» (online.js), — по нему сервер закрывает прежнюю незаконченную игру
-  const guestId = () => { try { const g = localStorage.getItem('casualhub.guestId.v1'); return g && /^[a-z0-9]{12,40}$/.test(g) ? g : ''; } catch (e) { return ''; } };
 
   // сложность: 0 «Казуальный» … 4 «Хардкорщик» (без /games/diff.js — «Дефолтный», выбора нет). SEC — секунд на ход, копия
   // HILO_DIFF из game-hilo.js (сверяет tests/game-hilo.test.mjs): срок всё равно считает сервер, это — для подписей
@@ -125,7 +123,6 @@
       <div class="hl-final"><span class="label">Серия</span><b>${+o.streak || 0}</b></div>
       ${tags ? `<div class="hl-tags">${tags}</div>` : ''}
       ${CD ? CD.note(dl) : ''}
-      ${!signed && !i.signed ? '<p class="hl-guest">Войди, чтобы сохранять рекорды и получать опыт</p>' : ''}
       <div class="hl-again"><button type="button" class="btn primary" data-act="start"${o.pending ? ' disabled' : ''}>Ещё раз</button>${CD ? `<button type="button" class="btn ghost" data-act="intro"${o.pending ? ' disabled' : ''}>Сменить сложность</button>` : ''}</div>
     </div>`;
   }
@@ -303,7 +300,7 @@
     S.phase = 'loading'; S.err = ''; S.a = S.b = null;
     renderBoard();
     let d;
-    try { d = await api('POST', '/start', { ...(guestId() && !token() ? { guest: guestId() } : {}), diff: S.diff }); }
+    try { d = await api('POST', '/start', { diff: S.diff }); }
     catch (e) { S.phase = 'intro'; S.err = e.message; renderBoard(); return; }
     // сложность и срок хода — те, что записал сервер (страница со старым ответом — «Дефолтный»)
     const runDiff = Number.isInteger(d.diff) ? d.diff : 1;
