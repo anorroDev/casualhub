@@ -234,3 +234,19 @@ test('новая загадка — с from: входит только в кру
   } finally { POOL.pop(); }
   assert.deepEqual(idx(before), was);
 });
+
+test('подсказки не содержат название: ни целиком, ни отдельным словом (2–4-я подсказки каждой загадки года)', { skip: NO_KEY }, () => {
+  const words = (s) => String(s).split(/[^\p{L}\p{N}]+/u).map(norm).filter(Boolean);
+  const bad = [];
+  DAILY.forEach((r, i) => {
+    const names = [r.a, r.en, ...(r.al || [])].filter(Boolean);
+    hintsOf(r).slice(1, 4).forEach((h, k) => {
+      const nh = norm(h), toks = words(h);
+      for (const n of names) {
+        if (norm(n).length >= 4 && nh.includes(norm(n))) bad.push(`${i}:h${k + 2}:full`);
+        for (const w of words(n)) if (w.length >= 4 && toks.includes(w)) bad.push(`${i}:h${k + 2}:word`);
+      }
+    });
+  });
+  assert.deepEqual(bad, []);
+});
