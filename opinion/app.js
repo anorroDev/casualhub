@@ -2633,16 +2633,18 @@ function renderTierBoard(list) {
     { id: 'A', label: 'A', min: 8.2, range: '8,2–9,1', col: 'color-mix(in srgb, var(--good) 75%, var(--mid))' },
     { id: 'B', label: 'B', min: 7.0, range: '7–8,1', col: 'var(--mid)' },
     { id: 'C', label: 'C', min: 5.0, range: '5–6,9', col: 'color-mix(in srgb, var(--mid) 65%, var(--bad))' },
-    { id: 'D', label: 'D', min: -1, range: 'ниже 5', col: 'var(--bad)' }
+    { id: 'D', label: 'D', min: -1, range: 'ниже 5', col: 'var(--bad)' },
+    { id: 'U', label: '?', min: null, range: 'Не оценено', col: 'var(--ink-3)' }
   ];
   const buckets = new Map(tiers.map(t => [t.id, []]));
   for (const r of [...list].sort(byScore)) {
     const val = r.total != null ? r.total : 0;
-    const t = tiers.find(x => val >= x.min) || tiers[tiers.length - 1];
+    const t = r.total == null ? tiers[tiers.length - 1] : (tiers.find(x => x.min != null && val >= x.min) || tiers[tiers.length - 2]);
     buckets.get(t.id).push(r);
   }
   el.tierBoard.innerHTML = tiers.map(t => {
     const items = buckets.get(t.id);
+    if (t.id === 'U' && !items.length) return '';
     const itemsHTML = items.length
       ? items.map(r => {
           const pUrl = resolvePhotoUrl(r.photo) || artistAvaUrl(r);
@@ -2654,7 +2656,7 @@ function renderTierBoard(list) {
         }).join('')
       : `<span style="font-size:12.5px;color:var(--ink-3);padding-left:4px;">Пусто</span>`;
     return `<div class="tier-row">
-      <div class="tier-head" style="--tier-bg:${t.col}" title="${t.id}: итоговый балл ${t.range}${t.id === 'D' ? ', и оценки без балла' : ''}">${t.label}<small>${t.range}</small></div>
+      <div class="tier-head" style="--tier-bg:${t.col}" title="${t.id === 'U' ? 'Без итогового балла' : t.id + ': итоговый балл ' + t.range}">${t.label}<small>${t.range}</small></div>
       <div class="tier-items">${itemsHTML}</div>
     </div>`;
   }).join('');
