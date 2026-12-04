@@ -531,6 +531,8 @@ test('время на попытку: уход со страницы — игр�
   assert.deepEqual([left.lost, left.over, left.live, left.answer && left.answer.title], [true, true, false, r.a], 'ушёл — проиграно, ответ показан');
   assert.equal((await at(T + 7000, () => call('POST /games/pixel/guess', { user: u, body: { day, guess: r.a, at: 0 } }))).right, null, 'после ухода ответ не принимается');
   assert.deepEqual(given, []);
+  const lostRow = env.DB.raw.prepare("SELECT lost, done_at, n FROM pixel_tries WHERE user_id = 'u1'").get();
+  assert.deepEqual([lostRow.lost, lostRow.done_at != null], [1, true], 'проигрыш записан как сыгранный день: игра кончена, но не угадана');
   const v = { id: 'v1' };
   await begin(call, v, day, T + 20000, 1);
   const re = await at(T + 21000, () => call('GET /games/pixel', { user: v }));

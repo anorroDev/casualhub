@@ -26,7 +26,7 @@ export const WEEK_GAMES = [
   // за угаданный день — 10 минус номер попытки (с 1-й — 9, с 6-й — 4); перенесённое из игры без входа (guest) — не в счёт
   { id: 'pixel', title: 'Угадай по пикселям', table: 'pixel_tries',
     points: 'SELECT user_id, SUM(CASE WHEN solved = 1 AND guest = 0 AND diff <> 0 THEN 10 - n ELSE 0 END) AS pts FROM pixel_tries WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
-    played: 'SELECT 1 AS ok FROM pixel_tries WHERE user_id = ?1 AND day = ?2 AND n > 0' },
+    played: 'SELECT 1 AS ok FROM pixel_tries WHERE user_id = ?1 AND day = ?2 AND (n > 0 OR lost = 1)' },
   // счёт каждого дня (места и пары соседей, до 9)
   { id: 'chrono', title: 'Хронология', table: 'chrono_days',
     points: 'SELECT user_id, MIN(63, SUM(CASE WHEN diff <> 0 THEN score ELSE 0 END)) AS pts FROM chrono_days WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
@@ -64,7 +64,7 @@ export const WEEK_GAMES = [
 // и сложность «Васян Арены» (arena_runs.diff, arena_days.best_diff; rated_waves и rated_win — волны и победы без «Казуального»:
 // у старых строк сложности не было, поэтому при добавлении они копируются из waves и win — третий элемент, SQL после колонки)
 // Сложность остальных игр (functions/_lib/game-diff.js): у строк, записанных до неё, — «Дефолтный» (DEFAULT 1).
-const COLS = { pixel_tries: [['guest', 'INTEGER NOT NULL DEFAULT 0'], ['diff', 'INTEGER NOT NULL DEFAULT 1']], chrono_days: [['diff', 'INTEGER NOT NULL DEFAULT 1']], hilo_best: [['wk', 'TEXT'], ['wk_best', 'INTEGER NOT NULL DEFAULT 0'], ['pwk', 'TEXT'], ['pwk_best', 'INTEGER NOT NULL DEFAULT 0'], ['best_diff', 'INTEGER NOT NULL DEFAULT 1']],
+const COLS = { pixel_tries: [['guest', 'INTEGER NOT NULL DEFAULT 0'], ['diff', 'INTEGER NOT NULL DEFAULT 1'], ['lost', 'INTEGER NOT NULL DEFAULT 0']], chrono_days: [['diff', 'INTEGER NOT NULL DEFAULT 1'], ['lost', 'INTEGER NOT NULL DEFAULT 0']], hilo_best: [['wk', 'TEXT'], ['wk_best', 'INTEGER NOT NULL DEFAULT 0'], ['pwk', 'TEXT'], ['pwk_best', 'INTEGER NOT NULL DEFAULT 0'], ['best_diff', 'INTEGER NOT NULL DEFAULT 1']],
   hilo_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
   logic_days: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
   logic_levels: [['rated', 'INTEGER NOT NULL DEFAULT 1']],

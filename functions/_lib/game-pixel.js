@@ -488,7 +488,7 @@ export function makePixelRoutes(h) {
       if (!me) return json({ ...baseView(day, now, want), ready: true, signed: false, lock: false, tries: [], solved: false, over: false, img: '', answer: null, stats: null, friends: [] });
       const cur = await settle(env, me.id, day, now);
       if (cur && cur.live_until != null && !cur.solved && !cur.lost) {
-        await env.DB.prepare('UPDATE pixel_tries SET lost = 1, live_until = NULL, at = ? WHERE user_id = ? AND day = ? AND solved = 0 AND lost = 0').bind(now, me.id, day).run();
+        await env.DB.prepare('UPDATE pixel_tries SET lost = 1, live_until = NULL, at = ?, done_at = ? WHERE user_id = ? AND day = ? AND solved = 0 AND lost = 0').bind(now, now, me.id, day).run(); // проигрыш — день сыгран («Игроман», рекорды), но не угадан
       }
       return json({ ...(await userView(env, me.id, day, pick, now, {}, want)), signed: true });
     },
@@ -517,7 +517,7 @@ export function makePixelRoutes(h) {
       const { now, day, pick } = await today(env);
       const cur = await settle(env, me.id, day, now);
       if (cur && cur.live_until != null && !cur.solved && !cur.lost) {
-        await env.DB.prepare('UPDATE pixel_tries SET lost = 1, live_until = NULL, at = ? WHERE user_id = ? AND day = ? AND solved = 0 AND lost = 0').bind(now, me.id, day).run();
+        await env.DB.prepare('UPDATE pixel_tries SET lost = 1, live_until = NULL, at = ?, done_at = ? WHERE user_id = ? AND day = ? AND solved = 0 AND lost = 0').bind(now, now, me.id, day).run(); // проигрыш — день сыгран («Игроман», рекорды), но не угадан
       }
       return pick ? json({ ...(await userView(env, me.id, day, pick, now, {}, DIFF_DEF)), signed: true }) : json({ ...baseView(day, now, DIFF_DEF), ready: false, signed: true });
     },

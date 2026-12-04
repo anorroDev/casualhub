@@ -125,6 +125,7 @@ test('weekColumns: старым таблицам добавляет колонк
   await weekColumns(env);
   const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
   assert.ok(cols('pixel_tries').includes('guest'));
+  assert.ok(cols('pixel_tries').includes('lost') && cols('chrono_days').includes('lost'), 'проигранный день: колонка lost добавляется в таблицы, созданные раньше');
   for (const c of ['wk', 'wk_best', 'pwk', 'pwk_best']) assert.ok(cols('hilo_best').includes(c), c);
   for (const c of ['best_diff', 'rated_waves', 'rated_win']) assert.ok(cols('arena_days').includes(c), c);
   assert.deepEqual({ ...db.prepare("SELECT rated_waves, rated_win, best_diff FROM arena_days WHERE user_id = 'u1'").get() }, { rated_waves: 7, rated_win: 1, best_diff: 1 });
