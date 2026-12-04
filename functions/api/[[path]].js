@@ -3608,9 +3608,6 @@ Object.assign(routes, makeChatRoutes({ json, fail, readBody, burst, clientIp, cu
 Object.assign(routes, makeQrLoginRoutes({ json, fail, readBody, burst, bump, tooMany, clientIp, sha256, randHex, newSession, ownUser, deviceLabel, findLogin, totpOf, totpStep, secondFactor, passOk, BAD_CODE }));
 
 const PUBLIC = new Set(['GET /chat', 'GET /chat/ws', 'GET /tiercoop/room', 'GET /king/room', 'GET /king/img', 'GET /plan/info', 'GET /lots/:code/predict', 'GET /lots/:code/veto', 'GET /lots/:code/bingo', 'GET /shop/look', 'GET /auth/options', 'POST /password/forgot', 'POST /password/reset', 'POST /email/verify', 'POST /imdb', 'POST /register', 'POST /login', 'POST /logout', 'POST /qr/new', 'POST /qr/poll', 'POST /login/code', 'POST /ping', 'GET /share/:id/img', 'GET /announce', 'GET /lots/:code', 'GET /lots/:code/hub', 'GET /lots/:code/ws', 'GET /presence/ws', 'GET /tierlist/:uid/:id', 'POST /tierlist-imgs/:uid', 'GET /mail/unsub', 'POST /mail/unsub', 'GET /levels/invite/who', 'POST /tg/hook']);
-for (const k of PIXEL_PUBLIC) PUBLIC.add(k); // «Угадай по пикселям»: гость тоже играет (functions/_lib/game-pixel.js)
-for (const k of CHRONO_PUBLIC) PUBLIC.add(k); // «Хронология»: гость играет без входа, но ничего не записывается
-for (const k of HILO_PUBLIC) PUBLIC.add(k); // «Выше или ниже»: гости играют без входа, вход маршруты проверяют сами
 // код ссылки на отзыв: 12 знаков из 62 — около 71 бита случайности
 const SHARE_RE = /^[A-Za-z0-9]{12}$/;
 function shareId() {
