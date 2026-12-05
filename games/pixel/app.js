@@ -273,11 +273,6 @@
   // ---------- разметка ----------
   function setMsg(text, cls) { msgEl.textContent = text || ''; msgEl.className = 'px-msg' + (cls ? ' ' + cls : ''); }
   const profUrl = (f) => (HANDLE_RE.test(f.handle || '') ? '/profile/' + f.handle : '');
-  // итог для «поделиться»: сложность (кроме «Дефолтного») — после номера, клеток — сколько попыток у сложности
-  function shareLines() {
-    const n = S.tries.length, k = lv(), tag = `Пиксели №${S.n}${k !== DEF && diffName(k) ? ' · ' + diffName(k) : ''}`;
-    return [S.solved ? `${tag}: с ${n}-й попытки` : `${tag}: не угадал`, Array.from({ length: level().max }, (_, i) => (i < n ? '■' : '□')).join('')];
-  }
   function clock() {
     const el = $('pxNext');
     if (!el || !S) return;
@@ -333,11 +328,10 @@
     triesEl.hidden = !shown.length;
     // итог: название — на языке сайта, второй строкой — другое; сложность дня
     if (over && S.answer) {
-      const a = S.answer, lines = shareLines(), other = otherOf(a);
+      const a = S.answer, other = otherOf(a);
       endEl.innerHTML = `<p class="px-verdict ${S.solved ? 'ok' : 'bad'}">${S.solved ? `Угадал с ${n}-й попытки!` : 'Попытки кончились'}</p>
         <div class="px-ans"><span class="label">Ответ</span><p class="px-title" translate="no">${esc(titleOf(a))}</p>${other ? `<p class="px-en" translate="no">${esc(other)}</p>` : ''}<p class="px-meta">${esc(a.year)} · ${esc(TYPE[a.type] || '')}</p></div>
         ${diffName(k) ? `<p class="px-lvl"><span>Сложность</span> <b>${esc(diffName(k))}</b>${k === 0 ? ' · <span>тренировка, не в рекордах</span>' : ''}</p>` : ''}
-        <div class="px-share"><div class="px-share-t">${lines.map((l) => `<div>${esc(l)}</div>`).join('')}</div><button type="button" class="btn ghost small" data-px-copy>Скопировать результат</button><span class="px-copied" id="pxCopied" role="status"></span></div>
         <p class="px-next" id="pxNext"></p>`;
       endEl.hidden = false;
       clock();
@@ -479,18 +473,6 @@
   skipBtn.addEventListener('click', music);
   // «Во весь экран» (/games/full.js): кнопка — в строке над картинкой, разворачивается весь блок игры (#view: картинка и ответ)
   if (window.CasualFull) window.CasualFull.mount({ stage: $('view'), into: document.querySelector('.px-head'), cls: 'btn ghost small px-fs' });
-  endEl.addEventListener('click', async (e) => {
-    if (!e.target.closest('[data-px-copy]')) return;
-    const text = [...shareLines(), location.origin + '/games/pixel/'].join('\n');
-    const note = $('pxCopied'), say = (t, bad) => { if (note) { note.textContent = t; note.classList.toggle('bad', !!bad); } };
-    try { await navigator.clipboard.writeText(text); say('Результат скопирован.'); }
-    catch (err) {
-      // браузер не дал доступ к буферу: выделяем итог, чтобы скопировать его самому
-      try { const box = endEl.querySelector('.px-share-t'); if (box) getSelection().selectAllChildren(box); } catch (x) {}
-      say('Не получилось скопировать — итог выделен, скопируй его сам.', true);
-    }
-  });
-
   // ---------- подсказки при вводе: все названия, по любому написанию ----------
   // по-английски и по-украински — английское название (как в «Хронологии»), по-русски — русское и под ним английское
   const labelOf = (it) => (lang() !== 'ru' ? [it.en || it.a, ''] : [it.a, it.en]);

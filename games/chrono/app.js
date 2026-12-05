@@ -1,7 +1,7 @@
 // Казуал Хаб: «Хронология» — игра дня (страница games/chrono/, сервер — functions/_lib/game-chrono.js, /api/games/chrono…).
 // Карточки (от 4 до 8 по сложности) — расставить по году выхода: перетаскиванием (мышью — за любое место карточки, пальцем — за ручку слева)
 // или стрелками ↑/↓ (кнопки на карточке; на ручке — клавиши со стрелками). «Проверить» — одна попытка в день: у карточек
-// появляются годы и отметки «на своём месте», справа — счёт из 9, верный порядок и строка «поделиться» из ■ и □.
+// появляются годы и отметки «на своём месте», справа — счёт из 9 и верный порядок. Поделиться результатом нельзя: правильные ответы видны только после своей игры.
 // Игра только со входом: «Начать» — с него идёт время на весь набор (30/30/25/20/15 с по сложности, отсчёт ведёт сервер), карточки
 // приходят только после него. Ушёл со страницы, свернул вкладку, потерял фокус (на компьютере) или снял экран — набор проигран.
 // Итог и опыт записывает сервер.
@@ -47,7 +47,7 @@
 
   // ---------- состояние ----------
   let S = null, order = [], covers = {}, coversKey = '', loadErr = '';
-  let busy = false, loading = false, msg = '', msgCls = '', copyMsg = '', fresh = false, skew = 0, tok = token(), timer = 0, first = true, loadN = 0;
+  let busy = false, loading = false, msg = '', msgCls = '', fresh = false, skew = 0, tok = token(), timer = 0, first = true, loadN = 0;
   let cur = CD ? CD.get('chrono') : DEF; // сложность, выбранная до ответа (помнится для игры в этом браузере)
   const orders = new Map(); // «день:сложность» → порядок карточек, который игрок уже расставил (вернулся на сложность — он на месте)
   const byId = (id) => S.items.find((x) => x.id === id);
@@ -61,7 +61,7 @@
     try {
       const st = await api('GET', '/games/chrono?d=' + cur);
       if (my !== loadN) return;
-      if (S && S.day !== st.day) { copyMsg = ''; if (!keep) msg = ''; }
+      if (S && S.day !== st.day) { if (!keep) msg = ''; }
       S = st;
       skew = (+S.now || Date.now()) - Date.now();
       loadErr = '';
@@ -171,22 +171,14 @@
         <li>${esc(`Очко за каждую карточку на своём месте и за каждую пару соседей в верном порядке — всего ${S.max}.`)}</li>
       </ol>${guestNote()}${history()}`;
   }
-  // итог для «поделиться»: сложность (кроме «Дефолтного») — после номера
-  function shareLines() {
-    const r = S.result, k = S.diff, tag = k !== DEF && diffName(k) ? ' · ' + diffName(k) : '';
-    return [S.n >= 1 ? `Хронология №${S.n}${tag} — ${r.score}/${r.max}` : `Хронология${tag} — ${r.score}/${r.max}`, r.ok.map((x) => (x ? '■' : '□')).join(''), location.origin + '/games/chrono/'];
-  }
   function result() {
     const r = S.result, k = S.diff;
     const right = r.right.map((id, j) => { const x = byId(id); return `<li><b>${esc(r.years[id])}</b><span translate="no">${esc(name(x))}</span><i class="${r.ok[j] ? 'ok' : 'no'}" role="img" aria-label="${esc(T(r.ok[j] ? 'На своём месте' : 'Не на своём месте'))}">${r.ok[j] ? ICON.ok : ''}</i></li>`; }).join('');
-    const lines = shareLines();
     return `<div class="cr-score${r.perfect ? ' best' : ''}"><b class="cr-big" aria-hidden="true">${r.score}<small>/${r.max}</small></b>
         <div class="cr-score-t"><h2 id="crScore" tabindex="-1">${esc(`Счёт: ${r.score} из ${r.max}`)}</h2><p>${esc(`На своём месте: ${r.pos} из ${r.order.length}`)}</p><p>${esc(`Соседи по порядку: ${r.pairs} из ${r.order.length - 1}`)}</p></div></div>
       ${diffName(k) ? `<p class="cr-lvl"><span>Сложность</span> <b>${esc(diffName(k))}</b>${k === 0 ? ' · <span>тренировка, не в рекордах</span>' : ''}</p>` : ''}
       ${r.perfect ? '<p class="cr-win">Без единой ошибки!</p>' : ''}
       <div><h3 class="label">Как на самом деле</h3><ol class="cr-right">${right}</ol></div>
-      <div class="cr-share"><pre>${lines.map((l, k) => `<span${k === 1 ? ' class="cr-marks"' : ''}>${esc(l)}</span>`).join('\n')}</pre>
-        <div class="cr-share-row"><button type="button" class="btn ghost small" data-share>Скопировать результат</button><span class="cr-msg ok" role="status">${esc(copyMsg)}</span></div></div>
       <p class="cr-next"><span>Следующая — через</span> <b id="crNext">${esc(left())}</b></p>
       ${guestNote()}${history()}`;
   }
@@ -500,17 +492,6 @@
     try { stop = U.confetti(cv, { x: r.left + r.width / 2, y: Math.min(innerHeight - 40, Math.max(40, r.top + 120)), colors: [v('--accent'), v('--good'), v('--mid'), v('--bad'), '#F2C230'].filter(Boolean), count: 160 }); } catch (e) {}
     setTimeout(() => { try { if (stop) stop(); } catch (e) {} cv.remove(); if (fxCv === cv) fxCv = null; }, 6000);
   }
-  async function share() {
-    const text = shareLines().join('\n');
-    try { await navigator.clipboard.writeText(text); copyMsg = 'Скопировано'; }
-    catch (e) {
-      copyMsg = '';
-      const pre = view.querySelector('.cr-share pre');
-      if (pre && getSelection) { const rg = document.createRange(); rg.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(rg); }
-    }
-    const m = view.querySelector('.cr-share .cr-msg');
-    if (m) m.textContent = copyMsg;
-  }
 
   view.addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -520,7 +501,6 @@
     else if (b.matches('.cr-dn')) move(id, 1, '.cr-dn');
     else if (b.id === 'crGo') check();
     else if (b.id === 'crStart') start();
-    else if (b.matches('[data-share]')) share();
     else if (b.matches('[data-retry]')) { loadErr = ''; paint(); load(); }
     else if (b.dataset.diff != null) pickDiff(+b.dataset.diff);
   });
