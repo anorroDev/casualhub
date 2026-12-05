@@ -1947,8 +1947,6 @@ window.CasualLangPack = {
 "Угадано":"Solved",
 "Не угадано":"Not solved",
 "Угадал с {}-й попытки":"Got it on try {}",
-"Скопировать результат":"Copy result",
-"Не получилось скопировать — итог выделен, скопируй его сам":"Couldn’t copy — the result is selected, copy it yourself",
 "Твои рекорды":"Your records",
 "Сыграно":"Played",
 "Лучшая серия":"Best streak",
