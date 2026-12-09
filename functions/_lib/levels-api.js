@@ -15,6 +15,7 @@ import { settleWeekTop, weekTop, TOP_MIN, TOP_BASE, TOP_PER, TOP_BONUS_MAX } fro
 import { settleGamesWeek } from './games-week.js';
 import { spanMs } from './presence.js';
 import { ADVENT, adventDay, adventPending, adventState, adventClaim } from './advent.js';
+import { weeklyDigest } from './weekly.js';
 // еда Васяна, которая открывается уровнем: показывается в «Прогрессе» рядом с наградами оформления
 const FOOD_GIFTS = FOODS.filter((f) => f.unlock).map((f) => ({ level: f.unlock, title: f.title }));
 import { planSeasonReminder, cancelSeasonReminder, seasonReminderOf, mailOn } from './mailout.js';
@@ -38,7 +39,7 @@ export const KIND_LABEL = {
   tygydyk_play: '«Тыгыдык»', tygydyk_high: '«Тыгыдык» выше 500 м',
   logic_day: 'Задача дня в «Логике Васяна»', logic_level: 'Уровень «Логики Васяна»',
   night_win: 'Пережил ночь в «Не-Васяне»',
-  cukes_play: '«Огуречная оборона»', cukes_long: 'Три минуты в «Огуречной обороне»',
+  snake_play: '«Змейка с Васяном»', mines_win: 'Поле в «Васян-сапёре»', cukes_play: '«Огуречная оборона»', cukes_long: 'Три минуты в «Огуречной обороне»',
 };
 // таблица «За что сколько опыта» в «Прогрессе»: цифры — прямо из RULES, подписи — в levels-ui.js (XP_TABLE)
 // группы категорий, оценки которых в эту неделю идут без дневного лимита — названиями (для «Прогресса» и объявления)
@@ -202,6 +203,7 @@ export function makeLevelsRoutes(h) {
       return json({
         items: (results || []).map((g) => ({ id: g.id, kind: g.kind, title: g.title, body: g.body || '', xp: +g.xp || 0, at: +g.at, until: g.until ? +g.until : null, read: !!g.read, claimed: !!g.claimed })),
         advent: await adventState(env, me.id, now), // новогодний календарь — только в декабре
+        weekly: await weeklyDigest(env, me.id, now).catch((e) => { console.error('weekly', e && e.message); return null; }), // «Итоги недели»
       });
     },
     // новогодний календарь: забрать подарок дня (рофланы; на 20-м дне — ещё и рамка «Новый год»)

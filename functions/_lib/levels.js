@@ -157,6 +157,10 @@ export const RULES = {
   // и продержался LONG_MS (три минуты)
   cukes_play: { xp: 10, day: 1, kyiv: 1 },
   cukes_long: { xp: 15, day: 1, kyiv: 1 },
+  // «Змейка с Васяном» и «Васян-сапёр» (games/snake/, games/mines/, functions/_lib/game-simple.js), ref — день по Киеву:
+  // игра от PLAY_MIN съеденных кусочков и выигранное поле
+  snake_play: { xp: 10, day: 1, kyiv: 1 },
+  mines_win: { xp: 15, day: 1, kyiv: 1 },
   visit: { xp: 5, day: 1 }, // зашёл на сайт сегодня
   invite: { xp: 100 }, // друг пришёл по ссылке и дошёл до 3-го уровня (обоим; у новичка ref 'joined')
   mentor: { xp: 150 }, // друг, пришедший по твоей ссылке, дошёл до 10-го уровня (пригласившему)

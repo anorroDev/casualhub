@@ -583,6 +583,14 @@
         render();
       } else plansAdd([r]);
     });
+    // «Что посмотреть сегодня»: случайная подсказка из «В планах» с учётом выбранных категории, жанра и срока
+    $('#plansToday').addEventListener('click', () => {
+      const rows = plansRows(readPlans());
+      if (!rows.length) return msg('Под эти фильтры ничего не подходит.', 'err');
+      const r = rows[Math.floor(Math.random() * rows.length)];
+      msg(`Сегодня: ${r.name}`, 'ok');
+      planCard(r.id);
+    });
     $('#plansAll').addEventListener('click', () => plansAdd(plansRows(readPlans()).filter((r) => !alive().some((i) => nameKey(i.name) === nameKey(r.name)))));
     // оценки поменялись во вкладке с Мнением — список обновится сам
     window.addEventListener('storage', (e) => {

@@ -396,6 +396,12 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-st-img { display: block; justify-self: center; width: min(100%, calc(min(calc(56 * var(--dvh, 1vh)), 460px) * .8)); height: auto; aspect-ratio: 4 / 5; border-radius: 14px; border: 1px solid var(--line, #2b2e38); background: #11131A; }
 @media (prefers-reduced-motion: reduce) { .lv-st:not(.off) { animation: none; } .lv-st-bar i { transition: none; } }
 /* новогодний календарь в «Почте»: 7 колонок с понедельника, клетка — день и подарок */
+.lv-wk { display: grid; gap: 10px; }
+.lv-wk ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lv-wk li { display: grid; gap: 2px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line, #2b2e38); border-radius: 10px; }
+.lv-wk li b, .lv-wk li small { overflow-wrap: anywhere; }
+.lv-wk li small { color: var(--ink-3, #8a8f9e); font-size: 12px; }
+.lv-wk .lv-wk-h { font-size: 13px; font-weight: 700; margin: 2px 0 0; }
 .lv-adv-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .lv-adv-cal .wd { font-style: normal; font-size: 11px; color: var(--ink-3, #8a8f9e); text-align: center; }
 .lv-adv-cal span { display: grid; place-items: center; padding: 5px 0 4px; border-radius: 9px; border: 1px solid var(--line, #2b2e38); font-variant-numeric: tabular-nums; min-width: 0; }
@@ -1150,7 +1156,7 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
     ['Друзья', [['friend', 'Новый друг'], ['react', 'Реакция на оценку или тир-лист друга'], ['comment', 'Комментарий или запись на стене'], ['got_react', 'Твою оценку отметили реакцией'], ['got_comment', 'Тебе написали комментарий']]],
     ['Тир-листы', [['tier', 'Новый тир-лист от 8 элементов'], ['tier_share', 'Поделился тир-листом'], ['tier_coop', '«Тир-лист вместе»: разложил хотя бы половину'], ['tier_coop_host', 'Провёл «Тир-лист вместе», где голосовали трое']]],
     ['Лоты и игры', [['lots_host', 'Провёл сбор лотов до победителя (от 3 участников)'], ['lot_add', 'Лот в чужой сбор'], ['lot_win', 'Твой лот победил в чужом сборе (от 3 участников)'], ['predict_win', 'Угадал победителя сбора'], ['bingo_win', 'Линия в бинго одним из первых трёх'], ['king_host', 'Довёл «Царя Горы» до конца'], ['king_vote', 'Голос в бою чужого турнира'], ['riddle', 'Отгадал загадку дня'], ['guess', 'Сыграл в «Угадай оценку друга»']]],
-    ['Игры Казуала', [['catch_play', 'Сыграл в «Васян ловит еду»'], ['catch_record', 'Новый рекорд в «Васян ловит еду»'], ['pixel', 'Угадал картинку дня в «Угадай по пикселям»'], ['pixel_fast', '«Угадай по пикселям» с 1-й или 2-й попытки'], ['chrono', 'Расставил «Хронологию» дня'], ['chrono_perfect', '«Хронология» без единой ошибки'], ['hilo', 'Верный ответ в «Выше или ниже»'], ['hilo_streak', 'Серия от 10 в «Выше или ниже»'], ['games_all', 'Сыграл за день во все Игры Казуала'], ['games_king', 'Первое место в «Неделе игр»'], ['arena_play', 'Прошёл волну в «Васян Арене»'], ['arena_win', 'Победил в «Васян Арене»'], ['tygydyk_play', 'Прыгнул выше 30 м в «Тыгыдыке»'], ['tygydyk_high', 'Прыгнул выше 500 м в «Тыгыдыке»'], ['logic_day', 'Решил задачу дня в «Логике Васяна»'], ['logic_level', 'Новый уровень «Логики Васяна»'], ['night_win', 'Пережил ночь в «Не-Васяне»'], ['cukes_play', 'Сыграл в «Огуречную оборону»'], ['cukes_long', 'Продержался три минуты в «Огуречной обороне»']]],
+    ['Игры Казуала', [['catch_play', 'Сыграл в «Васян ловит еду»'], ['catch_record', 'Новый рекорд в «Васян ловит еду»'], ['pixel', 'Угадал картинку дня в «Угадай по пикселям»'], ['pixel_fast', '«Угадай по пикселям» с 1-й или 2-й попытки'], ['chrono', 'Расставил «Хронологию» дня'], ['chrono_perfect', '«Хронология» без единой ошибки'], ['hilo', 'Верный ответ в «Выше или ниже»'], ['hilo_streak', 'Серия от 10 в «Выше или ниже»'], ['games_all', 'Сыграл за день во все Игры Казуала'], ['games_king', 'Первое место в «Неделе игр»'], ['arena_play', 'Прошёл волну в «Васян Арене»'], ['arena_win', 'Победил в «Васян Арене»'], ['tygydyk_play', 'Прыгнул выше 30 м в «Тыгыдыке»'], ['tygydyk_high', 'Прыгнул выше 500 м в «Тыгыдыке»'], ['logic_day', 'Решил задачу дня в «Логике Васяна»'], ['logic_level', 'Новый уровень «Логики Васяна»'], ['night_win', 'Пережил ночь в «Не-Васяне»'], ['cukes_play', 'Сыграл в «Огуречную оборону»'], ['cukes_long', 'Продержался три минуты в «Огуречной обороне»'], ['snake_play', 'Сыграл в «Змейку с Васяном»'], ['mines_win', 'Расчистил поле в «Васян-сапёре»']]],
     ['Каждый день', [['visit', 'Зашёл на сайт'], ['quest', 'Задание дня', '3 в день'], ['quest_all', 'Все три задания дня', 'раз в день'], ['quest_week', 'Задание недели', 'раз в неделю'], ['@streak', 'Серия дней подряд: 7, 30, 100', 'за каждую отметку'], ['@first', 'Первые шаги', 'каждый один раз']]],
     ['Достижения', [['@achT', 'Ступень достижения: бронза, серебро, золото', 'один раз за каждую'], ['@achOne', 'Достижение с одной ступенью и особые', 'один раз']]],
     ['Приглашения', [['invite', 'Друг по твоей ссылке дошёл до 3-го уровня — вам обоим', 'за каждого друга'], ['mentor', 'Друг по твоей ссылке дошёл до 10-го уровня', 'за каждого друга']]],
@@ -1261,7 +1267,7 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
         ${g.body ? `<p${g.kind === 'tree' ? ' translate="no"' : ''}>${esc(g.body)}</p>` : ''}
         ${g.kind === 'vasyan' ? `<div class="act"><span class="lv-vy" aria-hidden="true"></span>${g.claimed ? '<span class="lv-muted">Васян уже у тебя — гуляет внизу экрана</span>' : `<button type="button" class="lv-btn" data-claim="${esc(g.id)}">Забрать котика</button>`}</div>` : ''}
         ${g.xp ? `<div class="act"><span class="gift">+${g.xp} ${g.kind === 'roflans' || g.kind === 'tree' ? plural(g.xp, 'рофлан', 'рофлана', 'рофланов') : 'опыта'}</span>${g.claimed ? '<span class="lv-muted">Забрано</span>' : `<button type="button" class="lv-btn" data-claim="${esc(g.id)}">Забрать</button>`}${g.until && !g.claimed ? `<span class="lv-muted">до ${when(g.until)}</span>` : ''}</div>` : ''}</div>`).join('');
-      return `${d.advent ? adventBox(d.advent) : ''}<p class="lv-muted">Сюда приходят подарки от администрации и письма о новых уровнях.</p><div class="lv-mail">${rows || '<p class="lv-muted">Писем пока нет.</p>'}</div><p class="lv-err" id="lvMailMsg" role="status"></p>`;
+      return `${weeklyBox(d.weekly)}${d.advent ? adventBox(d.advent) : ''}<p class="lv-muted">Сюда приходят подарки от администрации и письма о новых уровнях.</p><div class="lv-mail">${rows || '<p class="lv-muted">Писем пока нет.</p>'}</div><p class="lv-err" id="lvMailMsg" role="status"></p>`;
     },
     async ach() {
       const d = await api('/levels/achievements');
@@ -1611,6 +1617,15 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
     },
   };
 
+  // «Итоги недели» (functions/_lib/weekly.js): за 7 дней — кто из друзей что оценил, самая спорная оценка, лидер по опыту
+  function weeklyBox(w) {
+    if (!w || w.nofriends || (!w.friends.length && !w.hot && !w.leader)) return '';
+    const nm = (x) => (x.me ? 'Ты' : `<span translate="no">${esc(x.username || '—')}</span>`);
+    const rows = w.friends.map((f) => `<li><b translate="no">${esc(f.username || '—')}</b> <span>${f.n} ${plural(f.n, "оценка", "оценки", "оценок")}</span><small translate="no">${f.items.map((i) => `${esc(i.name)} — ${i.total}`).join(' · ')}</small></li>`).join('');
+    const hot = w.hot ? `<p class="lv-wk-h">Самая спорная оценка</p><ul><li><b translate="no">${esc(w.hot.name)}</b><small>${w.hot.scores.map((s) => `${nm(s)}: ${s.total}`).join(' · ')}</small></li></ul>` : '';
+    const lead = w.leader ? `<p class="lv-wk-h">Лидер недели</p><ul><li>${nm(w.leader)} <span>— ${nf(w.leader.xp)} опыта</span></li></ul>` : '';
+    return `<div class="lv-box lv-wk"><h3>Итоги недели</h3>${rows ? `<p class="lv-wk-h">Что оценили друзья за неделю</p><ul>${rows}</ul>` : '<p class="lv-muted">За неделю друзья ничего не оценили.</p>'}${hot}${lead}</div>`;
+  }
   // новогодний календарь вверху «Почты» (декабрь, дни по Киеву; сервер — functions/_lib/advent.js): сетка по неделям
   // с понедельника (1 декабря 2026 — вторник), у дня — подарок, забранное — галочкой, пропущенное — зачёркнуто
   function adventBox(a) {

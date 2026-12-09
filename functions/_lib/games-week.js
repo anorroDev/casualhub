@@ -57,6 +57,14 @@ export const WEEK_GAMES = [
   { id: 'cukes', title: 'Огуречная оборона', table: 'cukes_days',
     points: 'SELECT user_id, MIN(40, MAX(rated_best) / 10) AS pts FROM cukes_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM cukes_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
+  // «Змейка с Васяном»: лучший счёт недели — очко за 2 съеденных, не больше 40
+  { id: 'snake', title: 'Змейка с Васяном', table: 'snake_days',
+    points: 'SELECT user_id, MIN(40, MAX(rated_best) / 2) AS pts FROM snake_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM snake_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
+  // «Васян-сапёр»: лучший счёт недели (победа) — очко за 7, не больше 40
+  { id: 'mines', title: 'Васян-сапёр', table: 'mines_days',
+    points: 'SELECT user_id, MIN(40, MAX(rated_best) / 7) AS pts FROM mines_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM mines_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
 ];
 
 // колонки «Недели игр» в таблицах, созданных раньше: перенесённые попытки «Пикселей» (pixel_tries.guest) и лучшая серия
