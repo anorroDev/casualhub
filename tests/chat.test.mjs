@@ -39,11 +39,13 @@ function setup(extra = {}) {
   env.DB.raw.prepare('INSERT INTO lot_rooms (id, owner_id) VALUES (?, ?)').run(ROOM, 'host');
   const users = Object.fromEntries(['host', 'viewer', 'admin', 'bad'].map((id) => [id, { id, username: 'Ник ' + id, handle: 'h_' + id, banned: id === 'bad' ? 1 : 0 }]));
   const pokes = [], logs = [];
-  const hits = new Map(), lim = { strict: false };
+  const hits = new Map(), lim = { strict: false }, pin = { on: true };
   const r = makeChatRoutes({
     json: (body, status = 200) => ({ status, body }), fail: (status, error) => ({ status, body: { error } }),
     readBody: async (req) => req.body || {}, clientIp: () => 'ip', currentUser: async (e, req) => req.me || null,
-    adminCandidate: (me) => !!me && me.id === 'admin', isAdmin: async (e, me) => me.id === 'admin',
+    // админ — только со входом в админку (PIN): pin.on — вход открыт
+    adminCandidate: (me) => !!me && me.id === 'admin',
+    adminActive: async (e, req, me) => me.id === 'admin' && pin.on, adminActiveCached: async (e, req, me) => me.id === 'admin' && pin.on,
     adminLog: async (e, req, me, what) => { logs.push(what); },
     // как burst в functions/api: окно с начала первого запроса
     burst: (key, max) => { if (!lim.strict) return 0; const n = (hits.get(key) || 0) + 1; hits.set(key, n); return n > max ? 1 : 0; },
@@ -53,7 +55,7 @@ function setup(extra = {}) {
   const get = (q, me) => r['GET /chat']({ env, request: { url: 'https://x/api/chat?' + q, headers: new Headers(), me } });
   const post = (body, me) => r['POST /chat']({ env, request: { body }, me });
   const del = (body, me) => r['POST /chat/delete']({ env, request: { body }, me });
-  return { env, r, users, pokes, logs, hits, lim, get, post, del };
+  return { env, r, users, pokes, logs, hits, lim, pin, get, post, del };
 }
 
 test('текст: обрезка пробелов, без управляющих символов, до 300 знаков', () => {
@@ -158,6 +160,19 @@ test('удалить: автор, хозяин и админ; остальные
   const m4 = (await t.post({ s: 'lots', r: ROOM, text: 'четыре' }, t.users.viewer)).body.m;
   assert.ok(m4.id > poll.body.last);
   assert.equal((await t.del({ s: 'lots', r: ROOM, id: m1.id }, t.users.viewer)).body.gone, true, 'второй раз — уже удалено');
+});
+
+test('аккаунт админа без входа в админку (PIN) — обычный зритель: чужое не удаляет, значка «удалять» нет', async () => {
+  const t = setup();
+  const m = (await t.post({ s: 'lots', r: ROOM, text: 'сообщение' }, t.users.viewer)).body.m;
+  t.pin.on = false;
+  assert.equal((await t.get(`s=lots&r=${ROOM}`, t.users.admin)).body.mod, false);
+  assert.equal((await t.del({ s: 'lots', r: ROOM, id: m.id }, t.users.admin)).status, 403);
+  assert.equal(t.logs.length, 0);
+  t.pin.on = true;
+  assert.equal((await t.get(`s=lots&r=${ROOM}`, t.users.admin)).body.mod, true);
+  assert.equal((await t.del({ s: 'lots', r: ROOM, id: m.id }, t.users.admin)).status, 200, 'со входом — можно');
+  assert.equal(t.logs.length, 1);
 });
 
 test('заблокированного не видно; лимит частоты; пустое и длинное — 400', async () => {

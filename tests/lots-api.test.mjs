@@ -178,3 +178,31 @@ test('«Вечер» до первой прокрутки снимается в�
   assert.ok(g.d.room.ver > v0);
   assert.deepEqual(g.d.lots.filter((l) => l.veto), []);
 });
+
+test('аккаунт админа без входа в админку (PIN): чужое сообщение в чате сбора не удаляет, кто за кого до прокрутки не видит', async () => {
+  const code = await room();
+  await add(code, 'a', ['One']);
+  await add(code, 'b', ['Two']);
+  assert.equal((await call('POST', `lots/${code}/predict`, { lot: idOf(code, 'One') }, 'b')).status, 200);
+  const msg = await call('POST', 'chat', { s: 'lots', r: code, text: 'привет' }, 'b');
+  assert.equal(msg.status, 200);
+  // d и e — имена из ADMIN_HANDLES со строкой в admins; вход в админку (PIN) открыт только у e
+  const now = Date.now(), handles = ['YW5vcnJv', 'eXVrb21hZ29k'].map(atob);
+  ['d', 'e'].forEach((who, i) => {
+    db.prepare('INSERT OR IGNORE INTO users (id, username, uname, pass_hash, salt, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(uid(who), 'User ' + who, handles[i], 'x', 'x', now);
+    db.prepare('INSERT OR IGNORE INTO sessions (token_hash, user_id, expires_at, created_at, seen_at) VALUES (?, ?, ?, ?, ?)').run(sha(tok(who)), uid(who), now + 864e5, now, now);
+    db.prepare('INSERT OR IGNORE INTO admins (user_id, handle, at) VALUES (?, ?, ?)').run(uid(who), handles[i], now);
+  });
+  db.prepare('INSERT OR REPLACE INTO admin_sessions (token_hash, user_id, until) VALUES (?, ?, ?)').run(sha(tok('e')), uid('e'), now + 3600e3);
+  const pd = await call('GET', `lots/${code}/predict`, null, 'd');
+  assert.equal(pd.status, 200);
+  assert.equal(pd.d.open, true);
+  assert.equal(pd.d.who, null, 'без входа в админку — только проценты');
+  assert.equal(pd.d.adm, false);
+  assert.equal((await call('GET', `chat?s=lots&r=${code}`, null, 'd')).d.mod, false);
+  assert.equal((await call('POST', 'chat/delete', { s: 'lots', r: code, id: msg.d.m.id }, 'd')).status, 403);
+  const pe = await call('GET', `lots/${code}/predict`, null, 'e');
+  assert.deepEqual(pe.d.who, { [idOf(code, 'One')]: ['User b'] }, 'со входом — видит');
+  assert.equal((await call('GET', `chat?s=lots&r=${code}`, null, 'e')).d.mod, true);
+  assert.equal((await call('POST', 'chat/delete', { s: 'lots', r: code, id: msg.d.m.id }, 'e')).status, 200);
+});

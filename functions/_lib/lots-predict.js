@@ -1,6 +1,6 @@
 // Казуал Хаб: «Прогнозы» — зрители угадывают победителя сбора лотов (страница /lots/<код>, блок lots/predict.js).
 // Один прогноз на человека и сбор, менять можно до первой прокрутки; потом прогнозы закрыты и видно, кто за кого.
-// Админ сайта видит, кто за кого, всё время — и пока прогнозы открыты (остальным в это время — только проценты).
+// Админ сайта со входом в админку (PIN) видит, кто за кого, всё время — и пока прогнозы открыты (остальным в это время — только проценты).
 // Опыт за угаданный прогноз (правило predict_win) каждый получает сам, когда смотрит итог (GET), — так в одном запросе
 // нет начислений сотням зрителей. Ведущему за свой сбор и в сборе меньше чем от трёх участников опыт не даётся.
 // Только виртуальный опыт: никаких ставок, денег и рофланов за прогноз.
@@ -73,9 +73,10 @@ export function makePredictRoutes(h) {
         try { await h.lvGive(env, request, me, me.id, [{ kind: 'predict_win', ref: `${code}:${+(live.winner && live.winner.at) || 0}`, peer: r.owner_id }]); } catch (e) { console.error('predict xp', e && e.message); }
       }
     }
-    // кто за кого: всем — когда прогнозы закрыты; админу — и пока открыты (проверка только тогда, когда она что-то меняет)
+    // кто за кого: всем — когда прогнозы закрыты; админу со входом в админку (PIN) — и пока открыты
+    // (проверка только тогда, когда она что-то меняет; ответ помнится 30 секунд — страница опрашивает часто)
     let adm = false;
-    if (open && me && h.isAdmin) { try { adm = await h.isAdmin(env, me); } catch (e) { adm = false; } }
+    if (open && me && h.adminActiveCached) { try { adm = !!(await h.adminActiveCached(env, request, me)); } catch (e) { adm = false; } }
     let names = null;
     if (namesVisible(open, adm)) { names = {}; for (const x of who.results || []) (names[x.lot_id] = names[x.lot_id] || []).push(x.name); }
     return { open, mine: my, win, got, total, counts: c, who: names, adm, top: await seasonTop(env, now), signed: !!me };

@@ -3579,7 +3579,7 @@ Object.assign(routes, makeMailoutRoutes({
 }));
 
 // прогнозы на победителя сбора (/api/lots/:code/predict) — functions/_lib/lots-predict.js
-Object.assign(routes, makePredictRoutes({ json, fail, readBody, burst, currentUser, lvGive, isAdmin }));
+Object.assign(routes, makePredictRoutes({ json, fail, readBody, burst, currentUser, lvGive, adminActiveCached }));
 // загадка дня (/api/riddle…) — functions/_lib/riddle.js
 Object.assign(routes, makeRiddleRoutes({ json, fail, readBody, burst, lvGive }));
 Object.assign(routes, makeCatchRoutes({ json, fail, readBody, burst, lvGive })); // «Васян ловит еду» (/api/games/catch…) — functions/_lib/game-catch.js, страница /games/catch/
@@ -3625,7 +3625,7 @@ Object.assign(routes, makePlanInfoRoutes({ json, fail, burst, clientIp }));
 // «Тир-лист вместе» (/api/tiercoop…) — functions/_lib/tiercoop.js, страница tierlist/coop.js
 Object.assign(routes, makeTierCoopRoutes({ json, fail, readBody, burst, currentUser, lvGive }));
 // чат в комнатах — сбор лотов и «Царь Горы» (/api/chat…) — functions/_lib/chat.js, виджет /chat.js
-Object.assign(routes, makeChatRoutes({ json, fail, readBody, burst, clientIp, currentUser, isAdmin, adminCandidate, adminLog }));
+Object.assign(routes, makeChatRoutes({ json, fail, readBody, burst, clientIp, currentUser, adminCandidate, adminActive, adminActiveCached, adminLog }));
 // вход без пароля: по QR-коду и по коду из приложения (/api/qr/new, /api/qr/poll и /api/login/code — без входа,
 // в PUBLIC) — functions/_lib/qr-login.js
 Object.assign(routes, makeQrLoginRoutes({ json, fail, readBody, burst, bump, tooMany, clientIp, sha256, randHex, newSession, ownUser, deviceLabel, findLogin, totpOf, totpStep, secondFactor, passOk, BAD_CODE }));

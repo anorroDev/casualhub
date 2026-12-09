@@ -126,9 +126,12 @@ export function makeChatRoutes(h) {
   const { json, fail, readBody } = h;
   const slow = (key, max, win) => (h.burst ? h.burst(key, max, win) : 0);
   const ipOf = (request) => (h.clientIp ? h.clientIp(request) : '');
-  const isAdmin = async (env, me) => {
-    if (!me || !h.adminCandidate || !h.adminCandidate(me, env) || !h.isAdmin) return false;
-    try { return !!(await h.isAdmin(env, me)); } catch (e) { return false; }
+  // админ — только со входом в админку (PIN), как и в других действиях админа: без него это обычный зритель.
+  // strict — для удаления (проверка в базе); значку «можно удалять» хватает ответа, который помнится 30 секунд
+  const isAdmin = async (env, request, me, strict) => {
+    const check = strict ? h.adminActive : h.adminActiveCached || h.adminActive;
+    if (!me || !check || !h.adminCandidate || !h.adminCandidate(me, env)) return false;
+    try { return !!(await check(env, request, me)); } catch (e) { return false; }
   };
   // комната: строка { owner, banned } или null; ошибку «нет таблицы» считаем «нет комнаты»
   async function roomOf(env, scope, code) {
@@ -174,7 +177,7 @@ export function makeChatRoutes(h) {
       let me = null;
       try { me = h.currentUser ? await h.currentUser(env, request) : null; } catch (e) {}
       const you = me && !me.banned ? { id: me.id, name: me.username || '', handle: me.handle || '' } : null;
-      const mod = !!you && (w.room.owner === me.id || (await isAdmin(env, me)));
+      const mod = !!you && (w.room.owner === me.id || (await isAdmin(env, request, me)));
       return json({ msgs: w.msgs, last: w.last, you, mod, banned: !!(me && me.banned), rt: chatLive(env), max: CHAT.TEXT });
     },
     // { s, r, text, sticker } — новое сообщение; ответ — оно само, остальным его разошлёт комната вживую
@@ -221,7 +224,7 @@ export function makeChatRoutes(h) {
       } catch (e) { if (noTable(e)) return fail(404, NO_ROOM); throw e; }
       if (!room || room.banned) return fail(404, NO_ROOM);
       if (!msg) return json({ ok: true, id, gone: true }); // уже удалили — для страницы итог тот же
-      const how = msg.user_id === me.id ? 'own' : room.owner === me.id ? 'owner' : (await isAdmin(env, me)) ? 'admin' : '';
+      const how = msg.user_id === me.id ? 'own' : room.owner === me.id ? 'owner' : (await isAdmin(env, request, me, true)) ? 'admin' : '';
       if (!how) return fail(403, 'Чужие сообщения удаляют только ведущий и админ.');
       await env.DB.batch([
         env.DB.prepare('DELETE FROM chat_msgs WHERE id = ?').bind(id),
