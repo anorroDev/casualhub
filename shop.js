@@ -453,6 +453,9 @@
   .sh-body { padding: 14px 16px 20px; }
   .sh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .sh-it { padding: 10px; }
+  /* кнопка во всю ширину карточки: на 320 px под текст оставалось 92 px, и «Не продаётся» (у «Лобби» — запас 0,9 px,
+     «Не продається» — не влезало) рвалось на две строки */
+  .sh-it .sh-btn { padding-left: 6px; padding-right: 6px; }
   .sh-msg { padding: 10px 16px max(12px, env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) { .sh-ov, .sh-card, .sh-pop { animation: none; } .sh-it { transition: none; } }
