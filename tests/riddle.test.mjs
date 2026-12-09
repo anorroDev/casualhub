@@ -150,6 +150,43 @@ test('15 секунд: ответ позже не принимается, поп
   assert.ok((await s2.guess(RIGHT, NOW + 15000 + 1000)).ok);
 });
 
+test('полночь по Киеву: попытку, начатую до полуночи, доигрывают во вчерашнем дне — ответ, опыт и серия за ту загадку', { skip: NO_KEY }, async () => {
+  const M = Date.UTC(2026, 11, 9, 22); // 10 декабря, 00:00 по Киеву
+  const D1 = dayKey(M - 1, 'Europe/Kiev'), D2 = dayKey(M, 'Europe/Kiev');
+  assert.deepEqual([D1, D2], ['2026-12-09', '2026-12-10']);
+  const get = (s, ts) => at(ts, () => s.routes['GET /riddle']({ env: s.env, me: s.me }));
+  const rowOf = (s, day) => s.env.DB.raw.prepare('SELECT tries, solved, lost, live_until FROM riddle_tries WHERE user_id = ? AND day = ?').get('u1', day);
+  // верный ответ после полуночи — к той загадке, что была на экране
+  const s = await setup();
+  assert.equal((await s.start(M - 5000)).day, D1);
+  const a = await s.guess(dailyOf(D1, 'u1').r.a, M + 3000);
+  assert.ok(a.ok && a.solved && a.day === D1);
+  assert.deepEqual(s.given, [[{ kind: 'riddle', ref: D1 }]], 'опыт за вчерашнюю загадку');
+  assert.equal(rowOf(s, D2), undefined, 'новый день не тронут');
+  const g = await get(s, M + 4000);
+  assert.ok(g.day === D2 && !g.solved && g.tries.length === 0, 'дальше — загадка нового дня');
+  assert.equal(g.streak, 1, 'вчерашняя отгадка — в серии');
+  // неверный после полуночи — тоже к вчерашней; следующая попытка — уже новый день
+  const s2 = await setup();
+  await s2.start(M - 2000);
+  const w = await s2.guess('мимо', M + 1000);
+  assert.ok(w.day === D1 && !w.ok && w.tries.length === 1 && w.hints.length === 2);
+  const n = await s2.start(M + 2000);
+  assert.ok(n.day === D2 && n.ms > 0);
+  // открыл страницу заново посреди вчерашней попытки — она проиграна, как днём
+  const s3 = await setup();
+  await s3.start(M - 3000);
+  const re = await get(s3, M + 1000);
+  assert.ok(re.day === D1 && re.lost && re.answer);
+  assert.ok((await get(s3, M + 2000)).day === D2);
+  // не ответил — вчерашняя попытка сгорает пустой, ответ — уже к новому дню, где попытки нет
+  const s4 = await setup();
+  await s4.start(M - 1000);
+  assert.equal((await s4.guess(dailyOf(D1, 'u1').r.a, M + 14000 + GRACE_MS + 100)).status, 409);
+  assert.deepEqual([JSON.parse(rowOf(s4, D1).tries), rowOf(s4, D1).live_until], [[''], null]);
+  assert.equal(s4.given.length, 0);
+});
+
 test('ушёл со страницы или снял экран посреди попытки — проиграно, опыта нет, ответ показан', { skip: NO_KEY }, async () => {
   let s = await setup();
   await s.start();

@@ -170,9 +170,16 @@ function viewOf(day, row, uid, extra) {
   return { day, n, max: MAX_TRIES, tries, solved, over, lost, hints: done ? all : all.slice(0, Math.min(all.length, 1 + wrong)), total: all.length, answer: done ? r.a + (r.en && r.en !== r.a ? ` (${r.en})` : '') : null, tryMs: TRY_MS, ...extra };
 }
 const liveLeft = (row, now) => (row && row.live_until && !row.solved && !row.lost ? Math.max(0, row.live_until - now) : 0);
-async function stateOf(env, me, now) {
+// день загадки для запроса. Попытка, начатая до полуночи по Киеву, доигрывается во вчерашнем дне: ответ после полуночи идёт
+// к загадке, которую человек видел (опыт и серия — за неё), а не получает «время вышло». Окно — 15 с попытки и запас на сеть
+async function curDay(env, uid, now) {
+  const day = dayKey(now, RIDDLE_TZ), prev = dayKey(now - TRY_MS - GRACE_MS, RIDDLE_TZ);
+  if (prev === day) return day;
+  const p = await settle(env, uid, prev, now);
+  return p && p.live_until && !p.solved && !p.lost ? prev : day;
+}
+async function stateOf(env, me, now, day) {
   await ensure(env);
-  const day = dayKey(now, RIDDLE_TZ);
   const r = await settle(env, me.id, day, now);
   const [past, friends] = await env.DB.batch([
     env.DB.prepare('SELECT day FROM riddle_tries WHERE user_id = ? AND solved = 1 ORDER BY day DESC LIMIT 120').bind(me.id),
@@ -193,10 +200,10 @@ export function makeRiddleRoutes(h) {
     async 'GET /riddle'({ env, me }) {
       const now = Date.now();
       await ensure(env);
-      const day = dayKey(now, RIDDLE_TZ);
+      const day = await curDay(env, me.id, now);
       const cur = await settle(env, me.id, day, now);
       if (liveLeft(cur, now) > 0) await env.DB.prepare('UPDATE riddle_tries SET lost = 1, live_until = NULL, at = ? WHERE user_id = ? AND day = ? AND solved = 0 AND lost = 0').bind(now, me.id, day).run();
-      return json(await stateOf(env, me, now));
+      return json(await stateOf(env, me, now, day));
     },
     // все названия — подсказки при вводе (ответ среди них, но какой — не видно)
     async 'GET /riddle/names'() { return json({ names: namesOf() }); },
@@ -204,23 +211,23 @@ export function makeRiddleRoutes(h) {
     async 'POST /riddle/start'({ env, me }) {
       const now = Date.now();
       await ensure(env);
-      const day = dayKey(now, RIDDLE_TZ);
+      const day = await curDay(env, me.id, now);
       const cur = await settle(env, me.id, day, now);
       const done = cur && (cur.solved || cur.lost || parse(cur.tries).length >= MAX_TRIES);
       if (!done && !(cur && cur.live_until)) {
         if (cur) await env.DB.prepare('UPDATE riddle_tries SET live_until = ? WHERE user_id = ? AND day = ? AND live_until IS NULL AND solved = 0 AND lost = 0').bind(now + TRY_MS, me.id, day).run();
         else await env.DB.prepare('INSERT OR IGNORE INTO riddle_tries (user_id, day, tries, solved, at, live_until) VALUES (?, ?, ?, 0, ?, ?)').bind(me.id, day, '[]', now, now + TRY_MS).run();
       }
-      return json(await stateOf(env, me, now));
+      return json(await stateOf(env, me, now, day));
     },
     // ушёл со страницы, закрыл окно или снял экран посреди попытки — загадка проиграна, опыта нет
     async 'POST /riddle/leave'({ env, me }) {
       const now = Date.now();
       await ensure(env);
-      const day = dayKey(now, RIDDLE_TZ);
+      const day = await curDay(env, me.id, now);
       const cur = await settle(env, me.id, day, now);
       if (liveLeft(cur, now) > 0) await env.DB.prepare('UPDATE riddle_tries SET lost = 1, live_until = NULL, at = ? WHERE user_id = ? AND day = ? AND solved = 0 AND lost = 0').bind(now, me.id, day).run();
-      return json(await stateOf(env, me, now));
+      return json(await stateOf(env, me, now, day));
     },
     // { g } — попытка; только пока идут 15 секунд
     async 'POST /riddle/guess'({ env, request, me }) {
@@ -229,14 +236,14 @@ export function makeRiddleRoutes(h) {
       const g = String((b && b.g) || '').replace(/\s+/g, ' ').trim().slice(0, 80);
       if (!norm(g)) return fail(400, 'Напиши ответ.');
       await ensure(env);
-      const now = Date.now(), day = dayKey(now, RIDDLE_TZ);
+      const now = Date.now(), day = await curDay(env, me.id, now);
       const ok = isRight(dailyOf(day, me.id).r, g);
       // два ответа сразу (две вкладки, двойное нажатие): запись проходит, только если попытки с чтения никто не поменял, а
       // попытка ещё идёт. Одна попытка — один ответ; попыток не больше MAX_TRIES
       for (let k = 0; k <= MAX_TRIES; k++) {
         const cur = await settle(env, me.id, day, now);
         const tries = cur ? parse(cur.tries) : [];
-        if ((cur && (cur.solved || cur.lost)) || tries.length >= MAX_TRIES) return json({ ...(await stateOf(env, me, now)), ok: !!(cur && cur.solved) });
+        if ((cur && (cur.solved || cur.lost)) || tries.length >= MAX_TRIES) return json({ ...(await stateOf(env, me, now, day)), ok: !!(cur && cur.solved) });
         if (!cur || !cur.live_until) return fail(409, 'Время на попытку вышло. Открылась подсказка — начни новую попытку.');
         if (tries.some((t) => norm(t) === norm(g))) return fail(400, 'Этот ответ уже был.');
         const next = JSON.stringify([...tries, g]);
@@ -244,9 +251,9 @@ export function makeRiddleRoutes(h) {
           .bind(next, ok ? 1 : 0, now, me.id, day, cur.tries, cur.live_until).run();
         if (!(w.meta && w.meta.changes)) continue; // кто-то записал раньше — попытки уже другие
         if (ok && h.lvGive) { try { await h.lvGive(env, request, me, me.id, [{ kind: 'riddle', ref: day }]); } catch (e) { console.error('riddle xp', e && e.message); } }
-        return json({ ...(await stateOf(env, me, now)), ok });
+        return json({ ...(await stateOf(env, me, now, day)), ok });
       }
-      return json({ ...(await stateOf(env, me, now)), ok: false });
+      return json({ ...(await stateOf(env, me, now, day)), ok: false });
     },
   });
 }
