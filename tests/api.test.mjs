@@ -306,6 +306,23 @@ test('удалили сразу больше сотни оценок: фото, 
   assert.equal(s.one('SELECT COUNT(*) AS n FROM comments WHERE owner_id = ?', a.id).n, 0);
 });
 
+test('альбом с огромным числом треков: в базу и другу — только разумные номера (кардиограмма вешала вкладку смотрящего)', async () => {
+  const s = await site();
+  const a = await s.join('albumist'), b = await s.join('listener');
+  await s.friends(a, b);
+  const album = { id: 'al1', name: 'Альбом', cat: 'c1', catName: 'Музыка', scores: [{ id: 'k', v: 8 }], total: 8, at: Date.now() - 1000, trackCount: 4e9, tracks: [{ n: 1, v: 8 }, { n: 1e9, v: 9 }, { n: '3', v: 7 }], skip: [2, 5e8] };
+  assert.equal((await s.shelf(a, [album])).status, 200);
+  const saved = JSON.parse(s.one('SELECT data FROM shelves WHERE user_id = ?', a.id).data).ratings[0];
+  assert.equal(saved.trackCount, 400, 'при записи');
+  assert.deepEqual(saved.tracks.map((t) => +t.n), [1, 3]);
+  // записанное раньше этой проверки чистится при чтении другом
+  s.env.DB.raw.prepare('UPDATE shelves SET data = ? WHERE user_id = ?').run(JSON.stringify({ ratings: [album], deleted: [] }), a.id);
+  const r = (await s.call('GET', `/shelf/${a.id}`, { token: b.token })).data.ratings.find((x) => x.id === 'al1');
+  assert.equal(r.trackCount, 400);
+  assert.deepEqual(r.tracks.map((t) => +t.n), [1, 3]);
+  assert.deepEqual(r.skip, [2]);
+});
+
 test('заявка в друзья: пока её не приняли, время правок оценок другой стороны не видно', async () => {
   const s = await site();
   const a = await s.join('watcher'), b = await s.join('watched');

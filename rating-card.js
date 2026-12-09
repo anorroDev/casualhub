@@ -172,10 +172,11 @@
   // В Мнении своя кардиограмма с отрывками (opinion/album.js); правила подписей здесь те же, что в verdicts там — меняй вместе.
   const ALB_AVG = 'alb-avg';
   const AMODES = ['tracks', 'crit', 'mix'];
+  const MAX_TRACKS = 400; // как в functions/_lib/shelf.js: огромный номер трека повесил бы вкладку (метка на каждый номер)
   const round1 = (x) => Math.round(x * 10) / 10;
   const fmtS = (v) => (Number.isInteger(v) ? String(v) : fmt(v));
   const trackRows = (r) => (r && !r.albumOf && Array.isArray(r.tracks) ? r.tracks : [])
-    .filter((t) => t && +t.n >= 1 && +t.v > 0)
+    .filter((t) => t && +t.n >= 1 && +t.n <= MAX_TRACKS && +t.v > 0)
     .map((t) => ({ n: +t.n, t: String(t.t || '').slice(0, 140), v: Math.min(10, +t.v), g: (Array.isArray(t.g) ? t.g : []).filter((x) => typeof x === 'string').slice(0, 6) }))
     .sort((a, b) => a.n - b.n);
   const critTotal = (scores) => {
@@ -215,7 +216,7 @@
   }
   function curveSVG(rows, total) {
     const W = 320, H = 118, L = 14, R = 10, T = 14, B = 18;
-    const N = Math.max(total || 0, rows.reduce((a, x) => Math.max(a, x.n), 0), 2);
+    const N = Math.min(MAX_TRACKS, Math.max(total || 0, rows.reduce((a, x) => Math.max(a, x.n), 0), 2));
     const X = (n) => L + ((n - 1) / (N - 1)) * (W - L - R);
     const Y = (v) => T + (1 - v / 10) * (H - T - B);
     const avg = rows.reduce((a, x) => a + x.v, 0) / rows.length;
@@ -239,7 +240,7 @@
   function albumHTML(r) {
     const rows = trackRows(r);
     if (!rows.length) return '';
-    const N = Math.max(+r.trackCount || 0, rows[rows.length - 1].n);
+    const N = Math.min(MAX_TRACKS, Math.max(+r.trackCount || 0, rows[rows.length - 1].n));
     const done = rows.length + (Array.isArray(r.skip) ? r.skip.filter((n) => !rows.some((x) => x.n === +n)).length : 0);
     const avg = round1(rows.reduce((a, x) => a + x.v, 0) / rows.length);
     const crit = critTotal(r.scores || []);

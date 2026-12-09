@@ -8,6 +8,8 @@ export const SPOOF_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F‪-‮⁦
 export const clip = (v, n) => String(v == null ? '' : v).replace(SPOOF_RE, '').slice(0, n);
 export const numOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : (typeof v === 'string' && v.trim() !== '' && Number.isFinite(+v) ? +v : null));
 export const SAFE_URL = /^https?:\/\/[^\s"'<>()\\]{1,1500}$/;
+// треков в альбоме — не больше, чем элементов в списке у plain
+export const MAX_TRACKS = 400;
 // любое значение: строки, числа, да/нет и вложенные объекты/списки неглубоко; функции и прочее отбрасываются
 // ссылка на трек у оценки: только сами сервисы
 export const MUSIC_LINK_RE = /^https:\/\/(open\.spotify\.com|(www\.|music\.)?youtube\.com|youtu\.be|soundcloud\.com|music\.apple\.com|(www\.)?deezer\.com)\/[^\s"'<>()\\]{1,300}$/;
@@ -43,6 +45,11 @@ export function cleanRating(r) {
     o.photo = url || remote ? { ...(url ? { url } : {}), ...(remote ? { remote } : {}), w: Math.max(0, numOrNull(p.w) || 0), h: Math.max(0, numOrNull(p.h) || 0) } : null;
     if (!o.photo) delete o.photo;
   }
+  // разбор альбома: число треков и номер трека — небольшие целые. Огромное число вешало вкладку у того, кто смотрит
+  // оценку друга (кардиограмма в rating-card.js размечает каждый номер)
+  if (o.trackCount != null) o.trackCount = Math.max(0, Math.min(MAX_TRACKS, Math.round(numOrNull(o.trackCount) || 0)));
+  if (Array.isArray(o.tracks)) o.tracks = o.tracks.filter((t) => !(t && typeof t === 'object' && Math.abs(numOrNull(t.n) || 0) > MAX_TRACKS));
+  if (Array.isArray(o.skip)) o.skip = o.skip.filter((n) => !(Math.abs(numOrNull(n) || 0) > MAX_TRACKS));
   if (o.link != null && !(typeof o.link === 'string' && MUSIC_LINK_RE.test(o.link))) delete o.link;
   // artistAva — отпечаток фото исполнителя (короткая строка), не адрес
   if (o.artistAva != null && !(typeof o.artistAva === 'string' && /^[\w.-]{0,80}$/.test(o.artistAva))) delete o.artistAva;
