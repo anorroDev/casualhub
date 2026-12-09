@@ -238,6 +238,32 @@ test('заблокированный администрацией: его пол
   assert.equal(adm.data.ratings.length, 2);
 });
 
+test('рейтинг IMDb: гость получает только то, что уже в базе, — сам не ищет фильмы и не тратит запросы OMDb', async () => {
+  const s = await site({ OMDB_KEY: 'test-key' });
+  const real = globalThis.fetch, asked = [];
+  const reply = (d) => new Response(JSON.stringify(d), { headers: { 'content-type': 'application/json' } });
+  globalThis.fetch = async (url) => {
+    asked.push(String(url));
+    if (String(url).includes('omdbapi.com')) return reply({ Response: 'True', imdbRating: '7.6', imdbVotes: '1,000', Ratings: [], Type: 'movie', Poster: 'N/A' });
+    return reply({ d: [{ id: 'tt0111161', l: 'Film', y: 1994, qid: 'movie' }] });
+  };
+  try {
+    const items = [{ k: 'film|1994', name: 'Film', year: 1994 }, { k: 'tt0000001', id: 'tt0000001', name: 'X' }];
+    const guest = await s.call('POST', '/imdb', { body: { items } });
+    assert.equal(guest.status, 200);
+    assert.deepEqual(guest.data.items, {}, 'гостю — ничего нового');
+    assert.equal(asked.length, 0, 'без входа ни поиска, ни OMDb');
+    const u = await s.join('cinephile');
+    const mine = await s.call('POST', '/imdb', { token: u.token, body: { items } });
+    assert.equal(mine.data.items['film|1994'].r, 7.6, 'вошедшему ищется');
+    const n = asked.length;
+    assert.ok(n > 0);
+    const again = await s.call('POST', '/imdb', { body: { items } });
+    assert.equal(again.data.items['film|1994'].r, 7.6, 'найденное гость видит из базы');
+    assert.equal(asked.length, n);
+  } finally { globalThis.fetch = real; }
+});
+
 test('заявка в друзья: пока её не приняли, время правок оценок другой стороны не видно', async () => {
   const s = await site();
   const a = await s.join('watcher'), b = await s.join('watched');

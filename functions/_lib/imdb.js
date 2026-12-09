@@ -42,8 +42,9 @@ async function omdb(env, id) {
   const by = (src) => ((d.Ratings || []).find((x) => x && x.Source === src) || {}).Value || '';
   return { id, r: num(d.imdbRating), v: num(d.imdbVotes), rt: by('Rotten Tomatoes').replace(/[^\d%]/g, '').slice(0, 5), mc: num(d.Metascore), type: d.Type === 'series' ? 'series' : 'movie', p: /^https:\/\//.test(d.Poster || '') ? d.Poster.slice(0, 400) : '' };
 }
-// items: [{ k, id?, name, year }] → { [k]: { id, r, v, rt, mc } | null }. За один раз ищем не больше 8 кодов и спрашиваем OMDb не больше 15 раз
-export async function imdbLookup(env, items, why) {
+// items: [{ k, id?, name, year }] → { [k]: { id, r, v, rt, mc } | null }. За один раз ищем не больше 8 кодов и спрашиваем OMDb не больше 15 раз.
+// cacheOnly — только то, что уже лежит в базе (гостю): без поиска и без запросов к OMDb, иначе без входа выбирали бы суточный лимит ключа
+export async function imdbLookup(env, items, why, { cacheOnly = false } = {}) {
   await tables(env);
   const out = {}, now = Date.now();
   const list = items.slice(0, 40).map((x) => ({ k: String(x.k || '').slice(0, 200), id: TT.test(x.id || '') ? x.id : '', name: String(x.name || '').trim().slice(0, 140), year: +x.year || 0 })).filter((x) => x.k && (x.id || x.name));
@@ -53,7 +54,7 @@ export async function imdbLookup(env, items, why) {
     const fk = 'v3|' + titleKey(x.name) + '|' + (x.year || '');
     const row = await env.DB.prepare('SELECT id, at FROM imdb_find WHERE k = ?').bind(fk).first();
     if (row && now - row.at < (row.id ? MONTH : MISS)) { x.id = row.id || ''; continue; }
-    if (finds >= 8) { x.later = true; continue; }
+    if (finds >= 8 || cacheOnly) { x.later = true; continue; }
     finds++;
     const tr = why ? [] : null;
     try { x.id = await findId(x.name, x.year, tr); } catch (e) { x.later = true; if (why) why[x.k] = [...tr, String(e && e.message || e).slice(0, 200)]; continue; }
@@ -66,7 +67,7 @@ export async function imdbLookup(env, items, why) {
     const old = row ? JSON.parse(row.data) : null, was = old ? (old.none ? null : old) : undefined;
     // свежая запись без постера (сохранена до того, как он появился) переспрашивается, пока хватает запросов
     if (row && now - row.at < WEEK && (old.none || 'p' in old)) { out[x.k] = was; continue; }
-    if (!env.OMDB_KEY || asks >= 15) { out[x.k] = was; continue; }
+    if (!env.OMDB_KEY || asks >= 15 || cacheOnly) { out[x.k] = was; continue; }
     asks++;
     try {
       const d = await omdb(env, x.id);

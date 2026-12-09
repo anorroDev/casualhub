@@ -2423,14 +2423,19 @@ const routes = {
     return json({ ok: true });
   },
 
-  // рейтинг IMDb у фильмов (functions/_lib/imdb.js): виден всем, даже без входа; OMDb отвечает по ключу OMDB_KEY
+  // рейтинг IMDb у фильмов (functions/_lib/imdb.js): виден всем, даже без входа; OMDb отвечает по ключу OMDB_KEY.
+  // Гостю — только то, что уже в базе: ищут и спрашивают OMDb (1000 запросов в сутки на весь сайт) только вошедшие
   async 'POST /imdb'({ env, request }) {
     if (burst('imdb:' + clientIp(request), 40, 60e3)) return tooMany(1);
+    let me = null;
+    try { me = await currentUser(env, request); } catch (e) {}
+    if (me && me.banned) me = null;
+    if (me && burst('imdb-u:' + me.id, 40, 60e3)) return tooMany(1);
     const { items } = await readBody(request);
     if (!Array.isArray(items)) return fail(400, 'Нужен список фильмов.');
     // ?why=1 — причины сбоев поиска (для проверки)
     const why = new URL(request.url).searchParams.get('why') ? {} : null;
-    return json({ items: await imdbLookup(env, items, why), on: !!env.OMDB_KEY, ...(why ? { why } : {}) });
+    return json({ items: await imdbLookup(env, items, why, { cacheOnly: !me }), on: !!env.OMDB_KEY, ...(why ? { why } : {}) });
   },
 
   // лента: свежие оценки друзей
