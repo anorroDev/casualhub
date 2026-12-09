@@ -200,6 +200,24 @@ test('вход: чужие неверные пароли с одной сети 
   assert.equal((await login('новый-пароль-4', '192.0.2.1')).status, 200);
 });
 
+test('лимиты «с адреса» (вход, регистрация, QR-код): у IPv6 — вся сеть /64, новый адрес в той же сети их не обходит', async () => {
+  const s = await site();
+  const v6 = (net, i) => `2001:db8:${net}::${(i + 1).toString(16)}`;
+  // перебор паролей по разным аккаунтам (их лимиты не срабатывают): 30 с сети, дальше — подожди
+  for (let i = 0; i < 30; i++) assert.equal((await s.call('POST', '/login', { body: { login: 'nobody' + i, password: 'мимо-' + i }, ip: v6('a:1', i) })).status, 401);
+  assert.equal((await s.call('POST', '/login', { body: { login: 'nobody', password: 'мимо' }, ip: '2001:db8:a:1:ffff::9' })).status, 429);
+  assert.equal((await s.call('POST', '/login', { body: { login: 'nobody', password: 'мимо' }, ip: '2001:db8:a:2::1' })).status, 401, 'соседняя сеть /64 — своя');
+  // регистрации: 10 в час с сети
+  const reg = (i, ip) => s.call('POST', '/register', { body: { username: 'Новичок ' + i, handle: 'newbie_' + i, password: 'пароль-новичка-' + i, email: `newbie${i}@mail.test` }, ip });
+  for (let i = 0; i < 10; i++) assert.equal((await reg(i, v6('b:1', i))).status, 200);
+  assert.equal((await reg(10, '2001:db8:b:1:abcd::1')).status, 429);
+  assert.equal((await reg(11, '2001:db8:b:2::1')).status, 200);
+  // коды входа по QR: 30 за полчаса с сети
+  for (let i = 0; i < 30; i++) assert.equal((await s.call('POST', '/qr/new', { body: {}, ip: v6('c:1', i) })).status, 200);
+  assert.equal((await s.call('POST', '/qr/new', { body: {}, ip: '2001:db8:c:1::ffff' })).status, 429);
+  assert.equal((await s.call('POST', '/qr/new', { body: {}, ip: '2001:db8:c:2::1' })).status, 200);
+});
+
 test('встречная заявка в друзья — дружба и опыт за нового друга обоим, как при «Принять»', async () => {
   const s = await site({ LEVELS: '1' });
   const a = await s.join('alice'), b = await s.join('bobby');

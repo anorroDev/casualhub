@@ -401,7 +401,7 @@ const LIMITS = {
   forgot: { max: 5, win: 30 * 60e3 },
   forgotAcc: { max: 3, win: 60 * 60e3 },
   verifyMail: { max: 3, win: 60 * 60e3 },
-  loginIp: { max: 30, win: 15 * 60e3 },
+  loginIp: { max: 30, win: 15 * 60e3 }, // лимиты «с адреса» в базе (вход, регистрация, письма, QR): у IPv6 — вся сеть /64 (netOf)
   // вход по паролю: 10 неверных на аккаунт с одной сети (у IPv6 — /64, netOf) — и стоп только для этой сети, со всех сетей
   // вместе — 100. Иначе чужие 10 попыток запирали бы аккаунт и для хозяина. Тот же loginAcc — у пароля в Настройках ('acc:')
   loginAcc: { max: 10, win: 15 * 60e3 },
@@ -470,7 +470,7 @@ const adminLog = async (env, request, me, action, ok) => {
 // сравнение без подсказки по времени ответа: сравниваются отпечатки одинаковой длины (sameHex — выше)
 const sameSecret = async (a, b) => sameHex(await sha256(a), await sha256(b));
 async function adminTry(env, request, me) {
-  const keys = ['admin:' + me.id, 'adminip:' + clientIp(request)];
+  const keys = ['admin:' + me.id, 'adminip:' + netOf(clientIp(request))];
   if (burst('adminunlock:all', 20, 60e3)) return { wait: 1, keys };
   let wait = 0;
   for (const k of keys) wait = Math.max(wait, await bump(env, k, 'admin'));
@@ -603,7 +603,7 @@ async function dropUser(env, id) {
 
 const routes = {
   async 'POST /register'({ env, request }) {
-    const ipKey = 'reg:' + clientIp(request);
+    const ipKey = 'reg:' + netOf(clientIp(request));
     if (burst('reg:all', 30, 60e3)) return tooMany(1);
     const wait = await overLimit(env, ipKey, 'register');
     if (wait) return tooMany(wait);
@@ -637,7 +637,7 @@ const routes = {
   async 'POST /login'({ env, request }) {
     const { login, username, password, code } = await readBody(request);
     const ident = String(login || username || '').trim();
-    const ipKey = 'login-ip:' + clientIp(request);
+    const ipKey = 'login-ip:' + netOf(clientIp(request));
     if (burst('login:all', 300, 60e3)) return tooMany(1);
     const waitIp = await bump(env, ipKey, 'loginIp');
     if (waitIp) return tooMany(waitIp);
@@ -1148,7 +1148,7 @@ const routes = {
   async 'POST /password/forgot'({ env, request }) {
     if (!mailOn(env)) return fail(503, 'Восстановление по почте пока не подключено.');
     if (burst('forgot:all', 60, 60e3)) return tooMany(1);
-    const wait = await bump(env, 'forgot:' + clientIp(request), 'forgot');
+    const wait = await bump(env, 'forgot:' + netOf(clientIp(request)), 'forgot');
     if (wait) return tooMany(wait);
     const mail = cleanEmail((await readBody(request)).email);
     if (!NEW_MAIL_RE.test(mail) || mail.length > 120) return fail(400, 'Нужна почта, например name@mail.com.');
@@ -1170,7 +1170,7 @@ const routes = {
   async 'POST /password/reset'({ env, request }) {
     const { token, password } = await readBody(request);
     if (!/^[0-9a-f]{64}$/.test(String(token || ''))) return fail(400, 'Ссылка неполная: открой её из письма целиком.');
-    const wait = await bump(env, 'reset:' + clientIp(request), 'loginIp');
+    const wait = await bump(env, 'reset:' + netOf(clientIp(request)), 'loginIp');
     if (wait) return tooMany(wait);
     const row = await env.DB.prepare("SELECT user_id, email, expires_at, used FROM mail_tokens WHERE hash = ? AND kind = 'reset'").bind(await sha256(token)).first();
     const STALE = 'Ссылка устарела или уже использована. Запроси новое письмо.';
@@ -1219,7 +1219,7 @@ const routes = {
   async 'POST /email/verify'({ env, request }) {
     const { token } = await readBody(request);
     if (!/^[0-9a-f]{64}$/.test(String(token || ''))) return fail(400, 'Ссылка неполная: открой её из письма целиком.');
-    const wait = await bump(env, 'reset:' + clientIp(request), 'loginIp');
+    const wait = await bump(env, 'reset:' + netOf(clientIp(request)), 'loginIp');
     if (wait) return tooMany(wait);
     const row = await env.DB.prepare("SELECT user_id, email, expires_at, used FROM mail_tokens WHERE hash = ? AND kind = 'verify'").bind(await sha256(token)).first();
     if (!row || row.used || row.expires_at < Date.now()) return fail(400, 'Ссылка устарела или уже использована. Отправь письмо заново из настроек.');
@@ -1731,7 +1731,7 @@ const routes = {
       if (c && c.n >= MAX_PHOTOS) return fail(413, `Слишком много фото в аккаунте (больше ${MAX_PHOTOS}). Удали старые оценки с фото.`);
     }
     // за сутки на человека и на адрес: один аккаунт не должен за минуты забить базу, общую на всех
-    const over = Math.max(await spend(env, 'photo:' + me.id, data.length, PHOTO_DAY_USER), await spend(env, 'photoip:' + clientIp(request), data.length, PHOTO_DAY_IP));
+    const over = Math.max(await spend(env, 'photo:' + me.id, data.length, PHOTO_DAY_USER), await spend(env, 'photoip:' + netOf(clientIp(request)), data.length, PHOTO_DAY_IP));
     if (over) return new Response(JSON.stringify({ error: 'На сегодня лимит загрузки фото исчерпан. Остальные дойдут завтра сами.' }), { status: 429, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'retry-after': String(over * 60) } });
     const now = Date.now();
     // аватар и баннер: прежняя картинка уходит в историю (последние 8), её можно вернуть одним нажатием
@@ -1869,7 +1869,7 @@ const routes = {
       const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM photos WHERE key >= ? AND key < ?').bind(`${me.id}:ti_`, `${me.id}:ti\``).first();
       if (c && c.n >= MAX_TIER_IMGS) return fail(413, 'Слишком много картинок в тир-листах аккаунта. Новые останутся только на этом устройстве.');
     }
-    const over = Math.max(await spend(env, 'photo:' + me.id, data.length, PHOTO_DAY_USER), await spend(env, 'photoip:' + clientIp(request), data.length, PHOTO_DAY_IP));
+    const over = Math.max(await spend(env, 'photo:' + me.id, data.length, PHOTO_DAY_USER), await spend(env, 'photoip:' + netOf(clientIp(request)), data.length, PHOTO_DAY_IP));
     if (over) return new Response(JSON.stringify({ error: 'На сегодня лимит загрузки фото исчерпан. Остальные дойдут завтра сами.' }), { status: 429, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'retry-after': String(over * 60) } });
     await env.DB.prepare('INSERT INTO photos (key, user_id, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').bind(key, me.id, data, Date.now()).run();
     return json({ ok: true });
@@ -1914,7 +1914,7 @@ const routes = {
     const { data } = await readBody(request);
     if (typeof data !== 'string' || !/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(data)) return fail(400, 'Нужна картинка.');
     if (data.length > MAX_PHOTO) return fail(413, 'Картинка слишком большая.');
-    const over = Math.max(await spend(env, 'photo:' + me.id, data.length, PHOTO_DAY_USER), await spend(env, 'photoip:' + clientIp(request), data.length, PHOTO_DAY_IP));
+    const over = Math.max(await spend(env, 'photo:' + me.id, data.length, PHOTO_DAY_USER), await spend(env, 'photoip:' + netOf(clientIp(request)), data.length, PHOTO_DAY_IP));
     if (over) return fail(429, 'На сегодня лимит загрузки фото исчерпан.');
     await env.DB.prepare('INSERT INTO photos (key, user_id, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').bind(`${me.id}:lothub`, me.id, data, Date.now()).run();
     return json({ ok: true });

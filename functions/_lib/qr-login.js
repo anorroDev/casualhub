@@ -23,6 +23,9 @@ export const CODE_TRIES = 10; // неверных кодов подряд — и
 export function netOf(ip) {
   ip = String(ip || '').toLowerCase();
   if (!ip.includes(':')) return ip;
+  // IPv4 в записи IPv6 (::ffff:1.2.3.4) — это IPv4-адрес, а не общая на всех сеть ::/64
+  const v4 = /^(?:0{0,4}:){0,5}:?ffff:(?:(\d{1,3}(?:\.\d{1,3}){3})|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/.exec(ip);
+  if (v4) return v4[1] || [parseInt(v4[2], 16) >> 8, parseInt(v4[2], 16) & 255, parseInt(v4[3], 16) >> 8, parseInt(v4[3], 16) & 255].join('.');
   const [a, b] = ip.split('::');
   const head = a ? a.split(':') : [], tail = b ? b.split(':') : [];
   const full = b === undefined ? head : [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail];
@@ -107,7 +110,7 @@ export function makeQrLoginRoutes(h) {
     // компьютер: новый код. Устройство и примерное место — чтобы на телефоне было видно, кто просит войти.
     // Лимит — в базе (как у входа по паролю): обычному человеку хватает пары кодов на вход
     async 'POST /qr/new'({ env, request }) {
-      const wait = await h.bump(env, 'qrnew:' + h.clientIp(request), 'qrNew');
+      const wait = await h.bump(env, 'qrnew:' + netOf(h.clientIp(request)), 'qrNew');
       if (wait) return h.tooMany(wait);
       await ensure(env);
       const id = h.randHex(16), key = h.randHex(32), now = Date.now(), cf = request.cf || {};
