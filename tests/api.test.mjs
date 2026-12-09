@@ -281,6 +281,9 @@ test('советы «от друзей» из кэша: бывшего друг�
     await s.shelf(c, [film('c1', 'Фильм В', 2, 'private')]);
     assert.equal(s.one('SELECT COUNT(*) AS n FROM recs WHERE user_id = ? AND data IS NOT NULL', a.id).n, 1, 'подбор тот же, из кэша');
     assert.deepEqual(await recs(), []);
+    // полка, записанная до колонки priv: список «только я» считается из самих оценок в том же запросе
+    s.env.DB.raw.prepare('UPDATE shelves SET priv = NULL WHERE user_id = ?').run(c.id);
+    assert.deepEqual(await recs(), []);
   } finally { globalThis.fetch = real; }
 });
 

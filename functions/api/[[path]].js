@@ -2659,12 +2659,13 @@ async function recsFriendsNow(env, uid, d) {
   if (!d || !Array.isArray(d.friends) || !d.friends.length) return d;
   const { results: fr } = await env.DB.prepare("SELECT CASE WHEN a = ?1 THEN b ELSE a END AS id FROM friendships WHERE (a = ?1 OR b = ?1) AND status = 'accepted'").bind(uid).all();
   const pals = new Set((fr || []).map((x) => x.id));
+  // подбор берёт не больше 90 друзей (GET /recs), так что и разных авторов в нём не больше; срез — только граница для IN
   const ids = [...new Set(d.friends.flatMap((x) => (x && Array.isArray(x.by) ? x.by : []).map((w) => w && w.id)))].filter((id) => pals.has(id)).slice(0, 90);
   const priv = new Map();
   if (ids.length) {
-    const { results } = await env.DB.prepare(`SELECT user_id, priv FROM shelves WHERE user_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+    // у полки, записанной до колонки priv, список считается тут же, в том же запросе (без обращения к базе на каждого друга)
+    const { results } = await env.DB.prepare(`SELECT user_id, COALESCE(priv, ${PRIV_SQL}) AS priv FROM shelves WHERE user_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
     for (const r of results || []) {
-      if (r.priv == null) { priv.set(r.user_id, await privateOf(env, r.user_id)); continue; }
       let list = [];
       try { list = JSON.parse(r.priv); } catch (e) {}
       priv.set(r.user_id, new Set(Array.isArray(list) ? list : []));
