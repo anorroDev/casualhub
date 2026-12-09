@@ -218,6 +218,19 @@ test('лимиты «с адреса» (вход, регистрация, QR-к�
   assert.equal((await s.call('POST', '/qr/new', { body: {}, ip: '2001:db8:c:2::1' })).status, 200);
 });
 
+test('заблокированный администрацией: его полку не отдаём ни друзьям, ни гостям', async () => {
+  const s = await site();
+  const a = await s.join('viewer'), b = await s.join('banned1');
+  await s.friends(a, b);
+  await s.shelf(b, [{ id: 'pub1', name: 'Всем', vis: 'public' }, { id: 'fr1', name: 'Друзьям' }]);
+  const shelf = (token) => s.call('GET', `/shelf/${b.id}`, { token });
+  assert.equal((await shelf(a.token)).data.ratings.length, 2);
+  assert.equal((await shelf(undefined)).data.ratings.length, 1);
+  s.env.DB.raw.prepare('UPDATE users SET banned = 1 WHERE id = ?').run(b.id);
+  assert.equal((await shelf(a.token)).status, 404, 'другу — нет');
+  assert.equal((await shelf(undefined)).status, 404, 'гостю — нет');
+});
+
 test('заявка в друзья: пока её не приняли, время правок оценок другой стороны не видно', async () => {
   const s = await site();
   const a = await s.join('watcher'), b = await s.join('watched');
