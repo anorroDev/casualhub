@@ -305,6 +305,38 @@ test('реакции: только на оценку или тир-лист, к�
   assert.equal((await s.call('PUT', `/react/${b.id}/r1`, { token: a.token, body: {} })).data.removed, true);
 });
 
+test('стало «только я» (оценка или тир-лист): ветку комментариев и реакции под ним друг больше не видит и не пишет туда', async () => {
+  const s = await site();
+  const a = await s.join('friendly'), b = await s.join('owner2');
+  await s.friends(a, b);
+  const at = Date.now() - 60e3;
+  await s.shelf(b, [{ id: 'r1', name: 'Пока видна', createdAt: at, updatedAt: at }]);
+  const tier = (priv) => s.env.DB.raw.prepare('INSERT INTO tierlists (user_id, id, data, meta, private, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, id) DO UPDATE SET private = excluded.private').run(b.id, 't1', '{}', '{}', priv, 1);
+  tier(0);
+  const say = (u, target, text) => s.call('POST', `/comments/${b.id}/${target}`, { token: u.token, body: { text } });
+  const read = (u, target) => s.call('GET', `/comments/${b.id}/${target}`, { token: u.token });
+  const reacts = async (u) => (await s.call('GET', `/reacts/${b.id}`, { token: u.token })).data.items.map((x) => x.rid).sort();
+  for (const target of ['r.r1', 't.t1']) {
+    assert.equal((await say(a, target, 'друг пишет под ' + target)).status, 200);
+    assert.equal((await say(b, target, 'хозяин отвечает под ' + target)).status, 200);
+  }
+  for (const rid of ['r1', 't.t1']) assert.equal((await s.call('PUT', `/react/${b.id}/${rid}`, { token: a.token, body: { emoji: 'fire', text: 'огонь' } })).status, 200);
+  assert.deepEqual(await reacts(a), ['r1', 't.t1']);
+  // оценку и тир-лист закрыли: «только я»
+  await s.shelf(b, [{ id: 'r1', name: 'Пока видна', vis: 'private', createdAt: at, updatedAt: at + 1000 }]);
+  tier(1);
+  for (const target of ['r.r1', 't.t1']) {
+    assert.deepEqual((await read(a, target)).data.items, [], 'ветку не читает: ' + target);
+    assert.equal((await say(a, target, 'всё ещё пишу сюда')).status, 404, 'и не пишет: ' + target);
+    assert.equal((await read(b, target)).data.items.length, 2, 'хозяин видит свою ветку: ' + target);
+  }
+  assert.deepEqual(await reacts(a), [], 'реакции на закрытое другу не видны');
+  assert.deepEqual(await reacts(b), ['r1', 't.t1'], 'хозяину — все');
+  // выдуманная цель — тоже «нет такой», а стена — как раньше
+  assert.equal((await say(a, 'r.nope', 'под выдуманной оценкой')).status, 404);
+  assert.equal((await say(a, 'wall', 'на стене можно')).status, 200);
+});
+
 test('комментарии: опыт хозяину — тоже от 10 знаков; удалил оценку или тир-лист — опыт за реакции и комментарии под ними снят', async () => {
   const s = await site({ LEVELS: '1' });
   const a = await s.join('writer'), b = await s.join('author');

@@ -2316,11 +2316,14 @@ const routes = {
   },
   // все реакции на оценки человека: видят он сам и его друзья
   async 'GET /reacts/:id'({ env, request, me, arg }) {
-    if (!(await canView(env, request, me, arg))) return fail(403, 'Реакции видны только друзьям.');
+    const seen = await canSee(env, me, arg);
+    if (!seen && !(await adminActiveCached(env, request, me))) return fail(403, 'Реакции видны только друзьям.');
     const { results } = await env.DB.prepare(
       'SELECT r.rid, r.from_id, u.username, u.uname, r.emoji, r.text, r.at FROM reactions r JOIN users u ON u.id = r.from_id WHERE r.owner_id = ? ORDER BY r.at DESC LIMIT 2000'
     ).bind(arg).all();
-    return json({ items: results.map((x) => ({ rid: x.rid, from: { id: x.from_id, username: x.username, handle: x.uname }, emoji: x.emoji || null, text: x.text || '', at: x.at })) });
+    // другу — без реакций на то, что ему не видно (оценки «только я», закрытые тир-листы); хозяину и админу — все
+    const hide = seen && arg !== me.id ? await hiddenReacts(env, arg) : null;
+    return json({ items: results.filter((x) => !hide || !hide.has(x.rid)).map((x) => ({ rid: x.rid, from: { id: x.from_id, username: x.username, handle: x.uname }, emoji: x.emoji || null, text: x.text || '', at: x.at })) });
   },
 
   // ---------- ссылки на отзыв ----------
@@ -2509,7 +2512,10 @@ const routes = {
   // ---------- комментарии: стена профиля («wall») и ветка под оценкой («r.<id оценки>»); видят хозяин и его друзья ----------
   async 'GET /comments/:uid/:target'({ env, request, me, arg }) {
     const [uid, target] = arg;
-    if (!(await canView(env, request, me, uid))) return fail(403, 'Комментарии видны только друзьям.');
+    const seen = await canSee(env, me, uid);
+    if (!seen && !(await adminActiveCached(env, request, me))) return fail(403, 'Комментарии видны только друзьям.');
+    // ветка под тем, что другу уже не видно (стало «только я», скрыто) — как пустая; админ читает всё
+    if (seen && uid !== me.id && !(await talkOpen(env, uid, target))) return json({ items: [] });
     const { results } = await env.DB.prepare(
       'SELECT c.id, c.from_id, c.text, c.at, u.username, u.uname FROM comments c LEFT JOIN users u ON u.id = c.from_id WHERE c.owner_id = ? AND c.target = ? ORDER BY c.at DESC LIMIT 200'
     ).bind(uid, target).all();
@@ -2524,6 +2530,7 @@ const routes = {
   async 'POST /comments/:uid/:target'({ env, request, me, arg }) {
     const [uid, target] = arg;
     if (!(await canSee(env, me, uid))) return fail(403, 'Писать можно только себе и друзьям.');
+    if (uid !== me.id && !(await talkOpen(env, uid, target))) return fail(404, target.startsWith('t.') ? 'Нет такого тир-листа.' : 'Нет такой оценки.');
     if (burst('cm:' + me.id, 12, 60e3)) return tooMany(1);
     const wait = await overLimit(env, 'cm:' + me.id, 'comment');
     if (wait) return tooMany(wait);
@@ -2649,8 +2656,19 @@ async function privateOf(env, uid) {
 // (не «только я» и не пример)
 async function reactTarget(env, uid, rid) {
   if (rid.startsWith('t.')) return !!(await env.DB.prepare('SELECT 1 AS ok FROM tierlists WHERE user_id = ? AND id = ? AND data IS NOT NULL AND private = 0').bind(uid, rid.slice(2)).first());
+  return ratingOpen(env, uid, rid);
+}
+async function ratingOpen(env, uid, rid) {
   const s = readShelf(await env.DB.prepare('SELECT data FROM shelves WHERE user_id = ?').bind(uid).first());
   return s.ratings.some((r) => r && r.id === rid && r.vis !== 'private' && !r.example);
+}
+// ветка комментариев под оценкой («r.<id>») или тир-листом («t.<id>»): другу — только пока он видит саму оценку или
+// тир-лист, как у реакций. Стала «только я» (или её нет) — ни читать ветку, ни писать в неё
+const talkOpen = (env, uid, target) => target === 'wall' || (target.startsWith('t.') ? reactTarget(env, uid, target) : ratingOpen(env, uid, target.slice(2)));
+// реакции на то, что другу не видно: оценки «только я» и закрытые тир-листы
+async function hiddenReacts(env, uid) {
+  const { results } = await env.DB.prepare('SELECT id FROM tierlists WHERE user_id = ? AND private = 1 AND data IS NOT NULL').bind(uid).all();
+  return new Set([...(await privateOf(env, uid)), ...(results || []).map((t) => 't.' + t.id)]);
 }
 // реакции и комментарии под тем, что удалили (оценки, тир-лист), уходят вместе с ним — и опыт за них, как при удалении
 // комментария: кому что снять. ref — как при начислении: react у друга «хозяин:id», got_react у хозяина «друг:id»,
