@@ -264,6 +264,26 @@ test('рейтинг IMDb: гость получает только то, что
   } finally { globalThis.fetch = real; }
 });
 
+test('советы «от друзей» из кэша: бывшего друга и оценок, ставших «только я», в них больше нет', async () => {
+  const s = await site();
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response('{}', { headers: { 'content-type': 'application/json' } });
+  try {
+    const a = await s.join('reader'), b = await s.join('pal1'), c = await s.join('pal2');
+    await s.friends(a, b);
+    await s.friends(a, c);
+    const film = (id, name, at, vis) => ({ id, name, cat: 'c1', catName: 'Фильмы', scores: [{ id: 'k', v: 9 }], total: 9, at, ...(vis ? { vis } : {}) });
+    await s.shelf(b, [film('b1', 'Фильм Б', 1)]);
+    await s.shelf(c, [film('c1', 'Фильм В', 1)]);
+    const recs = async () => (await s.call('GET', '/recs', { token: a.token })).data.friends.map((x) => x.title).sort();
+    assert.deepEqual(await recs(), ['Фильм Б', 'Фильм В']);
+    assert.equal((await s.call('POST', '/friends/remove', { token: b.token, body: { userId: a.id } })).status, 200);
+    await s.shelf(c, [film('c1', 'Фильм В', 2, 'private')]);
+    assert.equal(s.one('SELECT COUNT(*) AS n FROM recs WHERE user_id = ? AND data IS NOT NULL', a.id).n, 1, 'подбор тот же, из кэша');
+    assert.deepEqual(await recs(), []);
+  } finally { globalThis.fetch = real; }
+});
+
 test('заявка в друзья: пока её не приняли, время правок оценок другой стороны не видно', async () => {
   const s = await site();
   const a = await s.join('watcher'), b = await s.join('watched');

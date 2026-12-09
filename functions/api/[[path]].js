@@ -2392,7 +2392,7 @@ const routes = {
     const force = new URL(request.url).searchParams.get('fresh') === '1';
     const fresh = age < 864e5 && (row.sig === sig || age < 1800e3);
     if ((fresh && !force) || burst('recsbuild:' + me.id, force ? 4 : 8, 3600e3)) {
-      if (row && row.data) return json(recsView(JSON.parse(row.data), hidden, ratings));
+      if (row && row.data) return json(recsView(await recsFriendsNow(env, me.id, JSON.parse(row.data)), hidden, ratings));
       return fail(429, 'Советы скоро будут, попробуй чуть позже.');
     }
     const { results: fr } = await env.DB.prepare(
@@ -2653,6 +2653,25 @@ function notAfter(r, cap) {
 // id оценок «только я»: их фото друзьям не отдаём. Список пишет PUT /shelf (колонка priv); у полки, записанной раньше,
 // он один раз считается из самих оценок прямо в базе и запоминается. Полка старого вида — просто список оценок (как в SHELF_COUNT)
 const PRIV_SQL = "(SELECT json_group_array(json_extract(j.value, '$.id')) FROM json_each(CASE json_type(shelves.data) WHEN 'array' THEN shelves.data ELSE json_extract(shelves.data, '$.ratings') END) j WHERE json_extract(j.value, '$.vis') = 'private')";
+// советы от друзей лежат в кэше до суток: показываем только от тех, кто в друзьях сейчас, и без оценок, ставших «только я»
+async function recsFriendsNow(env, uid, d) {
+  if (!d || !Array.isArray(d.friends) || !d.friends.length) return d;
+  const { results: fr } = await env.DB.prepare("SELECT CASE WHEN a = ?1 THEN b ELSE a END AS id FROM friendships WHERE (a = ?1 OR b = ?1) AND status = 'accepted'").bind(uid).all();
+  const pals = new Set((fr || []).map((x) => x.id));
+  const ids = [...new Set(d.friends.flatMap((x) => (x && Array.isArray(x.by) ? x.by : []).map((w) => w && w.id)))].filter((id) => pals.has(id)).slice(0, 90);
+  const priv = new Map();
+  if (ids.length) {
+    const { results } = await env.DB.prepare(`SELECT user_id, priv FROM shelves WHERE user_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+    for (const r of results || []) {
+      if (r.priv == null) { priv.set(r.user_id, await privateOf(env, r.user_id)); continue; }
+      let list = [];
+      try { list = JSON.parse(r.priv); } catch (e) {}
+      priv.set(r.user_id, new Set(Array.isArray(list) ? list : []));
+    }
+  }
+  const friends = d.friends.map((x) => x && ({ ...x, by: (Array.isArray(x.by) ? x.by : []).filter((w) => w && priv.has(w.id) && !priv.get(w.id).has(w.rid)) })).filter((x) => x && x.by.length);
+  return { ...d, friends };
+}
 async function privateOf(env, uid) {
   let row = await env.DB.prepare('SELECT priv FROM shelves WHERE user_id = ?').bind(uid).first();
   if (row && row.priv == null) row = await env.DB.prepare(`UPDATE shelves SET priv = ${PRIV_SQL} WHERE user_id = ? RETURNING priv`).bind(uid).first();
