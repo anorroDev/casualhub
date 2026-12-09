@@ -218,6 +218,19 @@ test('лимиты «с адреса» (вход, регистрация, QR-к�
   assert.equal((await s.call('POST', '/qr/new', { body: {}, ip: '2001:db8:c:2::1' })).status, 200);
 });
 
+test('заявка в друзья: пока её не приняли, время правок оценок другой стороны не видно', async () => {
+  const s = await site();
+  const a = await s.join('watcher'), b = await s.join('watched');
+  assert.equal((await s.call('POST', '/friends/request', { token: a.token, body: { handle: b.handle } })).status, 200);
+  await s.shelf(b, [{ id: 'p1', name: 'Только я', vis: 'private' }]);
+  await s.shelf(a, [{ id: 'q1', name: 'Своя' }]);
+  const list = async (u) => (await s.call('GET', '/friends', { token: u.token })).data;
+  assert.equal((await list(a)).outgoing[0].updatedAt, null, 'отправивший заявку не следит за правками');
+  assert.equal((await list(b)).incoming[0].updatedAt, null, 'и получивший — тоже');
+  assert.equal((await s.call('POST', '/friends/accept', { token: b.token, body: { userId: a.id } })).status, 200);
+  assert.equal(typeof (await list(a)).friends[0].updatedAt, 'number', 'другу — как раньше');
+});
+
 test('встречная заявка в друзья — дружба и опыт за нового друга обоим, как при «Принять»', async () => {
   const s = await site({ LEVELS: '1' });
   const a = await s.join('alice'), b = await s.join('bobby');

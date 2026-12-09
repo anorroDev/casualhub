@@ -1309,7 +1309,8 @@ const routes = {
         WHERE f.a = ?1 OR f.b = ?1
         ORDER BY u.uname`
     ).bind(me.id).all();
-    const pick = (r) => ({ ...pubUser(r), updatedAt: r.updated_at || null, lastSeen: r.status === 'accepted' && !r.hide_online ? r.last_seen || null : null });
+    // когда менялись оценки и когда заходил — только друзьям: по заявке (своей или чужой) не следить за чужими правками
+    const pick = (r) => ({ ...pubUser(r), updatedAt: r.status === 'accepted' ? r.updated_at || null : null, lastSeen: r.status === 'accepted' && !r.hide_online ? r.last_seen || null : null });
     return json({
       friends: results.filter((r) => r.status === 'accepted').map(pick),
       incoming: results.filter((r) => r.status === 'pending' && r.requested_by !== me.id).map(pick),
