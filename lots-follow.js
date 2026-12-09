@@ -35,7 +35,7 @@
 .lf-bar[hidden]{display:none}
 .lf-bar a{color:inherit;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .lf-bar button{flex:none;height:30px;padding:0 10px;border-radius:999px;border:1px solid var(--line,#3a3d4d);background:var(--panel-2,transparent);color:inherit;font:inherit;cursor:pointer}
-.lf-bar .lf-on{background:var(--accent,#7c5cff);border-color:transparent;color:#fff}
+.lf-bar .lf-on{background:var(--accent,#7c5cff);border-color:transparent;color:var(--on-accent,#fff)}
 .lf-bar .lf-x{width:30px;padding:0}
 .lf-vid{position:absolute;width:2px;height:2px;overflow:hidden;opacity:.02;pointer-events:none;left:0;top:0}`;
   document.head.appendChild(css);

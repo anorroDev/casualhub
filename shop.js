@@ -321,7 +321,8 @@
     ov.classList.toggle('sh-has-ava', !!src);
     if (src) ov.style.setProperty('--sh-ava', `url("${src.replace(/["\\\s]/g, (c) => encodeURIComponent(c))}")`); else ov.style.removeProperty('--sh-ava');
     const col = u && typeof u.color === 'string' && /^#[0-9a-f]{3,8}$/i.test(u.color) ? u.color : '';
-    if (col) ov.style.setProperty('--sh-ava-c', col); else ov.style.removeProperty('--sh-ava-c');
+    // без своего цвета кружок — акцент темы, буква на нём — --on-accent (в тёмных темах тёмная)
+    if (col) { ov.style.setProperty('--sh-ava-c', col); ov.style.setProperty('--sh-ava-ink', '#fff'); } else { ov.style.removeProperty('--sh-ava-c'); ov.style.removeProperty('--sh-ava-ink'); }
   }
   const avaHTML = (frame) => `<span class="sh-ava${FRAMES[frame] ? ' sh-fr-' + frame : ''}"><i>${esc(me().letter)}</i></span>`;
   function picOf(it) {
@@ -394,7 +395,7 @@
 .sh-tabs { display: flex; gap: 8px; padding: 0 26px 14px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line, #2b2e38); }
 .sh-tabs::-webkit-scrollbar { display: none; }
 .sh-tabs button { flex: none; padding: 8px 15px; border-radius: 999px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink-2, #b5b5b5); font: inherit; font-weight: 600; font-size: 13px; line-height: 1.2; cursor: pointer; }
-.sh-tabs button[aria-selected="true"] { background: var(--accent, #3550E8); border-color: transparent; color: #fff; }
+.sh-tabs button[aria-selected="true"] { background: var(--accent, #3550E8); border-color: transparent; color: var(--on-accent, #fff); }
 @media (max-width: 700px) { .sh-tabs { -webkit-mask: linear-gradient(90deg, #000 82%, transparent); mask: linear-gradient(90deg, #000 82%, transparent); } }
 /* одна колонка ровно по ширине окна, как у «Прогресса» (.lv-body): широкая кнопка шрифтом вида не раздвигает её, и окно не едет вбок */
 .sh-body { overflow-y: auto; padding: 18px 26px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
@@ -419,8 +420,8 @@
 .sh-pic svg { image-rendering: pixelated; }
 .sh-it b { font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
 .sh-it small { font-size: 12px; color: var(--ink-3, #8a8f9e); line-height: 1.3; }
-.sh-it .sh-tag { position: absolute; top: 8px; right: 8px; z-index: 1; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--accent, #3550E8); color: #fff; }
-.sh-ava { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--sh-ava-c, var(--accent, #3550E8)); color: #fff; font-weight: 800; font-size: 18px; }
+.sh-it .sh-tag { position: absolute; top: 8px; right: 8px; z-index: 1; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--accent, #3550E8); color: var(--on-accent, #fff); }
+.sh-ava { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--sh-ava-c, var(--accent, #3550E8)); color: var(--sh-ava-ink, var(--on-accent, #fff)); font-weight: 800; font-size: 18px; }
 .sh-ava i { font-style: normal; }
 .sh-has-ava .sh-ava { background: var(--sh-ava) center / cover no-repeat, var(--panel-2, #1f2128); }
 .sh-has-ava .sh-ava i { display: none; }
@@ -428,7 +429,7 @@
 .sh-cf { position: relative; display: block; width: 64px; height: 64px; }
 .sh-cf img { position: absolute; width: 13px; height: 13px; border-radius: 50%; }
 .sh-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: 12px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink, #f2f2f2); font: inherit; font-weight: 700; font-size: 13px; line-height: 1.2; cursor: pointer; font-variant-numeric: tabular-nums; text-decoration: none; }
-.sh-btn.buy { background: var(--accent, #3550E8); border-color: transparent; color: #fff; }
+.sh-btn.buy { background: var(--accent, #3550E8); border-color: transparent; color: var(--on-accent, #fff); }
 .sh-btn.sure { background: var(--good, #2EAD60); border-color: transparent; color: #fff; }
 .sh-btn:disabled { opacity: .55; cursor: default; }
 .sh-btn .sh-coin { vertical-align: -3px; }

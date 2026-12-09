@@ -136,7 +136,7 @@
 .alb-mode-b span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alb-mode-b b { font-family: var(--font-display); font-size: 20px; line-height: 1; color: var(--ink); }
 .alb-mode-b:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.alb-mode-b[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink, #fff); }
+.alb-mode-b[aria-pressed="true"] { background: var(--accent); color: var(--on-accent, #fff); }
 .alb-mode-b[aria-pressed="true"] b { color: inherit; }
 .alb-mode-b:disabled { cursor: default; }
 .alb-mode-b:disabled:not([aria-pressed="true"]) { opacity: .7; }

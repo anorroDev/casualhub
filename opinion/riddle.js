@@ -35,7 +35,7 @@
 .rd-hints b { margin-right: 6px; color: var(--accent, #5B74FF); font-variant-numeric: tabular-nums; }
 .rd-form { display: flex; gap: 8px; }
 .rd-form input { flex: 1; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--line, #2b2e38); border-radius: 12px; background: var(--bg, #0f1014); color: inherit; font: inherit; font-size: 15px; }
-.rd-form button { height: 42px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--accent, #5B74FF); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.rd-form button { height: 42px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--accent, #5B74FF); color: var(--on-accent, #fff); font: inherit; font-weight: 700; cursor: pointer; }
 .rd-form button:disabled { opacity: .5; cursor: default; }
 .rd-tries { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; }
 .rd-tries li { padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: color-mix(in srgb, #E5534B 16%, transparent); color: #E5534B; }

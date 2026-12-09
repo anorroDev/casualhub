@@ -24,7 +24,7 @@
 .hm-inv img { grid-row: span 3; width: 72px; height: auto; image-rendering: pixelated; }
 .hm-inv-t { font-size: 15px; line-height: 1.3; }
 .hm-inv-s { grid-column: 2 / -1; font-size: 13px; line-height: 1.4; color: var(--ink-2, #b5b5b5); }
-.hm-inv-go { grid-column: 2 / -1; justify-self: start; margin-top: 6px; padding: 8px 14px; border-radius: 10px; background: var(--accent, #3550E8); color: #fff !important; font: inherit; font-weight: 700; font-size: 13.5px; line-height: 1.2; text-decoration: none; }
+.hm-inv-go { grid-column: 2 / -1; justify-self: start; margin-top: 6px; padding: 8px 14px; border-radius: 10px; background: var(--accent, #3550E8); color: var(--on-accent, #fff) !important; font: inherit; font-weight: 700; font-size: 13.5px; line-height: 1.2; text-decoration: none; }
 .hm-inv-x { grid-column: 3; grid-row: 1; align-self: start; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-3, #8a8f9e); font-size: 14px; cursor: pointer; }
 @media (max-width: 420px) { .hm-inv { grid-template-columns: minmax(0, 1fr) auto; } .hm-inv img { display: none; } .hm-inv-s, .hm-inv-go { grid-column: 1 / -1; } .hm-inv-x { grid-column: 2; } }
 @media (prefers-reduced-motion: reduce) { .hm-inv { animation: none; } }

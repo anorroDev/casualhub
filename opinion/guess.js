@@ -37,7 +37,7 @@
 .gs-pt.p3 { background: color-mix(in srgb, #2EAD60 20%, transparent); color: #2EAD60; }
 .gs-pt.p2 { background: color-mix(in srgb, #2EAD60 12%, transparent); color: #2EAD60; }
 .gs-pt.p1 { background: color-mix(in srgb, #E2A925 16%, transparent); color: #B98410; }
-.gs-go { width: 100%; height: 44px; border: 0; border-radius: 12px; background: var(--accent, #5B74FF); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.gs-go { width: 100%; height: 44px; border: 0; border-radius: 12px; background: var(--accent, #5B74FF); color: var(--on-accent, #fff); font: inherit; font-weight: 700; cursor: pointer; }
 .gs-go:disabled { opacity: .5; cursor: default; }
 .gs-fr li.me span { font-weight: 800; }
 `;
