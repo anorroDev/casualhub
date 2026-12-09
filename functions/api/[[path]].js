@@ -2663,12 +2663,16 @@ async function recsFriendsNow(env, uid, d) {
   const ids = [...new Set(d.friends.flatMap((x) => (x && Array.isArray(x.by) ? x.by : []).map((w) => w && w.id)))].filter((id) => pals.has(id)).slice(0, 90);
   const priv = new Map();
   if (ids.length) {
-    // у полки, записанной до колонки priv, список считается тут же, в том же запросе (без обращения к базе на каждого друга)
-    const { results } = await env.DB.prepare(`SELECT user_id, COALESCE(priv, ${PRIV_SQL}) AS priv FROM shelves WHERE user_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+    // у полки, записанной до колонки priv, список считается тут же, в том же запросе (без обращения к базе на каждого друга).
+    // Список не прочитался (испорченная полка) — советов этого друга не показываем: лучше меньше, чем лишнее
+    let results = [];
+    try {
+      ({ results } = await env.DB.prepare(`SELECT user_id, CASE WHEN priv IS NOT NULL THEN priv WHEN json_valid(data) THEN ${PRIV_SQL} END AS priv FROM shelves WHERE user_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all());
+    } catch (e) { console.error('recs priv', e && e.message); }
     for (const r of results || []) {
-      let list = [];
+      let list = null;
       try { list = JSON.parse(r.priv); } catch (e) {}
-      priv.set(r.user_id, new Set(Array.isArray(list) ? list : []));
+      if (Array.isArray(list)) priv.set(r.user_id, new Set(list));
     }
   }
   const friends = d.friends.map((x) => x && ({ ...x, by: (Array.isArray(x.by) ? x.by : []).filter((w) => w && priv.has(w.id) && !priv.get(w.id).has(w.rid)) })).filter((x) => x && x.by.length);

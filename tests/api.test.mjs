@@ -284,6 +284,11 @@ test('советы «от друзей» из кэша: бывшего друг�
     // полка, записанная до колонки priv: список «только я» считается из самих оценок в том же запросе
     s.env.DB.raw.prepare('UPDATE shelves SET priv = NULL WHERE user_id = ?').run(c.id);
     assert.deepEqual(await recs(), []);
+    // испорченная полка друга: запрос не падает, а его советы не показываются
+    s.env.DB.raw.prepare("UPDATE shelves SET data = '{broken', priv = NULL WHERE user_id = ?").run(c.id);
+    const broken = await s.call('GET', '/recs', { token: a.token });
+    assert.equal(broken.status, 200);
+    assert.deepEqual(broken.data.friends, []);
   } finally { globalThis.fetch = real; }
 });
 
