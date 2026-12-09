@@ -284,6 +284,28 @@ test('советы «от друзей» из кэша: бывшего друг�
   } finally { globalThis.fetch = real; }
 });
 
+test('удалили сразу больше сотни оценок: фото, превью, ссылки, реакции и комментарии уходят у всех', async () => {
+  const s = await site();
+  const a = await s.join('collector'), b = await s.join('critic');
+  await s.friends(a, b);
+  const N = 130, ids = Array.from({ length: N }, (_, i) => 'm' + i);
+  const t0 = Date.now() - 60e3; // отметки об удалении старше полугода сервер не хранит — время настоящее
+  await s.shelf(a, ids.map((id) => ({ id, name: 'Оценка ' + id, cat: 'c1', catName: 'Игры', scores: [{ id: 'k', v: 7 }], total: 7, at: t0 })));
+  const put = s.env.DB.raw.prepare('INSERT INTO photos (key, user_id, data, updated_at) VALUES (?, ?, ?, 1)');
+  const share = s.env.DB.raw.prepare('INSERT INTO shares (id, owner_id, rid, created_at) VALUES (?, ?, ?, 1)');
+  for (const id of ids) { put.run(`${a.id}:${id}`, a.id, PNG); put.run(`${a.id}:${id}.t`, a.id, PNG); share.run('s_' + id, a.id, id); }
+  put.run(`${a.id}:keep`, a.id, PNG); // фото оценки, которая остаётся
+  const last = ids[N - 1];
+  assert.equal((await s.call('PUT', `/react/${a.id}/${last}`, { token: b.token, body: { emoji: 'fire' } })).status, 200);
+  assert.equal((await s.call('POST', `/comments/${a.id}/r.${last}`, { token: b.token, body: { text: 'Хорошая оценка' } })).status, 200);
+  const gone = await s.shelf(a, [{ id: 'keep', name: 'Осталась', cat: 'c1', catName: 'Игры', scores: [{ id: 'k', v: 7 }], total: 7, at: t0 + 1 }], ids.map((id) => ({ id, at: t0 + 1 })));
+  assert.equal(gone.status, 200);
+  assert.deepEqual(s.q('SELECT key FROM photos WHERE user_id = ?', a.id).map((x) => x.key), [`${a.id}:keep`], 'фото и превью ушли у всех ' + N + ', у оставшейся — на месте');
+  assert.equal(s.one('SELECT COUNT(*) AS n FROM shares WHERE owner_id = ?', a.id).n, 0);
+  assert.equal(s.one('SELECT COUNT(*) AS n FROM reactions WHERE owner_id = ?', a.id).n, 0);
+  assert.equal(s.one('SELECT COUNT(*) AS n FROM comments WHERE owner_id = ?', a.id).n, 0);
+});
+
 test('заявка в друзья: пока её не приняли, время правок оценок другой стороны не видно', async () => {
   const s = await site();
   const a = await s.join('watcher'), b = await s.join('watched');

@@ -1508,19 +1508,20 @@ const routes = {
     // фото стираем только у оценок, удалённых в этот раз, а не у всех прежних
     const oldDel = new Set(old.deleted.map((d) => d.id));
     const live = new Set(merged.map((r) => r.id));
-    const gone = tomb.filter((d) => !oldDel.has(d.id) && !live.has(d.id)).map((d) => d.id).slice(0, 100);
+    const gone = tomb.filter((d) => !oldDel.has(d.id) && !live.has(d.id)).map((d) => d.id);
     let talk = null;
     if (gone.length) {
-      // кто реагировал и писал под ними — в той же пачке, до удаления: опыт за это снимается ниже (talkItems)
+      // кто реагировал и писал под ними — в той же пачке, до удаления: опыт за это снимается ниже (talkItems).
+      // Всё — запросами по списку (json_each), сколько бы оценок ни удалили за раз (раньше после сотой фото и ссылки оставались)
       const ids = JSON.stringify(gone);
       const [rx, cm] = await env.DB.batch([
         env.DB.prepare('SELECT rid, from_id FROM reactions WHERE owner_id = ?1 AND rid IN (SELECT value FROM json_each(?2))').bind(me.id, ids),
         env.DB.prepare("SELECT id, from_id FROM comments WHERE owner_id = ?1 AND target IN (SELECT 'r.' || value FROM json_each(?2))").bind(me.id, ids),
         // вместе с фото уходит и его превью «<id>.t»
-        ...gone.flatMap((id) => [`${me.id}:${id}`, `${me.id}:${id}.t`].map((k) => env.DB.prepare('DELETE FROM photos WHERE key = ?').bind(k))
-          .concat(env.DB.prepare('DELETE FROM shares WHERE owner_id = ? AND rid = ?').bind(me.id, id)) // и ссылка на отзыв закрывается
-          .concat(env.DB.prepare('DELETE FROM reactions WHERE owner_id = ? AND rid = ?').bind(me.id, id)) // и реакции
-          .concat(env.DB.prepare('DELETE FROM comments WHERE owner_id = ? AND target = ?').bind(me.id, 'r.' + id))), // и ветка комментариев под ней
+        env.DB.prepare("DELETE FROM photos WHERE key IN (SELECT ?1 || ':' || value FROM json_each(?2) UNION ALL SELECT ?1 || ':' || value || '.t' FROM json_each(?2))").bind(me.id, ids),
+        env.DB.prepare('DELETE FROM shares WHERE owner_id = ?1 AND rid IN (SELECT value FROM json_each(?2))').bind(me.id, ids), // и ссылка на отзыв закрывается
+        env.DB.prepare('DELETE FROM reactions WHERE owner_id = ?1 AND rid IN (SELECT value FROM json_each(?2))').bind(me.id, ids), // и реакции
+        env.DB.prepare("DELETE FROM comments WHERE owner_id = ?1 AND target IN (SELECT 'r.' || value FROM json_each(?2))").bind(me.id, ids), // и ветка комментариев под ней
       ]);
       talk = talkItems(me.id, rx.results, cm.results);
     }
