@@ -671,7 +671,8 @@
     pl.x = hx; pl.y = hy;
     g.found = 0; g.breath = Math.max(g.breath, 0.4);
   }
-  const typing = (el) => !!(el && el.closest && el.closest('input, textarea, select'));
+  // ползунок громкости — не ввод текста: посреди игры стрелки и пробел на нём — игре (игра их и гасит)
+  const typing = (el) => !!(el && el.closest && el.closest('input:not([type="range"]), textarea, select'));
   addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
     const c = e.code;
@@ -743,9 +744,10 @@
   // фокус себе) — тоже пауза: иначе ночь шла под окном, и WASD в нём водили Васяна
   // «Во весь экран» (/games/full.js): кнопка — перед паузой; выход из полноэкранного режима — пауза, как уход со страницы
   if (window.CasualFull) window.CasualFull.mount({ stage, before: pauseBtn, cls: 'btn ghost small cg-pause', onExit: () => pause() });
-  const fullBtn = (el) => !!(el && el.closest && el.closest('[data-full]'));
-  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !fullBtn(e.target)) pause(); }, true);
-  document.addEventListener('focusin', (e) => { if (g.state === 'play' && !here(e.target)) pause(); });
+  // «Во весь экран» и «Звук» с ползунками громкости (.snd из /games/sound.js): нажатие и фокус на них посреди игры паузы не ставят
+  const keepPlay = (el) => !!(el && el.closest && el.closest('[data-full], .snd'));
+  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !keepPlay(e.target)) pause(); }, true);
+  document.addEventListener('focusin', (e) => { if (g.state === 'play' && !here(e.target) && !keepPlay(e.target)) pause(); });
 
   // ---------- запуск ----------
   const ready = () => !!(window.CasualVasyan && typeof window.CasualVasyan.pixels === 'function');
