@@ -1545,8 +1545,9 @@ const routes = {
     const friend = seen || adm;
     if (!friend && !(await publicOf(env, arg)).ids.length) return fail(403, 'Оценки видны только друзьям.');
     const row = await env.DB.prepare('SELECT id, username, uname, created_at, last_seen, hide_online, banned FROM users WHERE id = ?').bind(arg).first();
-    // заблокированного администрацией не показываем никому, кроме админа (как его тир-листы, /r/ и комнаты)
-    if (!row || (row.banned && !adm && !(me && arg === me.id))) return fail(404, 'Пользователь не найден.');
+    // заблокированного администрацией не показываем никому, кроме админа (как его тир-листы, /r/ и комнаты);
+    // adm выше считается только для не-друзей, поэтому админа-друга проверяем здесь отдельно
+    if (!row || (row.banned && !(me && arg === me.id) && !adm && !(me && (await adminActiveCached(env, request, me))))) return fail(404, 'Пользователь не найден.');
     // число друзей — для значка «Душа компании»
     const fc = await env.DB.prepare("SELECT COUNT(*) AS n FROM friendships WHERE (a = ?1 OR b = ?1) AND status = 'accepted'").bind(arg).first();
     const user = { ...pubUser(row), createdAt: row.created_at || null, friends: fc ? fc.n : 0, lastSeen: row.hide_online || !friend ? null : row.last_seen || null };

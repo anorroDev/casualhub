@@ -229,6 +229,13 @@ test('заблокированный администрацией: его пол
   s.env.DB.raw.prepare('UPDATE users SET banned = 1 WHERE id = ?').run(b.id);
   assert.equal((await shelf(a.token)).status, 404, 'другу — нет');
   assert.equal((await shelf(undefined)).status, 404, 'гостю — нет');
+  // админ со входом в админку видит, даже если он в друзьях у заблокированного
+  s.env.DB.raw.prepare("UPDATE users SET uname = 'anorro' WHERE id = ?").run(a.id); // имя из ADMIN_HANDLES
+  s.env.DB.raw.prepare("INSERT INTO admins (user_id, handle, at) VALUES (?, 'anorro', 1)").run(a.id);
+  s.env.DB.raw.prepare('INSERT INTO admin_sessions (token_hash, user_id, until) VALUES (?, ?, ?)').run(createHash('sha256').update(a.token).digest('hex'), a.id, Date.now() + 3600e3);
+  const adm = await shelf(a.token);
+  assert.equal(adm.status, 200, 'админу-другу — да');
+  assert.equal(adm.data.ratings.length, 2);
 });
 
 test('заявка в друзья: пока её не приняли, время правок оценок другой стороны не видно', async () => {
