@@ -915,7 +915,7 @@
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
     const pic = p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<em aria-hidden="true">＋</em>';
-    box.innerHTML = `<div class="lots-conf-lot">${pic}<span><b>${esc(p.name)}</b>${p.sub ? `<small>${esc(p.sub)}</small>` : ''}</span></div>
+    box.innerHTML = `<div class="lots-conf-lot">${pic}<span><b translate="no">${esc(p.name)}</b>${p.sub ? `<small>${esc(p.sub)}</small>` : ''}</span></div>
       <p class="lots-note">${old ? `Заменить «${esc(old.name)}» этим лотом?` : 'Добавить этот лот на колесо?'} ${S.room.editOwn ? 'Пока идёт сбор, его можно будет убрать или заменить.' : 'Потом убрать его будет нельзя.'}</p>
       <div class="lots-conf-acts"><button type="button" class="btn primary" data-conf="yes">Подтвердить</button><button type="button" class="btn ghost" data-conf="no">Отмена</button></div>`;
   }
@@ -941,7 +941,7 @@
     box.hidden = !S.results.length || !!S.pending;
     const gone = removedKeys();
     const taken = new Set([...S.lots.filter((l) => !gone.has(l.id)).map((l) => l.name), ...hostNames()].map((n) => n.toLowerCase()));
-    const html = S.results.map((g, i) => { const has = taken.has(g.name.toLowerCase()); return `<button type="button" class="lots-opt" data-pick="${i}"${has ? ' disabled' : ''}>${g.img ? `<img src="${esc(g.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<em aria-hidden="true">＋</em>'}<span><b>${esc(g.name)}</b>${g.sub ? `<small>${esc(g.sub)}</small>` : ''}</span><i>${has ? 'уже есть' : ''}</i></button>`; }).join('');
+    const html = S.results.map((g, i) => { const has = taken.has(g.name.toLowerCase()); return `<button type="button" class="lots-opt" data-pick="${i}"${has ? ' disabled' : ''}>${g.img ? `<img src="${esc(g.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '<em aria-hidden="true">＋</em>'}<span><b translate="no">${esc(g.name)}</b>${g.sub ? `<small>${esc(g.sub)}</small>` : ''}</span><i>${has ? 'уже есть' : ''}</i></button>`; }).join('');
     if (box.dataset.sig !== html) { box.dataset.sig = html; box.innerHTML = html; }
   }
   const linkName = (u) => (/steampowered\.com/.test(u) ? 'Открыть в Steam' : 'Открыть в Википедии');
@@ -963,7 +963,7 @@
     const canEdit = !!token && !!S.room.editOwn && isOpen() && !(S.live && S.live.winner);
     // админ с открытым входом в админку и хозяин сбора удаляют любой лот и строки «Ведущий»
     const canMod = !!token && (S.admin || !!S.room.own);
-    const html = `<p class="board-stat"><b>${n}</b> ${plural(n, 'лот', 'лота', 'лотов')}</p>${n ? `<ul class="lots-list">${rows.map((l) => { const k = l.name.toLowerCase(), gone = String(l.id).startsWith('host:') ? outNames.has(k) : outIds.has(l.id); const own = l.mine && canEdit && !gone ? `<button type="button" class="btn small ghost" data-replace="${esc(l.id)}"${S.replacing === l.id ? ' aria-pressed="true"' : ''}>Заменить</button><button type="button" class="btn small ghost danger" data-del="${esc(l.id)}">Убрать</button>` : ''; const host = String(l.id).startsWith('host:'); const modBtn = canMod && !own ? `<button type="button" class="btn small ghost danger" ${host ? `data-mod-name="${esc(l.name)}"` : `data-mod-lot="${esc(l.id)}"`} title="Удалить из сбора">Удалить</button>` : ''; const edit = own || modBtn ? `<span class="lots-acts">${own}${modBtn}</span>` : ''; return `<li data-lot="${esc(l.id)}" class="${gone ? 'out' : ''}">${lotPic(l)}<span class="lots-who"><b>${esc(l.name)}</b><small>${esc(l.by)}${l.tw ? ' · Twitch' : l.mine ? ' · твой' : ''}${gone ? ' · вылетел' : ''}</small></span>${edit}</li>`; }).join('')}</ul>` : `<p class="lots-empty">${window.CasualUtil.emptyArt('lots')}Пока ни одного лота. Будь первым</p>`}`;
+    const html = `<p class="board-stat"><b>${n}</b> ${plural(n, 'лот', 'лота', 'лотов')}</p>${n ? `<ul class="lots-list">${rows.map((l) => { const k = l.name.toLowerCase(), gone = String(l.id).startsWith('host:') ? outNames.has(k) : outIds.has(l.id); const own = l.mine && canEdit && !gone ? `<button type="button" class="btn small ghost" data-replace="${esc(l.id)}"${S.replacing === l.id ? ' aria-pressed="true"' : ''}>Заменить</button><button type="button" class="btn small ghost danger" data-del="${esc(l.id)}">Убрать</button>` : ''; const host = String(l.id).startsWith('host:'); const modBtn = canMod && !own ? `<button type="button" class="btn small ghost danger" ${host ? `data-mod-name="${esc(l.name)}"` : `data-mod-lot="${esc(l.id)}"`} title="Удалить из сбора">Удалить</button>` : ''; const edit = own || modBtn ? `<span class="lots-acts">${own}${modBtn}</span>` : ''; return `<li data-lot="${esc(l.id)}" class="${gone ? 'out' : ''}">${lotPic(l)}<span class="lots-who"><b translate="no">${esc(l.name)}</b><small>${esc(l.by)}${l.tw ? ' · Twitch' : l.mine ? ' · твой' : ''}${gone ? ' · вылетел' : ''}</small></span>${edit}</li>`; }).join('')}</ul>` : `<p class="lots-empty">${window.CasualUtil.emptyArt('lots')}Пока ни одного лота. Будь первым</p>`}`;
     if (box.dataset.sig === html) return;
     box.dataset.sig = html;
     // как участники в Колесе: оставшиеся плывут на новое место, новые въезжают
@@ -1349,7 +1349,7 @@
           const st = forceOf(l), name = l.name || '';
           const pic = /^https:\/\//.test(l.img || '') ? `<img src="${esc(l.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<em aria-hidden="true">${esc([...name][0] || '?')}</em>`;
           return `<button type="button" class="hf-card${st ? ' ' + st : ''}" data-force-id="${esc(l.id)}" aria-label="${esc(name)}: ${LABEL[st]}" title="${esc(name)} — ${LABEL[st]}. Нажми, чтобы поменять">`
-            + `<span class="hf-img">${pic}<i class="hf-badge" aria-hidden="true">${st === 'keep' ? '✓' : st === 'kick' ? '✕' : ''}</i></span><b>${esc(name)}</b><small>${LABEL[st]}</small></button>`;
+            + `<span class="hf-img">${pic}<i class="hf-badge" aria-hidden="true">${st === 'keep' ? '✓' : st === 'kick' ? '✕' : ''}</i></span><b translate="no">${esc(name)}</b><small>${LABEL[st]}</small></button>`;
         };
         const grid = $('#hostForceGrid');
         const html = aliveList.length ? aliveList.map(card).join('') : '<span class="host-force-empty">Пока пусто</span>';

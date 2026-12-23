@@ -337,6 +337,12 @@ svg { flex: none; }
 /* окно поверх поля не помещается (телефон, крупный размер сайта) — прокручивается с начала, а не обрезается сверху */
 .cg-over { place-items: start center; }
 .cg-over > .cg-card { margin-block: auto; }
+/* узкий экран: пока окно поверх поля открыто, поле выше, чтобы кнопка и галочки были видны без прокрутки. Размер от fitter
+   задан в style — отсюда !important; холст пропорций не меняет, а в игре (окно скрыто) всё как было */
+@media (max-width: 560px) {
+  .cg-frame:has(> .cg-over:not([hidden])) { width: 100% !important; min-height: min(480px, calc(100 * var(--dvh, 1vh) - 96px)); }
+  .cg-frame:has(> .cg-over:not([hidden])) canvas { object-fit: contain; }
+}
 /* сложность в окне перед ночью (кнопки — /games/diff.js): таблетки с названием, что меняет выбранная — строкой под ними */
 .cg-card .cd-diff { justify-content: center; gap: 5px; margin: 0; }
 .cg-card .cd-diff button { flex: 0 1 auto; display: inline-flex; align-items: center; padding: 5px 11px; border-radius: 999px; background: var(--panel); }

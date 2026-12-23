@@ -341,6 +341,12 @@ svg { flex: none; }
 /* окно не помещается в поле (маленький экран, крупный размер сайта) — прокручивается с начала, а не обрезается сверху */
 .cg-over { place-items: start center; }
 .cg-over > .cg-card { margin-block: auto; }
+/* узкий экран: пока окно поверх поля открыто, поле выше, чтобы кнопка и галочки были видны без прокрутки. Размер от fitter
+   задан в style — отсюда !important; холст пропорций не меняет, а в игре (окно скрыто) всё как было */
+@media (max-width: 560px) {
+  .cg-frame:has(> .cg-over:not([hidden])) { width: 100% !important; min-height: min(480px, calc(100 * var(--dvh, 1vh) - 96px)); }
+  .cg-frame:has(> .cg-over:not([hidden])) canvas { object-fit: contain; }
+}
 @media (max-width: 560px) { .cg-hud.ty-hud { flex-wrap: wrap; row-gap: 6px; } } /* .cg-hud ниже ставит nowrap — перебиваем точнее */
 
 @media (max-width: 560px) {

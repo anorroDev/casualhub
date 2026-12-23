@@ -1996,6 +1996,10 @@
     else if (kind === 'think' || kind === 'yum') bubble.innerHTML = sprite(foodOf(st.food).rows, K * 0.8).svg;
     else bubble.textContent = TXT[kind] || '';
     cat.appendChild(bubble);
+    // у края экрана облачко сдвигается внутрь (margin: transform занят анимациями)
+    const br = bubble.getBoundingClientRect(), vw = document.documentElement.clientWidth;
+    const dx = br.left < 4 ? 4 - br.left : Math.min(0, vw - 4 - br.right);
+    if (br.width && dx) bubble.style.marginLeft = dx + 'px';
     if (kind !== 'zz' && kind !== 'think') { const b = bubble; setTimeout(() => { if (b === bubble) { b.remove(); bubble = null; } }, 1400); }
   }
   function clearBubble(kind) { if (bubble && (!kind || bubble.classList.contains(kind))) { bubble.remove(); bubble = null; } }

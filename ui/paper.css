@@ -42,7 +42,7 @@ html[data-ui="paper"] .view-tab { font-size: clamp(17px, 6cqi, 36px); font-weigh
 html[data-ui="paper"] :is(.lede, .app-desc, .e-note p, .bd-note, .cm-text, .wn-body p, .wn-body li, .howto li, .rt-why, .notice) { font-family: var(--v-text); }
 html[data-ui="paper"] :is(.lede, .e-note p, .cm-text, .wn-body p, .wn-body li, .howto li) { line-height: 1.65; }
 html[data-ui="paper"] .lede { font-style: italic; }
-html[data-ui="paper"] :is(p, li, small, .lede, .wn-body, .cm-text, .e-note, .notice, .online-now) a:not([class*="pill"], [class*="btn"]),
+html[data-ui="paper"] :is(p, li, small, .lede, .wn-body, .cm-text, .e-note, .notice, .online-now) a:not([class*="pill"], [class*="btn"], .card, .fd),
 html[data-ui="paper"] .feed-all { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .18em; }
 
 /* ---------- листы: плоские, тонкая рамка, маленькие углы ---------- */

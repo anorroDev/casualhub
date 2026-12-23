@@ -835,7 +835,7 @@
   }
   const rxComments = (list) => {
     const withText = list.filter((x) => x.text || x.emoji);
-    return withText.length ? `<ul class="rx-list">${withText.map((x) => `<li>${whoHTML(x.from)} ${rxIcon(x.emoji)} ${x.text ? `<span>${esc(x.text)}</span>` : ''}</li>`).join('')}</ul>` : '';
+    return withText.length ? `<ul class="rx-list">${withText.map((x) => `<li>${whoHTML(x.from)} ${rxIcon(x.emoji)} ${x.text ? `<span translate="no">${esc(x.text)}</span>` : ''}</li>`).join('')}</ul>` : '';
   };
   // блок на доске друга: свои кнопки и реакции; подпись, оставленная раньше, тоже видна
   function rxBlock(uid, rid) {
@@ -927,7 +927,7 @@
     try { when = fmtDate(stamp(r)); } catch (e) {}
     const meta = [t != null ? verdict(t) : 'Без оценки', `${n} ${critWord(n)}`, when].filter(Boolean).join(' · ');
     const spark = scores.map((s) => `<i data-tier="${tierV(s.v)}" data-v="${s.v}"></i>`).join('');
-    const bd = scores.map((s) => `<li data-tier="${tierV(s.v)}"><span class="bd-name">${esc(s.name)}</span><span class="bd-bar" aria-hidden="true">${cellsHTML(s.v, 'bc', false)}</span><b class="bd-v">${s.v || '—'}</b>${s.note ? `<span class="bd-note">${esc(s.note)}</span>` : ''}</li>`).join('');
+    const bd = scores.map((s) => `<li data-tier="${tierV(s.v)}"><span class="bd-name">${window.CasualUtil.nameHTML(s.name)}</span><span class="bd-bar" aria-hidden="true">${cellsHTML(s.v, 'bc', false)}</span><b class="bd-v">${s.v || '—'}</b>${s.note ? `<span class="bd-note" translate="no">${esc(s.note)}</span>` : ''}</li>`).join('');
     const pros = splitLines(r.pros), cons = splitLines(r.cons);
     const pc = (pros.length || cons.length) ? `<div class="e-pc-grid">
         ${pros.length ? `<div class="e-pc-box pro"><span class="label pc-label-pro"><span class="u-old">➕ </span>Плюсы</span><ul>${pros.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
@@ -935,12 +935,12 @@
       </div>` : '';
     return `<li class="entry fr-in" style="--k:${Math.min(rank, 12)}" data-rid="${esc(r.id || '')}" data-uid="${esc(uid)}"><details><summary><span class="sum">
 <span class="rank">${rank}</span>
-<span class="e-main">${friendPhoto(r, 'thumb', uid)}<span class="e-text"><span class="e-name">${r.fav ? '<span class="fav-star-inline">★</span>' : ''}${esc(r.name)}</span><span class="e-sub">${who ? `<span class="tag author-tag">${esc(who)}</span>` : ''}<span>${esc(meta)}</span><span class="rx-sum-slot">${rxSummary(reactsOf(uid, r.id))}</span>${r.catLabel ? `<span class="tag">${esc(r.catLabel)}</span>` : ''}${r.status ? `<span class="tag status-tag">${esc(window.CasualUtil.status.label(r.status, r.catLabel || r.catName))}</span>` : ''}${r.meta ? `<span class="tag meta-tag">${esc(r.meta)}</span>` : ''}</span></span></span>
+<span class="e-main">${friendPhoto(r, 'thumb', uid)}<span class="e-text"><span class="e-name">${r.fav ? '<span class="fav-star-inline">★</span>' : ''}${window.CasualUtil.userText(r.name)}</span><span class="e-sub">${who ? `<span class="tag author-tag">${esc(who)}</span>` : ''}<span>${esc(meta)}</span><span class="rx-sum-slot">${rxSummary(reactsOf(uid, r.id))}</span>${r.catLabel ? `<span class="tag"${window.CasualUtil.noTr(r.catLabel)}>${esc(r.catLabel)}</span>` : ''}${r.status ? `<span class="tag status-tag">${esc(window.CasualUtil.status.label(r.status, r.catLabel || r.catName))}</span>` : ''}${r.meta ? `<span class="tag meta-tag">${esc(r.meta)}</span>` : ''}</span></span></span>
 <span class="spark" aria-hidden="true">${spark}</span>
 <span class="badge" data-tier="${tierT(t)}">${t != null ? fmt(t) : '—'}</span>
 ${ICON.chev}
 </span></summary>
-<div class="e-body">${friendPhoto(r, 'body', uid)}${window.CasualRatingCard && typeof applyTake === 'function' && uid !== (F.me && F.me.id) ? `<div class="e-take">${window.CasualRatingCard.takeHTML(r)}</div>` : ''}<ul class="bd">${bd}</ul>${window.CasualListen ? window.CasualListen(r) : ''}${pc}${r.note ? `<div class="e-note"><span class="label">Заметки</span><p>${esc(r.note)}</p></div>` : ''}<div class="rx" data-rx="${esc(r.id || '')}">${rxBlock(uid, r.id)}</div><div class="cm-slot" data-cm-uid="${esc(uid)}" data-cm-rid="${esc(r.id || '')}"></div></div>
+<div class="e-body">${friendPhoto(r, 'body', uid)}${window.CasualRatingCard && typeof applyTake === 'function' && uid !== (F.me && F.me.id) ? `<div class="e-take">${window.CasualRatingCard.takeHTML(r)}</div>` : ''}<ul class="bd">${bd}</ul>${window.CasualListen ? window.CasualListen(r) : ''}${pc}${r.note ? `<div class="e-note"><span class="label">Заметки</span><p translate="no">${esc(r.note)}</p></div>` : ''}<div class="rx" data-rx="${esc(r.id || '')}">${rxBlock(uid, r.id)}</div><div class="cm-slot" data-cm-uid="${esc(uid)}" data-cm-rid="${esc(r.id || '')}"></div></div>
 </details></li>`;
   }
 

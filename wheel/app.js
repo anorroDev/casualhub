@@ -393,7 +393,7 @@
       const added = planAdded(r) ? new Date(planAdded(r)).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
       return `<li class="plrow${on ? ' on' : ''}" data-id="${esc(r.id)}"${added ? ` title="Добавлено в планы ${added}"` : ''}>
         <span class="pl-pic" data-pic="${esc(r.id)}" aria-hidden="true">${esc((String(r.name).trim()[0] || '?').toUpperCase())}</span>
-        <div class="e-text"><button type="button" class="e-name pl-open">${esc(r.name)}</button><span class="e-sub">${planSub(r)}</span></div>
+        <div class="e-text"><button type="button" class="e-name pl-open" translate="no">${esc(r.name)}</button><span class="e-sub">${planSub(r)}</span></div>
         <button type="button" class="pl-btn" data-plan="${esc(r.id)}" aria-pressed="${on}" aria-label="${on ? 'Убрать с колеса' : 'Добавить на колесо'}: ${esc(r.name)}" title="${on ? 'Убрать с колеса' : 'Добавить на колесо'}">${on ? ICON.check : ICON.add}</button>
       </li>`;
     }).join('');
@@ -454,7 +454,7 @@
       <div class="plc-top">
         <button type="button" class="plc-cover" data-plc="zoom" aria-label="Обложка крупно" disabled><span aria-hidden="true">${esc((String(r.name).trim()[0] || '?').toUpperCase())}</span></button>
         <div class="plc-main">
-          <h3 id="plcT">${esc(r.name)}</h3>
+          <h3 id="plcT" translate="no">${esc(r.name)}</h3>
           ${sub ? `<p class="plc-sub">${sub}</p>` : ''}
           ${movie ? `<div class="plc-imdb"><span class="imdb-slot" data-imdb-row="1" data-imdb-n="${esc(r.name)}" data-imdb-y="${year || ''}"></span></div>` : ''}
           <div class="plc-acts"><button type="button" class="btn small primary" data-plc="wheel"></button><span class="plc-tr"></span></div>
@@ -784,7 +784,7 @@
       if (fs >= 9 * dpr && room > fs * 1.5) {
         ctx.font = font;
         ctx.fillStyle = colorOf(s.item).t;
-        ctx.fillText(fit(s.item.name, room, font), right, 0);
+        ctx.canvas.translate = false; ctx.fillText(fit(s.item.name, room, font), right, 0); ctx.canvas.translate = true;
       }
       ctx.restore();
     }
@@ -931,7 +931,7 @@
 
   function land(pick, segs) {
     if (S.pick === 'one') return landOne(pick, segs);
-    setStatus(`Вылетает: <b>${esc(pick.item.name)}</b>`, baseSub(), 'bad');
+    setStatus(`Вылетает: <b translate="no">${esc(pick.item.name)}</b>`, baseSub(), 'bad');
     if (scope === 'link') livePick = pick.item.name;
     lotsLiveNow();
     // на последнем вылете звучит победная, её запускает showWinner
@@ -957,7 +957,7 @@
         setStatus(`Победитель: <b>${esc(left[0].name)}</b>`, winSub(), 'good');
         showWinner(left[0]);
       } else {
-        setStatus(`<b>${esc(pick.item.name)}</b> выбывает`, baseSub(), 'bad');
+        setStatus(`<b translate="no">${esc(pick.item.name)}</b> выбывает`, baseSub(), 'bad');
         if (S.auto) autoTimer = setTimeout(spin, reduced ? 600 : 1100);
       }
     };
@@ -966,7 +966,7 @@
 
   // обычный режим: на кого показала стрелка, тот и победил, никто не выбывает
   function landOne(pick, segs) {
-    setStatus(`Выпал: <b>${esc(pick.item.name)}</b>`, baseSub(), 'good');
+    setStatus(`Выпал: <b translate="no">${esc(pick.item.name)}</b>`, baseSub(), 'good');
     if (scope === 'link') livePick = pick.item.name;
     lotsLiveNow();
     const t0 = performance.now(), D = reduced ? 400 : 900;
@@ -983,7 +983,7 @@
       save();
       lastWinner = pick.item; // до отрисовки: «Экспорт» в шапке колеса появляется сразу
       render(true);
-      setStatus(`Победитель: <b>${esc(pick.item.name)}</b>`, winSub(), 'good');
+      setStatus(`Победитель: <b translate="no">${esc(pick.item.name)}</b>`, winSub(), 'good');
       showWinner(pick.item);
     };
     bgFrame(pulse);
@@ -1048,7 +1048,7 @@
       ? a.map((i) => {
           const c = ch.get(i.id), col = colorOf(i);
           return `<li class="prow${freshRows.has(i.id) ? ' row-in' : ''}" data-id="${i.id}">
-            <div class="pnm"><i class="sw" style="--c:${col.c}"></i><div class="e-text"><span class="e-name">${esc(i.name)}</span></div></div>
+            <div class="pnm"><i class="sw" style="--c:${col.c}"></i><div class="e-text"><span class="e-name" translate="no">${esc(i.name)}</span></div></div>
             <span class="pc" title="Шанс победы ${pct(c.win)} · шанс вылететь на этом спине ${pct(c.drop)}"><b>${pct(c.win)}</b><i>${pct(c.drop)}</i></span>
             <button type="button" class="mini-btn del" data-act="del" aria-label="Убрать ${esc(i.name)}">${ICON.x}</button>
           </li>`;
@@ -1062,7 +1062,7 @@
     if (lastOut !== shownLastOut) { if (shownLastOut !== undefined && lastOut != null) freshRows.add('o' + lastOut); shownLastOut = lastOut; }
     $('#outList').innerHTML = outs.map((i, k) => `<li class="orow${freshRows.has('o' + i.id) ? ' row-in' : ''}">
         <span class="onum">${k + 1}</span>
-        <span class="oname">${esc(i.name)}</span>
+        <span class="oname" translate="no">${esc(i.name)}</span>
         <button type="button" class="link-btn" data-act="back" data-id="${i.id}">вернуть</button>
       </li>`).join('');
     freshRows.clear();
@@ -1243,8 +1243,8 @@
     g.fillText('КОЛЕСО КАЗУАЛА', W / 2, 90);
     g.fillStyle = C.accent; g.font = `700 40px ${disp}, ${FONT}`;
     g.fillText('П О Б Е Д И Т Е Л Ь', W / 2, 230);
-    g.fillStyle = C.ink; fit(d.name, `800 $px ${disp}, ${FONT}`, 190, W - 120);
-    g.fillText(d.name, W / 2, 400);
+    g.fillStyle = C.ink; g.canvas.translate = false; fit(d.name, `800 $px ${disp}, ${FONT}`, 190, W - 120);
+    g.fillText(d.name, W / 2, 400); g.canvas.translate = true;
     let y = 500;
     g.fillStyle = C.ink2; g.font = `600 32px ${FONT}`;
     g.fillText(S.pick === 'one' ? `выпал из ${d.total}` : `последний из ${d.total}`, W / 2, y + 20);
@@ -1259,7 +1259,7 @@
       d.outs.slice(0, rows).forEach((o, k) => {
         g.font = `500 30px ${FONT}`;
         g.textAlign = 'left'; g.fillStyle = C.ink3; g.fillText(String(k + 1), 130, y);
-        g.fillStyle = C.ink2; fit(o.name, `500 $px ${FONT}`, 30, 760); g.fillText(o.name, 190, y);
+        g.fillStyle = C.ink2; g.canvas.translate = false; fit(o.name, `500 $px ${FONT}`, 30, 760); g.fillText(o.name, 190, y); g.canvas.translate = true;
         g.font = `500 30px ${FONT}`;
         y += 52;
       });
@@ -2335,7 +2335,7 @@
     const now = Date.now() + lotsOffset;
     const rows = lotsRooms.map((r) => {
       const state = r.winner ? '🏆 ' + r.winner : r.closed ? 'закрыт' : r.endsAt && r.endsAt <= now ? 'время вышло' : 'открыт';
-      return `<li><span class="lots-room"><b>${esc(r.title || 'Без названия')}</b><small>${esc(LOT_KIND_NAMES[r.kind] || '')} · лотов: ${r.n} · ${esc(state)}</small></span><button type="button" class="btn small ghost" data-lots-copy="${esc(r.id)}">Ссылка</button><button type="button" class="btn text" data-lots-del="${esc(r.id)}">Удалить</button></li>`;
+      return `<li><span class="lots-room"><b${r.title ? ' translate="no"' : ''}>${esc(r.title || 'Без названия')}</b><small>${esc(LOT_KIND_NAMES[r.kind] || '')} · лотов: ${r.n} · ${esc(state)}</small></span><button type="button" class="btn small ghost" data-lots-copy="${esc(r.id)}">Ссылка</button><button type="button" class="btn text" data-lots-del="${esc(r.id)}">Удалить</button></li>`;
     });
     box.innerHTML = rows.length ? `<div class="lots-f"><span>Мои сборы</span><ul class="lots-rooms">${rows.join('')}</ul></div>` : '';
   }

@@ -48,7 +48,7 @@
   // своих оценок меньше трёх: пустые места ждут следующих
   const ghosts = Array.from({ length: 3 - rows.length }, (_, g) => `<span class="pv-row ghost" style="--k:${rows.length + g}"><span class="pv-rank">${rows.length + g + 1}</span><span class="pv-name">${g ? '…' : rows.length ? 'Следующая оценка' : 'Первая оценка'}</span><span class="pv-bar">${barsOf(0)}</span><span class="pv-badge">—</span></span>`).join('');
   $('#mnPreview').innerHTML = (top.length ? '<span class="pv-tag">твой топ</span>' : demo ? '<span class="pv-tag">пример</span>' : '')
-    + rows.map((r, k) => `<span class="pv-row" data-tier="${tierT(r.t)}" style="--k:${k}"${r.id ? ` data-go="/opinion/#r=${encodeURIComponent(r.id)}" title="Открыть оценку «${esc(r.name)}»"` : ''}><span class="pv-rank">${k + 1}</span><span class="pv-name">${esc(r.name)}</span><span class="pv-bar">${barsOf(Math.round(r.t))}</span><span class="pv-badge">${fmt(r.t)}</span></span>`).join('')
+    + rows.map((r, k) => `<span class="pv-row" data-tier="${tierT(r.t)}" style="--k:${k}"${r.id ? ` data-go="/opinion/#r=${encodeURIComponent(r.id)}" title="Открыть оценку «${esc(r.name)}»"` : ''}><span class="pv-rank">${k + 1}</span><span class="pv-name" translate="no">${esc(r.name)}</span><span class="pv-bar">${barsOf(Math.round(r.t))}</span><span class="pv-badge">${fmt(r.t)}</span></span>`).join('')
     + ghosts;
   }
   renderMnPreview(mine);
@@ -209,7 +209,7 @@
       const what = x.tier ? (ico ? `${ico} на твой тир-лист` : '💬 комментарий к твоему тир-листу') : x.emoji === 'nope' ? '🙅 «не согласен» на твою оценку' : ico ? `${ico} на твою оценку` : '💬 комментарий к твоей оценке';
       return `<li><a class="fd" href="${x.tier ? '/tierlist/#l=' + encodeURIComponent(x.tier) : '/opinion/#r=' + encodeURIComponent(x.rid)}" title="${x.tier ? 'Открыть тир-лист' : 'Открыть твою оценку'}">
         <span class="fd-pic rx" style="--fc:${colorOf(it.user.id)}">${ico || '💬'}</span>
-        <span class="fd-text"><b>${who}: ${esc(what)}</b><span>«${esc(x.name)}»${x.text ? ' · ' + esc(x.text) : ''} · ${ago(it.at)}</span></span>
+        <span class="fd-text"><b>${who}: ${esc(what)}</b><span>«${window.CasualUtil.userText(x.name)}»${x.text ? ' · ' + window.CasualUtil.userText(x.text) : ''} · ${ago(it.at)}</span></span>
         <span class="fd-score none">открыть</span></a></li>`;
     }
     // друг написал мне: на стене профиля или под моей оценкой
@@ -218,7 +218,7 @@
       const href = x.tier ? `/tierlist/#l=${encodeURIComponent(x.tier)}` : x.rid ? `/opinion/#r=${encodeURIComponent(x.rid)}` : '/profile/#wallSec';
       return `<li><a class="fd" href="${href}" title="${x.tier ? 'Открыть тир-лист' : x.rid ? 'Открыть оценку' : 'Открыть стену профиля'}">
         <span class="fd-pic rx" style="--fc:${colorOf(it.user.id)}">💬</span>
-        <span class="fd-text"><b>${who}: ${x.rid || x.tier ? `комментарий к «${esc(x.name)}»` : 'написал на твоей стене'}</b><span>${esc(x.text)} · ${ago(it.at)}</span></span>
+        <span class="fd-text"><b>${who}: ${x.rid || x.tier ? `комментарий к «${esc(x.name)}»` : 'написал на твоей стене'}</b><span>${window.CasualUtil.userText(x.text)} · ${ago(it.at)}</span></span>
         <span class="fd-score none">открыть</span></a></li>`;
     }
     // друг собрал тир-лист
@@ -234,11 +234,11 @@
     const pic = r.photo && r.photo.url ? `<img src="${esc(r.photo.url)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="${esc(String(r.name).charAt(0))}">`
       : r.photo && r.photo.remote ? '' : esc(String(r.name).charAt(0));
     const rx = it.reacts ? Object.keys(RXI).map((k) => (it.reacts[k] ? RXI[k] + it.reacts[k] : '')).concat(it.reacts.text ? ['💬' + it.reacts.text] : []).filter(Boolean).join(' ') : '';
-    const meta = [`<em class="fd-who" data-prof="${esc(it.user.id)}" data-handle="${esc(it.user.handle || '')}" title="Открыть профиль ${who}">${who}</em>`, r.cat && esc(r.cat), r.status && esc(window.CasualUtil.status.label(r.status, r.cat)), rx, ago(it.at)].filter(Boolean).join(' · ');
+    const meta = [`<em class="fd-who" data-prof="${esc(it.user.id)}" data-handle="${esc(it.user.handle || '')}" title="Открыть профиль ${who}">${who}</em>`, r.cat && `<span${window.CasualUtil.noTr(r.cat)}>${esc(r.cat)}</span>`, r.status && esc(window.CasualUtil.status.label(r.status, r.cat)), rx, ago(it.at)].filter(Boolean).join(' · ');
     // оценка друга открывается окном прямо здесь (rating-card.js), без перехода в Мнение; ссылка остаётся на случай без скриптов
     return `<li><a class="fd" href="/opinion/#friend=${encodeURIComponent(it.user.id)}&r=${encodeURIComponent(r.id)}" title="Открыть оценку у ${who}" data-rc="${esc(it.user.id + '|' + r.id)}" data-rc-who="${who}" data-rc-handle="${esc(it.user.handle || '')}" data-rc-name="${esc(r.name)}" data-rc-cat="${esc(r.cat || '')}" data-rc-total="${r.total != null ? r.total : ''}">
       <span class="fd-pic" style="--fc:${colorOf(r.id || r.name)}"${window.CasualUtil.nsfw.attr(window.CasualUtil.nsfw.cat(r.cat))}${r.photo && r.photo.remote ? ` data-ph="${esc(it.user.id + '|' + r.id)}"` : ''}>${pic || esc(String(r.name).charAt(0))}</span>
-      <span class="fd-text"><b>${r.fav ? '★ ' : ''}${esc(r.name)}</b><span>${meta}</span></span>
+      <span class="fd-text"><b>${r.fav ? '★ ' : ''}${window.CasualUtil.userText(r.name)}</b><span>${meta}</span></span>
       ${r.total != null ? `<span class="fd-score" data-tier="${tierT(r.total)}">${fmt(r.total)}</span>` : '<span class="fd-score none">без оценки</span>'}</a></li>`;
   }
 

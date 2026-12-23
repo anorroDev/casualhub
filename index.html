@@ -336,13 +336,13 @@ html.unslop .hero-art i { animation: none; filter: none; }
 
 /* App cards: a live preview on top, the name under it, the footer with counters */
 .apps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; perspective: 1200px; }
-@media (min-width: 760px) { .apps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } }
+@media (min-width: 760px) { .apps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } .apps > .app:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 /* четыре карточки в ряд — только если самой странице хватает ширины (container page от 1400 px): @media не видит
    размер интерфейса (zoom). При 100 % это окна от 1600 px (.page там до 1480 px); на 1400–1599 px страница — 1120 px,
    и в четырёх колонках по 257 px названия в превью Мнения резались до одной-двух букв. Эти же условия — у подвала
    и названия карточек ниже */
 .page { container: page / inline-size; }
-@media (min-width: 1400px) { @container page (min-width: 1400px) { .apps { grid-template-columns: repeat(4, minmax(0, 1fr)); } } }
+@media (min-width: 1400px) { @container page (min-width: 1400px) { .apps { grid-template-columns: repeat(4, minmax(0, 1fr)); } .apps > .app:last-child:nth-child(odd) { grid-column: auto; } } }
 .app {
   --lift: 0px;
   position: relative; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: 14px 16px;
@@ -357,9 +357,9 @@ html.unslop .hero-art i { animation: none; filter: none; }
 .app:nth-child(4) { animation-delay: .12s; }
 /* Царь Горы: корона прыгает с царя на претендента, претендент бросается на гору */
 /* все Игры Казуала: пять в первом ряду, остальные — по центру второго */
-.pv-games { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 12px 14px; max-width: 290px; margin: 0 auto; }
-.pv-games .gm-l { width: 44px; height: 44px; image-rendering: pixelated; }
-@media (prefers-reduced-motion: no-preference) { .app:hover .pv-games .gm-l { transform: translateY(-3px); transition: transform .2s; } .app:hover .pv-games .gm-l2 { transition-delay: .04s; } .app:hover .pv-games .gm-l3 { transition-delay: .08s; } .app:hover .pv-games .gm-l4 { transition-delay: .12s; } .app:hover .pv-games .gm-l5 { transition-delay: .16s; } .app:hover .pv-games .gm-l6 { transition-delay: .06s; } .app:hover .pv-games .gm-l7 { transition-delay: .1s; } .app:hover .pv-games .gm-l8 { transition-delay: .14s; } .app:hover .pv-games .gm-l9 { transition-delay: .18s; } }
+.pv-games { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 10px; max-width: 290px; margin: 0 auto; }
+.pv-games .gm-l { width: 38px; height: 38px; image-rendering: pixelated; }
+@media (prefers-reduced-motion: no-preference) { .app:hover .pv-games .gm-l { transform: translateY(-3px); transition: transform .2s; } .app:hover .pv-games .gm-l2 { transition-delay: .04s; } .app:hover .pv-games .gm-l3 { transition-delay: .08s; } .app:hover .pv-games .gm-l4 { transition-delay: .12s; } .app:hover .pv-games .gm-l5 { transition-delay: .16s; } .app:hover .pv-games .gm-l6 { transition-delay: .06s; } .app:hover .pv-games .gm-l7 { transition-delay: .1s; } .app:hover .pv-games .gm-l8 { transition-delay: .14s; } .app:hover .pv-games .gm-l9 { transition-delay: .18s; } .app:hover .pv-games .gm-l10 { transition-delay: .05s; } .app:hover .pv-games .gm-l11 { transition-delay: .09s; } }
 .pv-king { display: grid; place-items: end center; padding-bottom: 18px; }
 .pv-king .kh-hill { position: absolute; left: 50%; bottom: 0; width: 220px; height: 64px; translate: -50% 0; background: linear-gradient(var(--panel), var(--panel)) 50% 0 / 90px 22px no-repeat, linear-gradient(var(--panel), var(--panel)) 50% 22px / 150px 22px no-repeat, linear-gradient(var(--panel), var(--panel)) 50% 44px / 220px 20px no-repeat; filter: drop-shadow(0 0 0 var(--line)); }
 .pv-king .kh-card { position: absolute; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); font-weight: 800; font-size: 22px; box-shadow: 0 10px 18px -12px color-mix(in srgb, var(--ink) 50%, transparent); }
@@ -478,7 +478,7 @@ html.unslop:not([data-ui]) .pv-king :is(.kh-b, .kh-crown) { animation: none; }
 .fd-pic.rx { font-size: 24px; background: color-mix(in srgb, var(--fc) 22%, var(--panel)); }
 .fd-text { display: grid; gap: 1px; min-width: 0; }
 .fd-text b { font-size: 14.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fd-text span { color: var(--ink-3); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fd-text > span { color: var(--ink-3); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fd-text em { font-style: normal; color: var(--ink-2); font-weight: 600; }
 .fd-text .fd-who { cursor: pointer; border-radius: 4px; }
 .fd-text .fd-who:hover { color: var(--ink); text-decoration: underline; }
@@ -748,11 +748,11 @@ html.unslop .chip.alert { animation: nudge 2.4s ease-in-out 1.6s 2; }
     </a>
     <a class="app" href="/games/">
       <span class="glow" aria-hidden="true"><i></i></span>
-      <span class="pv pv-games" aria-hidden="true"><img class="gm-l gm-l1" src="/games/catch/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l2" src="/games/pixel/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l3" src="/games/chrono/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l4" src="/games/hilo/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l5" src="/games/arena/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l6" src="/games/tygydyk/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l7" src="/games/logic/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l8" src="/games/night/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l9" src="/games/cukes/logo.svg" width="44" height="44" alt=""></span>
+      <span class="pv pv-games" aria-hidden="true"><img class="gm-l gm-l1" src="/games/catch/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l2" src="/games/pixel/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l3" src="/games/chrono/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l4" src="/games/hilo/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l5" src="/games/arena/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l6" src="/games/tygydyk/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l7" src="/games/logic/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l8" src="/games/night/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l9" src="/games/cukes/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l10" src="/games/snake/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l11" src="/games/mines/logo.svg" width="44" height="44" alt=""></span>
       <span class="app-icon" aria-hidden="true"><img src="/games/catch/logo.svg" width="52" height="52" alt=""></span>
       <span class="app-text">
         <span class="app-name">Игры Казуала</span>
-        <span class="app-desc">Девять игр — от «Васян ловит еду» и «Хронологии» до Арены, тира и хоррора. Каждый день новое, рекорды — среди друзей.</span>
+        <span class="app-desc">Одиннадцать игр — от «Васян ловит еду» и «Хронологии» до Арены, тира и хоррора. Каждый день новое, рекорды — среди друзей.</span>
       </span>
       <span class="app-foot"><span class="app-meta"></span><span class="app-go">Играть <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
     </a>

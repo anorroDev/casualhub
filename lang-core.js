@@ -155,7 +155,7 @@
   const SKIP_TAG = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'NOSCRIPT']);
   // написанное людьми и журнал «Что нового» не трогаем, даже если слово случайно есть в словаре: ни текст, ни подписи
   // (title, aria-label…). translate="no", как у переводчиков браузера, — то же для любого элемента и всего внутри него
-  const SKIP = '[translate="no"], .pv-cap, .cm-text, .rx-list span, .adm-text, .site-ann span, .wn-body, .cm-meta b, .adm-who b, .fr-who b, .tl-txt, .tl-tile b, .ch-txt, .ch-who';
+  const SKIP = '[translate="no"], .pv-cap, .cm-text, .rx-list span, .adm-text, .site-ann span, .wn-body, .cm-meta b, .adm-who b, .fr-who b, .tl-txt, .tl-tile b, .ch-txt, .ch-who, .kg-pn, .kg-pk-n, .kg-ln, .kg-champ-name';
   function text(n) {
     const v = n.nodeValue;
     // шкала в подписях: 7,5–10 → 7.5–10

@@ -355,6 +355,8 @@ html.unslop:not([data-ui]) :is(.kg-pp.in, .kg-pp.pop) { animation: none; }
     return { cls: 'ok', text: T(`${n} ${plural(n, 'участник', 'участника', 'участников')}`), hint: '' };
   }
   const countHTML = (q, n, fmt, size) => `<div class="kg-pf-head"><span>${T('Участники')}</span><span class="kg-count ${q.cls}">${esc(q.text)}</span></div>${fmt === 'bracket' ? `<div class="kg-meter ${q.cls}" aria-hidden="true"><i style="--w:${Math.min(100, Math.round((n / size) * 100))}%"></i></div>` : ''}`;
+  // название по умолчанию (его ставит сервер) переводится, своё — нет
+  const ownTitle = (t) => (t === 'Царь горы' || t === 'Сетка' ? '' : ' translate="no"');
   const personHTML = (x, i, attr, fresh) => `<li class="kg-person${fresh ? ' new' : ''}"><span class="kg-num">${i + 1}</span>${pic(x, '', true)}<span class="kg-pn" title="${esc(x.n)}">${esc(x.n)}</span>${attr ? `<button type="button" class="kg-x" ${attr} title="${esc(T('Убрать'))}" aria-label="${esc(T('Убрать'))}: ${esc(x.n)}">${ICON.x}</button>` : ''}</li>`;
   const addHTML = () => `<div class="kg-adder"><div class="kg-addrow"><input class="inp" id="kgAddIn" data-keep maxlength="700" autocomplete="off" enterkeyhint="done" placeholder="${esc(T('Добавить участника'))}" aria-label="${esc(T('Добавить участника'))}"><button type="button" class="btn ghost" data-k="add-one">${T('Добавить')}</button></div><p class="kg-hint">${T('Enter — добавить. Можно вставить сразу список, по одному в строке. Картинка — через «|»: Hades | https://…')}</p><div id="kgPk"></div></div>`;
   const seg = (attr, key, cur, opts) => `<div class="kg-seg" role="group">${opts.map(([v, t]) => `<button type="button" data-${attr}="${key}" data-v="${v}" aria-pressed="${String(cur) === String(v)}">${esc(T(t))}</button>`).join('')}</div>`;
@@ -619,7 +621,7 @@ html.unslop:not([data-ui]) :is(.kg-pp.in, .kg-pp.pop) { animation: none; }
     const armed = mineArmed === r.id;
     const meta = [T(r.fmt === 'bracket' ? 'Сетка' : 'Царь горы'), T(ST[r.status] || r.status), T(`${r.people} ${plural(r.people, 'участник', 'участника', 'участников')}`)];
     if (r.king) meta.push(`${T(r.status === 'done' ? 'победитель' : 'на горе')}: ${r.king}`);
-    return `<li><a href="/king/?c=${esc(r.id)}">${esc(r.title)}</a><span class="meta">${esc(meta.join(' · '))}</span><button type="button" class="btn ghost small danger kg-del" data-del="${esc(r.id)}"${armed ? ' data-armed="1"' : ''} title="${esc(T('Удалить турнир'))}" aria-label="${esc(armed ? T('Точно удалить?') : `${T('Удалить турнир')}: ${r.title}`)}">${armed ? T('Точно удалить?') : ICON.trash}</button></li>`;
+    return `<li><a${ownTitle(r.title)} href="/king/?c=${esc(r.id)}">${esc(r.title)}</a><span class="meta">${esc(meta.join(' · '))}</span><button type="button" class="btn ghost small danger kg-del" data-del="${esc(r.id)}"${armed ? ' data-armed="1"' : ''} title="${esc(T('Удалить турнир'))}" aria-label="${esc(armed ? T('Точно удалить?') : `${T('Удалить турнир')}: ${r.title}`)}">${armed ? T('Точно удалить?') : ICON.trash}</button></li>`;
   }
   function paintMine() {
     const el = document.getElementById('kgMine');
@@ -705,7 +707,7 @@ html.unslop:not([data-ui]) :is(.kg-pp.in, .kg-pp.pop) { animation: none; }
     ].join('');
     const title = editing && own
       ? `<div class="kg-rename"><input class="inp" id="kgRename" data-keep maxlength="80" value="${esc(room.title)}" aria-label="${esc(T('Название турнира'))}"><button type="button" class="btn primary small" data-k="ren-save">${T('Сохранить')}</button><button type="button" class="btn ghost small" data-k="ren-cancel">${T('Отмена')}</button></div>`
-      : `<div class="kg-title"><h2>${esc(room.title)}</h2>${own ? `<button type="button" class="kg-ico" data-k="ren" title="${esc(T('Переименовать'))}" aria-label="${esc(T('Переименовать'))}">${ICON.pen}</button>` : ''}</div>`;
+      : `<div class="kg-title"><h2${ownTitle(room.title)}>${esc(room.title)}</h2>${own ? `<button type="button" class="kg-ico" data-k="ren" title="${esc(T('Переименовать'))}" aria-label="${esc(T('Переименовать'))}">${ICON.pen}</button>` : ''}</div>`;
     const undo = own && st.canUndo ? `<button type="button" class="btn ghost small" data-k="undo">${T(undoLabel(st))}</button>` : '';
     const fin = own && st.status === 'live' && st.fmt === 'hill' ? `<button type="button" class="btn ghost small" data-k="finish">${T('Закончить')}</button>` : '';
     // ведущему: ссылка для OBS и голоса из чата Twitch (twitch-chat.js) — только когда бои решает голосование.
@@ -820,7 +822,7 @@ html.unslop:not([data-ui]) :is(.kg-pp.in, .kg-pp.pop) { animation: none; }
   // карточка участника в бою; o: tag (button | div), attr, king — «Царь горы» с серией, vote — полоса и счёт голосов, cls, won
   function sideHTML(k, x, o) {
     const t = o.tag || 'div';
-    return `<${t}${t === 'button' ? ' type="button"' : ''} class="kg-side ${k}${o.cls || ''}" data-id="${esc(x.id || '')}"${o.attr || ''}>${o.vote ? `<span class="kg-bar" data-bar="${k}"></span>` : ''}${o.won ? `<span class="kg-won">${ICON.check}${T('Победа')}</span>` : ''}${pic(x, 'lg', false)}<b>${esc(x.n)}</b>${o.king ? `<small class="kg-king">${crown('', 16)}${T('Царь горы')}${o.streak ? ` · ${T('серия')} ${o.streak}` : ''}</small>` : ''}${o.vote ? `<em data-cnt="${k}"></em>` : ''}${o.mine ? `<span class="kg-you">${T('Твой голос')}</span>` : ''}</${t}>`;
+    return `<${t}${t === 'button' ? ' type="button"' : ''} class="kg-side ${k}${o.cls || ''}" data-id="${esc(x.id || '')}"${o.attr || ''}>${o.vote ? `<span class="kg-bar" data-bar="${k}"></span>` : ''}${o.won ? `<span class="kg-won">${ICON.check}${T('Победа')}</span>` : ''}${pic(x, 'lg', false)}<b translate="no">${esc(x.n)}</b>${o.king ? `<small class="kg-king">${crown('', 16)}${T('Царь горы')}${o.streak ? ` · ${T('серия')} ${o.streak}` : ''}</small>` : ''}${o.vote ? `<em data-cnt="${k}"></em>` : ''}${o.mine ? `<span class="kg-you">${T('Твой голос')}</span>` : ''}</${t}>`;
   }
   function boutHTML(waiting) {
     const st = R.state, bt = st.bout, own = R.room.own, vote = st.mode === 'vote';
@@ -873,7 +875,7 @@ html.unslop:not([data-ui]) :is(.kg-pp.in, .kg-pp.pop) { animation: none; }
       const e = lastLog(), w = P(e.w === 'a' ? e.a : e.b);
       const what = st.fmt === 'hill' ? (e.w === 'b' ? '— новый царь горы' : 'остаётся на горе') : st.rounds && e.r === st.rounds.length - 1 ? 'выигрывает финал' : 'проходит дальше';
       const votes = e.by !== 'host' ? `<span class="kg-score">${T('голоса')} ${e.va} : ${e.vb}</span>` : '';
-      return `<div class="kg-wait" role="status"><p><b>${esc(w.n)}</b> ${T(what)}${votes}</p><span class="kg-line" aria-hidden="true"><i></i></span><small>${T(st.status === 'done' ? 'Итоги турнира…' : 'Следующий бой…')}</small></div>`;
+      return `<div class="kg-wait" role="status"><p><b translate="no">${esc(w.n)}</b> ${T(what)}${votes}</p><span class="kg-line" aria-hidden="true"><i></i></span><small>${T(st.status === 'done' ? 'Итоги турнира…' : 'Следующий бой…')}</small></div>`;
     }
     if (ph.startsWith('wait:')) return `<div class="kg-wait"><span class="kg-line" aria-hidden="true"><i></i></span><small>${T('Следующий бой…')}</small></div>`;
     let t;
@@ -916,7 +918,7 @@ html.unslop:not([data-ui]) :is(.kg-pp.in, .kg-pp.pop) { animation: none; }
     const row = (m, id) => {
       if (!id) return '<div class="kg-mr tbd"><span class="kg-pic xs blank" aria-hidden="true"></span><span>—</span></div>';
       const x = P(id);
-      return `<div class="kg-mr${m.w ? (m.w === id ? ' w' : ' l') : ''}">${pic(x, 'xs', true)}<span>${esc(x.n)}</span></div>`;
+      return `<div class="kg-mr${m.w ? (m.w === id ? ' w' : ' l') : ''}">${pic(x, 'xs', true)}<span translate="no">${esc(x.n)}</span></div>`;
     };
     return `<h3 class="label">${T('Сетка')}</h3><div class="kg-rounds">${rounds.map((round, r) => `<div class="kg-round"><h4>${name(r)}</h4>${round.map((m, i) => `<div class="kg-m${st.status === 'live' && st.bout && st.bout.r === r && st.bout.m === i ? ' now' : ''}">${row(m, m.a)}${row(m, m.b)}</div>`).join('')}</div>`).join('')}</div>`;
   }
@@ -926,7 +928,7 @@ html.unslop:not([data-ui]) :is(.kg-pp.in, .kg-pp.pop) { animation: none; }
     const rows = log.map((e) => {
       const w = P(e.w === 'a' ? e.a : e.b), l = P(e.w === 'a' ? e.b : e.a);
       const meta = [e.x ? T('новый царь') : '', e.by === 'host' ? '' : `${e.va} : ${e.vb}`].filter(Boolean).join(' · ');
-      return `<li>${pic(w, '', true)}<span class="kg-ln"><b>${esc(w.n)}</b> ${T('победил')} ${esc(l.n)}</span><span class="meta">${esc(meta)}</span></li>`;
+      return `<li>${pic(w, '', true)}<span class="kg-ln"><b translate="no">${esc(w.n)}</b> ${T('победил')} ${esc(l.n)}</span><span class="meta">${esc(meta)}</span></li>`;
     }).join('');
     return `<h3 class="label">${T('Последние бои')}</h3><ul class="kg-list" style="margin-top:10px">${rows}</ul>`;
   }
@@ -965,7 +967,7 @@ html.unslop:not([data-ui]) :is(.kg-pp.in, .kg-pp.pop) { animation: none; }
       const s = live ? (p.v ? 'v' : p.x ? 'x' : 'w') : '';
       const tag = s === 'v' ? `<i class="kg-pp-st" title="${esc(T('проголосовал'))}" aria-label="${esc(T('проголосовал'))}">${ICON.check}</i>`
         : s === 'x' ? `<i class="kg-pp-st">${T('пас')}</i>` : s === 'w' ? `<i class="kg-pp-st" title="${esc(T('думает'))}" aria-label="${esc(T('думает'))}">…</i>` : '';
-      return `<li class="kg-pp${s ? ' ' + s : ''}" data-uid="${esc(p.id)}" data-s="${s}"><span class="kg-pp-ava" style="--c:${colorOf(p.id)}" aria-hidden="true">${esc(letter(p.name))}</span><a href="${esc(profUrl(p))}">${esc(p.name)}</a>${tag}</li>`;
+      return `<li class="kg-pp${s ? ' ' + s : ''}" data-uid="${esc(p.id)}" data-s="${s}"><span class="kg-pp-ava" style="--c:${colorOf(p.id)}" aria-hidden="true">${esc(letter(p.name))}</span><a translate="no" href="${esc(profUrl(p))}">${esc(p.name)}</a>${tag}</li>`;
     }).join('');
     const c = crowdOf();
     return `<div class="kg-room"><h3 class="label">${T('В комнате')} · ${c.n}${live ? ` · ${T('проголосовали')} ${c.said}/${c.n}` : ''}</h3><ul class="kg-pps">${items}</ul></div>`;

@@ -564,7 +564,7 @@ function renderUserBar() {
     el.userBar.innerHTML = `
       <a class="user-pill" id="userPill" href="/profile/" title="Мой профиль">
         <span class="user-avatar" style="${avStyle}">${avContent}</span>
-        <span class="user-name">${esc(state.user.name)}</span>
+        <span class="user-name" translate="no">${esc(state.user.name)}</span>
       </a>`;
     // кнопка справа вверху на всех страницах ведёт в профиль; настройки аккаунта — в профиле, «Настроить профиль»
   } else {
@@ -588,7 +588,7 @@ function inviteNote() {
     const code = localStorage.getItem('casualhub.invite.v1');
     if (!code) return '';
     const by = JSON.parse(localStorage.getItem('casualhub.inviteBy.v1') || 'null');
-    const who = by && by.code === code && by.name ? `Тебя пригласил <b>${esc(by.name)}</b>` : 'Ты пришёл по приглашению';
+    const who = by && by.code === code && by.name ? `Тебя пригласил <b translate="no">${esc(by.name)}</b>` : 'Ты пришёл по приглашению';
     return `<p class="auth-invite">${who}: после регистрации вы станете друзьями${by && by.xp ? `, а на 3-м уровне оба получите +${by.xp} опыта` : ''}.</p>`;
   } catch (_) { return ''; }
 }
@@ -773,7 +773,7 @@ function renderAuthModal() {
           </div>
           <input type="file" id="profileQuickAvatarFile" accept="image/*" class="vh">
           <div class="profile-titles">
-            <h4 class="profile-name">${esc(state.user.name)}</h4>
+            <h4 class="profile-name" translate="no">${esc(state.user.name)}</h4>
             ${state.user.handle ? `<span class="profile-handle">@${esc(state.user.handle)}</span>` : ''}
             ${state.user.email ? `<div class="profile-email-tag"><span class="u-old">✉ </span>${esc(state.user.email)}</div>` : '<div class="profile-meta">Почта не указана</div>'}
             <div class="profile-meta">В клубе с ${esc(dateStr)}</div>
@@ -816,7 +816,7 @@ function renderAuthModal() {
                 <div class="auth-switch-user">
                   <span class="user-avatar" style="${uStyle}">${uContent}</span>
                   <div class="auth-switch-info">
-                    <span class="auth-switch-name">${esc(u.name)}</span>
+                    <span class="auth-switch-name" translate="no">${esc(u.name)}</span>
                     ${u.email ? `<span class="auth-switch-email">${esc(u.email)}</span>` : ''}
                   </div>
                 </div>
@@ -937,7 +937,7 @@ function renderAuthModal() {
                 <div class="auth-switch-user">
                   <span class="user-avatar" style="${uStyle}">${uContent}</span>
                   <div class="auth-switch-info">
-                    <span class="auth-switch-name">${esc(u.name)}</span>
+                    <span class="auth-switch-name" translate="no">${esc(u.name)}</span>
                     ${u.email ? `<span class="auth-switch-email">${esc(u.email)}</span>` : ''}
                   </div>
                 </div>
@@ -1248,6 +1248,9 @@ function handleBackupImport(e) {
 /* ---------- Helpers ---------- */
 const clone = o => JSON.parse(JSON.stringify(o));
 const esc = window.CasualUtil.esc; // общий, /util.js
+const { userText, nameHTML, noTr } = window.CasualUtil; // /util.js: шаблонные имена переводятся, свои — нет
+// пояснения из шаблонов переводятся, свои — нет
+const UI_DESC = new Set([...STARTERS, ...CAT_TEMPLATES, { criteria: NEW_CAT_CRITERIA }].flatMap(t => t.criteria.map(c => c.desc)));
 const str = v => (typeof v === 'string' ? v : '');
 const round1 = x => Math.round(x * 10) / 10;
 const fmt = n => Number(n).toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -1480,14 +1483,14 @@ function renderCats() {
   // крестик «удалить категорию» — только в «Настроить»: удалять приходится редко, а пять крестиков на виду мешают
   const canDel = !editing && state.editCat && state.cats.length > 1;
   let h = state.cats.map(c => {
-    const name = esc(c.name.trim() || 'Без названия');
+    const name = nameHTML(c.name.trim() || 'Без названия');
     if (state.catAsk === c.id) {
       return `<span class="cat-ask" role="group" aria-label="Удаление категории">${catDelText(c)}<button type="button" class="btn small danger-solid" data-act="catx-yes" data-id="${esc(c.id)}">Да</button><button type="button" class="btn small ghost" data-act="catx-no">Нет</button></span>`;
     }
     const move = editing && c.id !== form.cat;
     const chip = `<button type="button" class="chip-btn" data-cat="${esc(c.id)}" aria-pressed="${c.id === form.cat}"${move ? ' title="Перенести оценку в эту категорию"' : ''}>${name}</button>`;
     return canDel
-      ? `<span class="cat-chip">${chip}<button type="button" class="cat-x" data-act="catx" data-id="${esc(c.id)}" aria-label="Удалить категорию «${name}»" title="Удалить категорию">${CAT_X}</button></span>`
+      ? `<span class="cat-chip">${chip}<button type="button" class="cat-x" data-act="catx" data-id="${esc(c.id)}" aria-label="Удалить категорию «${esc(c.name.trim() || 'Без названия')}»" title="Удалить категорию">${CAT_X}</button></span>`
       : chip;
   }).join('');
   if (state.cats.length < MAX_CATS) h += `<button type="button" class="chip-btn add" data-act="newcat"${editing ? ' disabled' : ''}>${ICON.plus}Категория</button>`;
@@ -1507,7 +1510,7 @@ function critRowHTML(r) {
   const wBadge = `<button type="button" class="crit-w${w !== 1 ? ' on' : ''}" data-act="w" title="Вес критерия в итоге этой оценки. Нажми: ×1 → ×2 → ×0,5" aria-label="Вес критерия «${esc(r.name)}»: ${wt}">${wt}</button>`;
   return `<li class="crit" data-id="${esc(r.id)}" data-tier="${tierV(v)}">
 <div class="crit-top">
-<div class="crit-name"><span class="crit-title" id="${esc(nid)}">${esc(r.name.trim() || 'Без названия')}${wBadge}</span>${r.desc ? `<span class="crit-desc">${esc(r.desc)}</span>` : ''}</div>
+<div class="crit-name"><span class="crit-title" id="${esc(nid)}">${nameHTML(r.name.trim() || 'Без названия')}${wBadge}</span>${r.desc ? `<span class="crit-desc"${UI_DESC.has(r.desc) ? '' : ' translate="no"'}>${esc(r.desc)}</span>` : ''}</div>
 <button type="button" class="mini-btn${note.trim() ? ' has' : ''}" data-act="note" aria-expanded="${open}" aria-controls="cnote-${esc(r.id)}" aria-label="Заметка к критерию «${esc(r.name)}»" title="Заметка к критерию">${ICON.note}</button>
 <button type="button" class="mini-btn" data-act="clear" aria-label="Сбросить оценку «${esc(r.name)}»" title="Сбросить"${v ? '' : ' hidden'}>${ICON.x}</button>
 <span class="crit-val" aria-hidden="true">${v || '—'}</span>
@@ -1936,7 +1939,7 @@ function showArtistList() {
   if ((!list.length && !net.length) || (list.length === 1 && list[0].key === q && !net.length)) { hideArtistList(); return; }
   artistPick = Math.min(artistPick, list.length + net.length - 1);
   el.artistList.innerHTML = list.map((a, i) => `<li role="option" id="artOpt${i}" data-artist="${esc(a.name)}" aria-selected="${i === artistPick}">${artistMiniHTML(a)}<span>${esc(a.name)}</span>${a.n ? `<small>${a.n} ${plural(a.n, 'оценка', 'оценки', 'оценок')}</small>` : ''}</li>`).join('')
-    + (net.length ? `<li class="artist-sep" role="presentation">Нашлось в Deezer и Apple Music</li>` + net.map((a, j) => { const i = list.length + j; return `<li role="option" id="artOpt${i}" data-artist="${esc(a.name)}" aria-selected="${i === artistPick}"><span class="artist-mini">${a.img ? `<img src="${esc(a.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc((a.name.charAt(0) || '?').toUpperCase())}</span><span>${esc(a.name)}</span></li>`; }).join('') : '');
+    + (net.length ? `<li class="artist-sep" role="presentation">Нашлось в Deezer и Apple Music</li>` + net.map((a, j) => { const i = list.length + j; return `<li role="option" id="artOpt${i}" data-artist="${esc(a.name)}" aria-selected="${i === artistPick}"><span class="artist-mini">${a.img ? `<img src="${esc(a.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : esc((a.name.charAt(0) || '?').toUpperCase())}</span><span translate="no">${esc(a.name)}</span></li>`; }).join('') : '');
   el.artistList.hidden = false;
   el.artist.setAttribute('aria-expanded', 'true');
   if (artistPick >= 0) el.artist.setAttribute('aria-activedescendant', 'artOpt' + artistPick); else el.artist.removeAttribute('aria-activedescendant');
@@ -2069,7 +2072,7 @@ function renderCovers() {
   const show = coverItems.length > 0 && !!coverQuery() && !musicItems.length && !workItems.length;
   box.hidden = !show;
   if (!show) { box.replaceChildren(); return; }
-  box.innerHTML = `<span class="label">Обложки из ${esc(COVER_SRC[coverFrom] || 'интернета')}</span><div class="cover-list">${coverItems.map((c, i) => `<button type="button" class="cover-opt${c.tall ? ' tall' : ''}" data-cover="${i}" title="${esc([c.artist, c.title].filter(Boolean).join(' — '))}"><img${window.CasualUtil.nsfw.attr(coverFrom === 'hentai')} src="${esc(c.thumb || c.art)}"${c.alt ? ` data-alt="${esc(c.alt)}"` : ''} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span>${esc(c.title)}</span>${c.ru && c.ru !== c.title ? `<em class="cover-ru">${esc(c.ru)}</em>` : ''}<small>${esc([c.kind, c.year].filter(Boolean).join(' · '))}</small></button>`).join('')}</div>`;
+  box.innerHTML = `<span class="label">Обложки из ${esc(COVER_SRC[coverFrom] || 'интернета')}</span><div class="cover-list">${coverItems.map((c, i) => `<button type="button" class="cover-opt${c.tall ? ' tall' : ''}" data-cover="${i}" title="${esc([c.artist, c.title].filter(Boolean).join(' — '))}"><img${window.CasualUtil.nsfw.attr(coverFrom === 'hentai')} src="${esc(c.thumb || c.art)}"${c.alt ? ` data-alt="${esc(c.alt)}"` : ''} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span translate="no">${esc(c.title)}</span>${c.ru && c.ru !== c.title ? `<em class="cover-ru">${esc(c.ru)}</em>` : ''}<small>${esc([c.kind, c.year].filter(Boolean).join(' · '))}</small></button>`).join('')}</div>`;
 }
 // у старых игр Steam нет вертикальной обложки: показываем шапку магазина
 document.addEventListener('error', e => {
@@ -2189,7 +2192,7 @@ function renderMusicResults() {
   const box = $('musicResults');
   if (!box) return;
   box.hidden = !musicItems.length;
-  box.innerHTML = musicItems.map((c, i) => `<button type="button" class="music-opt" data-music="${i}"><img src="${esc(c.thumb || c.art)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span><b>${esc(c.title)}</b><small>${esc([c.artist, c.album, c.year].filter(Boolean).join(' · '))}</small></span><i>${esc(c.kind === 'Альбом' ? 'Альбом' : '')}</i></button>`).join('');
+  box.innerHTML = musicItems.map((c, i) => `<button type="button" class="music-opt" data-music="${i}"><img src="${esc(c.thumb || c.art)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span><b translate="no">${esc(c.title)}</b><small>${esc([c.artist, c.album, c.year].filter(Boolean).join(' · '))}</small></span><i>${esc(c.kind === 'Альбом' ? 'Альбом' : '')}</i></button>`).join('');
   renderCovers();
 }
 function musicClear() {
@@ -2330,7 +2333,7 @@ function renderWorkResults() {
     // под названием: оригинальное (если показано русское), автор, год, адрес или описание
     const line = [c.ru && c.ru !== c.title ? c.title : '', c.by, c.year, c.note].filter(Boolean).join(' · ');
     const pic = c.thumb ? `<img${adult} src="${esc(c.thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="wk-ph">${svg(icon, 20)}</span>`;
-    return `<button type="button" class="music-opt" data-work="${i}">${pic}<span><b>${esc(c.ru || c.title)}</b>${line ? `<small>${esc(line)}</small>` : ''}</span><i>${esc(c.sub)}</i></button>`;
+    return `<button type="button" class="music-opt" data-work="${i}">${pic}<span><b translate="no">${esc(c.ru || c.title)}</b>${line ? `<small>${esc(line)}</small>` : ''}</span><i>${esc(c.sub)}</i></button>`;
   }).join('') + (workSrc ? `<p class="work-src">Источник: ${esc(workSrc)}</p>` : '');
   renderCovers();
 }
@@ -2568,20 +2571,20 @@ function entryHTML(r, rank, showCat) {
   const meta = [t != null ? verdict(t) : 'Без оценки', trk ? `${trk.length} ${plural(trk.length, 'трек', 'трека', 'треков')}` : `${n} ${critWord(n)}`, fmtDate(stamp(r))].filter(Boolean).join(' · ');
   const barV = (v) => Math.max(1, Math.min(10, Math.round(v)));
   const spark = (trkBars || r.scores.map(s => s.v)).map(v => `<i data-tier="${tierV(v)}" data-v="${v > 0 ? barV(v) : 0}"></i>`).join('');
-  const critBd = (list) => list.map(s => `<li data-tier="${tierV(s.v)}"><span class="bd-name">${esc(s.name)}${s.w && s.w !== 1 ? ` <small class="crit-w-badge">×${s.w}</small>` : ''}</span><span class="bd-bar" aria-hidden="true">${cellsHTML(s.v, 'bc', false)}</span><b class="bd-v">${s.v || '—'}</b>${s.note ? `<span class="bd-note">${esc(s.note)}</span>` : ''}</li>`).join('');
+  const critBd = (list) => list.map(s => `<li data-tier="${tierV(s.v)}"><span class="bd-name">${nameHTML(s.name)}${s.w && s.w !== 1 ? ` <small class="crit-w-badge">×${s.w}</small>` : ''}</span><span class="bd-bar" aria-hidden="true">${cellsHTML(s.v, 'bc', false)}</span><b class="bd-v">${s.v || '—'}</b>${s.note ? `<span class="bd-note" translate="no">${esc(s.note)}</span>` : ''}</li>`).join('');
   // свой альбом: название трека открывает его оценку в плеере разбора
   const trkMine = state.canWrite && (!r.author || !state.user || r.author.id === state.user.id);
   const ownCrit = trk ? r.scores.filter(s => s.id !== ALB_AVG && s.v > 0) : [];
   const bd = trk
-    ? trk.map(e => `<li class="bd-trk" data-tier="${tierV(e.v)}"><span class="bd-name"><span class="bd-n">${e.n}</span><span class="bd-t">${trkMine ? `<button type="button" class="linkish" data-alb="track" data-id="${esc(r.id)}" data-n="${e.n}" title="Изменить оценку трека">${esc(e.t || 'Трек ' + e.n)}</button>` : esc(e.t || 'Трек ' + e.n)}${(e.g || []).map(g => ` <small class="bd-tag">${esc(g)}</small>`).join('')}${e.rid ? ' <small class="bd-tag own" title="Оценён по критериям — есть в рейтинге отдельной оценкой">отдельная оценка</small>' : ''}</span></span><span class="bd-bar" aria-hidden="true">${cellsHTML(barV(e.v), 'bc', false)}</span><b class="bd-v">${Number.isInteger(e.v) ? e.v : fmt(e.v)}</b>${e.rid ? `<button type="button" class="bd-go" data-alb="goto" data-id="${esc(e.rid)}" title="Перейти к оценке трека" aria-label="Перейти к оценке трека">↗</button>` : ''}</li>`).join('')
+    ? trk.map(e => `<li class="bd-trk" data-tier="${tierV(e.v)}"><span class="bd-name"><span class="bd-n">${e.n}</span><span class="bd-t">${trkMine ? `<button type="button" class="linkish" data-alb="track" data-id="${esc(r.id)}" data-n="${e.n}" title="Изменить оценку трека">${e.t ? userText(e.t) : esc('Трек ' + e.n)}</button>` : esc(e.t || 'Трек ' + e.n)}${(e.g || []).map(g => ` <small class="bd-tag">${esc(g)}</small>`).join('')}${e.rid ? ' <small class="bd-tag own" title="Оценён по критериям — есть в рейтинге отдельной оценкой">отдельная оценка</small>' : ''}</span></span><span class="bd-bar" aria-hidden="true">${cellsHTML(barV(e.v), 'bc', false)}</span><b class="bd-v">${Number.isInteger(e.v) ? e.v : fmt(e.v)}</b>${e.rid ? `<button type="button" class="bd-go" data-alb="goto" data-id="${esc(e.rid)}" title="Перейти к оценке трека" aria-label="Перейти к оценке трека">↗</button>` : ''}</li>`).join('')
       + (ownCrit.length ? `<li class="bd-sub">Критерии альбома</li>${critBd(ownCrit)}` : '')
     : critBd(r.scores);
   const prosList = splitLines(r.pros);
   const consList = splitLines(r.cons);
   const pcHTML = (prosList.length || consList.length)
     ? `<div class="e-pc-grid">
-        ${prosList.length ? `<div class="e-pc-box pro"><span class="label pc-label-pro"><span class="u-old">➕ </span>Плюсы</span><ul>${prosList.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
-        ${consList.length ? `<div class="e-pc-box con"><span class="label pc-label-con"><span class="u-old">➖ </span>Минусы</span><ul>${consList.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+        ${prosList.length ? `<div class="e-pc-box pro"><span class="label pc-label-pro"><span class="u-old">➕ </span>Плюсы</span><ul>${prosList.map(x => `<li translate="no">${esc(x)}</li>`).join('')}</ul></div>` : ''}
+        ${consList.length ? `<div class="e-pc-box con"><span class="label pc-label-con"><span class="u-old">➖ </span>Минусы</span><ul>${consList.map(x => `<li translate="no">${esc(x)}</li>`).join('')}</ul></div>` : ''}
       </div>`
     : '';
   const inCmp = state.cmpIds.includes(r.id);
@@ -2608,7 +2611,7 @@ function entryHTML(r, rank, showCat) {
 <details${state.open.has(r.id) ? ' open' : ''}>
 <summary><span class="sum">
 <span class="rank">${rank == null ? '—' : rank}</span>
-<span class="e-main">${pUrl ? `<img class="e-thumb" data-photo="thumb"${adultAttr(r)} src="${esc(pUrl)}" alt="" loading="lazy" decoding="async">` : aUrl ? `<img class="e-thumb ava" src="${esc(aUrl)}" alt="" loading="lazy" decoding="async">` : ''}<span class="e-text"><span class="e-name">${r.fav ? '<span class="fav-star-inline" title="В избранном">★</span>' : ''}${esc(r.name)}</span><span class="e-sub"><span>${esc(meta)}</span>${imdbSlot(r)}${showCat ? `<span class="tag">${esc(catNameOf(r))}</span>` : ''}${r.status ? `<span class="tag status-tag">${esc(stLabel(r.status, ratingKind(r)))}</span>` : ''}${r.meta ? `<span class="tag meta-tag">${esc(r.meta)}</span>` : ''}${r.author && r.author.name && !ownRating(r) ? `<span class="tag author-tag" title="Автор: ${esc(r.author.name)}">${renderAuthorMini(r.author)} ${esc(r.author.name)}</span>` : ''}${r.example ? '<span class="tag ex">пример</span>' : ''}${notes ? `<span class="has-note" title="Есть заметки">${ICON.noteSm}<span class="vh">есть заметки</span></span>` : ''}</span></span></span>
+<span class="e-main">${pUrl ? `<img class="e-thumb" data-photo="thumb"${adultAttr(r)} src="${esc(pUrl)}" alt="" loading="lazy" decoding="async">` : aUrl ? `<img class="e-thumb ava" src="${esc(aUrl)}" alt="" loading="lazy" decoding="async">` : ''}<span class="e-text"><span class="e-name">${r.fav ? '<span class="fav-star-inline" title="В избранном">★</span>' : ''}${userText(r.name)}</span><span class="e-sub"><span>${esc(meta)}</span>${imdbSlot(r)}${showCat ? `<span class="tag"${noTr(catNameOf(r))}>${esc(catNameOf(r))}</span>` : ''}${r.status ? `<span class="tag status-tag">${esc(stLabel(r.status, ratingKind(r)))}</span>` : ''}${r.meta ? `<span class="tag meta-tag">${esc(r.meta)}</span>` : ''}${r.author && r.author.name && !ownRating(r) ? `<span class="tag author-tag" title="Автор: ${esc(r.author.name)}">${renderAuthorMini(r.author)} ${userText(r.author.name)}</span>` : ''}${r.example ? '<span class="tag ex">пример</span>' : ''}${notes ? `<span class="has-note" title="Есть заметки">${ICON.noteSm}<span class="vh">есть заметки</span></span>` : ''}</span></span></span>
 <span class="spark${trkBars ? ' trk' + (trkBars.length > 12 ? ' many' : '') : ''}" aria-hidden="true"${trkBars ? ` title="Треков оценено: ${trkBars.length}"` : ''}>${spark}</span>
 <span class="badge" data-tier="${tierT(t)}">${t != null ? fmt(t) : '—'}</span>
 ${ICON.chev}
@@ -2619,7 +2622,7 @@ ${pUrl ? `<img class="e-photo" data-photo="body"${adultAttr(r)} src="${esc(pUrl)
 <ul class="bd">${bd}</ul>
 ${listenHTML(r)}
 ${pcHTML}
-${r.note ? `<div class="e-note"><span class="label">Заметки</span><p>${esc(r.note)}</p></div>` : ''}
+${r.note ? `<div class="e-note"><span class="label">Заметки</span><p translate="no">${esc(r.note)}</p></div>` : ''}
 ${histHTML(r)}
 <div class="e-actions">${actions}</div>
 </div>
@@ -2648,7 +2651,7 @@ function renderTierBoard(list) {
     const itemsHTML = items.length
       ? items.map(r => {
           const pUrl = resolvePhotoUrl(r.photo) || artistAvaUrl(r);
-          return `<button type="button" class="tier-item" data-tier-goto="${esc(r.id)}" title="${esc(r.name)} (${r.total != null ? fmt(r.total) : '—'})">
+          return `<button type="button" class="tier-item" translate="no" data-tier-goto="${esc(r.id)}" title="${esc(r.name)} (${r.total != null ? fmt(r.total) : '—'})">
             ${pUrl ? `<img${adultAttr(r)} src="${esc(pUrl)}" alt="" loading="lazy" decoding="async">` : ''}
             <span>${r.fav ? '★ ' : ''}${esc(r.name)}</span>
             <b>${r.total != null ? fmt(r.total) : '—'}</b>
@@ -2745,7 +2748,7 @@ function renderBoard() {
   el.filters.hidden = !showFilters;
   el.filters.innerHTML = showFilters
     ? `<button type="button" class="chip-btn" data-filter="all" aria-pressed="${state.filter === 'all'}">Все <b>${state.ratings.length}</b></button>`
-      + gs.map(g => `<button type="button" class="chip-btn" data-filter="${esc(g.id)}" aria-pressed="${state.filter === g.id}">${esc(g.name)} <b>${g.n}</b></button>`).join('')
+      + gs.map(g => `<button type="button" class="chip-btn" data-filter="${esc(g.id)}" aria-pressed="${state.filter === g.id}">${nameHTML(g.name)} <b>${g.n}</b></button>`).join('')
     : '';
   // статусы в фильтрах — словами выбранной категории («Прочитано» у книг), у «Все» — общими
   const fcat = state.filter === 'all' ? null : gs.find(g => g.id === state.filter);
@@ -5569,12 +5572,12 @@ function renderTierView() {
   // без итогового балла — отдельный ряд «Не оценено» в конце, а не в D (тот же отбор по категориям и жанрам)
   const unrated = base.filter(r => r.total == null && (!sel || sel.includes(catKey(r))) && hasGenres(r)).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ru'));
   const gs2 = genreChipsHTML(base.filter(r => r.total != null && (!sel || sel.includes(catKey(r)))));
-  const chip = (id, name, n, on) => `<button type="button" class="chip-btn" data-tlcat="${esc(id)}" aria-pressed="${on}">${esc(name)}${n != null ? ` <b>${n}</b>` : ''}</button>`;
+  const chip = (id, name, n, on) => `<button type="button" class="chip-btn" data-tlcat="${esc(id)}" aria-pressed="${on}">${id === 'all' ? esc(name) : nameHTML(name)}${n != null ? ` <b>${n}</b>` : ''}</button>`;
   const item = (r) => {
     const pUrl = resolvePhotoUrl(r.photo);
     const aUrl = pUrl ? '' : artistAvaUrl(r);
     const letter = esc([...String(r.name).trim()][0] || '?');
-    return `<button type="button" class="tl-item" data-tier-goto="${esc(r.id)}" data-tier="${tierT(r.total)}" title="${esc(r.name)} · ${r.total == null ? '—' : fmt(r.total)}">
+    return `<button type="button" class="tl-item" translate="no" data-tier-goto="${esc(r.id)}" data-tier="${tierT(r.total)}" title="${esc(r.name)} · ${r.total == null ? '—' : fmt(r.total)}">
       <span class="tl-pic">${pUrl ? `<img${adultAttr(r)} src="${esc(pUrl)}" alt="" loading="lazy" decoding="async" data-photo="thumb">` : aUrl ? `<img class="ava" src="${esc(aUrl)}" alt="" loading="lazy" decoding="async">` : `<span>${letter}</span>`}${mode === 'scores' ? `<b>${r.total == null ? '—' : fmt(r.total)}</b>` : ''}</span>
       ${mode === 'names' ? `<span class="tl-name">${esc(r.name)}</span>` : ''}
     </button>`;
@@ -5751,7 +5754,7 @@ function renderStats() {
       </div>
       <div class="kpi-card">
         <span class="kpi-val" style="color:var(--good)">${best ? fmt(best.total) : '—'}</span>
-        <span class="kpi-sub" title="${best ? esc(best.name) : ''}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Лидер: ${best ? esc(best.name) : '—'}</span>
+        <span class="kpi-sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><span>Лидер</span>: ${best ? `<span translate="no" title="${esc(best.name)}">${esc(best.name)}</span>` : '—'}</span>
       </div>
     </div>
 
@@ -5774,9 +5777,9 @@ function renderStats() {
         ${catStats.map(c => `
           <div class="cat-stat-row">
             <div style="min-width:0;">
-              <strong style="font-size:14.5px;">${esc(c.name)}</strong>
+              <strong style="font-size:14.5px;"${noTr(c.name)}>${esc(c.name)}</strong>
               <p style="font-size:12.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                ${c.count} ${plural(c.count, 'оценка', 'оценки', 'оценок')}${c.top ? ` · Топ-1: ${esc(c.top.name)} (${fmt(c.top.total)})` : ''}
+                ${c.count} ${plural(c.count, 'оценка', 'оценки', 'оценок')}${c.top ? ` · <span>Топ-1</span>: ${userText(c.top.name)} (${fmt(c.top.total)})` : ''}
               </p>
             </div>
             <span class="badge sm" data-tier="${tierT(c.avg)}">${c.avg != null ? fmt(c.avg) : '—'}</span>
@@ -5823,7 +5826,7 @@ function openCompareModal() {
     const va = sa ? sa.v : 0, vb = sb ? sb.v : 0;
     return `<div class="cmp-row">
       <div class="cmp-val${va > vb ? ' win' : ''}">${va || '—'}</div>
-      <div class="cmp-crit-name">${esc(name)}</div>
+      <div class="cmp-crit-name">${nameHTML(name)}</div>
       <div class="cmp-val right${vb > va ? ' win' : ''}">${vb || '—'}</div>
     </div>`;
   }).join('');
@@ -5832,13 +5835,13 @@ function openCompareModal() {
     <div class="cmp-header-grid">
       <div class="cmp-col-head">
         <span class="badge big" data-tier="${tierT(a.total)}">${a.total != null ? fmt(a.total) : '—'}</span>
-        <h4>${esc(a.name)}</h4>
-        <span style="font-size:12px;color:var(--ink-2);">${esc(catNameOf(a))} · ${verdict(a.total)}</span>
+        <h4 translate="no">${esc(a.name)}</h4>
+        <span style="font-size:12px;color:var(--ink-2);">${nameHTML(catNameOf(a))} · ${verdict(a.total)}</span>
       </div>
       <div class="cmp-col-head">
         <span class="badge big" data-tier="${tierT(b.total)}">${b.total != null ? fmt(b.total) : '—'}</span>
-        <h4>${esc(b.name)}</h4>
-        <span style="font-size:12px;color:var(--ink-2);">${esc(catNameOf(b))} · ${verdict(b.total)}</span>
+        <h4 translate="no">${esc(b.name)}</h4>
+        <span style="font-size:12px;color:var(--ink-2);">${nameHTML(catNameOf(b))} · ${verdict(b.total)}</span>
       </div>
     </div>
     <div class="cmp-table">${rowsHTML}</div>
@@ -5884,7 +5887,7 @@ function renderVisModal() {
     const shown = visShown();
     $v('visList').innerHTML = shown.length ? shown.map(r => `<li><label class="vis-row">
       <input type="checkbox" data-vid="${esc(r.id)}"${vb.picked.has(r.id) ? ' checked' : ''}>
-      <span class="vr-name">${esc(r.name)}<small>${esc(catNameOf(r))}</small></span>
+      <span class="vr-name">${userText(r.name)}<small${noTr(catNameOf(r))}>${esc(catNameOf(r))}</small></span>
       <span class="vr-vis">${VIS_LABEL[visOf(r)]}</span>
     </label></li>`).join('') : '<li class="vis-none">Ничего не нашлось</li>';
     $v('visPicked').textContent = `Выбрано: ${vb.picked.size}`;
