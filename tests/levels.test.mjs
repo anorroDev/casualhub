@@ -75,7 +75,7 @@ test('флаг и награды по уровням', () => {
   assert.equal(unlockedAt(1, true).fonts.length, 17);
   assert.ok(!unlockedAt(24).pet && unlockedAt(25).pet);
   assert.ok(!unlockedAt(49).bgs.includes('legend') && unlockedAt(50).bgs.includes('legend'));
-  assert.equal(unlockedAt(1, true).frames.length, 8); // админу открыто всё (и рамка за приглашения, и новогодняя)
+  assert.equal(unlockedAt(1, true).frames.length, 9); // админу открыто всё (и рамка за приглашения, новогодняя и за серию игр)
   assert.ok(!unlockedAt(29).colors.includes('gold'));
   assert.ok(unlockedAt(30).colors.includes('gold'));
 });
@@ -1465,4 +1465,29 @@ test('часовой пояс привязывается при первом в�
   const src = readFileSync(new URL('../functions/_lib/levels-api.js', import.meta.url), 'utf8');
   assert.ok(!src.includes('tzOf(request) || row.tz'), 'пояс запроса не перебивает сохранённый');
   assert.equal((src.match(/row\.tz \|\| tzOf\(request\) \|\| 'UTC'/g) || []).length, 3);
+});
+
+test('«games_7»: все Игры Казуала 7 дней подряд по Киеву — достижение и рамка; пропуск дня обрывает', async () => {
+  const env = envOf();
+  env.DB.raw.exec("INSERT INTO users (id, username, uname, banned) VALUES ('u1', 'u1', 'u1', 0)");
+  await L.ensureLevels(env);
+  const day = (d) => `2026-12-${String(d).padStart(2, '0')}`;
+  const play = (d) => L.awardMany(env, 'u1', [{ kind: 'games_all', ref: day(d) }], { now: Date.UTC(2026, 11, d, 10), tz: 'Europe/Kiev' });
+  const got = () => q(env, "SELECT tier FROM achievements WHERE user_id = 'u1' AND code = 'games_7'").length;
+  // 1–6, пропуск 7-го, 8–13: дней двенадцать, а подряд — только шесть
+  for (const d of [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13]) await play(d);
+  assert.equal(got(), 0);
+  await play(14);
+  assert.equal(got(), 1);
+  // повтор и следующий день ничего не дублируют
+  await play(14);
+  await play(15);
+  assert.equal(got(), 1);
+  assert.deepEqual(q(env, "SELECT item, price FROM shop_owned WHERE user_id = 'u1'").map((r) => ({ ...r })), [{ item: 'look.frame9', price: 0 }]);
+  assert.equal(q(env, "SELECT 1 AS ok FROM xp_log WHERE user_id = 'u1' AND kind = 'ach' AND ref = 'games_7:1'").length, 1);
+  // рамку видят другие, уровнем она не открывается
+  const { boughtLooks } = await import('../functions/_lib/shop.js');
+  const bought = (await boughtLooks(env, ['u1'])).get('u1');
+  assert.ok(L.unlockedAt(1, false, bought).frames.includes('frame9'));
+  assert.ok(!L.unlockedAt(50).frames.includes('frame9'));
 });

@@ -90,6 +90,7 @@ html.unslop .lv-hbtn.lv-pulse { animation-duration: 2.6s; }
 .lv-frame-frame4 { --fr: url(/art/frame/frame4.svg); } .lv-frame-frame6 { --fr: url(/art/frame/frame6.svg); }
 .lv-frame-frame7 { --fr: url(/art/frame/frame7.svg); } /* «Компания» — за трёх друзей по ссылке */
 .lv-frame-frame8 { --fr: url(/art/frame/frame8.svg); } /* «Новый год» — за 20 дней новогоднего календаря; огоньки мигают через один */
+.lv-frame-frame9 { --fr: url(/art/frame/frame9.svg); } /* «Марафон» — все Игры Казуала 7 дней подряд */
 .lv-frame-frame8::after { background-size: 200% 100%; animation: lv-fr 1.4s steps(2, jump-none) infinite; }
 .lv-frame-frame4::after { inset: -23.34%; }
 .lv-frame-frame6::after { inset: -36.67%; }
@@ -163,11 +164,11 @@ html.unslop .lv-hbtn.lv-pulse { animation-duration: 2.6s; }
 .banner[class*="lv-bg-"], .lv-lk-ban[class*="lv-bg-"] { background-size: cover !important; background-position: center 70% !important; }
 .banner.lv-bg-legend, .lv-lk-ban.lv-bg-legend { background-position: center 15% !important; } /* сияние — вверху картинки */
 .banner.lv-bg-horizon, .lv-lk-ban.lv-bg-horizon { background-position: center 35% !important; } /* луна — вверху справа */
-/* эмблемы достижений: пиксельные картинки из листа /art/ach.webp (6×6, порядок — ACH_SHEET в скрипте).
+/* эмблемы достижений: пиксельные картинки из листа /art/ach.webp (6×7, порядок — ACH_SHEET в скрипте).
    Одни и те же в обычном и казуальном виде (html.unslop); линейный SVG остаётся только у скрытых «?» */
 .lv-px { display: none; }
 html .px > svg { display: none; }
-html .px > .lv-px { display: block; width: 100%; height: 100%; background: url(/art/ach.webp) calc(var(--ax) * 20%) calc(var(--ay) * 20%) / 600% 600% no-repeat; }
+html .px > .lv-px { display: block; width: 100%; height: 100%; background: url(/art/ach.webp?v=2) calc(var(--ax) * 20%) calc(var(--ay) * 100% / 6) / 600% 700% no-repeat; }
 html .lv-bi .ic.px { padding: 3px; background: color-mix(in srgb, var(--c1) 14%, var(--panel, #1b1d24)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c2) 45%, transparent); }
 html .lv-sic.px { width: 22px; height: 22px; background: none; }
 html .px > .lv-px.vasyan { background: url(/art/pet-vasyan.webp) 0 50% / 600% auto no-repeat; image-rendering: pixelated; }
@@ -1118,13 +1119,15 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
     paws: ['#F9A8D4', '#DB2777', '<circle cx="6" cy="10" r="1.8"/><circle cx="10" cy="6" r="1.8"/><circle cx="14" cy="6" r="1.8"/><circle cx="18" cy="10" r="1.8"/><path d="M12 11c3 0 5.5 3.5 5.5 6 0 1.8-1.6 2.5-3 2.5-1 0-1.7-.5-2.5-.5s-1.5.5-2.5.5c-1.4 0-3-.7-3-2.5 0-2.5 2.5-6 5.5-6z"/>'],
     gamer: ['#C4B5FD', '#6D28D9', '<path d="M7 7h10a4.5 4.5 0 0 1 4.4 5.4l-.9 4.4a2.6 2.6 0 0 1-4.6 1.1L14.4 16H9.6l-1.5 1.9a2.6 2.6 0 0 1-4.6-1.1l-.9-4.4A4.5 4.5 0 0 1 7 7z"/><path d="M8 10v4M6 12h4M15.5 11h.01M18 13h.01"/>'],
     gamesking: ['#FDE68A', '#CA8A04', '<path d="M3.5 8.5 8 13l4-7 4 7 4.5-4.5L19 19H5z"/><path d="M5 19h14"/>'],
+    games_7: ['#FDBA74', '#EA580C', '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 2-4 1-8z"/><path d="M10 13h4l-2 5"/>'],
   };
-  // пиксельная эмблема: клетка листа /art/ach.webp (6×6) — порядок клеток свой, не порядок ACH_ART: новые достижения
+  // пиксельная эмблема: клетка листа /art/ach.webp (6×7) — порядок клеток свой, не порядок ACH_ART: новые достижения
   // дописываются в конец листа и сюда же (незнакомый код — как у «Критика»)
   const ACH_SHEET = ['founder', 'first_steps', 'critic', 'reviewer', 'omnivore', 'finisher', 'moved', 'tiermaker', 'masterpiece', 'soul', 'chatter', 'fan',
     'popular', 'recruiter', 'auctioneer', 'lucky', 'rhythm', 'questor', 'night', 'strict', 'nope', 'comeback', 'event', 'recap2026', 'riddler', 'mentor', 'invited',
     'unanimous', 'contrarian', 'telepath',
-    'chronologist', 'pixeleye', 'hunch', 'paws', 'gamer', 'gamesking']; // лист заполнен: следующему достижению — новый ряд в /art/ach.webp
+    'chronologist', 'pixeleye', 'hunch', 'paws', 'gamer', 'gamesking',
+    'games_7']; // в 7-м ряду свободны ещё пять клеток
   function achPx(code) {
     if (code === 'first10') return '<i class="lv-px vasyan"></i>'; // эмблема — сам Васян
     const i = ACH_SHEET.indexOf(code), k = i < 0 ? ACH_SHEET.indexOf('critic') : i;
@@ -1310,11 +1313,11 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
       const byInv = (id) => (m.invRewards || []).find((r) => r.id === id);
       // награды за ивенты (новогодний календарь) — тоже не уровнем
       const byEv = (id) => (m.evRewards || []).find((r) => r.id === id);
-      const lock = (id) => `<small class="lv-lock">${byEv(id) ? 'календарь' : byInv(id) ? FRIENDS(byInv(id).n) : at(id) + ' ур.'}</small>`;
-      const why = (id) => (byEv(id) ? `Откроется за ${(m.advent && m.advent.frameAt) || 20} дней новогоднего календаря — он в «Почте»` : byInv(id) ? `Откроется, когда ${FRIENDS(byInv(id).n)} по твоей ссылке дойдут до 3-го уровня` : `Откроется на ${at(id)}-м уровне`);
+      const lock = (id) => `<small class="lv-lock">${byEv(id) ? (byEv(id).ach ? 'серия игр' : 'календарь') : byInv(id) ? FRIENDS(byInv(id).n) : at(id) + ' ур.'}</small>`;
+      const why = (id) => (byEv(id) && byEv(id).ach ? 'Откроется за все Игры Казуала 7 дней подряд' : byEv(id) ? `Откроется за ${(m.advent && m.advent.frameAt) || 20} дней новогоднего календаря — он в «Почте»` : byInv(id) ? `Откроется, когда ${FRIENDS(byInv(id).n)} по твоей ссылке дойдут до 3-го уровня` : `Откроется на ${at(id)}-м уровне`);
       const opt = (attr, val, cur, open, need, inner) => `<button type="button" data-${attr}="${val}" aria-pressed="${cur === val}"${val && !open ? ` disabled title="${why(need)}"` : ''}>${inner}${val && !open ? lock(need) : ''}</button>`;
       // «Новый год» видна, пока идёт календарь, и у тех, кто её уже получил
-      const FR = { '': 'Без рамки', frame1: 'Казуал', frame5: 'Пиксель', frame2: 'Неон', frame3: 'Переливы', frame4: 'Мастер', frame6: 'Легенда', frame7: 'Компания', ...(m.advent || u.frames.includes('frame8') ? { frame8: 'Новый год' } : {}) };
+      const FR = { '': 'Без рамки', frame1: 'Казуал', frame5: 'Пиксель', frame2: 'Неон', frame3: 'Переливы', frame4: 'Мастер', frame6: 'Легенда', frame7: 'Компания', ...(m.advent || u.frames.includes('frame8') ? { frame8: 'Новый год' } : {}), frame9: 'Марафон' };
       const BG = { '': 'Без фона', dawn: 'Закат', night: 'Ночь', city: 'Город', forest: 'Лес', ember: 'Уют', legend: 'Легенда', horizon: 'Горизонт' };
       const NK = { '': 'Обычный', outline: 'Контур', shadow: 'С тенью', arcade: 'Аркада', rainbow: 'Радужный' };
       const nmOf = () => { const a = read('ocenshik.user.v1') || {}; return a.username || a.name || 'Ты'; };

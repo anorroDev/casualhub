@@ -3,6 +3,7 @@
 // запрещает странице выполнять любой код. Поэтому даже если в оценке окажется что-то вредное,
 // оно покажется просто текстом. Ссылку создаёт хозяин оценки в Мнении (POST /api/share) или тир-листа (POST /api/tierlist-share).
 import { cleanRating, readShelf, SAFE_URL, MUSIC_LINK_RE } from '../_lib/shelf.js';
+import { sharedCollection } from '../_lib/collections.js';
 
 const SHARE_RE = /^[A-Za-z0-9]{12}$/;
 // язык страницы: тот, что человек выбрал на сайте (кука ставится в i18n.js)
@@ -11,19 +12,22 @@ const TEXT = {
     html: 'ru', locale: 'ru-RU', verdicts: ['Ужас', 'Провал', 'Плохо', 'Слабо', 'Средне', 'Нормально', 'Неплохо', 'Хорошо', 'Отлично', 'Шедевр'], notRated: 'Без оценки', notRatedLow: 'без оценки',
     tierBy: 'Тир-лист от', tierSite: 'Тир-листы Казуала', tierUntitled: 'Без названия', tierPool: 'Не разложено', tierMake: 'Собрать свой тир-лист', tierFoot: 'Тир-лист открыт по ссылке. Свои можно собирать в Тир-листах Казуала, это бесплатно.', close: 'Закрыть', tierGoneTitle: 'Тир-лист недоступен', tierGone: 'Владелец закрыл ссылку или удалил тир-лист.', tierOpen: 'Открыть Тир-листы',
     site: 'Казуал Хаб', opinion: 'Мнение Казуала', outOf: 'из 10', ratingBy: 'оценка от', ratingByCap: 'Оценка от', fav: '★ В избранном', crit: 'Критерии', listen: '🎧 Слушать', pros: '➕ Плюсы', cons: '➖ Минусы', notes: 'Заметки',
-    rate: 'Оценить что-нибудь своё', foot: 'Отзыв открыт по ссылке. Свои оценки можно вести в Мнении Казуала, это бесплатно.', goneTitle: 'Ссылка недоступна', gone: 'Хозяин закрыл ссылку или удалил то, что она открывала.', open: 'Открыть Мнение Казуала', home: 'На главную', wait: 'Слишком много запросов, подожди минуту.',
+    rate: 'Оценить что-нибудь своё', listBy: 'Подборка от', listFork: 'Забрать себе', listEmpty: 'В этой подборке пока нечего показать.', listFoot: 'Эта подборка открыта по ссылке. Свою можно собрать в Мнении Казуала, это бесплатно.',
+    foot: 'Отзыв открыт по ссылке. Свои оценки можно вести в Мнении Казуала, это бесплатно.', goneTitle: 'Ссылка недоступна', gone: 'Хозяин закрыл ссылку или удалил то, что она открывала.', open: 'Открыть Мнение Казуала', home: 'На главную', wait: 'Слишком много запросов, подожди минуту.',
   },
   uk: {
     html: 'uk', locale: 'uk-UA', verdicts: ['Жах', 'Провал', 'Погано', 'Слабко', 'Середньо', 'Нормально', 'Непогано', 'Добре', 'Чудово', 'Шедевр'], notRated: 'Без оцінки', notRatedLow: 'без оцінки',
     tierBy: 'Тір-ліст від', tierSite: 'Тір-лісти Казуала', tierUntitled: 'Без назви', tierPool: 'Не розкладено', tierMake: 'Зібрати свій тір-ліст', tierFoot: 'Тір-ліст відкрито за посиланням. Свої можна збирати в Тір-лістах Казуала, це безкоштовно.', close: 'Закрити', tierGoneTitle: 'Тір-ліст недоступний', tierGone: 'Власник закрив посилання або видалив тір-ліст.', tierOpen: 'Відкрити Тір-лісти',
     site: 'Казуал Хаб', opinion: 'Думка Казуала', outOf: 'з 10', ratingBy: 'оцінка від', ratingByCap: 'Оцінка від', fav: '★ В обраному', crit: 'Критерії', listen: '🎧 Слухати', pros: '➕ Плюси', cons: '➖ Мінуси', notes: 'Нотатки',
-    rate: 'Оцінити щось своє', foot: 'Відгук відкрито за посиланням. Свої оцінки можна вести в Думці Казуала, це безкоштовно.', goneTitle: 'Посилання недоступне', gone: 'Власник закрив посилання або видалив те, що воно відкривало.', open: 'Відкрити Думку Казуала', home: 'На головну', wait: 'Забагато запитів, зачекай хвилину.',
+    rate: 'Оцінити щось своє', listBy: 'Добірка від', listFork: 'Забрати собі', listEmpty: 'У цій добірці поки нічого показати.', listFoot: 'Ця добірка відкрита за посиланням. Свою можна зібрати в Думці Казуала, це безкоштовно.',
+    foot: 'Відгук відкрито за посиланням. Свої оцінки можна вести в Думці Казуала, це безкоштовно.', goneTitle: 'Посилання недоступне', gone: 'Власник закрив посилання або видалив те, що воно відкривало.', open: 'Відкрити Думку Казуала', home: 'На головну', wait: 'Забагато запитів, зачекай хвилину.',
   },
   en: {
     html: 'en', locale: 'en-GB', verdicts: ['Awful', 'Flop', 'Bad', 'Weak', 'Average', 'Okay', 'Not bad', 'Good', 'Great', 'Masterpiece'], notRated: 'Not rated', notRatedLow: 'not rated',
     tierBy: 'Tier list by', tierSite: 'Casual Tier Lists', tierUntitled: 'Untitled', tierPool: 'Not placed', tierMake: 'Make your own tier list', tierFoot: 'This tier list is open by link. You can make your own in Casual Tier Lists for free.', close: 'Close', tierGoneTitle: 'Tier list unavailable', tierGone: 'The owner closed the link or deleted the tier list.', tierOpen: 'Open Tier Lists',
     site: 'Casual Hub', opinion: 'Casual Opinion', outOf: 'out of 10', ratingBy: 'rated by', ratingByCap: 'Rated by', fav: '★ In favorites', crit: 'Criteria', listen: '🎧 Listen', pros: '➕ Pros', cons: '➖ Cons', notes: 'Notes',
-    rate: 'Rate something yourself', foot: 'This review is open by link. You can keep your own ratings in Casual Opinion for free.', goneTitle: 'Link unavailable', gone: 'The owner closed the link or deleted what it opened.', open: 'Open Casual Opinion', home: 'Home', wait: 'Too many requests, wait a minute.',
+    rate: 'Rate something yourself', listBy: 'Collection by', listFork: 'Copy to my lists', listEmpty: 'Nothing to show in this collection yet.', listFoot: 'This collection is open by link. You can build your own in Casual Opinion for free.',
+    foot: 'This review is open by link. You can keep your own ratings in Casual Opinion for free.', goneTitle: 'Link unavailable', gone: 'The owner closed the link or deleted what it opened.', open: 'Open Casual Opinion', home: 'Home', wait: 'Too many requests, wait a minute.',
   },
 };
 const langOf = (request) => { const m = /(?:^|;\s*)casualhub_lang=(en|uk)\b/.exec(request.headers.get('cookie') || ''); return m ? TEXT[m[1]] : TEXT.ru; };
@@ -126,6 +130,11 @@ h1 { font-family: "Casual Digits", Handjet, Onest, sans-serif; font-weight: 800;
 .pc ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14.5px; overflow-wrap: anywhere; }
 .note { white-space: pre-wrap; overflow-wrap: anywhere; }
 .cta { display: flex; flex-wrap: wrap; gap: 8px; }
+.ls { list-style: none; padding: 0; display: grid; gap: 10px; }
+.ls li { display: flex; gap: 12px; align-items: center; padding: 10px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); }
+.ls img { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: 10px; }
+.lt { flex: 1; min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.ls .badge { flex: none; min-width: 58px; font-size: 26px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; height: 46px; padding: 0 20px; border-radius: 14px; font-weight: 700; text-decoration: none; }
 .btn.primary { background: var(--ink); color: var(--bg); }
 .btn.ghost { border: 1px solid var(--line); color: var(--ink); background: var(--panel); }
@@ -147,7 +156,7 @@ h1 { font-family: "Casual Digits", Handjet, Onest, sans-serif; font-weight: 800;
 .empty { text-align: center; display: grid; gap: 12px; justify-items: center; padding: 30px 20px; }
 @media (prefers-reduced-motion: reduce) { .card, .tc .lb img { animation: none; } }`;
 
-function page(T, title, body, meta, tier) {
+function page(T, title, body, meta, tier, foot) {
   return `<!doctype html>
 <html lang="${T.html}">
 <head>
@@ -166,7 +175,7 @@ ${meta || ''}
 <body><div class="wrap${tier ? ' wide' : ''}">
 <div class="top"><a class="brand" href="/"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#14161C"/><g fill="none" stroke-width="5"><path d="M9.21 24.19A9.6 9.6 0 0 1 8.75 11.1" stroke="#F26A55"/><path d="M9.45 10.38A9.6 9.6 0 0 1 22.55 10.38" stroke="#F2BA44"/><path d="M23.25 11.1A9.6 9.6 0 0 1 22.79 24.19" stroke="#43C97A"/></g><g><path d="M16 17.4L22.28 13.48" fill="none" stroke="#E8EAF0" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="17.4" r="3" fill="#E8EAF0"/></g></svg>casualhub</a><a class="pill" href="/opinion/">${T.opinion}</a></div>
 ${body}
-<p class="foot">${tier ? T.tierFoot : T.foot}</p>
+<p class="foot">${foot || (tier ? T.tierFoot : T.foot)}</p>
 </div></body></html>`;
 }
 
@@ -228,6 +237,39 @@ ${pool ? `<section><p class="label">${T.tierPool}</p><div class="ti">${pool}</di
   return new Response(request.method === 'HEAD' ? null : page(T, title, body, meta, true), { headers: HEADERS });
 }
 
+// подборка по ссылке: что показывать, решает collectionView (без «только я» и примеров)
+function listResponse(request, T, id, user, l) {
+  const origin = new URL(request.url).origin;
+  let cover = '';
+  const rows = l.items.map((it) => {
+    const p = it.photo;
+    const photo = p && p.remote ? `/api/share/${id}/img?i=${it.i}` : p && p.url && SAFE_URL.test(p.url) ? p.url : '';
+    if (photo && !cover) cover = photo.startsWith('/') ? origin + photo : photo;
+    const own = it.rid !== undefined, t = own ? it.total : null; // в забранной подборке оценок нет
+    const chips = [it.cat ? word(T, it.cat) : '', it.status ? word(T, statusWord(it.status, it.cat)) : ''].filter(Boolean);
+    return `<li>${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<div class="lt"><b translate="no">${esc(it.name)}</b><div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join('')}</div></div>${own ? `<span class="badge" data-tier="${tier(t)}">${t != null ? fmt(t, T) : '—'}</span>` : ''}</li>`;
+  }).join('');
+  const title = `${l.title} · ${T.opinion}`;
+  const desc = `${T.listBy} ${user.username} (@${user.uname})`;
+  const meta = [
+    `<meta name="description" content="${esc(desc)}">`,
+    `<meta property="og:type" content="article">`,
+    `<meta property="og:site_name" content="${T.site}">`,
+    `<meta property="og:title" content="${esc(title)}">`,
+    `<meta property="og:description" content="${esc(desc)}">`,
+    `<meta property="og:url" content="${esc(origin + '/r/' + id)}">`,
+    `<meta property="og:image" content="${esc(cover || origin + '/og/opinion.jpg')}">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+  ].join('\n');
+  const body = `<main class="card">
+<h1 translate="no">${esc(l.title)}</h1>
+<p class="by">${T.listBy} <b translate="no">${esc(user.username)}</b> <span translate="no">@${esc(user.uname)}</span></p>
+${rows ? `<ol class="ls">${rows}</ol>` : `<p class="by">${T.listEmpty}</p>`}
+<div class="cta"><a class="btn primary" href="/opinion/?fork=${id}">${T.listFork}</a><a class="btn ghost" href="/">${T.home}</a></div>
+</main>`;
+  return new Response(request.method === 'HEAD' ? null : page(T, title, body, meta, false, T.listFoot), { headers: HEADERS });
+}
+
 export async function onRequest({ request, env, params }) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
   const id = String(params.id || '');
@@ -245,6 +287,10 @@ export async function onRequest({ request, env, params }) {
       const row = await env.DB.prepare('SELECT data, at, private FROM tierlists WHERE user_id = ? AND id = ?').bind(sh.owner_id, sh.rid.slice(2)).first();
       if (!row || row.data == null || row.private) return notFound(T, true); // «только я» по ссылке не открывается
       return tierResponse(request, T, id, user, JSON.parse(row.data), row.at);
+    }
+    if (sh.rid.startsWith('c.')) {
+      const list = user && await sharedCollection(env, sh.owner_id, sh.rid);
+      return list ? listResponse(request, T, id, user, list) : notFound(T);
     }
     const shelf =readShelf(await env.DB.prepare('SELECT data FROM shelves WHERE user_id = ?').bind(sh.owner_id).first());
     r = cleanRating(shelf.ratings.find((x) => x && x.id === sh.rid && !x.example));

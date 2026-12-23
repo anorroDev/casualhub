@@ -2,6 +2,7 @@
 // Cloudflare Pages Functions, база D1 подключена как binding DB.
 
 import { clip, numOrNull, SAFE_URL, cleanRating, readShelf, stampOf, RID_RE, SPOOF_RE, MUSIC_LINK_RE } from '../_lib/shelf.js';
+import { makeCollectionRoutes, sharedCollection } from '../_lib/collections.js';
 import { computeRecs, seedSig, titleKey } from '../_lib/recs.js';
 import { imdbLookup } from '../_lib/imdb.js';
 import { albumTracks, friendsAlbum, trackPreview } from '../_lib/album.js';
@@ -555,6 +556,7 @@ const USER_DROP = [
   [['tierlists'], 'DELETE FROM tierlists WHERE user_id = ?1'],
   [['photos'], 'DELETE FROM photos WHERE user_id = ?1'],
   [['shares'], 'DELETE FROM shares WHERE owner_id = ?1'],
+  [['collections'], 'DELETE FROM collections WHERE user_id = ?1'],
   [['friendships'], 'DELETE FROM friendships WHERE a = ?1 OR b = ?1'],
   [['reactions'], 'DELETE FROM reactions WHERE owner_id = ?1 OR from_id = ?1'],
   [['comments'], 'DELETE FROM comments WHERE owner_id = ?1 OR from_id = ?1'],
@@ -2364,7 +2366,7 @@ const routes = {
     if (burst('shareimg:' + clientIp(request), 240, 60e3)) return new Response(null, { status: 429 });
     const sh = await env.DB.prepare('SELECT s.owner_id, s.rid, u.banned FROM shares s LEFT JOIN users u ON u.id = s.owner_id WHERE s.id = ?').bind(arg).first();
     if (!sh || sh.banned) return new Response(null, { status: 404 });
-    let row;
+    let row, cache = 'public, max-age=600';
     // то же, что страница /r/<код> (functions/r/[id].js): ставшее «только я» по ссылке не открывается — и картинка тоже
     if (sh.rid.startsWith('t.')) {
       // картинка тир-листа: отдаём только те, что есть в этом тир-листе
@@ -2372,6 +2374,15 @@ const routes = {
       const tl = await env.DB.prepare('SELECT data, private FROM tierlists WHERE user_id = ? AND id = ?').bind(sh.owner_id, sh.rid.slice(2)).first();
       if (!tl || tl.data == null || tl.private || !tierImgs(JSON.parse(tl.data)).includes(k)) return new Response(null, { status: 404 });
       row = await env.DB.prepare('SELECT data FROM photos WHERE key = ?').bind(`${sh.owner_id}:${k}`).first();
+    } else if (sh.rid.startsWith('c.')) {
+      // обложка из подборки: ?i — место в списке, и только если collectionView эту оценку показывает
+      const i = new URL(request.url).searchParams.get('i');
+      const view = await sharedCollection(env, sh.owner_id, sh.rid);
+      const it = view && view.items.find((x) => x.rid !== undefined && String(x.i) === i);
+      if (!it) return new Response(null, { status: 404 });
+      cache = 'no-store'; // оценку могут закрыть в любой момент
+      row = (await env.DB.prepare('SELECT data FROM photos WHERE key = ?').bind(`${sh.owner_id}:${it.rid}.t`).first())
+        || (await env.DB.prepare('SELECT data FROM photos WHERE key = ?').bind(`${sh.owner_id}:${it.rid}`).first());
     } else {
       const s = readShelf(await env.DB.prepare('SELECT data FROM shelves WHERE user_id = ?').bind(sh.owner_id).first());
       if (!s.ratings.some((r) => r && r.id === sh.rid && !r.example && r.vis !== 'private')) return new Response(null, { status: 404 });
@@ -2381,7 +2392,7 @@ const routes = {
     const m = row && /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/]+=*)$/.exec(row.data);
     if (!m) return new Response(null, { status: 404 });
     const bin = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
-    return new Response(bin, { headers: { 'content-type': m[1], 'cache-control': 'public, max-age=600', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } });
+    return new Response(bin, { headers: { 'content-type': m[1], 'cache-control': cache, 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } });
   },
 
   // советы «Тебе может понравиться» (functions/_lib/recs.js): подбор долгий, поэтому хранится сутки и пересчитывается, когда меняются любимые оценки
@@ -3656,6 +3667,8 @@ Object.assign(routes, makeEveningRoutes({ json, fail, readBody, burst, currentUs
 Object.assign(routes, makeBingoRoutes({ json, fail, readBody, burst, currentUser, lvGive, pokeRoom }));
 // «Царь Горы» — турниры по ссылке (/api/king…) — functions/_lib/king.js, страница /king/
 Object.assign(routes, makeKingRoutes({ json, fail, readBody, burst, clientIp, currentUser, lvGive, sha256 }));
+// подборки оценок по ссылке (/api/collections…) — functions/_lib/collections.js
+Object.assign(routes, makeCollectionRoutes({ json, fail, readBody, burst, tooMany, shareId }));
 // описание и трейлер для карточки «В планах» на колесе (functions/_lib/plan-info.js)
 Object.assign(routes, makePlanInfoRoutes({ json, fail, burst, clientIp }));
 // «Тир-лист вместе» (/api/tiercoop…) — functions/_lib/tiercoop.js, страница tierlist/coop.js

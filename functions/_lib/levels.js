@@ -222,6 +222,7 @@ export const ACHIEVEMENTS = [
   { code: 'paws', title: 'Ловкие лапы', desc: 'Рекорд в «Васян ловит еду»', metric: '@catch', tiers: [100, 250, 500] },
   { code: 'gamer', title: 'Игроман', desc: 'Дни, когда сыграл во все Игры Казуала', metric: 'games_all', tiers: [1, 7, 30] },
   { code: 'gamesking', title: 'Король игр', desc: 'Первое место в «Неделе игр»', metric: 'games_king', tiers: [1, 3, 10] },
+  { code: 'games_7', title: 'Марафон Васяна', desc: 'Все Игры Казуала 7 дней подряд (по Киеву). Награда — рамка «Марафон»', special: true },
 ];
 const ACH = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.code, a]));
 // опыт за ступень достижения: бронза, серебро, золото; одна ступень и особые — одинаково
@@ -338,6 +339,7 @@ const INVITE_ONLY = new Set(INVITE_REWARDS.map((r) => r.id));
 // чужое оформление (shop.js → boughtLooks → bought в unlockedAt/lookOf). frame8 — новогодний календарь (advent.js)
 export const EVENT_REWARDS = [
   { kind: 'frame', id: 'frame8', title: 'Рамка «Новый год»', event: 'advent2026' },
+  { kind: 'frame', id: 'frame9', title: 'Рамка «Марафон»', ach: 'games_7' }, // выдаёт grantSpecial вместе с достижением
 ];
 export const NAME_COLORS = { blue: '#5B74FF', pink: '#E85FA5', green: '#2EAD60', orange: '#F08A24', violet: '#9B6BFF', teal: '#14A3A8', gold: '#E2A925', mint: '#3DD6A3' };
 export const PROFILE_BGS = { dawn: 1, night: 1, city: 1, forest: 1, ember: 1, legend: 1, horizon: 1 };
@@ -616,6 +618,13 @@ export async function awardMany(env, uid, items, opts = {}) {
 }
 export const award = (env, uid, kind, ref, opts = {}) => awardMany(env, uid, [{ kind, ref, peer: opts.peer, xp: opts.xp }], opts);
 
+// «games_7»: строки games_all (ref — день по Киеву) за 7 дней подряд по этот включительно
+async function gamesStreak(env, uid, day, now) {
+  const r = await env.DB.prepare("SELECT COUNT(DISTINCT ref) AS n FROM xp_log WHERE user_id = ? AND kind = 'games_all' AND gone = 0 AND ref >= ? AND ref <= ?")
+    .bind(uid, shiftDay(day, -6), day).first();
+  if (r && +r.n >= 7) await grantSpecial(env, uid, 'games_7', { now });
+}
+
 async function doAward(env, uid, items, opts) {
   const now = opts.now || Date.now();
   const tzIn = cleanTz(opts.tz);
@@ -706,6 +715,8 @@ async function doAward(env, uid, items, opts) {
   let extra = { gained: 0 };
   if (!opts.past && !opts.noExtras) extra = await extras(env, uid, { now, today, tz, rows, row: known, level: s.level, metrics: opts.metrics, news });
   else if (opts.past && !opts.noExtras) await checkAchievements(env, uid, { now, metrics: opts.metrics, news, quiet: opts.quietAch });
+  const allGames = !opts.past && rows.find((r) => r.kind === 'games_all');
+  if (allGames) await gamesStreak(env, uid, allGames.ref, now);
   const total = s.xp + extra.gained;
   const level = Math.max(s.level, extra.level || 0);
   if (news.length && !opts.silent) await pushNews(env, uid, news, now);
@@ -1076,6 +1087,12 @@ export async function grantSpecial(env, uid, code, { now = Date.now(), quiet, no
   await ensureLevels(env);
   const r = await env.DB.prepare('INSERT OR IGNORE INTO achievements (user_id, code, tier, at) VALUES (?, ?, 1, ?)').bind(uid, code, now).run();
   const fresh = !!(r.meta && r.meta.changes);
+  const rw = EVENT_REWARDS.find((x) => x.ach === code); // рамка за достижение — строкой shop_owned, как у календаря
+  if (rw) {
+    const { ensureShop } = await import('./shop.js');
+    await ensureShop(env);
+    await env.DB.prepare('INSERT OR IGNORE INTO shop_owned (user_id, item, price, at) VALUES (?, ?, 0, ?)').bind(uid, 'look.' + rw.id, now).run();
+  }
   if (fresh && !noPay) {
     const news = quiet ? null : [{ t: 'ach', code, title: ACH[code].title, tier: 0, xp: achXp(ACH[code], 1) }];
     await payAchievements(env, uid, { now, news, only: [code + ':1'] });
