@@ -75,6 +75,15 @@
   });
 
   function px(x, y, w, h, c) { ctx.fillStyle = X.rgb(c); ctx.fillRect(x, y, w, h); }
+  // новая графика: клетка объёмная — свет сверху-слева, тень снизу-справа, углы скруглены
+  const solid = !(window.CasualUtil.art && window.CasualUtil.art.old);
+  function bevel(x, y, w, h, c) {
+    if (!solid) return;
+    px(x + 1, y, w - 2, 2, X.mix(c, [255, 255, 255], 0.35));
+    px(x, y + 1, 2, h - 2, X.mix(c, [255, 255, 255], 0.2));
+    px(x + 1, y + h - 2, w - 2, 2, X.mix(c, [0, 0, 0], 0.28));
+    px(x + w - 2, y + 1, 2, h - 2, X.mix(c, [0, 0, 0], 0.16));
+  }
   function draw() {
     ctx.clearRect(0, 0, cv.width, cv.height);
     px(0, 0, 160, 160, K.bg);
@@ -84,12 +93,14 @@
       if (i === 0) return;
       const o = X.mix(fur, furDark, (i % 2) * 0.35), ox = s.x * C, oy = s.y * C;
       px(ox + 1, oy + 1, 8, 8, o);
+      bevel(ox + 1, oy + 1, 8, 8, o);
       if (i === g.snake.length - 1) px(ox + 3, oy + 3, 4, 4, furDark);
     });
     const h = g.snake[0];
     if (h) {
       const ox = h.x * C, oy = h.y * C, d = DIRS[g.dir];
       px(ox, oy, 10, 10, fur);
+      bevel(ox, oy, 10, 10, fur);
       // ушки
       const ears = d[0] ? [[ox + (d[0] > 0 ? 2 : 6), oy - 1], [ox + (d[0] > 0 ? 2 : 6), oy + 8]] : [[ox - 1, oy + (d[1] > 0 ? 2 : 6)], [ox + 8, oy + (d[1] > 0 ? 2 : 6)]];
       ears.forEach(([x, y]) => px(x, y, 3, 3, furDark));

@@ -149,7 +149,7 @@ header.top > .oc-mini { margin-right: auto; margin-left: 4px; }
           const box = document.createElement('div');
           box.className = 'hm-inv';
           box.setAttribute('role', 'status');
-          box.innerHTML = `<img src="/art/empty-friends.webp" width="72" height="54" alt="" decoding="async"><span class="hm-inv-t"><b>${esc(d.username)}</b> зовёт тебя в Казуал Хаб</span><span class="hm-inv-s">Зарегистрируйся — и вы сразу станете друзьями.${d.xp ? ` На 3-м уровне оба получите +${d.xp} опыта.` : ''}</span><a class="hm-inv-go" href="/opinion/#reg">Зарегистрироваться</a><button type="button" class="hm-inv-x" aria-label="Закрыть">✕</button>`;
+          box.innerHTML = `<img src="/art/v2/empty-friends.svg" width="72" height="54" alt="" decoding="async"><span class="hm-inv-t"><b>${esc(d.username)}</b> зовёт тебя в Казуал Хаб</span><span class="hm-inv-s">Зарегистрируйся — и вы сразу станете друзьями.${d.xp ? ` На 3-м уровне оба получите +${d.xp} опыта.` : ''}</span><a class="hm-inv-go" href="/opinion/#reg">Зарегистрироваться</a><button type="button" class="hm-inv-x" aria-label="Закрыть">✕</button>`;
           box.querySelector('.hm-inv-x').addEventListener('click', () => box.remove());
           document.body.appendChild(box);
         };

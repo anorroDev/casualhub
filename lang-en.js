@@ -4798,6 +4798,8 @@ window.CasualLangPack = {
 "Снег на страницах":"Snow on pages",
 "Не идёт: в системе включено «уменьшить движение":"Off: your system has “reduce motion",
 "Новогодний, до 10 января":"For the New Year, until January 10",
+"Старая графика":"Old graphics",
+"Котик Васян, значки и спрайты игр — как раньше, пиксельные. Страница перезагрузится":"Vasyan the cat, icons and game sprites as before, pixel art. The page will reload",
 "Снег пошёл":"Snow is falling",
 "Снег выключен":"Snow is off",
 "Новогодняя неделя":"New Year week",

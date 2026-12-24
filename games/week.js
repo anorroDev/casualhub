@@ -9,7 +9,7 @@
   if (!box || !body || !U.esc) return;
   const esc = U.esc, read = U.read;
   const token = () => { const u = read('ocenshik.user.v1'); return (u && (read('casualhub.tokens.v1') || {})[u.id]) || ''; };
-  const ICON = (id) => `/games/${encodeURIComponent(id)}/logo.svg`;
+  const ICON = (id) => (id === 'catch' ? '/games/catch/logo.svg' : `/art/v2/games/${encodeURIComponent(id)}.svg`);
   let data = null, tick = 0, seq = 0;
   let skew = 0, endSeen = 0; // насколько часы сервера впереди часов устройства; конец недели, после которого таблицу уже перечитали
 

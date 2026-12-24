@@ -44,9 +44,30 @@
   // ---------- спрайты ----------
   const INK = '#1B1B1F';
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  // новая графика (CasualUtil.art): объём спрайта — свет на верхней и левой кромке, тень на нижней и правой
+  const FLAT = !!(window.CasualUtil && window.CasualUtil.art && window.CasualUtil.art.old);
+  const tone = (v, k) => {
+    if (!/^#[0-9a-f]{6}$/i.test(v)) return v;
+    const n = parseInt(v.slice(1), 16), to = k > 0 ? 255 : 0, a = Math.abs(k);
+    return '#' + [16, 8, 0].map((s) => Math.round(((n >> s) & 255) * (1 - a) + to * a).toString(16).padStart(2, '0')).join('');
+  };
+  // skip — клетки контура («x,y»), которые добавил outlined: их не красим, и для спрайта они край
+  function volume(p, skip) {
+    const open = (x, y) => { const v = p.px[y] && p.px[y][x]; return !v || v === INK || skip.has(x + ',' + y); };
+    const px = p.px.map((row, y) => row.map((v, x) => {
+      if (!v || v === INK || skip.has(x + ',' + y)) return v;
+      if (open(x, y - 1) || open(x - 1, y)) return tone(v, 0.3);
+      if (open(x, y + 1) || open(x + 1, y)) return tone(v, -0.26);
+      if (open(x, y - 2) || open(x - 2, y)) return tone(v, 0.12);
+      if (open(x, y + 2) || open(x + 2, y)) return tone(v, -0.1);
+      return v;
+    }));
+    return { w: p.w, h: p.h, px };
+  }
+  // vol — объём наложит outlined, уже после того как выбрал цвет контура по неосветлённым клеткам
   const fromRows = (rows, pal) => {
     const w = Math.max(...rows.map((r) => r.length));
-    return { w, h: rows.length, px: rows.map((r) => [...r.padEnd(w, '.')].map((ch) => (ch === '.' ? null : pal[ch] || null))) };
+    return { w, h: rows.length, px: rows.map((r) => [...r.padEnd(w, '.')].map((ch) => (ch === '.' ? null : pal[ch] || null))), vol: !FLAT };
   };
   function inkOf(px) {
     const n = new Map();
@@ -64,7 +85,7 @@
       if (!px[y][x] && DIRS.some(([dx, dy]) => { const v = px[y + dy] && px[y + dy][x + dx]; return v && v !== ink && v !== INK; })) add.push([x, y]);
     }
     add.forEach(([x, y]) => { px[y][x] = ink; });
-    return { w, h, px };
+    return p.vol ? volume({ w, h, px }, new Set(add.map(([x, y]) => x + ',' + y))) : { w, h, px };
   }
   const mirror = (p) => ({ w: p.w, h: p.h, px: p.px.map((r) => r.slice().reverse()) });
   const rot90 = (p) => ({ w: p.h, h: p.w, px: Array.from({ length: p.w }, (_, y) => Array.from({ length: p.h }, (_, x) => p.px[p.h - 1 - x][y])) });

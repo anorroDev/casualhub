@@ -85,12 +85,12 @@ html.unslop .lv-hbtn.lv-pulse { animation-duration: 2.6s; }
    аватара (::after), шире его: у колец сетка 40 клеток на аватар в 30, у «Мастера» 44, у «Легенды» 52 (отсюда inset).
    Анимированные — кадры в ряд, сдвиг ступеньками. Сам аватар должен быть position: relative (профиль, списки, предпросмотр) */
 [class*="lv-frame-"]::after { content: ''; position: absolute; inset: -16.67%; z-index: 2; pointer-events: none; background: var(--fr) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
-.lv-frame-frame1 { --fr: url(/art/frame/frame1.svg); } .lv-frame-frame5 { --fr: url(/art/frame/frame5.svg); }
-.lv-frame-frame2 { --fr: url(/art/frame/frame2.svg); } .lv-frame-frame3 { --fr: url(/art/frame/frame3.svg); }
-.lv-frame-frame4 { --fr: url(/art/frame/frame4.svg); } .lv-frame-frame6 { --fr: url(/art/frame/frame6.svg); }
-.lv-frame-frame7 { --fr: url(/art/frame/frame7.svg); } /* «Компания» — за трёх друзей по ссылке */
-.lv-frame-frame8 { --fr: url(/art/frame/frame8.svg); } /* «Новый год» — за 20 дней новогоднего календаря; огоньки мигают через один */
-.lv-frame-frame9 { --fr: url(/art/frame/frame9.svg); } /* «Марафон» — все Игры Казуала 7 дней подряд */
+.lv-frame-frame1 { --fr: url(/art/v2/frame/frame1.webp); } .lv-frame-frame5 { --fr: url(/art/v2/frame/frame5.webp); }
+.lv-frame-frame2 { --fr: url(/art/v2/frame/frame2.webp); } .lv-frame-frame3 { --fr: url(/art/v2/frame/frame3.webp); }
+.lv-frame-frame4 { --fr: url(/art/v2/frame/frame4.webp); } .lv-frame-frame6 { --fr: url(/art/v2/frame/frame6.webp); }
+.lv-frame-frame7 { --fr: url(/art/v2/frame/frame7.webp); } /* «Компания» — за трёх друзей по ссылке */
+.lv-frame-frame8 { --fr: url(/art/v2/frame/frame8.webp); } /* «Новый год» — за 20 дней новогоднего календаря; огоньки мигают через один */
+.lv-frame-frame9 { --fr: url(/art/v2/frame/frame9.webp); } /* «Марафон» — все Игры Казуала 7 дней подряд */
 .lv-frame-frame8::after { background-size: 200% 100%; animation: lv-fr 1.4s steps(2, jump-none) infinite; }
 .lv-frame-frame4::after { inset: -23.34%; }
 .lv-frame-frame6::after { inset: -36.67%; }
@@ -100,8 +100,8 @@ html.unslop .lv-hbtn.lv-pulse { animation-duration: 2.6s; }
 @media (prefers-reduced-motion: reduce) { [class*="lv-frame-"]::after { animation: none; } }
 /* корона («Мастер», «Легенда») и котик Васян (25-й уровень): в профиле у аватара и в предпросмотре */
 #avaWrap > .lv-crown, .lv-lk-ava > .lv-crown { position: absolute; left: 50%; top: -28px; width: 46px; height: auto; transform: translateX(-50%) rotate(-8deg); image-rendering: pixelated; z-index: 3; pointer-events: none; }
-/* Васян — лист /art/pet-vasyan.webp из 6 кадров (последний — моргнул) */
-#avaWrap > .lv-pet, .lv-lk-ava > .lv-pet { position: absolute; right: -86px; top: -4px; width: 80px; height: 56px; z-index: 3; pointer-events: none; background: url(/art/pet-vasyan.webp) 0 0 / 600% 100% no-repeat; image-rendering: pixelated; animation: lv-blink 3s steps(6, jump-none) infinite; }
+/* Васян — лист /art/v2/pet-vasyan.svg из 6 кадров (последний — моргнул) */
+#avaWrap > .lv-pet, .lv-lk-ava > .lv-pet { position: absolute; right: -86px; top: -4px; width: 80px; height: 56px; z-index: 3; pointer-events: none; background: url(/art/v2/pet-vasyan.svg) 0 0 / 600% 100% no-repeat; animation: lv-blink 3s steps(6, jump-none) infinite; }
 @keyframes lv-blink { to { background-position: 100% 0; } }
 .lv-lk-ava > .lv-crown { width: 34px; top: -22px; }
 .lv-lk-ava > .lv-pet { width: 46px; height: 32px; right: -52px; top: 0; }
@@ -164,14 +164,14 @@ html.unslop .lv-hbtn.lv-pulse { animation-duration: 2.6s; }
 .banner[class*="lv-bg-"], .lv-lk-ban[class*="lv-bg-"] { background-size: cover !important; background-position: center 70% !important; }
 .banner.lv-bg-legend, .lv-lk-ban.lv-bg-legend { background-position: center 15% !important; } /* сияние — вверху картинки */
 .banner.lv-bg-horizon, .lv-lk-ban.lv-bg-horizon { background-position: center 35% !important; } /* луна — вверху справа */
-/* эмблемы достижений: пиксельные картинки из листа /art/ach.webp (6×7, порядок — ACH_SHEET в скрипте).
+/* эмблемы достижений: пиксельные картинки из листа /art/v2/ach.webp (6×7, порядок — ACH_SHEET в скрипте).
    Одни и те же в обычном и казуальном виде (html.unslop); линейный SVG остаётся только у скрытых «?» */
 .lv-px { display: none; }
 html .px > svg { display: none; }
-html .px > .lv-px { display: block; width: 100%; height: 100%; background: url(/art/ach.webp?v=2) calc(var(--ax) * 20%) calc(var(--ay) * 100% / 6) / 600% 700% no-repeat; }
+html .px > .lv-px { display: block; width: 100%; height: 100%; background: url(/art/v2/ach.webp?v=2) calc(var(--ax) * 20%) calc(var(--ay) * 100% / 6) / 600% 700% no-repeat; }
 html .lv-bi .ic.px { padding: 3px; background: color-mix(in srgb, var(--c1) 14%, var(--panel, #1b1d24)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c2) 45%, transparent); }
 html .lv-sic.px { width: 22px; height: 22px; background: none; }
-html .px > .lv-px.vasyan { background: url(/art/pet-vasyan.webp) 0 50% / 600% auto no-repeat; image-rendering: pixelated; }
+html .px > .lv-px.vasyan { background: url(/art/v2/pet-vasyan.svg) 0 50% / 600% auto no-repeat; }
 .lv-prof { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: var(--ink-2, #b5b5b5); }
 /* кольцо с номером уровня — как у кнопки в шапке, только крупнее */
 .lv-pring { position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; background: conic-gradient(var(--accent, #3550E8) var(--p, 0%), color-mix(in srgb, var(--ink, #fff) 16%, transparent) 0); }
@@ -370,7 +370,8 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-rw .got .l { border-color: var(--accent, #3550E8); color: var(--accent, #3550E8); }
 .lv-rw .no { color: var(--ink-3, #8a8f9e); }
 .lv-rw .ok { color: var(--good, #43C97A); font-weight: 800; }
-.lv-letter .lv-vy { width: 60px; height: 42px; flex: none; background: url(/art/pet-vasyan.webp) 0 0 / 600% 100% no-repeat; image-rendering: pixelated; animation: lv-blink 3s steps(6, jump-none) infinite; }
+.lv-letter .lv-vy { width: 60px; height: 42px; flex: none; background: url(/art/v2/pet-vasyan.svg) 0 0 / 600% 100% no-repeat; animation: lv-blink 3s steps(6, jump-none) infinite; }
+html.art-old .lv-pet, html.art-old .px > .lv-px.vasyan, html.art-old .lv-letter .lv-vy { background-image: url(/art/pet-vasyan.webp) !important; image-rendering: pixelated; }
 .lv-link { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .lv-link input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink, #fff); font: inherit; font-size: 13px; }
 .lv-btn { padding: 9px 14px; border-radius: 10px; border: 0; background: var(--accent, #3550E8); color: var(--on-accent, #fff); font: inherit; font-weight: 700; font-size: 13.5px; line-height: 1.2; cursor: pointer; }
@@ -529,7 +530,8 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
 @media (min-width: 3000px) { .lv-card { width: min(1560px, 100%); height: min(1240px, 100%); font-size: 17px; } .lv-head h2 { font-size: 30px; } }
 `;
   const style = document.createElement('style');
-  style.textContent = CSS;
+  // прежняя графика — прежние файлы (CasualUtil.art), новая — без пиксельного увеличения
+    style.textContent = U.art && U.art.old ? CSS.replace(/\/art\/v2\/[\w./-]+/g, (u) => U.art.url(u)) : CSS.replace(/image-rendering: pixelated/g, 'image-rendering: auto');
   document.head.appendChild(style);
 
   let ME = null;
@@ -571,7 +573,7 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
     document.head.appendChild(l);
   }
   // значок звания сезона: /art/rank/<id>.svg (id из ответа сервера, только латиница). В окнах без lazy — нужен сразу
-  const emblem = (id, size, cls) => (/^[a-z]{2,12}$/.test(String(id || '')) ? `<img class="lv-emb${cls ? ' ' + cls : ''}" src="/art/rank/${id}.svg" width="${size}" height="${size}" alt="" decoding="async">` : '');
+  const emblem = (id, size, cls) => (/^[a-z]{2,12}$/.test(String(id || '')) ? `<img class="lv-emb${cls ? ' ' + cls : ''}" src="/art/v2/rank/${id}.webp" width="${size}" height="${size}" alt="" decoding="async">` : '');
   const rankTitle = (id) => { const r = ME && ME.season && (ME.season.ranks || []).find((x) => x.id === id); return r ? r.title : ''; };
   const NEWS_ICON = { level: '★', ach: '🏅', quest: '✓', quest_all: '✓', quest_week: '✓', streak: '🔥', first: '→', invite: '+', invite_me: '+', mentor: '★', invite_rw: '♥', ach_xp: '🏅', freeze: '❄', rank: '★', season: '★' };
   function newsLine(n) {
@@ -877,7 +879,7 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
     if (name) { [...name.classList].filter((c) => c.startsWith('lv-font-')).forEach((c) => name.classList.remove(c)); if (d.look.font && FONTS[d.look.font]) { name.classList.add('lv-font-' + d.look.font); needFonts([d.look.font], name.textContent); } }
     if (ava) {
       ava.querySelectorAll(':scope > .lv-crown, :scope > .lv-pet').forEach((x) => x.remove());
-      if (d.look.frame === 'frame4' || d.look.frame === 'frame6') ava.insertAdjacentHTML('beforeend', '<img class="lv-crown" src="/art/crown.svg" width="44" height="30" alt="" aria-hidden="true">');
+      if (d.look.frame === 'frame4' || d.look.frame === 'frame6') ava.insertAdjacentHTML('beforeend', '<img class="lv-crown" src="/art/v2/crown.svg" width="44" height="30" alt="" aria-hidden="true">');
       if (d.look.pet) ava.insertAdjacentHTML('beforeend', '<i class="lv-pet" aria-hidden="true"></i>');
     }
     const anyBan = hero.querySelector('.banner');
@@ -1121,7 +1123,7 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
     gamesking: ['#FDE68A', '#CA8A04', '<path d="M3.5 8.5 8 13l4-7 4 7 4.5-4.5L19 19H5z"/><path d="M5 19h14"/>'],
     games_7: ['#FDBA74', '#EA580C', '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 2-4 1-8z"/><path d="M10 13h4l-2 5"/>'],
   };
-  // пиксельная эмблема: клетка листа /art/ach.webp (6×7) — порядок клеток свой, не порядок ACH_ART: новые достижения
+  // пиксельная эмблема: клетка листа /art/v2/ach.webp (6×7) — порядок клеток свой, не порядок ACH_ART: новые достижения
   // дописываются в конец листа и сюда же (незнакомый код — как у «Критика»)
   const ACH_SHEET = ['founder', 'first_steps', 'critic', 'reviewer', 'omnivore', 'finisher', 'moved', 'tiermaker', 'masterpiece', 'soul', 'chatter', 'fan',
     'popular', 'recruiter', 'auctioneer', 'lucky', 'rhythm', 'questor', 'night', 'strict', 'nope', 'comeback', 'event', 'recap2026', 'riddler', 'mentor', 'invited',
@@ -1288,7 +1290,7 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
         return `${segs}
           <div class="lv-box"><h3>Пока соревноваться не с кем</h3><p class="lv-muted">Добавь друзей через кнопку «Друзья» в шапке — тут появится, кто из вас набрал больше опыта. А пока загляни во «Весь сайт».</p></div>`;
       }
-      const prize = (x) => (x.prize ? ` <i class="lv-prize" title="Столько рофланов придёт, если неделя закончится сейчас: ${x.sitePlace}-е место на сайте" aria-label="+${x.prize} рофланов">+${x.prize}<img src="/art/shop/roflan-coin.svg" width="12" height="12" alt="" decoding="async"></i>` : '');
+      const prize = (x) => (x.prize ? ` <i class="lv-prize" title="Столько рофланов придёт, если неделя закончится сейчас: ${x.sitePlace}-е место на сайте" aria-label="+${x.prize} рофланов">+${x.prize}<img src="/art/v2/shop/roflan-coin.svg" width="12" height="12" alt="" decoding="async"></i>` : '');
       const row = (x, val, p) => `<div class="${x.me ? 'me' : ''}"><em>${x.place}</em><span>${emblem(x.rankId, 18, 'sm')}<span class="lv-bn" data-uid="${esc(x.id)}">${esc(x.username)}</span>${x.level ? ` · <span class="lv-nw">ур. ${x.level}</span>` : ''}${p ? prize(x) : ''}</span><b>${nf(val)}</b></div>`;
       if (period === 'all') {
         const rows = d.top.map((x) => row(x, x.xp)).join('');
@@ -1338,7 +1340,7 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
       // предпросмотр: так профиль увидят другие
       const acc = read('ocenshik.user.v1') || {};
       const nm = acc.username || acc.name || 'Ты';
-      const crown = p.frame === 'frame4' || p.frame === 'frame6' ? '<img class="lv-crown" src="/art/crown.svg" width="44" height="30" alt="">' : '';
+      const crown = p.frame === 'frame4' || p.frame === 'frame6' ? '<img class="lv-crown" src="/art/v2/crown.svg" width="44" height="30" alt="">' : '';
       const prev = `<div class="lv-lk" aria-label="Так твой профиль увидят другие">
           <div class="lv-lk-ban${p.bg ? ' lv-bg-' + p.bg : ''}">${FX_LAYER.includes(p.fx) ? `<i class="lv-fx-${p.fx}" aria-hidden="true"></i>` : ''}</div>
           <div class="lv-lk-row">

@@ -23,7 +23,7 @@
    (skin, outfit, food, bowlSkin; порции в миске — bowl; где миска на полу — bx, вверх дном — flip, рассыпанное — spill)
    и сразу доходит до других вкладок.
    Выключается там же («Котик Васян на сайте», data-vasyan). При «меньше движения» не ходит, не прыгает и не кувыркается.
-   Спрайты — пиксельные сетки ниже, контур дорисовывается сам; картинок не грузит. Подключает util.js. */
+   Отрисовка — объёмные фигуры ниже (svg с мягким светом и тенью, для игр — пиксельная сетка с тонами); картинок не грузит. Подключает util.js. */
 (() => {
   if (window.CasualVasyan || /^\/(admin|r)\//.test(location.pathname)) return;
   const KEY = 'casualhub.vasyan.v1';
@@ -33,6 +33,822 @@
   // на страницах игр (/games/…) котик не гуляет: там он сам герой игры и рисуется на холсте — кадры берёт CasualVasyan.pixels
   const NO_PET = /^\/games(\/|$)/.test(location.pathname);
 
+  // ---------- графика: новая (объёмная) и прежняя (пиксельная) ----------
+  // какая — решает Настройки → «Внешний вид» → «Графика» (CasualUtil.art, casualhub.art.v1); смена перезагружает страницу
+  let coat, outfit, bowlSkin, boxSkin;
+  // новая: фигуры с мягким светом и тенью
+  function newArt() {
+  // ---------- окрасы и наряды ----------
+  const INK = '#1B1B1F';
+  // окрас: M — шерсть, O и K — пятна, уши и хвост, E — глаза, N — нос, ink — контур (если не обычный: у тёмных он светлее,
+  // чтобы котик читался и на тёмной теме). id общие с магазином (vasyan.skin.<id>); classic — бесплатно у всех
+  const COATS = [
+    { id: 'classic', name: 'Классика', M: '#F4F4F0', O: '#F5924A', K: '#3D4252', E: INK, N: '#F59AC4' },
+    { id: 'ginger', name: 'Рыжий', M: '#F8B466', O: '#E8812C', K: '#C2641C', E: INK, N: '#F08AA8' },
+    { id: 'black', name: 'Чёрный', M: '#454A59', O: '#353946', K: '#2C2F3A', E: '#F6CE4E', N: '#B0708A', ink: '#7C829A' },
+    { id: 'tabby', name: 'Серый полосатый', M: '#C3C9D3', O: '#8E97A6', K: '#646E80', E: INK, N: '#E99AB0' },
+    // коричневый табби: тёплая коричневая шерсть, тёмные полосы и хвост, зелёные глаза
+    { id: 'btabby', name: 'Коричневый табби', M: '#C79263', O: '#8A5A34', K: '#644026', E: '#8CC24F', N: '#D98E86' },
+    { id: 'siamese', name: 'Сиамский', M: '#F5EBDA', O: '#80604E', K: '#553A2D', E: '#3E97E0', N: '#C9857F' },
+    // трёхцветный: пятна на голове чёрные, хвост рыжий — не путается с «Классикой»
+    { id: 'calico', name: 'Трёхцветный', M: '#FFFBF4', O: '#353842', K: '#EC8230', E: INK, N: '#F59AC4' },
+    { id: 'white', name: 'Белый', M: '#FFFFFF', O: '#EDF0F6', K: '#D5DBE7', E: '#3E97E0', N: '#F7A7C0' },
+    // призрак: полупрозрачная шерсть и мягкий голубой контур
+    { id: 'ghost', name: 'Призрак', M: '#EEF4FFCC', O: '#D2E0FFCC', K: '#B2C6F5CC', E: '#5B74FF', N: '#C9B8FF', ink: '#8EA6E0' },
+    { id: 'choco', name: 'Шоколадный', M: '#99694A', O: '#74492E', K: '#573522', E: '#F6CE4E', N: '#D9928A', ink: '#3A2418' },
+    { id: 'smoke', name: 'Дымчатый', M: '#A4AFC2', O: '#808CA2', K: '#636E85', E: '#EBCB4A', N: '#D798AE' },
+    { id: 'peach', name: 'Персиковый', M: '#FCE5C5', O: '#F2C187', K: '#D89A58', E: INK, N: '#F2A0A8' },
+    { id: 'neon', name: 'Неоновый', M: '#424769', O: '#FF5FB0', K: '#36E2D4', E: '#FFFFFF', N: '#FF5FB0', ink: '#7E86C4' },
+  ];
+  const coatOf = (id) => COATS.find((c) => c.id === id) || COATS[0];
+
+  // ---------- фигуры ----------
+  // Картинка — список фигур в клетках кадра (та же сетка, что и раньше: по ней стоят физика и наряды). Из неё выходят
+  // гладкий svg с мягким светом и тенью (sprite) и пиксельная сетка с тонами для игр на холсте (cells).
+  // Фигура: эллипс, многоугольник, «трубка» (лапа, хвост) или штрих (рот, усы). c — цвет: #hex или буква окраса
+  const n2 = (v) => Math.round(v * 100) / 100;
+  const E = (x, y, rx, ry, c, o) => ({ t: 'e', x, y, rx, ry, c, ...o });
+  const P = (pts, c, o) => ({ t: 'p', pts, c, ...o });
+  // трубка по точкам: сглаживается, концы круглые; r — полутолщина
+  function smooth(pts) {
+    if (pts.length < 3) return pts;
+    const out = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i - 1] || pts[i], b = pts[i], c = pts[i + 1], d = pts[i + 2] || pts[i + 1];
+      for (let s = 0; s < 5; s++) {
+        const t = s / 5, t2 = t * t, t3 = t2 * t;
+        out.push([0, 1].map((k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t2 + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t3)));
+      }
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+  const L = (pts, r, c, o) => ({ t: 'l', line: smooth(pts), r, c, ...o });
+  const S = (pts, w, c, o) => ({ t: 's', pts, w, c, ...o });
+  // контур трубки многоугольником: правый бок, круглый конец, левый бок, круглое начало
+  function tubePts(line, r) {
+    const dir = line.map((p, i) => {
+      const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
+      return Math.atan2(b[1] - a[1], b[0] - a[0]);
+    });
+    const at = (p, a) => [p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r];
+    const out = [], last = line.length - 1;
+    line.forEach((p, i) => out.push(at(p, dir[i] - Math.PI / 2)));
+    for (let k = 1; k < 6; k++) out.push(at(line[last], dir[last] - Math.PI / 2 + (Math.PI * k) / 6));
+    for (let i = last; i >= 0; i--) out.push(at(line[i], dir[i] + Math.PI / 2));
+    for (let k = 1; k < 6; k++) out.push(at(line[0], dir[0] + Math.PI / 2 + (Math.PI * k) / 6));
+    return out;
+  }
+  // картинка: W×H клеток; parts — фигуры снизу вверх
+  const model = (W, H, parts, extra) => ({ W, H, parts: parts.flat(9).filter(Boolean), ...extra });
+  // тень на полу под котиком
+  const groundAt = (x, y, rx) => E(x, y, rx, 0.55, '#000000', { floor: true });
+
+  // ---------- голова ----------
+  // cx, cy, rx, ry — череп; eyes: open | blink | left | right | up | wide | angry; mouth: '' | yawn | sneeze | hiss | tongue;
+  // ear — дёрнувшееся правое ухо; flat — прижатое; cheeks — румянец (мурчит)
+  const TABBY = ['tabby', 'btabby'];
+  function head(cx, cy, rx, ry, o = {}) {
+    const eyes = o.eyes || 'open', out = [];
+    const ear = (side, c) => {
+      const s = side, turn = s > 0 && o.ear ? 0.45 : 0, flat = s > 0 && o.flat;
+      const a = [cx + s * rx * 0.98, cy - ry * 0.25], b = [cx + s * rx * 0.2, cy - ry * 0.92];
+      const tip = flat ? [cx + s * rx * 1.2, cy - ry * 0.95] : [cx + s * rx * (0.78 + turn), cy - ry * (1.42 - turn * 0.5)];
+      const mid = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+      const shape = [a, mid(a, tip, 0.85), mid(mid(a, tip, 0.93), mid(tip, b, 0.07), 0.5), mid(tip, b, 0.15), b];
+      const inner = [mid(a, b, 0.3), mid(tip, mid(a, b, 0.5), 0.22), mid(a, b, 0.75)];
+      return [P(shape, c, { out: true }), P(inner, 'N', { a: 0.75, flat: true })];
+    };
+    out.push(ear(-1, 'O'), ear(1, 'K'));
+    out.push(E(cx, cy, rx, ry, 'M', { out: true, patches: [
+      E(cx - rx * 0.3, cy - ry * 0.6, rx * 0.36, ry * 0.34, 'O'),
+      E(cx + rx * 0.4, cy - ry * 0.56, rx * 0.44, ry * 0.36, 'K'),
+      ...[-0.16, 0.08, 0.32].map((d) => S([[cx + rx * d, cy - ry * 0.92], [cx + rx * d * 0.9, cy - ry * 0.42]], 0.45, 'K', { only: TABBY })),
+      E(cx, cy + ry * 0.3, rx * 0.5, ry * 0.5, 'K', { only: ['siamese'], a: 0.85 }),
+    ] }));
+    // мордочка: две светлые подушечки под носом
+    const my = cy + ry * 0.5, mr = rx * 0.25;
+    out.push(E(cx - mr * 0.8, my, mr, ry * 0.23, '#FFFFFF', { a: 0.55, flat: true, fine: true }), E(cx + mr * 0.8, my, mr, ry * 0.23, '#FFFFFF', { a: 0.55, flat: true, fine: true }));
+    if (o.cheeks) for (const s of [-1, 1]) out.push(E(cx + s * rx * 0.68, cy + ry * 0.38, rx * 0.19, ry * 0.15, '#FF6F91', { a: 0.6, flat: true }));
+    // глаза
+    const er = rx * 0.155, eh = ry * 0.265, dx = eyes === 'left' ? -0.28 : eyes === 'right' ? 0.28 : 0, dy = eyes === 'up' ? -0.3 : 0;
+    for (const s of [-1, 1]) {
+      const x = cx + s * rx * 0.4, y = cy + ry * 0.02;
+      if (eyes === 'blink') { out.push(S([[x - er * 1.1, y], [x, y + eh * 0.55], [x + er * 1.1, y]], 0.32, 'ink', { dot: 'E' })); continue; }
+      if (eyes === 'wide') {
+        out.push(E(x, y, er * 1.4, eh * 1.25, '#FFFFFF', { flat: true }), E(x, y, er * 0.8, eh * 0.75, INK, { flat: true, dot: true }),
+          E(x - er * 0.3, y - eh * 0.3, er * 0.3, er * 0.3, '#FFFFFF', { flat: true, fine: true }));
+        continue;
+      }
+      out.push(E(x + dx, y + dy, er, eh, 'E', { flat: true, dot: true }),
+        E(x + dx, y + dy, er * 0.55, eh * 0.75, INK, { flat: true, fine: true }),
+        E(x + dx - er * 0.32, y + dy - eh * 0.38, er * 0.38, er * 0.4, '#FFFFFF', { flat: true, fine: true }));
+      if (eyes === 'angry') out.push(P([[x - s * er * 1.5, y - eh * 0.15], [x + s * er * 1.5, y - eh * 1.15], [x - s * er * 1.5, y - eh * 1.4]], 'M', { flat: true, fine: true }),
+        S([[x - s * er * 1.4, y - eh * 0.1], [x + s * er * 1.4, y - eh * 1.05]], 0.3, 'ink'));
+    }
+    const ny = cy + ry * 0.35;
+    // нос и рот
+    out.push(P([[cx - rx * 0.12, ny - ry * 0.05], [cx + rx * 0.12, ny - ry * 0.05], [cx + rx * 0.02, ny + ry * 0.1], [cx - rx * 0.02, ny + ry * 0.1]], 'N', { flat: true, dot: true }));
+    const mouth = ny + ry * 0.12;
+    if (o.mouth === 'yawn' || o.mouth === 'hiss') {
+      const h = o.mouth === 'yawn' ? ry * 0.34 : ry * 0.24;
+      out.push(E(cx, mouth + h * 0.85, rx * 0.22, h, '#7E2432', { flat: true }), E(cx, mouth + h * 1.3, rx * 0.14, h * 0.45, '#F2788C', { flat: true, fine: true }));
+      if (o.mouth === 'hiss') for (const s of [-1, 1]) out.push(P([[cx + s * rx * 0.17, mouth + h * 0.25], [cx + s * rx * 0.05, mouth + h * 0.25], [cx + s * rx * 0.11, mouth + h * 1.05]], '#FFFFFF', { flat: true, fine: true }));
+    } else {
+      if (o.mouth === 'sneeze') out.push(E(cx, mouth + ry * 0.17, rx * 0.12, ry * 0.16, '#7E2432', { flat: true }));
+      else out.push(S([[cx - rx * 0.22, mouth + ry * 0.06], [cx - rx * 0.1, mouth + ry * 0.17], [cx, mouth], [cx + rx * 0.1, mouth + ry * 0.17], [cx + rx * 0.22, mouth + ry * 0.06]], 0.2, 'ink', { a: 0.75 }));
+      if (o.mouth === 'tongue') out.push(E(cx + rx * 0.12, mouth + ry * 0.24, rx * 0.11, ry * 0.19, '#F2607A', { flat: true, dot: true }));
+    }
+    // усы
+    for (const s of [-1, 1]) for (const d of [-0.04, 0.17]) out.push(S([[cx + s * rx * 0.56, ny + ry * (d * 0.6 + 0.08)], [cx + s * rx * 1.14, ny + ry * d]], 0.12, 'ink', { a: 0.4 }));
+    return out;
+  }
+  // якорь наряда (L, top, neck — как раньше) и сам череп: по нему наряды садятся на любой кадр
+  const anchor = (cx, cy, rx, ry, extra) => ({ cx, cy, rx, ry, ...extra });
+
+  // ---------- тело ----------
+  const paw = (x, y, o = {}) => E(x, y, o.rx || 1.05, o.ry || 0.7, 'M', { out: true, patches: [E(x, y + 0.1, 0.75, 0.5, 'K', { only: ['siamese'] })] });
+  // нога: от бедра до лапы; far — дальняя, чуть темнее
+  const leg = (x0, y0, x1, y1, far) => [L([[x0, y0], [x1, y1]], far ? 0.72 : 0.82, 'M', { out: true, k: far ? -0.16 : 0 }), far ? null : paw(x1 + 0.15, y1 + 0.12, { rx: 1, ry: 0.68 })];
+  const tail = (pts, r, c = 'K') => L(pts, r, c, { out: true, tip: true });
+  // распушённый: толстый хвост с клочками шерсти по бокам
+  const fluff = (pts, r) => {
+    const line = smooth(pts), tufts = [];
+    for (let i = 2; i < line.length; i += 2) {
+      const a = line[i - 1], b = line[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
+      for (const s of [-1, 1]) {
+        const nx = -uy * s, ny = ux * s;
+        tufts.push(P([[b[0] + nx * r * 0.7 - ux * 0.55, b[1] + ny * r * 0.7 - uy * 0.55], [b[0] + nx * (r + 0.55) + ux * 0.35, b[1] + ny * (r + 0.55) + uy * 0.35], [b[0] + nx * r * 0.7 + ux * 0.55, b[1] + ny * r * 0.7 + uy * 0.55]], "K", { out: true, flat: true }));
+      }
+    }
+    return [tufts, tail(pts, r)];
+  };
+  // туловище с пятнами: O на спине, K ближе к заду
+  const torso = (x, y, rx, ry) => E(x, y, rx, ry, 'M', { out: true, patches: [
+    E(x + rx * 0.02, y - ry * 0.55, rx * 0.34, ry * 0.4, 'O'),
+    E(x - rx * 0.52, y - ry * 0.02, rx * 0.26, ry * 0.45, 'K'),
+    ...[-0.34, -0.06, 0.22].map((d) => S([[x + rx * d, y - ry * 0.95], [x + rx * (d + 0.06), y - ry * 0.25]], 0.42, 'K', { only: TABBY })),
+  ] });
+
+  // идёт: голова справа. legs — x задних и передних лап
+  const HEAD_WALK = { L: 13, top: 1, neck: 7 }, HEAD_SIT = { L: 12, top: 1, neck: 7 };
+  function walker(pose) {
+    const b = pose.b, f = pose.f, ty = pose.tail || 0;
+    return model(19, 13, [
+      pose.air ? null : groundAt(10, 12.45, 7.6),
+      tail([[4.6, 8.2], [2.9 - ty, 7], [2.3 - ty, 4.8], [2.7 - ty, 2.4]], 0.78),
+      leg(b[2], 9, b[3], 11.5, true), leg(f[0], 9, f[1], 11.5, true),
+      torso(9.1, 8.3, 5.2, 2.55),
+      leg(b[0], 9, b[1], 11.6), leg(f[2], 9, f[3], 11.6),
+      E(13.2, 7.6, 2.5, 2.2, 'M', { out: false }),
+      head(15.35, 4.9, 3.3, 2.75),
+    ], { head: { ...HEAD_WALK, ...anchor(15.35, 4.9, 3.3, 2.75) } });
+  }
+  const WALK_A = walker({ b: [5, 4.4, 7.6, 7.9], f: [12.4, 12.1, 15.2, 15.9] });
+  const WALK_B = walker({ b: [5.4, 5.9, 8, 8.2], f: [11.8, 11.6, 14.6, 14.3], tail: 0.8 });
+  const JUMP = walker({ b: [5.2, 2.9, 7.4, 4.9], f: [12.4, 14.4, 14.8, 17.2], air: true, tail: 0.4 });
+
+  // ---------- сидит ----------
+  const TAILS = {
+    down: [[11.4, 12], [8.6, 12.7], [5.2, 12.6], [3.2, 11.6]],
+    mid: [[11.4, 11.9], [8.4, 12.6], [5, 12.2], [2.4, 10.8], [1.9, 9.6]],
+    up: [[11, 12.1], [7.6, 12.4], [4.4, 11.3], [3, 9], [2.8, 7.4]],
+    puff: [[11, 11.8], [7, 11.8], [3.6, 10.2], [2.4, 7.8]],
+  };
+  // поднятая лапа: тянется от груди к (x, y) — с розовой подушечкой
+  const raised = (x, y) => [L([[14.4, 11.2], [Math.max(14.6, x + 0.5), (11 + y) / 2 + 1.1], [x, y]], 0.8, 'M', { out: true, edge: true }),
+    E(x, y, 0.95, 0.82, 'M', { edge: true }), E(x + 0.05, y - 0.05, 0.48, 0.42, 'N', { flat: true, dot: true })];
+  // pose: base | yawn | sneeze | chest (вылизывает грудь) | paw (моет лапу за ухом, по щеке) | lick | lickB | cheek | ear | kneadA | kneadB
+  const sitMemo = new Map();
+  function sitRows(eyes = 'open', pose = 'base', tailK = 'down', cheeks = false, ear = false) {
+    const key = [eyes, pose, tailK, cheeks, ear].join('|');
+    let m = sitMemo.get(key);
+    if (m) return m;
+    const low = pose === 'chest' ? 1 : 0;
+    const hx = 15.35, hy = 4.55 + low;
+    const mouth = pose === 'yawn' || pose === 'sneeze' ? pose : pose === 'hiss' ? 'hiss' : pose === 'lick' || low ? 'tongue' : '';
+    const liftL = pose === 'kneadA', liftR = pose === 'kneadB';
+    const oneUp = ['lick', 'lickB', 'cheek', 'ear'].includes(pose);
+    m = model(20, 14, [
+      groundAt(11.5, 13.45, 8.2),
+      tailK === 'puff' ? fluff(TAILS.puff, 1.15) : tail(TAILS[tailK], 0.82),
+      E(12.2, 11.1, 3.1, 2.35, 'M', { out: true, patches: [E(11, 10.1, 1.5, 1.05, 'O'), E(10.6, 12.1, 0.95, 0.8, 'K'), S([[11.8, 9], [11.2, 10.8]], 0.42, 'K', { only: TABBY }), S([[13, 9.2], [12.6, 11]], 0.42, 'K', { only: TABBY })] }),
+      E(14.9, 9.9, 3.25, 3.4, 'M', { out: true, patches: [E(13.2, 8.9, 1.05, 1.3, 'O')] }),
+      E(15.4, 10.4, 1.9, 2.3, '#FFFFFF', { a: 0.35, flat: true }),
+      liftL ? [L([[14, 10.6], [13.6, 11.8]], 0.8, 'M', { out: true, edge: true }), paw(13.6, 11.9)]
+        : oneUp ? null : [L([[14, 10.8], [13.9, 12.5]], 0.8, 'M', { edge: true }), paw(14, 12.75)],
+      liftR ? [L([[16.6, 10.6], [17.3, 11.8]], 0.8, 'M', { out: true, edge: true }), paw(17.4, 11.9)]
+        : [L([[16.6, 10.8], [16.7, 12.5]], 0.8, 'M', { edge: true }), paw(16.8, 12.75)],
+      E(hx, hy + 3.1, 2.6, 0.75, '#000000', { a: 0.14, flat: true, fine: true }),
+      head(hx, hy, 4.05, 3.15, { eyes, mouth, cheeks, ear, flat: pose === 'ear' }),
+      pose === 'lick' ? raised(16.4, 8.3) : null,
+      pose === 'lickB' ? raised(16.7, 8) : null,
+      pose === 'cheek' ? raised(18, 5.6) : null,
+      pose === 'ear' ? raised(18.3, 2.8) : null,
+    ], { head: { ...HEAD_SIT, neck: 7 + low, ...anchor(hx, hy, 4.05, 3.15) }, args: [eyes, pose, tailK, cheeks] });
+    sitMemo.set(key, m);
+    return m;
+  }
+  const SIT = sitRows(), BLINK = sitRows('blink');
+  const YAWN = sitRows('blink', 'yawn'), SNEEZE = sitRows('blink', 'sneeze');
+  const WASH_A = sitRows('blink', 'chest'), WASH_B = sitRows('blink', 'base', 'down', false, true);
+  const PURR = sitRows('blink', 'base', 'down', true), PURR_B = sitRows('blink', 'base', 'mid', true);
+  const SCARED = sitRows('wide', 'base', 'puff');
+  // умывается по-настоящему: лижет поднятую лапу (с языком) и проводит ей по щеке и за ухом (ухо прижато)
+  const LICK_A = sitRows('blink', 'lick'), LICK_B = sitRows('blink', 'lickB');
+  const WIPE_A = sitRows('blink', 'cheek'), WIPE_B = sitRows('blink', 'ear');
+  // топчет лапками перед сном: передние лапы по очереди, глаза прикрыты, щёки — мурчит
+  const KNEAD_A = sitRows('blink', 'kneadA', 'down', true), KNEAD_B = sitRows('blink', 'kneadB', 'down', true);
+  // ухо дёрнулось (правое — вбок): поверх любого сидячего кадра, на пару кадров
+  const earFlick = (rows) => sitRows(...rows.args, true);
+  // умывание по шагам по 320 мс: лизнуть лапу — по щеке — за ухом — ещё раз — снова лизнуть — вылизать грудь
+  const WASH_SEQ = ['lick', 'lick', 'lick', 'lick', 'cheek', 'ear', 'cheek', 'ear', 'lick', 'lick', 'lick', 'cheek', 'ear', 'chest', 'chest', 'chest'];
+  // злой: шипит — шерсть дыбом, глаза-щёлочки; в лотке — сидит, хвост трубой, глаза зажмурены (тужится)
+  const HISS = sitRows('angry', 'hiss', 'puff'), POTTY = sitRows('blink', 'base', 'up');
+
+  // ---------- остальные позы ----------
+  const sleeper = (grow) => model(18, 9, [
+    groundAt(9.5, 8.55, 8),
+    torso(10.4 + grow * 0.15, 5.7 - grow * 0.15, 6.4 + grow * 0.25, 2.7 + grow * 0.18),
+    head(5.3, 5.4, 3.1, 2.5, { eyes: 'blink' }),
+    tail([[16.2, 6], [15, 7.8], [10.5, 8], [6, 7.9], [3.8, 7.6]], 0.68),
+  ], { head: { L: 3, top: 1, neck: 6, face: 'l', ...anchor(5.3, 5.4, 3.1, 2.5) } });
+  const SLEEP = sleeper(0), SLEEP_B = sleeper(1);
+  // за шкирку: висит, лапки болтаются
+  const hanger = (s) => model(13, 14, [
+    tail([[7, 10.6], [8.8, 11.4], [9.9 - s, 13]], 0.68),
+    L([[4.9, 7], [3.6 + s * 0.4, 9.4], [3.6 + s, 10.6]], 0.72, 'M', { out: true }),
+    L([[8.1, 7], [9.4 - s * 0.4, 9.4], [9.4 - s, 10.6]], 0.72, 'M', { out: true }),
+    L([[5.4, 10], [4.8 + s, 12.1]], 0.78, 'M', { out: true }), paw(4.8 + s, 12.3, { rx: 0.9 }),
+    L([[7.6, 10], [8.2 - s, 12.1]], 0.78, 'M', { out: true }), paw(8.2 - s, 12.3, { rx: 0.9 }),
+    E(6.5, 8.4, 2.6, 3.1, 'M', { out: true, patches: [E(5.3, 7.4, 1, 1.3, 'O'), E(7.6, 9.8, 0.9, 1, 'K')] }),
+    E(6.5, 8.8, 1.4, 2.1, '#FFFFFF', { a: 0.35, flat: true }),
+    head(6.5, 4.05, 3.6, 2.85, { eyes: 'open' }),
+  ], { head: { L: 4, top: 0, neck: 6, ...anchor(6.5, 4.05, 3.6, 2.85) } });
+  const HANG = hanger(0), HANG_B = hanger(0.9);
+  // буханка: лапы спрятаны, хвост обёрнут вокруг
+  const loafer = (eyes) => model(22, 12, [
+    groundAt(11, 11.45, 10),
+    torso(10.2, 8.5, 7.4, 2.95),
+    head(16, 5.2, 3.85, 2.9, { eyes }),
+    paw(16.4, 10.9, { rx: 1.25, ry: 0.6 }), paw(18.6, 10.9, { rx: 1.25, ry: 0.6 }),
+    tail([[3.4, 9.4], [4.2, 10.9], [8, 11.1], [14.6, 11]], 0.74),
+  ], { head: { L: 13, top: 1, neck: 7, ...anchor(16, 5.2, 3.85, 2.9) } });
+  const LOAF = loafer('open'), LOAF_BLINK = loafer('blink');
+  // крадётся: низко, хвост прямо назад. legs — x задних и передних лап
+  function crawler(o) {
+    const b = o.b || [4.8, 4.2, 7.4, 7.6], f = o.f || [11.4, 11.8, 14.2, 15.2];
+    const hy = o.hy || 7.2, top = o.top === undefined ? 3 : o.top, neck = o.neck || 8;
+    return model(20, 13, [
+      groundAt(10, 12.45, 8.8),
+      tail(o.tail || [[4.4, 9.6], [2.6, 9], [1.3, 8.8]], 0.72),
+      leg(b[2], 10, b[3], 11.6, true), leg(f[0], 10, f[1], 11.6, true),
+      torso(8.9, 9.7 + (o.butt || 0), 5.7, 2.1),
+      leg(b[0], 10, b[1], 11.65), o.paw ? [L(o.paw, 0.8, 'M', { out: true, edge: true }), paw(o.paw[o.paw.length - 1][0], o.paw[o.paw.length - 1][1])] : leg(f[2], 10, f[3], 11.65),
+      head(15.9, hy, 3.3, 2.65, { eyes: o.eyes }),
+    ], { head: { L: 13, top, neck, ...anchor(15.9, hy, 3.3, 2.65) } });
+  }
+  const STALK_A = crawler({}), STALK_B = crawler({ b: [5.6, 5.8, 8, 8.2], f: [11, 11, 13.6, 13.4] });
+  // перед прыжком виляет задом, кончик хвоста дёргается
+  const WIGGLE = crawler({ tail: [[4.4, 9.4], [2.6, 8.4], [1.5, 6.8]], butt: -0.45 });
+  // играет: лапа вперёд по полу, потом — удар
+  const PLAY_A = crawler({ paw: [[14.5, 10.2], [16.5, 11.2], [18.4, 11.6]] }), PLAY_B = crawler({ paw: [[14.5, 10], [17, 9.4], [18.7, 10.2]] });
+  // потягивается: зад вверх, передние лапы вытянуты вперёд; точит когти — лапы ходят вперёд-назад
+  const stretcher = (reach) => model(24, 12, [
+    groundAt(12, 11.45, 11),
+    tail([[4, 4.6], [2.3, 3.4], [1.9, 1.6]], 0.75),
+    leg(6.6, 5.8, 7.2, 10.4, true), L([[15, 9.2], [reach - 1.6, 10.5]], 0.75, 'M', { out: true, k: -0.16 }),
+    P([[3.4, 4.6], [5, 2.9], [7.4, 2.9], [10, 4.8], [13.5, 6.6], [17, 7.6], [18.4, 9], [17.6, 10.6], [15, 10.8], [11.5, 9.8], [8.5, 8.4], [5.8, 8.2], [3.8, 7]], 'M', { out: true, patches: [E(7, 4, 2, 1.1, 'O'), E(12.6, 7.4, 1.6, 0.9, 'K')] }),
+    leg(4.6, 6.4, 4.4, 10.5),
+    L([[16.5, 9.6], [reach, 10.6]], 0.82, 'M', { out: true, edge: true }), paw(reach + 0.1, 10.75),
+    head(20, 7.2, 3.3, 2.65, { eyes: 'open' }),
+  ], { head: { L: 18, top: 4, neck: 9, ...anchor(20, 7.2, 3.3, 2.65) } });
+  const STRETCH = stretcher(22.4), SCRATCH = stretcher(20.6);
+  // сидит на краю карточки, лапы и хвост свешены вниз (3 клетки ниже линии, на которой сидит)
+  const edger = (s, eyes) => model(16, 13, [
+    E(7.4, 10, 5.6, 0.55, '#000000', { floor: true }),
+    tail([[10.4, 8.8], [12.4, 9.4], [12.6 + s * 0.8, 12]], 0.7),
+    E(7.4, 8.1, 4.4, 2.35, 'M', { out: true, patches: [E(5.1, 7.7, 1.6, 0.95, 'O'), E(10.2, 8.6, 1.3, 0.9, 'K')] }),
+    L([[5, 9], [4.6 - s * 0.7, 11.7]], 0.82, 'M', { out: true, edge: true }), paw(4.6 - s * 0.7, 11.9, { rx: 1 }),
+    L([[8.8, 9], [9.1 + s * 0.7, 11.7]], 0.82, 'M', { out: true, edge: true }), paw(9.1 + s * 0.7, 11.9, { rx: 1 }),
+    head(6.9, 4.5, 3.7, 2.95, { eyes }),
+  ], { drop: 3, head: { L: 4, top: 1, neck: 7, ...anchor(6.9, 4.5, 3.7, 2.95) } });
+  const EDGE = edger(0, 'open'), EDGE_B = edger(1, 'open'), EDGE_BLINK = edger(0, 'blink');
+  // ест из миски: пригнулся, голова опущена в миску, глаза довольно прищурены, хвост трубой. Два кадра — жуёт
+  const eatFrame = (dy) => crawler({ eyes: 'blink', hy: 7.2 + dy * 0.9, top: 3 + dy, neck: 8 + dy, tail: [[4.4, 9.4], [2.6, 7.4], [2.1, 4]] });
+  const EAT_A = eatFrame(2), EAT_B = eatFrame(3);
+
+  // ---------- мелочи ----------
+  const heartPts = (x, y, s) => [[x, y + 0.9 * s], [x - 0.75 * s, y - 0.1 * s], [x - 1.9 * s, y], [x - 3.1 * s, y - 0.2 * s], [x - 3.2 * s, y - 1.6 * s], [x - 2.2 * s, y - 2.6 * s], [x - 0.9 * s, y - 2.5 * s], [x, y - 1.5 * s],
+    [x + 0.9 * s, y - 2.5 * s], [x + 2.2 * s, y - 2.6 * s], [x + 3.2 * s, y - 1.6 * s], [x + 3.1 * s, y - 0.2 * s], [x + 1.9 * s, y], [x + 0.75 * s, y - 0.1 * s]];
+  const HEART = model(7, 6, [P([[3.5, 5.8], [1.6, 4.3], [0.4, 2.8], [0.3, 1.6], [1, 0.6], [2.1, 0.4], [3, 0.8], [3.5, 1.6], [4, 0.8], [4.9, 0.4], [6, 0.6], [6.7, 1.6], [6.6, 2.8], [5.4, 4.3]], '#F0463F', { out: true })]);
+  // злой: венка над головой, как в аниме
+  const VEIN = model(5, 5, [[[1, 1, -1, -1], [4, 1, 1, -1], [1, 4, -1, 1], [4, 4, 1, 1]].map(([x, y, sx, sy]) => L([[x + sx * 0.5, y - sy * 0.1], [x - sx * 0.1, y - sy * 0.1], [x - sx * 0.1, y + sy * 0.5]], 0.34, '#E8483B', { out: true }))]);
+  // игрушки: клубок (два кадра — катится) и мышка
+  const yarn = (turn) => model(6, 6, [
+    E(3, 3, 2.8, 2.8, '#F2679A', { out: true }),
+    ...(turn ? [[[0.6, 1.8], [3, 3.2], [5.6, 2.6]], [[1.6, 0.8], [2.2, 3.4], [1.6, 5]], [[2.6, 5.4], [4.2, 3.6], [5.2, 4.4]]]
+      : [[[1, 4.4], [2.8, 2.4], [5, 1.4]], [[0.6, 2.6], [3.2, 3.4], [4.6, 5.2]], [[3.6, 0.5], [4.6, 2.4], [5.6, 3.4]]]).map((pts) => S(pts, 0.34, '#C2185B', { dot: true })),
+  ]);
+  const YARN_A = yarn(false), YARN_B = yarn(true);
+  const MOUSE = model(10, 5, [
+    S([[2.6, 3.8], [1.2, 2.8], [0.3, 3.8]], 0.34, '#8D94A3', { dot: true }),
+    E(6.6, 1.3, 1.05, 1.05, '#B9BFCB', { out: true }), E(6.6, 1.35, 0.55, 0.55, '#F59AC4', { flat: true, dot: true }),
+    E(5.2, 2.8, 2.9, 1.75, '#A9AFBC', { out: true }),
+    E(7.7, 3.1, 1.7, 1.2, '#A9AFBC', { out: true }),
+    E(7.8, 2.6, 0.36, 0.36, INK, { flat: true, dot: true }), E(9.3, 3.4, 0.45, 0.45, '#F59AC4', { flat: true, dot: true }),
+    E(3.6, 4.4, 0.7, 0.4, '#8D94A3', { flat: true }), E(6.6, 4.4, 0.7, 0.4, '#8D94A3', { flat: true }),
+  ]);
+
+  // ---------- наряды ----------
+  // части — от черепа кадра (h: cx, cy, rx, ry); id общие с магазином (vasyan.outfit.<id>); none — у всех
+  const OUTFITS = [
+    { id: 'none', name: 'Без наряда' },
+    { id: 'hat', name: 'Шляпа', draw: ({ cx, cy, ry }) => { const y = cy - ry * 0.78; return [
+      E(cx, y, 2.9, 0.62, '#7A5233', { out: true }),
+      P([[cx - 1.6, y], [cx - 1.45, y - 1.5], [cx - 1.1, y - 1.95], [cx, y - 1.75], [cx + 1.1, y - 1.95], [cx + 1.45, y - 1.5], [cx + 1.6, y]], '#8A5E3A', { out: true }),
+      P([[cx - 1.58, y - 0.15], [cx - 1.52, y - 0.8], [cx + 1.52, y - 0.8], [cx + 1.58, y - 0.15]], '#D63A4A', {})]; } },
+    { id: 'crown', name: 'Корона', draw: ({ cx, cy, ry }) => { const y = cy - ry * 0.76; return [
+      P([[cx - 2.2, y], [cx - 2.45, y - 2.1], [cx - 1.15, y - 1.05], [cx, y - 2.5], [cx + 1.15, y - 1.05], [cx + 2.45, y - 2.1], [cx + 2.2, y]], '#F7C531', { out: true }),
+      P([[cx - 2.2, y], [cx - 2.25, y - 0.55], [cx + 2.25, y - 0.55], [cx + 2.2, y]], '#C8901A', {}),
+      E(cx, y - 0.95, 0.45, 0.5, '#E8483B', { dot: true }), E(cx - 2.45, y - 2.15, 0.34, 0.34, '#FFE58A', {}), E(cx + 2.45, y - 2.15, 0.34, 0.34, '#FFE58A', {}), E(cx, y - 2.55, 0.34, 0.34, '#FFE58A', {})]; } },
+    { id: 'glasses', name: 'Очки', draw: ({ cx, cy, rx, ry }) => { const y = cy + ry * 0.02, d = rx * 0.4, r = rx * 0.29;
+      const ring = (x) => S(Array.from({ length: 13 }, (_, i) => [x + Math.cos((i * Math.PI) / 6) * r, y + Math.sin((i * Math.PI) / 6) * r * 0.92]), 0.3, '#15161B', { line: true });
+      return [E(cx - d, y, r, r * 0.92, '#BFE6FF', { a: 0.28, flat: true, fine: true }), E(cx + d, y, r, r * 0.92, '#BFE6FF', { a: 0.28, flat: true, fine: true }), ring(cx - d), ring(cx + d),
+        S([[cx - d + r, y - 0.2], [cx, y - 0.45], [cx + d - r, y - 0.2]], 0.28, '#15161B', { dot: true }), S([[cx - d - r, y], [cx - rx * 0.98, y - 0.4]], 0.28, '#15161B', { dot: true }), E(cx - d - r, y, 0.3, 0.3, '#15161B', { flat: true, dot: true }), E(cx + d + r, y, 0.3, 0.3, '#15161B', { flat: true, dot: true })]; } },
+    { id: 'scarf', name: 'Шарф', draw: ({ cx, cy, rx, ry }) => { const y = cy + ry * 0.82; return [
+      L([[cx - rx * 0.62, y + 0.1], [cx - rx * 0.9, y + 1.3], [cx - rx * 0.86, y + 2.5]], 0.62, '#E5484D', { out: true }),
+      E(cx - rx * 0.88, y + 2.1, 0.62, 0.3, '#F8F8F8', { flat: true }),
+      L([[cx - rx * 0.8, y - 0.35], [cx - rx * 0.4, y + 0.3], [cx + rx * 0.15, y + 0.45], [cx + rx * 0.8, y - 0.35]], 0.66, '#E5484D', { out: true }),
+      ...[-0.45, 0.1, 0.58].map((d) => E(cx + rx * d, y + 0.34 - Math.abs(d) * 0.35, 0.3, 0.58, '#F8F8F8', { flat: true, dot: true }))]; } },
+    { id: 'headphones', name: 'Наушники', draw: ({ cx, cy, rx, ry }) => [
+      L([[cx - rx * 1.05, cy], [cx - rx * 0.85, cy - ry * 0.9], [cx, cy - ry * 1.18], [cx + rx * 0.85, cy - ry * 0.9], [cx + rx * 1.05, cy]], 0.42, '#4C5266', { out: true }),
+      ...[-1, 1].map((s) => [E(cx + s * rx * 1.04, cy + ry * 0.08, 0.95, 1.4, '#5B74FF', { out: true }), E(cx + s * rx * 1.14, cy + ry * 0.08, 0.45, 0.85, '#3E50C8', { flat: true, dot: true })]).flat()] },
+    { id: 'bow', name: 'Бантик', draw: ({ cx, cy, rx, ry }) => { const x = cx + rx * 0.42, y = cy - ry * 0.86; return [
+      P([[x, y], [x - 1.9, y - 1.15], [x - 2.2, y], [x - 1.9, y + 1.05]], '#FF6FB5', { out: true }),
+      P([[x, y], [x + 1.9, y - 1.15], [x + 2.2, y], [x + 1.9, y + 1.05]], '#FF6FB5', { out: true }),
+      E(x, y, 0.68, 0.72, '#D2438C', { out: true, dot: true })]; } },
+    { id: 'party', name: 'Колпак', draw: ({ cx, cy, ry }) => { const y = cy - ry * 0.74; return [
+      P([[cx - 1.85, y], [cx - 0.12, y - 3.6], [cx + 0.12, y - 3.6], [cx + 1.85, y], [cx + 1, y + 0.3], [cx, y + 0.4], [cx - 1, y + 0.3]], '#8B6CFF', { out: true }),
+      S([[cx - 1.25, y - 0.7], [cx + 0.9, y - 1.7]], 0.42, '#FFD54A', { dot: true }), S([[cx - 0.7, y - 2], [cx + 0.5, y - 2.55]], 0.42, '#FFD54A', { dot: true }),
+      E(cx, y - 3.75, 0.68, 0.68, '#FFFFFF', { out: true, dot: true })]; } },
+    { id: 'bell', name: 'Колокольчик', draw: ({ cx, cy, rx, ry }) => { const y = cy + ry * 0.82; return [
+      L([[cx - rx * 0.68, y - 0.15], [cx - rx * 0.3, y + 0.32], [cx + rx * 0.3, y + 0.32], [cx + rx * 0.68, y - 0.15]], 0.34, '#D9363E', { out: true }),
+      E(cx, y + 1.35, 0.95, 0.95, '#F7C531', { out: true }), E(cx, y + 1.75, 0.55, 0.18, '#8A6410', { flat: true, dot: true })]; } },
+  ];
+  const outfitOf = (id) => OUTFITS.find((o) => o.id === id) || OUTFITS[0];
+  // фигуры наряда на кадре; мордой влево — зеркально (бант на другом ухе, конец шарфа сзади)
+  function wear(h, o) {
+    const parts = o.draw(h);
+    if (h.face !== 'l') return parts;
+    const mx = (x) => 2 * h.cx - x, pts = (a) => a.map(([x, y]) => [mx(x), y]);
+    return parts.map((p) => (p.t === 'e' ? { ...p, x: mx(p.x) } : p.t === 'l' ? { ...p, line: pts(p.line) } : { ...p, pts: pts(p.pts) }));
+  }
+
+  // ---------- еда ----------
+  // id общие с магазином (vasyan.food.<id>): сухой корм — у всех, остальное открывается по одной за уровень или покупается.
+  // Картинка лежит в миске и снится Васяну, когда он голоден; цвета у еды свои, окрас их не меняет.
+  // w×h — место в клетках; draw — фигуры внутри него
+  // зерно → одни и те же «случайные» числа: горка корма выглядит одинаково, пока её не тронули (насыпали — новое зерно)
+  const rnd = (seed) => {
+    let a = (seed >>> 0) || 1;
+    return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  };
+  // кусочек сухого корма — один из пяти оттенков, от тёмного до светлого
+  const KIB = ['#8A5228', '#A8693A', '#C27D45', '#D39A5E', '#E8BC86'];
+  const kib = (r) => { const v = r(); return KIB[v < 0.18 ? 0 : v < 0.44 ? 1 : v < 0.66 ? 2 : v < 0.86 ? 3 : 4]; };
+  const bit = (x, y, c, o) => E(x, y, 0.82, 0.7, c, { out: true, edge: true, ...o });
+  const FOODS = [
+    { id: 'kibble', name: 'Сухой корм', w: 8, h: 5, draw: () => [[4, 0.9, 3], [2.6, 2, 1], [5.3, 2.1, 2], [2, 3.5, 2], [4, 3.3, 4], [6.1, 3.6, 0], [3, 4.3, 1], [5, 4.3, 3]].map(([x, y, i]) => bit(x, y, KIB[i])) },
+    { id: 'fish', name: 'Рыбка', w: 8, h: 6, draw: () => [
+      P([[5.6, 2.8], [7.8, 1.1], [7.4, 2.8], [7.8, 4.7]], '#5FA8DC', { out: true }), P([[2.2, 1.6], [3.6, 0.3], [4.6, 1.8]], '#5FA8DC', { out: true }),
+      E(3.4, 3, 3.2, 2, '#8CC8F0', { out: true }), E(3.2, 3.8, 2.4, 0.9, '#FFFFFF', { a: 0.5, flat: true }),
+      E(1.8, 2.5, 0.55, 0.55, INK, { flat: true, dot: true }), S([[3.1, 1.9], [3.7, 3], [3.1, 4.1]], 0.2, '#4A8CC0')] },
+    { id: 'milk', name: 'Молоко', w: 6, h: 7, draw: () => [
+      P([[1.6, 0.4], [4.4, 0.4], [4.3, 1.8], [5.6, 3], [5.6, 6.3], [5, 6.8], [1, 6.8], [0.4, 6.3], [0.4, 3], [1.7, 1.8]], '#F7F9FC', { out: true }),
+      E(3, 0.55, 1.5, 0.45, '#4F8BE8', { out: true }), P([[0.45, 3.5], [5.55, 3.5], [5.55, 5.7], [0.45, 5.7]], '#4F8BE8', { a: 0.95 }),
+      E(3, 4.6, 1.1, 0.7, '#FFFFFF', { flat: true, dot: true })] },
+    { id: 'sausage', name: 'Сосиска', w: 10, h: 4, draw: () => [
+      L([[1.8, 2.3], [5, 1.7], [8.2, 2.3]], 1.55, '#D9765C', { out: true }), S([[2.2, 1.6], [5, 1.05], [7.8, 1.6]], 0.45, '#F7C3AE', { dot: true }),
+      E(0.6, 2.6, 0.45, 0.45, '#8E3B2A', { dot: true }), E(9.4, 2.6, 0.45, 0.45, '#8E3B2A', { dot: true })] },
+    { id: 'cheese', name: 'Сыр', w: 7, h: 5, draw: () => [
+      P([[0.3, 3], [6.7, 0.3], [6.7, 4.7], [0.3, 4.7]], '#F6C343', { out: true }), P([[0.3, 3], [6.7, 0.3], [6.7, 1.5]], '#FFE083', { flat: true }),
+      E(2.4, 3.8, 0.65, 0.55, '#D89A1E', { flat: true, dot: true }), E(5, 2.7, 0.8, 0.75, '#D89A1E', { flat: true, dot: true }), E(4.3, 4.2, 0.4, 0.4, '#D89A1E', { flat: true })] },
+    { id: 'chicken', name: 'Курочка', w: 8, h: 7, draw: () => [
+      L([[4.6, 3.8], [6.3, 5.6]], 0.55, '#F4EFE4', { out: true }), E(6.9, 5.6, 0.65, 0.65, '#F4EFE4', { out: true }), E(6, 6.3, 0.65, 0.65, '#F4EFE4', { out: true }),
+      E(3.2, 2.7, 3, 2.5, '#D08A4A', { out: true }), E(2.3, 1.8, 1.4, 1, '#F2B673', { a: 0.75, flat: true }), E(3.8, 4, 1.7, 0.9, '#9A5A2B', { a: 0.6, flat: true })] },
+    { id: 'pelmeni', name: 'Пельмени', w: 9, h: 4, draw: () => [[2.2, 2.4], [6.8, 2.4]].map(([x, y]) => [
+      E(x, y, 2.05, 1.4, '#F7EBD3', { out: true, edge: true }), S([[x - 1.4, y - 0.1], [x, y - 0.95], [x + 1.4, y - 0.1]], 0.32, '#D6BC8E', { dot: true })]).flat().concat(E(4.5, 0.75, 0.7, 0.5, '#5BB04F', { out: true, dot: true })) },
+    { id: 'noodles', name: 'Доширак', w: 8, h: 7, draw: () => [
+      S([[5.4, 3], [7.4, 0.3]], 0.45, '#B8BFCB', { dot: true }), S([[1.4, 2.8], [2.2, 1], [3, 2.6], [3.9, 0.9], [4.6, 2.6], [5.4, 1.3], [6.4, 2.8]], 0.55, '#F2D06B', { dot: true }),
+      E(4, 2.8, 3.7, 0.9, '#F2D06B', { out: true }), P([[0.3, 2.8], [1.8, 6.4], [2.6, 6.8], [5.4, 6.8], [6.2, 6.4], [7.7, 2.8], [6, 3.6], [4, 3.8], [2, 3.6]], '#E04A3A', { out: true }),
+      E(4, 5.1, 2, 0.8, '#FFFFFF', { flat: true, dot: true })] },
+    { id: 'shrimp', name: 'Креветки', w: 8, h: 6, draw: () => [
+      L([[6.2, 1.9], [4.2, 0.9], [1.9, 1.5], [1.4, 3.3], [2.5, 4.7], [4.4, 5]], 0.9, '#F28E5C', { out: true }),
+      S([[5.6, 1.3], [3.6, 1], [2.1, 2]], 0.35, '#FBC4A8', { dot: true }), P([[4.3, 4.8], [7.4, 3.9], [6.6, 5], [7.4, 5.9]], '#E0663A', { out: true }),
+      E(6.3, 2.2, 0.45, 0.45, INK, { flat: true, dot: true })] },
+    { id: 'pizza', name: 'Пицца', w: 7, h: 5, draw: () => [
+      P([[0.4, 0.9], [6.6, 0.9], [3.5, 4.9]], '#F6C343', { out: true }), L([[0.7, 0.8], [3.5, 0.45], [6.3, 0.8]], 0.55, '#C98A4B', { out: true }),
+      E(2.3, 1.9, 0.6, 0.55, '#D9443B', { flat: true, dot: true }), E(4.6, 1.8, 0.6, 0.55, '#D9443B', { flat: true, dot: true }), E(3.5, 3.2, 0.55, 0.5, '#D9443B', { flat: true, dot: true })] },
+    { id: 'watermelon', name: 'Арбуз', w: 10, h: 5, draw: () => [
+      P([[0.3, 0.6], [9.7, 0.6], [8.8, 2.8], [7, 4.3], [5, 4.8], [3, 4.3], [1.2, 2.8]], '#3FA34D', { out: true }),
+      P([[0.8, 0.6], [9.2, 0.6], [8.2, 2.5], [6.7, 3.6], [5, 4], [3.3, 3.6], [1.8, 2.5]], '#E9F5D8', { flat: true }),
+      P([[1.4, 0.6], [8.6, 0.6], [7.7, 2.1], [6.4, 3], [5, 3.3], [3.6, 3], [2.3, 2.1]], '#E8484F', {}),
+      ...[[2.8, 1.4], [4.9, 2.2], [7.1, 1.4]].map(([x, y]) => E(x, y, 0.3, 0.45, INK, { flat: true, dot: true }))] },
+    { id: 'sushi', name: 'Суши', w: 8, h: 4, draw: () => [
+      P([[0.8, 1.8], [7.2, 1.8], [7.4, 3.3], [6.8, 3.85], [1.2, 3.85], [0.6, 3.3]], '#F4F4F0', { out: true }),
+      P([[3.2, 1.6], [4.9, 1.6], [4.9, 3.85], [3.2, 3.85]], '#1E2A22', {}),
+      L([[1.3, 1.6], [4, 1], [6.7, 1.6]], 0.8, '#F28E5C', { out: true }), S([[2, 1], [2.9, 1.7]], 0.25, '#FBC4A8'), S([[4.9, 0.7], [5.8, 1.5]], 0.25, '#FBC4A8')] },
+    { id: 'shawarma', name: 'Шаурма', w: 7, h: 6, draw: () => [
+      E(2, 1.1, 1.2, 0.9, '#5BB04F', { out: true }), E(3.6, 0.8, 1.1, 0.8, '#D9443B', { out: true }), E(5, 1.2, 1.1, 0.9, '#8A5530', { out: true }),
+      P([[0.4, 1.6], [3.5, 2.3], [6.6, 1.6], [6, 5.4], [5.2, 5.85], [1.8, 5.85], [1, 5.4]], '#E9C891', { out: true }),
+      P([[0.75, 3.6], [6.3, 3.6], [6, 5.4], [5.2, 5.85], [1.8, 5.85], [1, 5.4]], '#F4F4F0', {}),
+      S([[0.9, 3.7], [3.5, 4.4], [6.2, 3.7]], 0.25, '#B9BFCB')] },
+    { id: 'cake', name: 'Тортик', w: 8, h: 6, draw: () => [
+      P([[0.3, 2], [7.7, 2], [7.7, 5.3], [7, 5.85], [1, 5.85], [0.3, 5.3]], '#F2D9A6', { out: true }),
+      P([[0.3, 3.4], [7.7, 3.4], [7.7, 4.2], [0.3, 4.2]], '#F59AC4', {}),
+      E(4, 2.1, 3.7, 0.95, '#FFF6F0', { out: true }), E(1.6, 2.6, 0.55, 0.75, '#F59AC4', {}), E(4.4, 3, 0.55, 0.75, '#F59AC4', {}), E(6.6, 2.5, 0.55, 0.7, '#F59AC4', {}),
+      E(4, 1.1, 0.95, 0.9, '#D9443B', { out: true, dot: true }), E(3.7, 0.8, 0.28, 0.28, '#FFB0AA', { flat: true, fine: true })] },
+  ];
+  const foodOf = (id) => FOODS.find((f) => f.id === id) || FOODS[0];
+  function shade(hex, k) {
+    const m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(hex);
+    if (!m || !k) return hex;
+    const n = parseInt(m[1], 16), to = k > 0 ? 255 : 0, a = Math.abs(k);
+    const ch = (v) => Math.round(v + (to - v) * a).toString(16).padStart(2, '0');
+    return '#' + ch(n >> 16) + ch((n >> 8) & 255) + ch(n & 255) + (m[2] || '');
+  }
+  // сдвинуть фигуры в (dx, dy); flip — зеркально внутри ширины w, k — светлее или темнее
+  function place(parts, dx, dy, w = 0, flip = false, k = 0) {
+    const mx = (x) => (flip ? w - x : x) + dx, pts = (a) => a.map(([x, y]) => [mx(x), y + dy]);
+    return parts.map((p) => {
+      const q = { ...p, c: k ? shade(p.c, k) : p.c };
+      if (p.t === 'e') { q.x = mx(p.x); q.y = p.y + dy; }
+      else if (p.t === 'l') q.line = pts(p.line);
+      else q.pts = pts(p.pts);
+      return q;
+    });
+  }
+  // ещё одна штука той же еды — не копия первой: зеркально, светлее или темнее
+  const foodCopy = (f, i, flip, dx, dy) => place(f.draw(), dx, dy, f.w, flip, [0, 0.14, -0.14][i % 3]);
+  FOODS.forEach((f) => { f.rows = model(f.w, f.h, [f.draw()]); });
+
+  // ---------- миски ----------
+  // id общие с магазином (vasyan.bowl.<id>): стальная — у всех, часть продаётся, часть открывают достижения: secret —
+  // тайные (какое — знает только сервер), ach — обычные (название — из магазина, CasualShop.achOf).
+  // pal — цвета: G — край и тень, L — сама миска, I — блик, H — внутри; deco — узор на боку (x, y — середина бока)
+  const BOWL_PAL = { G: '#8E96A6', L: '#C9D0DB', I: '#F7F9FC', H: '#565D6C' };
+  const dot = (x, y, r, c) => E(x, y, r, r, c, { flat: true, dot: true });
+  const star = (x, y, c) => P([[x, y - 0.8], [x + 0.22, y - 0.22], [x + 0.8, y], [x + 0.22, y + 0.22], [x, y + 0.8], [x - 0.22, y + 0.22], [x - 0.8, y], [x - 0.22, y - 0.22]], c, { flat: true, dot: true });
+  const box4 = (x, y, w, h, c) => P([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], c, { flat: true });
+  const BOWLS = [
+    { id: 'steel', name: 'Стальная', pal: {}, deco: () => [S([[11, 0], [14.5, -0.3]], 0.35, '#F7F9FC', { a: 0.6 })] },
+    { id: 'red', name: 'Красная', pal: { G: '#A8362F', L: '#E8584D', I: '#FF9C8F', H: '#70201B' } },
+    { id: 'dots', name: 'В горошек', pal: { G: '#8E96A6', L: '#FFFFFF', I: '#FFFFFF', H: '#5E6573', D: '#4F8BE8' },
+      deco: (y, p) => [[4, -0.6], [6.5, 0.9], [9, -0.6], [11.5, 0.9], [14, -0.6]].map(([x, d]) => dot(x, y + d, 0.6, p.D)) },
+    { id: 'wood', name: 'Деревянная', pal: { G: '#6E4A2A', L: '#B07A45', I: '#D9A46A', H: '#4A3018', D: '#8A5A30' },
+      deco: (y, p) => [[[2.5, -0.6], [6, -0.2], [10, -0.9], [15.5, -0.4]], [[3.5, 0.8], [8, 1.3], [12, 0.6], [14.5, 0.9]]].map((pts) => S(pts.map(([x, d]) => [x, y + d]), 0.32, p.D, { dot: true })) },
+    { id: 'sea', name: 'С рыбкой', pal: { G: '#3F7FB0', L: '#8CC8F0', I: '#D4EDFC', H: '#2A5A80', D: '#F28E4C', Q: '#1B1B1F' },
+      deco: (y, p) => [P([[10.4, y], [12.4, y - 1.1], [12, y], [12.4, y + 1.1]], p.D, { flat: true }), E(8.6, y, 2.2, 1.1, p.D, { dot: true }), dot(7.6, y - 0.25, 0.3, p.Q)] },
+    { id: 'gold', name: 'Золотая', pal: { G: '#A8780E', L: '#F2C230', I: '#FFF2A8', H: '#6E4E06', T: '#FFFFFF' },
+      deco: (y, p) => [star(12.6, y - 0.5, p.T), star(5.2, y + 0.6, p.T), S([[3, y], [9, y + 0.5], [15, y]], 0.3, p.I)] },
+    { id: 'moon', name: 'Лунная', secret: true, pal: { G: '#1F2A52', L: '#33427A', I: '#5466A8', H: '#141B38', Y: '#F2C94C', T: '#FFFFFF' },
+      deco: (y, p) => [E(7.2, y, 1.4, 1.4, p.Y, { dot: true }), E(7.9, y - 0.45, 1.15, 1.15, p.L, { flat: true }), star(11.4, y - 0.4, p.T), dot(13.6, y + 0.5, 0.3, p.T), dot(4.4, y + 0.4, 0.3, p.T)] },
+    { id: 'ref', name: 'Судейская', secret: true, pal: { G: '#1B1B1F', L: '#F4F4F0', I: '#FFFFFF', H: '#111114', D: '#1B1B1F' },
+      deco: (y, p) => [3.6, 7.2, 10.8, 14.4].map((x) => box4(x - 0.7, y - 1.6, 1.4, 3.1, p.D)) },
+    { id: 'nope', name: 'Несогласная', secret: true, pal: { G: '#8E1E25', L: '#D9363E', I: '#F27A80', H: '#5C1418', X: '#FFFFFF' },
+      deco: (y, p) => [S([[7.8, y - 1.1], [10.2, y + 1.1]], 0.65, p.X, { dot: true }), S([[10.2, y - 1.1], [7.8, y + 1.1]], 0.65, p.X, { dot: true })] },
+    { id: 'home', name: 'Домашняя', secret: true, pal: { G: '#B0507A', L: '#F59AC4', I: '#FFD4E8', H: '#7A3354', R: '#D9363E' },
+      deco: (y, p) => [P(heartPts(9, y + 0.95, 0.68), p.R, { flat: true, dot: true })] },
+    { id: 'paw', name: 'С лапкой', ach: true, pal: { G: '#8E96A6', L: '#FFFFFF', I: '#FFFFFF', H: '#5E6573', R: '#F59AC4' },
+      deco: (y, p) => [E(9, y + 0.5, 1.1, 0.85, p.R, { dot: true }), dot(7.5, y - 0.45, 0.45, p.R), dot(9, y - 0.95, 0.45, p.R), dot(10.5, y - 0.45, 0.45, p.R)] },
+    { id: 'note', name: 'Нотная', ach: true, pal: { G: '#1B1B1F', L: '#3A3E4B', I: '#5E6573', H: '#111114', D: '#F2C94C' },
+      deco: (y, p) => [E(7.8, y + 0.9, 0.85, 0.65, p.D, { dot: true }), E(10.8, y + 0.5, 0.85, 0.65, p.D, { dot: true }), S([[8.5, y + 0.9], [8.5, y - 1.1], [11.5, y - 1.5], [11.5, y + 0.5]], 0.36, p.D)] },
+    { id: 'chess', name: 'Шахматная', ach: true, pal: { G: '#5E6573', L: '#F4F4F0', I: '#FFFFFF', H: '#3A3E4B', D: '#1B1B1F' },
+      deco: (y, p) => [0, 1, 2, 3, 4, 5, 6].map((i) => box4(3.75 + i * 1.5, y - 1.2 + (i % 2) * 1.3, 1.5, 1.3, p.D)) },
+  ];
+  const bowlOf = (id) => BOWLS.find((b) => b.id === id) || BOWLS[0];
+  const palOf = (b) => ({ ...BOWL_PAL, ...b.pal });
+  // миска, край — на строке y (до низа — 6 клеток): бок, узор, край и тёмное нутро; lip — передний край поверх еды
+  function bowlBody(b, y) {
+    const p = palOf(b);
+    return [
+      P([[0.3, y + 0.55], [0.9, y + 2.4], [2.1, y + 4.2], [3.5, y + 5.4], [5, y + 5.85], [13, y + 5.85], [14.5, y + 5.4], [15.9, y + 4.2], [17.1, y + 2.4], [17.7, y + 0.55]], p.L, { out: true }),
+      E(9, y + 5.45, 5.4, 0.5, p.G, { a: 0.7, flat: true }),
+      ...(b.deco ? b.deco(y + 3.1, p) : []),
+      S([[2, y + 2], [3, y + 3.6], [4.4, y + 4.6]], 0.55, p.I, { a: 0.75, dot: true }),
+      E(9, y + 0.55, 8.75, 1, p.G, { out: true }),
+      E(9, y + 0.55, 7.7, 0.68, p.H, { flat: true }),
+    ];
+  }
+  const lip = (b, y) => { const p = palOf(b), at = (a) => [9 + Math.cos(a) * 8.2, y + 0.55 + Math.sin(a) * 0.84]; return S(Array.from({ length: 11 }, (_, i) => at((Math.PI * i) / 10)), 0.42, p.I, { a: 0.9 }); };
+  // поилка — та же миска (скин миски), вместо еды вода: чем больше налито (0–3), тем шире гладь; полная — с бликом
+  const WATER = { W: '#4FA3F7', V: '#D4EDFC' };
+  function waterRows(n, b = bowlSkin) {
+    return memo('water|' + n + '|' + b.id, () => {
+      const rx = [0, 2.4, 4.8, 7.4][n] || 0;
+      return model(18, 9, [bowlBody(b, 3), n ? E(9, 3.62, rx, 0.56, WATER.W, {}) : null, n >= 3 ? E(6.4, 3.45, 1.3, 0.2, WATER.V, { flat: true, dot: true }) : null, lip(b, 3)]);
+    });
+  }
+  // мысль «пить хочу» — капля
+  const DROP = model(5, 5, [P([[2.5, 0.2], [3.4, 1.5], [4.4, 2.8], [4.4, 3.8], [3.6, 4.7], [2.5, 4.9], [1.4, 4.7], [0.6, 3.8], [0.6, 2.8], [1.6, 1.5]], WATER.W, { out: true }), E(1.7, 3.2, 0.5, 0.75, WATER.V, { flat: true, dot: true })]);
+  // горка корма в миске: снизу шире, кверху уже, края и верх неровные, кусочки разных оттенков
+  function kibblePile(n, seed, y) {
+    const r = rnd(seed), spans = n >= 3 ? [15, 11, 6] : n === 2 ? [13, 8] : [11], out = [];
+    spans.forEach((w, i) => {
+      const count = Math.round(w / 1.3);
+      for (let j = 0; j < count; j++) {
+        const edge = !j || j === count - 1 || i === spans.length - 1;
+        if (edge && r() < 0.2) continue;
+        out.push(bit(9 - w / 2 + (j + 0.5) * (w / count) + (r() - 0.5) * 0.5, y + 0.4 - i * 0.95 - r() * 0.25, kib(r)));
+      }
+    });
+    return out;
+  }
+  // одни и те же ключи — одна и та же картинка: sprite() помнит svg по ней, и миска не перерисовывается зря
+  const rowsMemo = new Map();
+  const memo = (key, make) => {
+    let out = rowsMemo.get(key);
+    if (!out) { if (rowsMemo.size > 400) rowsMemo.clear(); out = make(); rowsMemo.set(key, out); }
+    return out;
+  };
+  // seed — зерно этой порции: еда в миске лежит каждый раз немного по-другому
+  function bowlRows(n, f, b = bowlSkin, seed = st.seed) {
+    return memo(n + '|' + f.id + '|' + b.id + '|' + seed, () => {
+      if (!n) return model(18, 9, [bowlBody(b, 3), lip(b, 3)]);
+      if (f.id === 'kibble') return model(18, 9, [bowlBody(b, 3), kibblePile(n, seed, 3), lip(b, 3)]);
+      const { w, h } = f, mid = Math.floor((18 - w) / 2);
+      // широкая еда (сосиска, арбуз) рядом не помещается — кладётся стопкой
+      const spots = w > 8 ? Array.from({ length: n }, (_, i) => [mid + (i % 2), i * 2])
+        : n === 1 ? [[mid, 0]] : [[1, 0], [17 - w, 0]];
+      if (n >= 3 && w <= 8) spots.push([mid, h - 2]);
+      const up = Math.max(...spots.map((s) => s[1])) + h - 1;
+      // каждая штука своя: зеркально, светлее, темнее — как выпало по зерну
+      const flip0 = rnd(seed)() < 0.5;
+      return model(18, up + 6, [bowlBody(b, up), spots.map(([sx, lift], i) => foodCopy(f, i, i === 1 ? !flip0 : flip0, sx, up - lift - (h - 1))), lip(b, up)]);
+    });
+  }
+  // миска вверх дном: дно сверху, край — на полу
+  const flipRows = (b = bowlSkin) => memo('flip|' + b.id, () => {
+    const p = palOf(b);
+    return model(18, 6, [
+      P([[0.3, 5.1], [0.9, 3.4], [2.1, 1.7], [3.5, 0.6], [5, 0.2], [13, 0.2], [14.5, 0.6], [15.9, 1.7], [17.1, 3.4], [17.7, 5.1]], p.L, { out: true }),
+      E(9, 0.6, 4.6, 0.42, p.G, { flat: true }), S([[2.2, 3.8], [3.2, 2.2], [4.8, 1.2]], 0.55, p.I, { a: 0.8, dot: true }),
+      b.deco ? b.deco(2.9, p) : null,
+      E(9, 5.15, 8.75, 0.72, p.G, { out: true }),
+    ]);
+  });
+  // рассыпанная еда на полу: сухой корм — плоской горкой (шире, чем больше порций, гуще к середине, пара кусочков
+  // укатилась), остальное — штуками вразброс: каждая своя и чуть выше или ниже соседней
+  function spillRows(n, f, seed = 1) {
+    return memo('spill|' + n + '|' + f.id + '|' + seed, () => {
+      const r = rnd(seed);
+      if (f.id === 'kibble') {
+        const w = 8 + 4 * n, out = [];
+        for (let i = 1; i < w - 1; i += 1.25) {
+          const mid = 1 - Math.abs(i - (w - 1) / 2) / (w / 2);
+          if (r() < 0.55 + mid * 0.4) out.push(bit(i + 0.4, 1.3, kib(r), { ry: 0.6, rx: 0.75 }));
+          if (r() < mid * 0.6) out.push(bit(i + 0.7, 0.7, kib(r), { ry: 0.6, rx: 0.72 }));
+        }
+        out.push(bit(r() < 0.5 ? 0.7 : w - 0.7, 1.35, kib(r), { ry: 0.55, rx: 0.65 }));
+        return model(w, 2, out);
+      }
+      const { w, h } = f, flip0 = r() < 0.5, out = [];
+      for (let i = 0; i < n; i++) {
+        const dy = r() < 0.5 ? 0 : 1;
+        out.push(foodCopy(f, i, i % 2 ? !flip0 : flip0, i * (w + 1), 1 - dy));
+      }
+      return model(n * (w + 1) - 1, h + 1, out);
+    });
+  }
+
+  // ---------- лоток ----------
+  // вид спереди-сверху: задний бортик, наполнитель, передний бортик и стенка. Кучки лежат на наполнителе (видно до
+  // трёх; с трёх лоток грязный). Пока котик в лотке, поверх него рисуется только передняя стенка (boxFrontRows)
+  const BOX_PAL = { T: '#2E4F8C', U: '#4F7FD0', V: '#86ACEB', X: '#E3CF9E', Y: '#C4AA72' };
+  const POO_SPOTS = [4, 10, 15], BOX_FULL = 3;
+  const pooAt = (x, y) => [E(x + 2.5, y + 2.35, 2.4, 0.75, '#6B4423', { out: true, edge: true }), E(x + 2.5, y + 1.55, 1.65, 0.68, '#7E5230', { out: true, edge: true }), E(x + 2.45, y + 0.8, 0.95, 0.66, '#94643A', { out: true, edge: true })];
+  // скины лотка: id общие с магазином (vasyan.box.<id>), синий — у всех, часть продаётся, часть открывают достижения
+  // (ach). pal — цвета (T — бортики, U — стенка, V — блик; наполнитель X и Y — у всех свой), deco — узор на стенке
+  const BOXES = [
+    { id: 'blue', name: 'Синий', pal: {} },
+    { id: 'pink', name: 'Розовый', pal: { T: '#A84473', U: '#F28DB8', V: '#FFC7DF' } },
+    { id: 'green', name: 'Зелёный', pal: { T: '#2F7A3E', U: '#55B86A', V: '#9BE0A8' } },
+    { id: 'wood', name: 'Деревянный', pal: { T: '#5C3D22', U: '#B07A45', V: '#D9A46A', D: '#8A5A30' },
+      deco: (p) => [[[2, 4.7], [8, 4.5], [13, 4.9]], [[9, 5.7], [16, 5.4], [22, 5.8]]].map((pts) => S(pts, 0.32, p.D, { dot: true })) },
+    { id: 'tiger', name: 'Тигровый', pal: { T: '#1B1B1F', U: '#F28E4C', V: '#FFC08A', D: '#1B1B1F' },
+      deco: (p) => [3.5, 7.5, 11.5, 15.5, 19.5].map((x) => P([[x, 3.9], [x + 1.4, 3.9], [x + 0.2, 6.3]], p.D, { flat: true })) },
+    { id: 'gold', name: 'Золотой', pal: { T: '#A8780E', U: '#F2C230', V: '#FFF2A8', W: '#FFFFFF' },
+      deco: (p) => [star(8, 5, p.W), star(17.5, 4.8, p.W), star(13, 5.6, p.W)] },
+    // за достижения: «В ритме», «Критик», «Исполнительный», «Участник события»
+    { id: 'retro', name: 'Ретро', ach: true, pal: { T: '#3A3E4B', U: '#9AA1AE', V: '#D3D8E0', W: '#5E6573', D: '#E8483B', E: '#4F8BE8' },
+      deco: (p) => [box4(4, 4.3, 5, 1.6, p.W), dot(17.5, 5.1, 0.6, p.D), dot(20, 5.1, 0.6, p.E)] },
+    { id: 'space', name: 'Космос', ach: true, pal: { T: '#141B38', U: '#33427A', V: '#5466A8', W: '#FFFFFF', D: '#F2C94C' },
+      deco: (p) => [star(6, 5.1, p.W), dot(10, 4.6, 0.3, p.W), E(14, 5.1, 0.9, 0.9, p.D, { dot: true }), S([[12.3, 5.5], [15.7, 4.6]], 0.25, p.D), dot(18.5, 5.6, 0.3, p.W), star(21, 4.8, p.W)] },
+    { id: 'crown', name: 'Королевский', ach: true, pal: { T: '#C9971A', U: '#7A3FB0', V: '#A96BE0', D: '#F2C230', R: '#E8483B' },
+      deco: (p) => [P([[9.5, 6.1], [9, 4.1], [10.7, 5], [12, 3.9], [13.3, 5], [15, 4.1], [14.5, 6.1]], p.D, { flat: true }), dot(12, 5.3, 0.5, p.R), dot(5, 5.1, 0.45, p.D), dot(19.5, 5.1, 0.45, p.D)] },
+    { id: 'party', name: 'Праздничный', ach: true, pal: { T: '#8E96A6', U: '#FFFFFF', V: '#FFFFFF', A: '#E8483B', B: '#4F8BE8', C: '#F2C230', E: '#43C97A' },
+      deco: (p) => [[3.5, 4.4, p.A], [6, 5.6, p.B], [8.5, 4.6, p.C], [11, 5.5, p.E], [13.5, 4.3, p.A], [16, 5.6, p.B], [18.5, 4.5, p.C], [20.8, 5.4, p.E]].map(([x, y, c]) => dot(x, y, 0.55, c)) },
+  ];
+  const boxSkinOf = (id) => BOXES.find((b) => b.id === id) || BOXES[0];
+  function boxWall(b) {
+    const p = { ...BOX_PAL, ...b.pal };
+    return [
+      P([[0.2, 3.3], [23.8, 3.3], [23.6, 4.6], [22.8, 6.3], [21.6, 6.9], [2.4, 6.9], [1.2, 6.3], [0.4, 4.6]], p.U, { out: true }),
+      b.deco ? b.deco(p) : null,
+      S([[1.4, 4.3], [1.9, 5.6], [2.9, 6.2]], 0.5, p.V, { a: 0.8, dot: true }),
+      L([[0.6, 3.4], [23.4, 3.4]], 0.48, p.T, { out: true }),
+      S([[1.2, 3.2], [22.8, 3.2]], 0.18, p.V, { a: 0.8 }),
+    ];
+  }
+  // n — сколько кучек: низ кучки — на наполнителе, верх — над задним бортиком
+  const boxRows = (n, b = boxSkin) => memo('box|' + Math.min(3, n) + '|' + b.id, () => {
+    const p = { ...BOX_PAL, ...b.pal };
+    return model(24, 7, [
+      P([[1, 1.2], [23, 1.2], [23.8, 3.5], [0.2, 3.5]], p.T, { out: true }),
+      P([[2, 1.6], [22, 1.6], [22.8, 3.5], [1.2, 3.5]], p.X, { flat: true }),
+      [[3, 2.4], [7.5, 2.9], [9, 2.2], [13.5, 2.7], [18.6, 2.3], [20.5, 2.9], [16, 3]].map(([x, y]) => E(x, y, 0.42, 0.28, p.Y, { flat: true, dot: true })),
+      POO_SPOTS.slice(0, Math.min(3, n)).map((x) => pooAt(x, 0)),
+      boxWall(b),
+    ]);
+  });
+  const boxFrontRows = (b = boxSkin) => memo('boxfront|' + b.id, () => model(24, 7, [boxWall(b)]));
+  const pooRows = () => memo('poo', () => model(5, 3, [pooAt(0, 0)]));
+  // вонь над грязным лотком — волнистые линии
+  const STINK = model(10, 4, [1, 5, 9].map((x) => S([[x, 3.8], [x - 0.7, 2.8], [x + 0.2, 1.8], [x - 0.6, 0.9], [x, 0.2]], 0.55, '#8BC34A')));
+
+  const cache = new WeakMap();
+  // ---------- отрисовка ----------
+  const colorOf = (p, c) => {
+    const v = p.c === 'ink' ? c.ink || INK : p.c === 'M' || p.c === 'O' || p.c === 'K' || p.c === 'E' || p.c === 'N' ? c[p.c] : p.c;
+    return p.k ? shade(v, p.k) : v;
+  };
+  const fits = (p, c) => !p.only || p.only.includes(c.id);
+  // фигуры кадра с нарядом и поля под него: вылезающий наряд расширяет кадр — сверху и симметрично по бокам,
+  // чтобы при развороте кот не съезжал
+  function dress(rows, o, edge) {
+    const extra = rows.head && o.draw ? wear(rows.head, o) : [];
+    let minX = 0, minY = 0, maxX = rows.W;
+    for (const p of extra) {
+      const r = p.t === 'l' ? p.r : p.t === 's' ? p.w / 2 : 0;
+      const pts = p.t === 'e' ? [[p.x - p.rx, p.y - p.ry], [p.x + p.rx, p.y + p.ry]] : p.t === 'l' ? p.line : p.pts;
+      for (const [x, y] of pts) { minX = Math.min(minX, x - r); minY = Math.min(minY, y - r); maxX = Math.max(maxX, x + r); }
+    }
+    const padY = extra.length ? Math.max(0, Math.ceil(edge - minY - 0.05)) : 0;
+    const padX = extra.length ? Math.max(0, Math.ceil(Math.max(edge - minX, maxX - rows.W + edge) - 0.05)) : 0;
+    return { parts: rows.parts.concat(extra), padX, padY };
+  }
+  // свет и тень — общие градиенты на всю страницу: один раз на документ
+  const DEFS = '<defs><radialGradient id="vy3s" cx=".36" cy=".28" r=".82" fx=".32" fy=".22">'
+    + '<stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset=".34" stop-color="#fff" stop-opacity=".14"/>'
+    + '<stop offset=".58" stop-color="#3a2040" stop-opacity="0"/><stop offset="1" stop-color="#3a2040" stop-opacity=".36"/></radialGradient>'
+    + '<radialGradient id="vy3f"><stop offset=".25" stop-color="#000" stop-opacity=".34"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>';
+  let defsOn = false;
+  function defs() {
+    if (defsOn) return;
+    try {
+      const s = document.createElement('div');
+      s.setAttribute('aria-hidden', 'true');
+      s.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+      s.innerHTML = `<svg width="0" height="0">${DEFS}</svg>`;
+      (document.body || document.documentElement).appendChild(s);
+      defsOn = true;
+    } catch (e) {}
+  }
+  const ring = (pts) => 'M' + pts.map(([x, y]) => n2(x) + ' ' + n2(y)).join('L') + 'Z';
+  const oval = (p) => `M${n2(p.x - p.rx)} ${n2(p.y)}a${n2(p.rx)} ${n2(p.ry)} 0 1 0 ${n2(p.rx * 2)} 0a${n2(p.rx)} ${n2(p.ry)} 0 1 0 ${n2(-p.rx * 2)} 0Z`;
+  const pathOf = (p) => (p.t === 'e' ? oval(p) : p.t === 'l' ? ring(tubePts(p.line, p.r)) : ring(p.pts));
+  // штрих: плавная линия через точки (у кольца очков — как есть)
+  const strokeOf = (p) => {
+    const q = p.line === true ? p.pts : smooth(p.pts);
+    return 'M' + q.map(([x, y]) => n2(x) + ' ' + n2(y)).join('L');
+  };
+  // одна фигура в svg: заливка (и пятна внутри), поверх — объём
+  function paint(p, c) {
+    if (!fits(p, c)) return '';
+    const a = p.a === undefined ? '' : ` opacity="${p.a}"`;
+    if (p.t === 's') return `<path fill="none" stroke="${colorOf(p, c)}" stroke-width="${p.w}" stroke-linecap="round" stroke-linejoin="round" d="${strokeOf(p)}"${a}/>`;
+    if (p.floor) return `<path fill="url(#vy3f)" d="${oval(p)}"/>`;
+    const d = pathOf(p);
+    // edge — мягкая кромка своего же цвета: лапа читается на груди того же цвета
+    let out = `<path fill="${colorOf(p, c)}" d="${d}"${p.edge ? ` stroke="${shade(c.ink || INK, 0.2)}" stroke-opacity=".5" stroke-width=".22"` : ''}${a}/>`;
+    if (p.patches) out += p.patches.map((q) => paint(q, c)).join('');
+    if (!p.flat) out += `<path fill="url(#vy3s)" d="${d}"${a}/>`;
+    return out;
+  }
+  // кадр → svg. ox и oy — поля под наряд, cw и ch — размер самого кота
+  function sprite(rows, k, outline = true, cId, oId) {
+    const c = cId ? coatOf(cId) : coat, o = oId ? outfitOf(oId) : outfit;
+    const key = k + '|' + outline + '|' + c.id + '|' + o.id;
+    let m = cache.get(rows);
+    if (!m) { m = new Map(); cache.set(rows, m); }
+    let out = m.get(key);
+    defs();
+    if (out) return out;
+    const { parts, padX, padY } = dress(rows, o, 0.4);
+    const W = rows.W + padX * 2, H = rows.H + padY;
+    let r = '';
+    // контур — под всеми фигурами: виден только по краю силуэта
+    if (outline) {
+      const ink = (rows.head && c.ink) || INK;
+      r += `<g fill="${ink}" stroke="${ink}" stroke-width=".66" stroke-linejoin="round">${parts.filter((p) => p.out && fits(p, c)).map((p) => `<path d="${pathOf(p)}"/>`).join('')}</g>`;
+      // тень на полу — под контуром
+      const fl = parts.filter((p) => p.floor).map((p) => paint(p, c)).join('');
+      r = fl + r;
+    }
+    r += parts.filter((p) => !p.floor || !outline).map((p) => paint(p, c)).join('');
+    out = { svg: `<svg viewBox="${-padX} ${-padY} ${W} ${H}" width="${W * k}" height="${H * k}" overflow="visible" aria-hidden="true" focusable="false">${r}</svg>`,
+      w: W * k, h: H * k, ox: padX * k, oy: padY * k, cw: rows.W * k, ch: rows.H * k };
+    m.set(key, out);
+    return out;
+  }
+  // накрывает ли фигура точку; если да — насколько она повёрнута к свету (−1…1)
+  function hit(p, x, y) {
+    let nx, ny;
+    if (p.t === 'e') {
+      nx = (x - p.x) / p.rx; ny = (y - p.y) / p.ry;
+      if (nx * nx + ny * ny > 1) return null;
+    } else if (p.t === 'l') {
+      let best = 1e9;
+      for (let i = 0; i < p.line.length - 1; i++) {
+        const [ax, ay] = p.line[i], [bx, by] = p.line[i + 1], dx = bx - ax, dy = by - ay;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+        const qx = x - ax - dx * t, qy = y - ay - dy * t, d = qx * qx + qy * qy;
+        if (d < best) { best = d; nx = qx / p.r; ny = qy / p.r; }
+      }
+      if (best > p.r * p.r) return null;
+    } else {
+      let inside = false, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (let i = 0, j = p.pts.length - 1; i < p.pts.length; j = i++) {
+        const [ax, ay] = p.pts[i], [bx, by] = p.pts[j];
+        if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+        x0 = Math.min(x0, ax); x1 = Math.max(x1, ax); y0 = Math.min(y0, ay); y1 = Math.max(y1, ay);
+      }
+      if (!inside) return null;
+      nx = ((x - x0) / (x1 - x0 || 1)) * 2 - 1; ny = ((y - y0) / (y1 - y0 || 1)) * 2 - 1;
+    }
+    return -0.55 * nx - 0.75 * ny;
+  }
+  // полупрозрачный цвет поверх уже нарисованного
+  function mixOver(top, under, a) {
+    if (!under || a === undefined || a >= 1) return top;
+    const u = parseInt(under.slice(1, 7), 16), t = parseInt(top.slice(1, 7), 16);
+    const ch = (s) => Math.round(((u >> s) & 255) * (1 - a) + ((t >> s) & 255) * a).toString(16).padStart(2, '0');
+    return '#' + ch(16) + ch(8) + ch(0) + under.slice(7);
+  }
+  // кадр → пиксельная сетка цветов (null — пусто) с тонами света и тени и контуром: её берут игры на холсте
+  // (CasualVasyan.pixels). Мелочь, которая не держится в клетку (блики, усы), пропускается; глаза и нос — по клетке
+  function cells(rows, outline, c, o) {
+    const { parts, padX, padY } = dress(rows, o, outline ? 1 : 0);
+    const W = rows.W + padX * 2, H = rows.H + padY;
+    const g = Array.from({ length: H }, () => Array(W).fill(null));
+    const put = (x, y, v) => { if (g[y] && x >= 0 && x < W) g[y][x] = v; };
+    const draw = (p, clip) => {
+      if (!fits(p, c) || p.floor || p.fine) return;
+      const col = colorOf(p, c);
+      // мелочь (глаз, нос, пуговица) — клеткой в своём центре
+      if (p.dot) {
+        const pts = p.t === 'e' ? [[p.x, p.y]] : p.t === 's' ? smooth(p.pts) : p.t === 'l' ? p.line : [[p.pts.reduce((s, q) => s + q[0], 0) / p.pts.length, p.pts.reduce((s, q) => s + q[1], 0) / p.pts.length]];
+        const v = p.dot === 'E' ? shade(c.M, -0.6) : col;
+        if (p.t === 'e' && (p.rx >= 0.9 || p.ry >= 0.9)) { /* крупное — как обычная фигура */ } else {
+          for (const [x, y] of pts) put(Math.floor(x + padX), Math.floor(y + padY), v);
+          return;
+        }
+      }
+      if (p.t === 's') return;
+      const cover = [];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const px = x - padX + 0.5, py = y - padY + 0.5;
+        if (clip && hit(clip, px, py) === null) continue;
+        const lit = hit(p, px, py);
+        if (lit === null) continue;
+        const tone = p.flat ? 0 : lit > 0.45 ? 0.2 : lit < -0.72 ? -0.2 : lit < -0.45 ? -0.09 : 0;
+        const under = clip || p.a !== undefined ? g[y][x] : null;
+        if (p.a !== undefined && !under) continue;
+        g[y][x] = mixOver(shade(col, tone), under, p.a);
+        cover.push(x);
+      }
+      if (p.patches && cover.length) p.patches.forEach((q) => draw(q, p));
+    };
+    parts.forEach((p) => draw(p, null));
+    if (outline) {
+      const ink = (rows.head && c.ink) || INK, add = [];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+        if (!g[y][x] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const v = g[y + dy] && g[y + dy][x + dx]; return v && v !== INK && v !== ink; })) add.push([x, y]);
+      add.forEach(([x, y]) => { g[y][x] = ink; });
+    }
+    return { g, W, H, W0: rows.W, H0: rows.H, padX, padY };
+  }
+  const FACE_LOOK = [{ eyes: 'angry', flat: true }, { eyes: 'left' }, { eyes: 'open' }, { eyes: 'blink' }, { eyes: 'blink', cheeks: true }];
+  const faceMemo = [];
+  const face = (lv) => sprite(faceMemo[lv] || (faceMemo[lv] = model(11, 9, [head(5.5, 5, 4.5, 3.5, FACE_LOOK[lv])], { head: anchor(5.5, 5, 4.5, 3.5) })), 3, true, coat.id, 'none').svg;
+  // цвета крошек, когда еда вылетает из миски или кучки
+  const crumbColors = (f) => [...new Set(f.draw().map((p) => p.c))];
+  return { COATS, coatOf, OUTFITS, outfitOf, WALK_A, WALK_B, JUMP, sitRows, SIT, BLINK, YAWN, SNEEZE, WASH_A, WASH_B, PURR, PURR_B, SCARED, LICK_A, LICK_B, WIPE_A, WIPE_B, KNEAD_A, KNEAD_B, earFlick, WASH_SEQ, HISS, POTTY, SLEEP, SLEEP_B, HANG, HANG_B, LOAF, LOAF_BLINK, STALK_A, STALK_B, WIGGLE, PLAY_A, PLAY_B, STRETCH, SCRATCH, EDGE, EDGE_B, EDGE_BLINK, EAT_A, EAT_B, HEART, VEIN, YARN_A, YARN_B, MOUSE, FOODS, foodOf, BOWLS, bowlOf, WATER, waterRows, DROP, bowlRows, flipRows, spillRows, BOX_PAL, BOX_FULL, BOXES, boxSkinOf, boxRows, boxFrontRows, pooRows, STINK, sprite, cells, face, crumbColors };
+  }
+
+  // прежняя: пиксельные сетки, как до новой графики. Не развиваем — только чтобы её можно было вернуть
+  function classicArt() {
   // ---------- окрасы и наряды ----------
   const INK = '#1B1B1F';
   // окрас: M — шерсть, O и K — пятна и хвост, E — глаза, N — нос, ink — контур (если не обычный).
@@ -412,7 +1228,6 @@
   // вонь над грязным лотком — три волнистые линии
   const STINK = Object.assign(['.s...s...s', 's...s...s.', '.s...s...s', 's...s...s.'], { pal: { s: '#8BC34A' } });
 
-  let coat = COATS[0], outfit = OUTFITS[0], bowlSkin = BOWLS[0], boxSkin = BOXES[0];
   const cache = new WeakMap();
   // кадр → сетка цветов (null — пусто): окрас, наряд поверх головы и контур. Наряд, который вылезает за кадр, расширяет
   // поле — сверху и симметрично по бокам, чтобы при развороте кот не съезжал. Из сетки sprite() ниже собирает svg,
@@ -475,6 +1290,16 @@
     m.set(key, out);
     return out;
   }
+  // мордочки ступеней отношений (11×9)
+  const FACES = ["<svg viewBox=\"0 0 11 9\" width=\"33\" height=\"27\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><rect x=\"0\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/></svg>","<svg viewBox=\"0 0 11 9\" width=\"33\" height=\"27\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><rect x=\"1\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"8\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"9\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/></svg>","<svg viewBox=\"0 0 11 9\" width=\"33\" height=\"27\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><rect x=\"1\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"8\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"9\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#FFF3E6\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#FFF3E6\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/></svg>","<svg viewBox=\"0 0 11 9\" width=\"33\" height=\"27\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><rect x=\"1\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"8\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"9\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"2\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"10\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/></svg>","<svg viewBox=\"0 0 11 9\" width=\"33\" height=\"27\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><rect x=\"1\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"8\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"9\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"10\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/></svg>"];
+  const face = (lv) => FACES[lv];
+  const WATER = WATER_PAL;
+  const crumbColors = (f) => Object.values(f.pal || {});
+  return { COATS, coatOf, OUTFITS, outfitOf, WALK_A, WALK_B, JUMP, sitRows, SIT, BLINK, YAWN, SNEEZE, WASH_A, WASH_B, PURR, PURR_B, SCARED, LICK_A, LICK_B, WIPE_A, WIPE_B, KNEAD_A, KNEAD_B, earFlick, WASH_SEQ, HISS, POTTY, SLEEP, SLEEP_B, HANG, HANG_B, LOAF, LOAF_BLINK, STALK_A, STALK_B, WIGGLE, PLAY_A, PLAY_B, STRETCH, SCRATCH, EDGE, EDGE_B, EDGE_BLINK, EAT_A, EAT_B, HEART, VEIN, YARN_A, YARN_B, MOUSE, FOODS, foodOf, BOWLS, bowlOf, WATER, waterRows, DROP, bowlRows, flipRows, spillRows, BOX_PAL, BOX_FULL, BOXES, boxSkinOf, boxRows, boxFrontRows, pooRows, STINK, sprite, cells, face, crumbColors };
+  }
+
+  const { COATS, coatOf, OUTFITS, outfitOf, WALK_A, WALK_B, JUMP, sitRows, SIT, BLINK, YAWN, SNEEZE, WASH_A, WASH_B, PURR, PURR_B, SCARED, LICK_A, LICK_B, WIPE_A, WIPE_B, KNEAD_A, KNEAD_B, earFlick, WASH_SEQ, HISS, POTTY, SLEEP, SLEEP_B, HANG, HANG_B, LOAF, LOAF_BLINK, STALK_A, STALK_B, WIGGLE, PLAY_A, PLAY_B, STRETCH, SCRATCH, EDGE, EDGE_B, EDGE_BLINK, EAT_A, EAT_B, HEART, VEIN, YARN_A, YARN_B, MOUSE, FOODS, foodOf, BOWLS, bowlOf, WATER, waterRows, DROP, bowlRows, flipRows, spillRows, BOX_PAL, BOX_FULL, BOXES, boxSkinOf, boxRows, boxFrontRows, pooRows, STINK, sprite, cells, face, crumbColors } = window.CasualUtil && window.CasualUtil.art && window.CasualUtil.art.old ? classicArt() : newArt();
+  coat = COATS[0]; outfit = OUTFITS[0]; bowlSkin = BOWLS[0]; boxSkin = BOXES[0];
 
   // ---------- разметка ----------
   const css = document.createElement('style');
@@ -1292,7 +2117,7 @@
       c.setAttribute('aria-hidden', 'true');
       c.style.left = Math.round(cx + (Math.random() - 0.5) * spread * 0.5) + 'px';
       c.style.top = Math.round(cy + (Math.random() - 0.5) * 14) + 'px';
-      c.style.background = Math.random() < 0.5 ? WATER_PAL.W : WATER_PAL.V;
+      c.style.background = Math.random() < 0.5 ? WATER.W : WATER.V;
       c.style.setProperty('--dx', Math.round((Math.random() - 0.5) * spread) + 'px');
       document.body.appendChild(c);
       setTimeout(() => c.remove(), 640);
@@ -1391,7 +2216,7 @@
       c.setAttribute('aria-hidden', 'true');
       c.style.left = Math.round(r.left + r.width * (0.3 + Math.random() * 0.4)) + 'px';
       c.style.top = Math.round(r.top + r.height * 0.3) + 'px';
-      c.style.background = i ? WATER_PAL.V : WATER_PAL.W;
+      c.style.background = i ? WATER.V : WATER.W;
       c.style.setProperty('--dx', Math.round((Math.random() - 0.5) * 24) + 'px');
       document.body.appendChild(c);
       setTimeout(() => c.remove(), 640);
@@ -1456,7 +2281,7 @@
     if (!el) return;
     if (el === bowl) { bowl.classList.remove('nom'); void bowl.offsetWidth; bowl.classList.add('nom'); }
     if (calm) return;
-    const r = el.getBoundingClientRect(), cols = Object.values(foodOf(el === bowl ? st.food : o.food).pal || {});
+    const r = el.getBoundingClientRect(), cols = crumbColors(foodOf(el === bowl ? st.food : o.food));
     for (let i = 0; i < 2; i++) {
       const c = document.createElement('i');
       c.className = 'vy-crumb';
@@ -1505,14 +2330,14 @@
   const moodText = () => st.wetUntil ? 'Мокрый и злой' : cross() ? 'Злится' : grumpy() ? 'Дуется' : 'Доволен';
   const bondCd = {};
   // мордочки ступеней отношений (11×9): сторонится, привыкает, доверяет, любит, обожает
-  const FACES = ["<svg viewBox=\"0 0 11 9\" width=\"33\" height=\"27\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><rect x=\"0\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/></svg>","<svg viewBox=\"0 0 11 9\" width=\"33\" height=\"27\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><rect x=\"1\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"8\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"9\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/></svg>","<svg viewBox=\"0 0 11 9\" width=\"33\" height=\"27\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><rect x=\"1\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"8\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"9\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#FFF3E6\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#FFF3E6\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/></svg>","<svg viewBox=\"0 0 11 9\" width=\"33\" height=\"27\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><rect x=\"1\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"8\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"9\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"2\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"10\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/></svg>","<svg viewBox=\"0 0 11 9\" width=\"33\" height=\"27\" shape-rendering=\"crispEdges\" aria-hidden=\"true\"><rect x=\"1\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"0\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"8\" y=\"1\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"9\" y=\"1\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"2\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"3\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"5\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"7\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"9\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"3\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"3\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"4\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"5\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"7\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"8\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"9\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"4\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"4\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E4553F\"/><rect x=\"8\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"10\" y=\"5\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"0\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"6\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"2\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"5\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"6\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"7\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"6\" width=\"1\" height=\"1\" fill=\"#F5A3B5\"/><rect x=\"10\" y=\"6\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"1\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"7\" width=\"1\" height=\"1\" fill=\"#3A2A22\"/><rect x=\"6\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"9\" y=\"7\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"2\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"3\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"4\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"5\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"6\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"7\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/><rect x=\"8\" y=\"8\" width=\"1\" height=\"1\" fill=\"#E08A3C\"/></svg>"];
+  // мордочки ступеней отношений (11×9): сторонится, привыкает, доверяет, любит, обожает
   function cardHTML() {
     const b = bondInfo(), full = clamp(100 - Math.round(st.hunger), 0, 100);
     const mood = moodText();
     const food = st.hunger > 80 ? 'Голоден' : st.hunger > 60 ? 'Проголодался' : 'Сыт';
     const tray = st.box.n >= BOX_FULL ? 'Грязный' : st.box.n || poos.length ? 'Пора убрать' : 'Чистый';
     const drink = st.thirst > 80 ? 'Очень хочет пить' : st.thirst > 60 ? 'Хочет пить' : 'Напился';
-    return `<span class="vc-top">${FACES[b.lv]}<span><b>Васян</b><small>${b.name}</small></span></span>`
+    return `<span class="vc-top">${face(b.lv)}<span><b>Васян</b><small>${b.name}</small></span></span>`
       + `<span class="vc-grid"><span>Отношения</span><span class="vc-bar"><i style="width:${b.v}%"></i></span>`
       + `<span>Сытость</span><span class="vc-bar food"><i style="width:${full}%"></i></span>`
       + `<span>Настроение</span><b>${mood}</b><span>Еда</span><b>${food}</b><span>Вода</span><b>${drink}</b><span>Лоток</span><b>${tray}</b></span>`
@@ -2808,7 +3633,8 @@
   // name — кадр из PIX или id еды из FOODS («food.» в начале можно); { coat, outfit } — id окраса и наряда, без них —
   // «Классика» без наряда (свой окрас и наряд страница берёт из skin() и outfit(), если own()). Только чтение: сетка каждый раз новая
   const PIX = { walkA: WALK_A, walkB: WALK_B, jump: JUMP, sit: SIT, blink: BLINK, purr: PURR, purrB: PURR_B, eatA: EAT_A, eatB: EAT_B, scared: SCARED, hang: HANG, hangB: HANG_B, heart: HEART,
-    lickA: LICK_A, lickB: LICK_B, wipeA: WIPE_A, wipeB: WIPE_B, kneadA: KNEAD_A, kneadB: KNEAD_B, yarnA: YARN_A, yarnB: YARN_B, washA: WASH_A, washB: WASH_B, loaf: LOAF, sleep: SLEEP, sleepB: SLEEP_B };
+    yawn: YAWN, sneeze: SNEEZE, hiss: HISS, potty: POTTY, stalkA: STALK_A, stalkB: STALK_B, wiggle: WIGGLE, playA: PLAY_A, playB: PLAY_B, stretch: STRETCH, scratch: SCRATCH,
+    edge: EDGE, edgeB: EDGE_B, edgeBlink: EDGE_BLINK, loafBlink: LOAF_BLINK, mouse: MOUSE, vein: VEIN, drop: DROP, lickA: LICK_A, lickB: LICK_B, wipeA: WIPE_A, wipeB: WIPE_B, kneadA: KNEAD_A, kneadB: KNEAD_B, yarnA: YARN_A, yarnB: YARN_B, washA: WASH_A, washB: WASH_B, loaf: LOAF, sleep: SLEEP, sleepB: SLEEP_B };
   const pixRows = (name) => {
     const id = String(name || '').replace(/^food\./, '');
     return Object.prototype.hasOwnProperty.call(PIX, id) ? PIX[id] : FOODS.some((f) => f.id === id) ? foodOf(id).rows : null;

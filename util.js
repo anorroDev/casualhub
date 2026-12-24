@@ -56,7 +56,7 @@
     return loading.get(src);
   };
   const EMPTY_SIZE = { rate: [140, 70], friends: [110, 70], tier: [100, 55], lots: [80, 60] }; // половина исходника 10 px на пиксель
-  const emptyArt = (name) => { const s = EMPTY_SIZE[name]; return s ? `<img class="empty-art" src="/art/empty-${name}.webp" width="${s[0]}" height="${s[1]}" alt="" loading="lazy" decoding="async">` : ''; };
+  const emptyArt = (name) => { const s = EMPTY_SIZE[name]; return s ? `<img class="empty-art" src="${art.url(`/art/v2/empty-${name}.svg`)}" width="${s[0]}" height="${s[1]}" alt="" loading="lazy" decoding="async">` : ''; };
   // цикл анимации под любую частоту экрана: fn(k, now) — k = сколько «кадров 60 Гц» прошло (движение по времени, на 60, 144
   // и 240 Гц одинаковой скорости), не чаще fps раз в секунду (тяжёлой перерисовке больше 60 не нужно), на скрытой вкладке стоит.
   // fn вернула false — цикл закончился. Ответ — stop()
@@ -109,6 +109,42 @@
     }, 60);
     return () => { stop(); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); };
   };
+  // ---------- графика (Настройки → «Внешний вид» → «Графика») ----------
+  // новая (объёмная) по умолчанию, прежнюю можно вернуть: casualhub.art.v1 = 'old'. Новые картинки лежат в /art/v2/,
+  // прежние — там, где были. В прежней графике у <html> класс art-old, а ссылки на /art/v2/ в <img> и <link>
+  // подменяются на прежние по мере разбора страницы, до отрисовки (фоны в CSS — правилами html.art-old)
+  const ART_KEY = 'casualhub.art.v1';
+  let artOld = false;
+  try { artOld = localStorage.getItem(ART_KEY) === 'old'; } catch (e) {}
+  const oldUrl = (u) => String(u).replace(/\/art\/v2\/games\/([a-z]+)\.svg/, '/games/$1/logo.svg')
+    .replace('/art/v2/pet-vasyan.svg', '/art/pet-vasyan.webp').replace(/\/art\/v2\/(rank|frame)\/(\w+)\.webp/, '/art/$1/$2.svg')
+    .replace(/\/art\/v2\/empty-(\w+)\.svg/, '/art/empty-$1.webp').replace('/art/v2/', '/art/');
+  const artFix = (el) => {
+    const name = el.tagName === 'IMG' ? 'src' : el.tagName === 'LINK' ? 'href' : null;
+    const v = name && el.getAttribute(name);
+    if (v && v.includes('/art/v2/')) el.setAttribute(name, oldUrl(v));
+  };
+  if (artOld) {
+    try {
+      document.documentElement.classList.add('art-old');
+      document.querySelectorAll('img, link').forEach(artFix); // то, что разобрано до этого скрипта (значок вкладки)
+      new MutationObserver((list) => {
+        for (const m of list) {
+          if (m.type === 'attributes') artFix(m.target);
+          else for (const n of m.addedNodes) if (n.nodeType === 1) { artFix(n); n.querySelectorAll('img, link').forEach(artFix); }
+        }
+      }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'href'] });
+    } catch (e) {}
+  }
+  const art = Object.freeze({
+    old: artOld,
+    url: (u) => (artOld ? oldUrl(u) : u),
+    set(old) {
+      try { if (old) localStorage.setItem(ART_KEY, 'old'); else localStorage.removeItem(ART_KEY); } catch (e) {}
+      location.reload();
+    },
+  });
+
   // ---------- размер интерфейса (Настройки → «Внешний вид») ----------
   // 80–150 %, выбор запоминается в этом браузере (casualhub.size.v1; у 100 % ключа нет). Размер — CSS zoom на <html>:
   // ставится здесь, в <head>, до первой отрисовки, вместе с --uiz для стилей (/base.css: --vh, --dvh, --vw).
@@ -641,7 +677,7 @@ html.sh-cur ::file-selector-button { cursor: var(--sh-a); }`;
   };
   const plaque = Object.freeze({ drag: plqDrag });
 
-  window.CasualUtil = Object.freeze({ esc, userText, nameHTML, noTr, read, plural, script, emptyArt, loop, confetti, size, cursor, nsfw, snow, status, release, plaque });
+  window.CasualUtil = Object.freeze({ esc, userText, nameHTML, noTr, read, plural, script, emptyArt, art, loop, confetti, size, cursor, nsfw, snow, status, release, plaque });
   snowRun();
   // котик Васян внизу экрана (vasyan.js сам проверяет, не выключен ли он в Настройках; в админке и на /r/ его нет)
   // vasyan.js (~150 КБ) грузится только у хозяев кота: флаг casualhub.vasyan.own ставит levels-ui.js по ответу

@@ -465,6 +465,7 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
       }).join('')}</div>`)
       + (ui ? grp('Вид интерфейса', `<div class="st-uis">${ui.list.map((x) => `<button type="button" class="st-ui" data-st-ui="${esc(x.id)}" aria-pressed="${x.id === ui.current()}"><i class="st-pv" data-pv="${esc(x.id)}" aria-hidden="true"><b>Аа</b><s></s><u></u></i><span><b>${esc(x.name)}</b><small>${esc(x.desc)}</small></span></button>`).join('')}</div>`) : '')
       + (window.CasualUtil.size ? grp('Размер', sizeRow()) : '')
+      + (window.CasualUtil.art ? grp('Графика', toggle({ name: 'Старая графика', desc: 'Котик Васян, значки и спрайты игр — как раньше, пиксельные. Страница перезагрузится', attr: 'data-art-old', on: window.CasualUtil.art.old })) : '')
       // снег — только в новогодние дни (util.js → CasualUtil.snow, рисует snow.js)
       + (window.CasualUtil.snow && window.CasualUtil.snow.season() ? grp('Снег', toggle({ name: 'Снег на страницах', desc: window.CasualUtil.snow.calm() ? 'Не идёт: в системе включено «уменьшить движение»' : 'Новогодний, до 10 января', attr: 'data-snow', on: window.CasualUtil.snow.on() })) : '')
       // выбор скинов Васяна рисует сам vasyan.js в [data-vasyan-skins]
@@ -771,6 +772,7 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
         document.dispatchEvent(new CustomEvent('casualhub:howto-fab'));
         toast(t.checked ? 'Кнопка помощи в углу включена' : 'Кнопка помощи в углу выключена');
       }
+      if (t.matches('[data-art-old]')) window.CasualUtil.art.set(t.checked);
       if (t.matches('[data-snow]')) { window.CasualUtil.snow.set(t.checked); toast(t.checked ? 'Снег пошёл' : 'Снег выключен'); }
       // «Казуальный вид» (data-unslop) переключает themes.js сам, «Котика Васяна» (data-vasyan) — vasyan.js
     });
