@@ -117,7 +117,7 @@
   let artOld = false;
   try { artOld = localStorage.getItem(ART_KEY) === 'old'; } catch (e) {}
   const oldUrl = (u) => String(u).replace(/\/art\/v2\/games\/([a-z]+)\.svg/, '/games/$1/logo.svg')
-    .replace('/art/v2/pet-vasyan.svg', '/art/pet-vasyan.webp').replace(/\/art\/v2\/(rank|frame)\/(\w+)\.webp/, '/art/$1/$2.svg')
+    .replace('/art/v2/logo/domik.svg', '/domik/logo.svg').replace('/art/v2/pet-vasyan.svg', '/art/pet-vasyan.webp').replace(/\/art\/v2\/(rank|frame)\/(\w+)\.webp/, '/art/$1/$2.svg')
     .replace(/\/art\/v2\/empty-(\w+)\.svg/, '/art/empty-$1.webp').replace('/art/v2/', '/art/');
   const artFix = (el) => {
     const name = el.tagName === 'IMG' ? 'src' : el.tagName === 'LINK' ? 'href' : null;
