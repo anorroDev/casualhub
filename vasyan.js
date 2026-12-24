@@ -104,91 +104,126 @@
   // тень на полу под котиком
   const groundAt = (x, y, rx) => E(x, y, rx, 0.55, '#000000', { floor: true });
 
+  // ---------- цельный силуэт ----------
+  // Кот — не набор шаров: голова, туловище с лапами и хвост — каждый одна форма. Фигуры с одним grp сливаются: общий
+  // контур, общий объём (свет по верхнему краю, тень по нижнему), пятна (patch) обрезаются по всему силуэту
+  // гладкая замкнутая форма по точкам
+  const B = (pts, c, o) => {
+    const out = [], n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const a = pts[(i + n - 1) % n], b = pts[i], c2 = pts[(i + 1) % n], d = pts[(i + 2) % n];
+      for (let s = 0; s < 5; s++) {
+        const t = s / 5, t2 = t * t, t3 = t2 * t;
+        out.push([0, 1].map((k) => 0.5 * (2 * b[k] + (c2[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c2[k] - d[k]) * t2 + (3 * b[k] - a[k] - 3 * c2[k] + d[k]) * t3)));
+      }
+    }
+    return P(out, c, o);
+  };
+  const group = (grp, parts) => parts.flat(9).filter(Boolean).map((p) => ({ out: !p.patch, ...p, grp }));
+  // пятно: заливка поверх силуэта, лишнее срезается по его краю
+  const spot = (pts, c, o) => B(pts, c, { patch: true, ...o });
+  // складка: тонкая мягкая линия (между лапами, бедро)
+  const crease = (pts) => S(pts, 0.22, 'ink', { a: 0.28 });
+  const toes = (x, y) => [-0.32, 0.32].map((d) => S([[x + d, y - 0.32], [x + d, y + 0.16]], 0.15, 'ink', { a: 0.4, fine: true }));
+
   // ---------- голова ----------
   // cx, cy, rx, ry — череп; eyes: open | blink | left | right | up | wide | angry; mouth: '' | yawn | sneeze | hiss | tongue;
   // ear — дёрнувшееся правое ухо; flat — прижатое; cheeks — румянец (мурчит)
   const TABBY = ['tabby', 'btabby'];
   function head(cx, cy, rx, ry, o = {}) {
     const eyes = o.eyes || 'open', out = [];
-    const ear = (side, c) => {
-      const s = side, turn = s > 0 && o.ear ? 0.45 : 0, flat = s > 0 && o.flat;
-      const a = [cx + s * rx * 0.98, cy - ry * 0.25], b = [cx + s * rx * 0.2, cy - ry * 0.92];
-      const tip = flat ? [cx + s * rx * 1.2, cy - ry * 0.95] : [cx + s * rx * (0.78 + turn), cy - ry * (1.42 - turn * 0.5)];
-      const mid = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-      const shape = [a, mid(a, tip, 0.85), mid(mid(a, tip, 0.93), mid(tip, b, 0.07), 0.5), mid(tip, b, 0.15), b];
-      const inner = [mid(a, b, 0.3), mid(tip, mid(a, b, 0.5), 0.22), mid(a, b, 0.75)];
-      return [P(shape, c, { out: true }), P(inner, 'N', { a: 0.75, flat: true })];
+    const at = (x, y) => [cx + rx * x, cy + ry * y];
+    const ats = (a) => a.map(([x, y]) => at(x, y));
+    // уши: s = -1 — левое, 1 — правое
+    const earTip = (s) => (s > 0 && o.flat ? [1.14, -1.08] : [s * (0.86 + (s > 0 && o.ear ? 0.22 : 0)), s > 0 && o.ear ? -1.32 : -1.43]);
+    const ear = (s) => {
+      const [tx, ty] = earTip(s);
+      return P(ats([[s * 1, -0.15], [(s + tx) / 2 + s * 0.03, (-0.15 + ty) / 2 - 0.12], [tx, ty + 0.06], [tx - s * 0.1, ty], [tx - s * 0.26, ty + 0.06], [s * 0.3, -0.98], [s * 0.3, -0.5]]), 'M');
     };
-    out.push(ear(-1, 'O'), ear(1, 'K'));
-    out.push(E(cx, cy, rx, ry, 'M', { out: true, patches: [
-      E(cx - rx * 0.3, cy - ry * 0.6, rx * 0.36, ry * 0.34, 'O'),
-      E(cx + rx * 0.4, cy - ry * 0.56, rx * 0.44, ry * 0.36, 'K'),
-      ...[-0.16, 0.08, 0.32].map((d) => S([[cx + rx * d, cy - ry * 0.92], [cx + rx * d * 0.9, cy - ry * 0.42]], 0.45, 'K', { only: TABBY })),
-      E(cx, cy + ry * 0.3, rx * 0.5, ry * 0.5, 'K', { only: ['siamese'], a: 0.85 }),
-    ] }));
-    // мордочка: две светлые подушечки под носом
-    const my = cy + ry * 0.5, mr = rx * 0.25;
-    out.push(E(cx - mr * 0.8, my, mr, ry * 0.23, '#FFFFFF', { a: 0.55, flat: true, fine: true }), E(cx + mr * 0.8, my, mr, ry * 0.23, '#FFFFFF', { a: 0.55, flat: true, fine: true }));
-    if (o.cheeks) for (const s of [-1, 1]) out.push(E(cx + s * rx * 0.68, cy + ry * 0.38, rx * 0.19, ry * 0.15, '#FF6F91', { a: 0.6, flat: true }));
-    // глаза
-    const er = rx * 0.155, eh = ry * 0.265, dx = eyes === 'left' ? -0.28 : eyes === 'right' ? 0.28 : 0, dy = eyes === 'up' ? -0.3 : 0;
+    out.push(group('head', [
+      ear(-1), ear(1),
+      B(ats([[0, -1], [0.62, -0.88], [0.95, -0.4], [1.02, 0.18], [1.06, 0.52], [0.7, 0.87], [0, 1.02], [-0.7, 0.87], [-1.06, 0.52], [-1.02, 0.18], [-0.95, -0.4], [-0.62, -0.88]]), 'M'),
+      spot(ats([[-1.7, -1.9], [-0.25, -1.6], [-0.08, -0.9], [-0.22, -0.5], [-0.46, -0.44], [-0.62, -0.26], [-0.9, -0.3], [-1.6, 0.05]]), 'O'),
+      spot(ats([[0.12, -1.5], [1.7, -1.9], [1.6, 0.3], [0.98, 0.24], [0.72, 0.02], [0.66, -0.3], [0.36, -0.46], [0.24, -0.78]]), 'K'),
+      ...[-0.19, 0.04, 0.27].map((d) => spot(ats([[d - 0.1, -1.15], [d + 0.1, -1.15], [d + 0.03, -0.56], [d, -0.48], [d - 0.03, -0.56]]), 'K', { only: TABBY })),
+      ...[-1, 1].map((s) => spot(ats([[s * 1.3, 0.14], [s * 0.72, 0.26], [s * 1.3, 0.34]]), 'K', { only: TABBY })),
+      spot(ats([[0, -0.02], [0.34, 0.2], [0.56, 0.55], [0.3, 0.86], [0, 0.9], [-0.3, 0.86], [-0.56, 0.55], [-0.34, 0.2]]), 'K', { only: ['siamese'], a: 0.88 }),
+    ]));
+    // внутри ушей
     for (const s of [-1, 1]) {
-      const x = cx + s * rx * 0.4, y = cy + ry * 0.02;
-      if (eyes === 'blink') { out.push(S([[x - er * 1.1, y], [x, y + eh * 0.55], [x + er * 1.1, y]], 0.32, 'ink', { dot: 'E' })); continue; }
+      const [tx, ty] = earTip(s);
+      out.push(P(ats([[s * 0.86, -0.56], [tx - s * 0.08, ty + 0.3], [s * 0.46, -0.84]]), 'N', { a: 0.8, flat: true }));
+    }
+    // мордочка — одна мягкая светлая подушечка
+    out.push(B(ats([[-0.46, 0.5], [-0.25, 0.27], [0, 0.34], [0.25, 0.27], [0.46, 0.5], [0.3, 0.77], [0, 0.8], [-0.3, 0.77]]), '#FFFFFF', { a: 0.5, flat: true, fine: true }));
+    if (o.cheeks) for (const s of [-1, 1]) out.push(E(cx + s * rx * 0.7, cy + ry * 0.4, rx * 0.19, ry * 0.13, '#FF6F91', { a: 0.55, flat: true }));
+    // глаза
+    const er = rx * 0.165, eh = ry * 0.29, dx = eyes === 'left' ? -0.28 : eyes === 'right' ? 0.28 : 0, dy = eyes === 'up' ? -0.3 : 0;
+    for (const s of [-1, 1]) {
+      const x = cx + s * rx * 0.43, y = cy + ry * 0.02;
+      if (eyes === 'blink') { out.push(S([[x - er * 1.15, y - eh * 0.05], [x, y + eh * 0.5], [x + er * 1.15, y - eh * 0.05]], 0.3, INK, { dot: true })); continue; }
       if (eyes === 'wide') {
-        out.push(E(x, y, er * 1.4, eh * 1.25, '#FFFFFF', { flat: true }), E(x, y, er * 0.8, eh * 0.75, INK, { flat: true, dot: true }),
-          E(x - er * 0.3, y - eh * 0.3, er * 0.3, er * 0.3, '#FFFFFF', { flat: true, fine: true }));
+        out.push(E(x, y, er * 1.4, eh * 1.22, '#FFFFFF', { flat: true }), E(x, y, er * 0.85, eh * 0.75, INK, { flat: true, dot: true }),
+          E(x - er * 0.3, y - eh * 0.3, er * 0.32, er * 0.32, '#FFFFFF', { flat: true, fine: true }));
         continue;
       }
-      out.push(E(x + dx, y + dy, er, eh, 'E', { flat: true, dot: true }),
-        E(x + dx, y + dy, er * 0.55, eh * 0.75, INK, { flat: true, fine: true }),
-        E(x + dx - er * 0.32, y + dy - eh * 0.38, er * 0.38, er * 0.4, '#FFFFFF', { flat: true, fine: true }));
+      out.push(E(x + dx, y + dy, er, eh, INK, { flat: true, dot: 'iris' }),
+        E(x + dx, y + dy + eh * 0.12, er * 0.78, eh * 0.7, 'E', { flat: true, fine: true }),
+        E(x + dx, y + dy + eh * 0.05, er * 0.45, eh * 0.62, INK, { flat: true, fine: true }),
+        E(x + dx - er * 0.3, y + dy - eh * 0.42, er * 0.42, er * 0.45, '#FFFFFF', { flat: true, fine: true }),
+        E(x + dx + er * 0.36, y + dy + eh * 0.36, er * 0.2, er * 0.2, '#FFFFFF', { flat: true, fine: true }));
       if (eyes === 'angry') out.push(P([[x - s * er * 1.5, y - eh * 0.15], [x + s * er * 1.5, y - eh * 1.15], [x - s * er * 1.5, y - eh * 1.4]], 'M', { flat: true, fine: true }),
         S([[x - s * er * 1.4, y - eh * 0.1], [x + s * er * 1.4, y - eh * 1.05]], 0.3, 'ink'));
     }
-    const ny = cy + ry * 0.35;
+    const ny = cy + ry * 0.37;
     // нос и рот
-    out.push(P([[cx - rx * 0.12, ny - ry * 0.05], [cx + rx * 0.12, ny - ry * 0.05], [cx + rx * 0.02, ny + ry * 0.1], [cx - rx * 0.02, ny + ry * 0.1]], 'N', { flat: true, dot: true }));
-    const mouth = ny + ry * 0.12;
+    out.push(B([[cx - rx * 0.11, ny - ry * 0.03], [cx, ny - ry * 0.06], [cx + rx * 0.11, ny - ry * 0.03], [cx, ny + ry * 0.11]], 'N', { flat: true, dot: true }));
+    const mouth = ny + ry * 0.13;
     if (o.mouth === 'yawn' || o.mouth === 'hiss') {
-      const h = o.mouth === 'yawn' ? ry * 0.34 : ry * 0.24;
-      out.push(E(cx, mouth + h * 0.85, rx * 0.22, h, '#7E2432', { flat: true }), E(cx, mouth + h * 1.3, rx * 0.14, h * 0.45, '#F2788C', { flat: true, fine: true }));
-      if (o.mouth === 'hiss') for (const s of [-1, 1]) out.push(P([[cx + s * rx * 0.17, mouth + h * 0.25], [cx + s * rx * 0.05, mouth + h * 0.25], [cx + s * rx * 0.11, mouth + h * 1.05]], '#FFFFFF', { flat: true, fine: true }));
+      const h = o.mouth === 'yawn' ? ry * 0.32 : ry * 0.23;
+      out.push(E(cx, mouth + h * 0.85, rx * 0.2, h, '#7E2432', { flat: true }), E(cx, mouth + h * 1.3, rx * 0.13, h * 0.42, '#F2788C', { flat: true, fine: true }));
+      if (o.mouth === 'hiss') for (const s of [-1, 1]) out.push(P([[cx + s * rx * 0.16, mouth + h * 0.25], [cx + s * rx * 0.05, mouth + h * 0.25], [cx + s * rx * 0.1, mouth + h * 1.05]], '#FFFFFF', { flat: true, fine: true }));
     } else {
-      if (o.mouth === 'sneeze') out.push(E(cx, mouth + ry * 0.17, rx * 0.12, ry * 0.16, '#7E2432', { flat: true }));
-      else out.push(S([[cx - rx * 0.22, mouth + ry * 0.06], [cx - rx * 0.1, mouth + ry * 0.17], [cx, mouth], [cx + rx * 0.1, mouth + ry * 0.17], [cx + rx * 0.22, mouth + ry * 0.06]], 0.2, 'ink', { a: 0.75 }));
-      if (o.mouth === 'tongue') out.push(E(cx + rx * 0.12, mouth + ry * 0.24, rx * 0.11, ry * 0.19, '#F2607A', { flat: true, dot: true }));
+      if (o.mouth === 'sneeze') out.push(E(cx, mouth + ry * 0.16, rx * 0.11, ry * 0.15, '#7E2432', { flat: true }));
+      else out.push(S([[cx - rx * 0.18, mouth + ry * 0.08], [cx - rx * 0.09, mouth + ry * 0.15], [cx, mouth], [cx + rx * 0.09, mouth + ry * 0.15], [cx + rx * 0.18, mouth + ry * 0.08]], 0.17, INK, { a: 0.7 }));
+      if (o.mouth === 'tongue') out.push(E(cx + rx * 0.1, mouth + ry * 0.23, rx * 0.1, ry * 0.17, '#F2607A', { flat: true, dot: true }));
     }
     // усы
-    for (const s of [-1, 1]) for (const d of [-0.04, 0.17]) out.push(S([[cx + s * rx * 0.56, ny + ry * (d * 0.6 + 0.08)], [cx + s * rx * 1.14, ny + ry * d]], 0.12, 'ink', { a: 0.4 }));
+    for (const s of [-1, 1]) for (const d of [-0.02, 0.17]) out.push(S([[cx + s * rx * 0.62, ny + ry * (d * 0.5 + 0.09)], [cx + s * rx * 1.18, ny + ry * d]], 0.09, 'ink', { a: 0.4 }));
     return out;
   }
   // якорь наряда (L, top, neck — как раньше) и сам череп: по нему наряды садятся на любой кадр
   const anchor = (cx, cy, rx, ry, extra) => ({ cx, cy, rx, ry, ...extra });
 
   // ---------- тело ----------
-  const paw = (x, y, o = {}) => E(x, y, o.rx || 1.05, o.ry || 0.7, 'M', { out: true, patches: [E(x, y + 0.1, 0.75, 0.5, 'K', { only: ['siamese'] })] });
-  // нога: от бедра до лапы; far — дальняя, чуть темнее
-  const leg = (x0, y0, x1, y1, far) => [L([[x0, y0], [x1, y1]], far ? 0.72 : 0.82, 'M', { out: true, k: far ? -0.16 : 0 }), far ? null : paw(x1 + 0.15, y1 + 0.12, { rx: 1, ry: 0.68 })];
-  const tail = (pts, r, c = 'K') => L(pts, r, c, { out: true, tip: true });
+  const paw = (x, y, o = {}) => [E(x, y, o.rx || 1.02, o.ry || 0.68, 'M'), spot([[x - 1.3, y - 0.45], [x + 1.3, y - 0.45], [x + 1.3, y + 1], [x - 1.3, y + 1]], 'K', { only: ['siamese'] })];
+  // нога растёт из туловища: толще у бедра, внизу лапа
+  const leg = (x0, y0, x1, y1) => [L([[x0, y0], [x1, y1]], 0.78, 'M'), L([[x0, y0], [(x0 + x1) / 2, (y0 + y1) / 2]], 0.98, 'M'), paw(x1 + 0.2, y1 + 0.14, { rx: 1, ry: 0.66 })];
+  // дальняя пара ног — своей формой позади, темнее
+  const farLegs = (legs) => group('far', legs.map(([x0, y0, x1, y1]) => [L([[x0, y0], [x1, y1]], 0.74, 'M', { k: -0.18 }), E(x1 + 0.2, y1 + 0.14, 0.9, 0.6, 'M', { k: -0.18 })]));
+  const tail = (pts, r, c = 'K') => group('tail', [L(pts, r, c)]);
   // распушённый: толстый хвост с клочками шерсти по бокам
   const fluff = (pts, r) => {
     const line = smooth(pts), tufts = [];
-    for (let i = 2; i < line.length; i += 2) {
+    for (let i = 2; i < line.length; i += 3) {
       const a = line[i - 1], b = line[i], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / len, uy = (b[1] - a[1]) / len;
       for (const s of [-1, 1]) {
         const nx = -uy * s, ny = ux * s;
-        tufts.push(P([[b[0] + nx * r * 0.7 - ux * 0.55, b[1] + ny * r * 0.7 - uy * 0.55], [b[0] + nx * (r + 0.55) + ux * 0.35, b[1] + ny * (r + 0.55) + uy * 0.35], [b[0] + nx * r * 0.7 + ux * 0.55, b[1] + ny * r * 0.7 + uy * 0.55]], "K", { out: true, flat: true }));
+        tufts.push(P([[b[0] + nx * r * 0.7 - ux * 0.55, b[1] + ny * r * 0.7 - uy * 0.55], [b[0] + nx * (r + 0.3) + ux * 0.6, b[1] + ny * (r + 0.3) + uy * 0.6], [b[0] + nx * r * 0.7 + ux * 0.55, b[1] + ny * r * 0.7 + uy * 0.55]], 'K'));
       }
     }
-    return [tufts, tail(pts, r)];
+    return group('tail', [tufts, L(pts, r, 'K')]);
   };
-  // туловище с пятнами: O на спине, K ближе к заду
-  const torso = (x, y, rx, ry) => E(x, y, rx, ry, 'M', { out: true, patches: [
-    E(x + rx * 0.02, y - ry * 0.55, rx * 0.34, ry * 0.4, 'O'),
-    E(x - rx * 0.52, y - ry * 0.02, rx * 0.26, ry * 0.45, 'K'),
-    ...[-0.34, -0.06, 0.22].map((d) => S([[x + rx * d, y - ry * 0.95], [x + rx * (d + 0.06), y - ry * 0.25]], 0.42, 'K', { only: TABBY })),
-  ] });
+  // туловище одной формой и его пятна: O на спине, K на крупе
+  const torso = (x, y, rx, ry) => {
+    const at = (a) => a.map(([u, v]) => [x + rx * u, y + ry * v]);
+    return [
+      B(at([[-1.04, -0.05], [-0.8, -0.95], [-0.2, -0.98], [0.3, -0.86], [0.74, -0.98], [1.02, -0.4], [0.9, 0.62], [0.3, 0.96], [-0.45, 0.98], [-0.9, 0.7]]), 'M'),
+      spot(at([[-0.44, -1.8], [0.5, -1.8], [0.46, -0.3], [0.26, 0.08], [0.04, 0], [-0.18, 0.2], [-0.42, -0.22]]), 'O'),
+      spot(at([[-1.5, -0.6], [-0.72, -0.5], [-0.56, -0.12], [-0.64, 0.3], [-0.5, 0.56], [-0.86, 0.66], [-1.5, 0.6]]), 'K'),
+      ...[-0.5, -0.14, 0.22, 0.56].map((d) => spot(at([[d - 0.11, -1.5], [d + 0.11, -1.5], [d + 0.07, -0.4], [d + 0.02, -0.14], [d - 0.04, -0.42]]), 'K', { only: TABBY })),
+    ];
+  };
 
   // идёт: голова справа. legs — x задних и передних лап
   const HEAD_WALK = { L: 13, top: 1, neck: 7 }, HEAD_SIT = { L: 12, top: 1, neck: 7 };
@@ -196,29 +231,30 @@
     const b = pose.b, f = pose.f, ty = pose.tail || 0;
     return model(19, 13, [
       pose.air ? null : groundAt(10, 12.45, 7.6),
-      tail([[4.6, 8.2], [2.9 - ty, 7], [2.3 - ty, 4.8], [2.7 - ty, 2.4]], 0.78),
-      leg(b[2], 9, b[3], 11.5, true), leg(f[0], 9, f[1], 11.5, true),
-      torso(9.1, 8.3, 5.2, 2.55),
-      leg(b[0], 9, b[1], 11.6), leg(f[2], 9, f[3], 11.6),
-      E(13.2, 7.6, 2.5, 2.2, 'M', { out: false }),
-      head(15.35, 4.9, 3.3, 2.75),
-    ], { head: { ...HEAD_WALK, ...anchor(15.35, 4.9, 3.3, 2.75) } });
+      farLegs([[b[2], 9, b[3], 11.5], [f[0], 9, f[1], 11.5]]),
+      tail([[4.6, 8.2], [2.9 - ty, 7], [2.3 - ty, 4.8], [2.8 - ty, 2.4]], 0.74),
+      group('body', [torso(8.9, 8.3, 5.1, 2.5), leg(b[0], 8.8, b[1], 11.55), leg(f[2], 8.8, f[3], 11.55),
+        B([[11.6, 6.4], [14.5, 6], [15.6, 8], [14, 9.6], [11.6, 9.4]], 'M')]),
+      crease([[b[0] + 1.3, 8.6], [b[0] + 0.9, 9.9]]),
+      head(15.3, 4.9, 3.35, 2.8),
+    ], { head: { ...HEAD_WALK, ...anchor(15.3, 4.9, 3.35, 2.8) } });
   }
-  const WALK_A = walker({ b: [5, 4.4, 7.6, 7.9], f: [12.4, 12.1, 15.2, 15.9] });
-  const WALK_B = walker({ b: [5.4, 5.9, 8, 8.2], f: [11.8, 11.6, 14.6, 14.3], tail: 0.8 });
-  const JUMP = walker({ b: [5.2, 2.9, 7.4, 4.9], f: [12.4, 14.4, 14.8, 17.2], air: true, tail: 0.4 });
+  const WALK_A = walker({ b: [5, 4.4, 7.6, 7.9], f: [12.4, 12.1, 14.9, 15.7] });
+  const WALK_B = walker({ b: [5.4, 5.9, 8, 8.2], f: [11.8, 11.6, 14.4, 14.2], tail: 0.8 });
+  const JUMP = walker({ b: [5.2, 2.9, 7.4, 4.9], f: [12.4, 14.4, 14.6, 16.9], air: true, tail: 0.4 });
 
   // ---------- сидит ----------
   const TAILS = {
-    down: [[11.4, 12], [8.6, 12.7], [5.2, 12.6], [3.2, 11.6]],
-    mid: [[11.4, 11.9], [8.4, 12.6], [5, 12.2], [2.4, 10.8], [1.9, 9.6]],
-    up: [[11, 12.1], [7.6, 12.4], [4.4, 11.3], [3, 9], [2.8, 7.4]],
-    puff: [[11, 11.8], [7, 11.8], [3.6, 10.2], [2.4, 7.8]],
+    down: [[11, 11.8], [8.4, 12.7], [5.2, 12.6], [3.2, 11.5]],
+    mid: [[11, 11.8], [8.2, 12.6], [5, 12.2], [2.5, 10.8], [2, 9.5]],
+    up: [[11, 12.1], [7.6, 12.4], [4.4, 11.3], [3, 9], [2.9, 7.3]],
+    puff: [[11, 11.8], [7, 11.8], [3.6, 10.2], [2.5, 7.8]],
   };
-  // поднятая лапа: тянется от груди к (x, y) — с розовой подушечкой
-  const raised = (x, y) => [L([[14.4, 11.2], [Math.max(14.6, x + 0.5), (11 + y) / 2 + 1.1], [x, y]], 0.8, 'M', { out: true, edge: true }),
-    E(x, y, 0.95, 0.82, 'M', { edge: true }), E(x + 0.05, y - 0.05, 0.48, 0.42, 'N', { flat: true, dot: true })];
-  // pose: base | yawn | sneeze | chest (вылизывает грудь) | paw (моет лапу за ухом, по щеке) | lick | lickB | cheek | ear | kneadA | kneadB
+  // поднятая лапа: растёт от груди к (x, y) — одной формой, с розовой подушечкой
+  const raised = (x, y) => [group('arm', [
+    L([[14.6, 11], [Math.max(14.8, x + 0.4), (11 + y) / 2 + 1.1], [x, y]], 0.8, 'M'), E(x, y, 0.95, 0.85, 'M'),
+  ]), E(x + 0.05, y, 0.45, 0.4, 'N', { flat: true, dot: true })];
+  // pose: base | yawn | sneeze | hiss | chest (вылизывает грудь) | lick | lickB | cheek | ear | kneadA | kneadB
   const sitMemo = new Map();
   function sitRows(eyes = 'open', pose = 'base', tailK = 'down', cheeks = false, ear = false) {
     const key = [eyes, pose, tailK, cheeks, ear].join('|');
@@ -230,16 +266,25 @@
     const liftL = pose === 'kneadA', liftR = pose === 'kneadB';
     const oneUp = ['lick', 'lickB', 'cheek', 'ear'].includes(pose);
     m = model(20, 14, [
-      groundAt(11.5, 13.45, 8.2),
-      tailK === 'puff' ? fluff(TAILS.puff, 1.15) : tail(TAILS[tailK], 0.82),
-      E(12.2, 11.1, 3.1, 2.35, 'M', { out: true, patches: [E(11, 10.1, 1.5, 1.05, 'O'), E(10.6, 12.1, 0.95, 0.8, 'K'), S([[11.8, 9], [11.2, 10.8]], 0.42, 'K', { only: TABBY }), S([[13, 9.2], [12.6, 11]], 0.42, 'K', { only: TABBY })] }),
-      E(14.9, 9.9, 3.25, 3.4, 'M', { out: true, patches: [E(13.2, 8.9, 1.05, 1.3, 'O')] }),
-      E(15.4, 10.4, 1.9, 2.3, '#FFFFFF', { a: 0.35, flat: true }),
-      liftL ? [L([[14, 10.6], [13.6, 11.8]], 0.8, 'M', { out: true, edge: true }), paw(13.6, 11.9)]
-        : oneUp ? null : [L([[14, 10.8], [13.9, 12.5]], 0.8, 'M', { edge: true }), paw(14, 12.75)],
-      liftR ? [L([[16.6, 10.6], [17.3, 11.8]], 0.8, 'M', { out: true, edge: true }), paw(17.4, 11.9)]
-        : [L([[16.6, 10.8], [16.7, 12.5]], 0.8, 'M', { edge: true }), paw(16.8, 12.75)],
-      E(hx, hy + 3.1, 2.6, 0.75, '#000000', { a: 0.14, flat: true, fine: true }),
+      groundAt(12, 13.45, 8),
+      tailK === 'puff' ? fluff(TAILS.puff, 1.15) : tail(TAILS[tailK], 0.85),
+      group('body', [
+        B([[13.2, 6], [17.4, 6], [18.5, 8.2], [18.3, 10.4], [18, 11.6], [18.4, 13], [17, 13.45], [15.7, 13.1], [14.4, 13.45], [12.6, 13.3], [10.4, 13.45], [8.9, 12.2], [9, 10.3], [10.6, 8.8], [12.4, 7.7]], 'M'),
+        liftL ? L([[14, 10.4], [13.2, 11.9]], 0.82, 'M') : null,
+        liftR ? L([[17, 10.4], [18.3, 11.9]], 0.82, 'M') : null,
+        spot([[7, 7], [11.6, 8], [12.9, 9.1], [12.5, 10], [13, 10.9], [11.6, 11.6], [10, 11.2], [7, 11.6]], 'O'),
+        spot([[7, 11.8], [9.8, 11.7], [10.7, 12.4], [10.2, 13.1], [10.8, 14.6], [7, 14.6]], 'K'),
+        ...[[9.9, 9.9], [9.5, 11.3]].map(([x, y]) => spot([[x - 1.5, y - 0.6], [x + 1.6, y], [x + 1.5, y + 0.45], [x - 1.5, y + 0.2]], 'K', { only: TABBY })),
+        spot([[14.4, 7.5], [17.3, 7.5], [17.6, 9.8], [16, 11.3], [14.4, 10]], '#FFFFFF', { a: 0.55, soft: true }),
+        spot([[11.6, 13], [19.5, 12.7], [19.5, 14.5], [11.6, 14.5]], 'K', { only: ['siamese'] }),
+        // тень под подбородком
+        E(hx - 0.2, hy + 3, 3, 0.9, '#3a1530', { patch: true, soft: true, a: 0.3 }),
+      ]),
+      crease([[11.1, 11], [12.4, 10.7], [13.3, 11.6], [13.4, 12.7]]),
+      toes(11.6, 12.9),
+      liftL || oneUp ? null : [crease([[14.3, 11.7], [14.35, 13]]), toes(13.5, 12.9)],
+      liftR ? null : [crease([[16.9, 11.7], [16.95, 13]]), toes(17.5, 12.9)],
+      crease([[15.65, 11.4], [15.7, 13]]),
       head(hx, hy, 4.05, 3.15, { eyes, mouth, cheeks, ear, flat: pose === 'ear' }),
       pose === 'lick' ? raised(16.4, 8.3) : null,
       pose === 'lickB' ? raised(16.7, 8) : null,
@@ -267,70 +312,90 @@
   const HISS = sitRows('angry', 'hiss', 'puff'), POTTY = sitRows('blink', 'base', 'up');
 
   // ---------- остальные позы ----------
-  const sleeper = (grow) => model(18, 9, [
+  const sleeper = (g) => model(18, 9, [
     groundAt(9.5, 8.55, 8),
-    torso(10.4 + grow * 0.15, 5.7 - grow * 0.15, 6.4 + grow * 0.25, 2.7 + grow * 0.18),
-    head(5.3, 5.4, 3.1, 2.5, { eyes: 'blink' }),
-    tail([[16.2, 6], [15, 7.8], [10.5, 8], [6, 7.9], [3.8, 7.6]], 0.68),
-  ], { head: { L: 3, top: 1, neck: 6, face: 'l', ...anchor(5.3, 5.4, 3.1, 2.5) } });
+    group('body', [torso(10.4 + g * 0.15, 5.7 - g * 0.15, 6.4 + g * 0.25, 2.7 + g * 0.18),
+      E(7.4, 6.6, 1.6, 2, '#3a1530', { patch: true, soft: true, a: 0.3 })]),
+    crease([[12, 4.8], [14.4, 5.4], [14.6, 7.4]]),
+    head(5.3, 5.3, 3.15, 2.55, { eyes: 'blink' }),
+    tail([[16.2, 6], [15, 7.8], [10.5, 8], [6.4, 7.9], [4.6, 7.7]], 0.68),
+  ], { head: { L: 3, top: 1, neck: 6, face: 'l', ...anchor(5.3, 5.3, 3.15, 2.55) } });
   const SLEEP = sleeper(0), SLEEP_B = sleeper(1);
   // за шкирку: висит, лапки болтаются
   const hanger = (s) => model(13, 14, [
     tail([[7, 10.6], [8.8, 11.4], [9.9 - s, 13]], 0.68),
-    L([[4.9, 7], [3.6 + s * 0.4, 9.4], [3.6 + s, 10.6]], 0.72, 'M', { out: true }),
-    L([[8.1, 7], [9.4 - s * 0.4, 9.4], [9.4 - s, 10.6]], 0.72, 'M', { out: true }),
-    L([[5.4, 10], [4.8 + s, 12.1]], 0.78, 'M', { out: true }), paw(4.8 + s, 12.3, { rx: 0.9 }),
-    L([[7.6, 10], [8.2 - s, 12.1]], 0.78, 'M', { out: true }), paw(8.2 - s, 12.3, { rx: 0.9 }),
-    E(6.5, 8.4, 2.6, 3.1, 'M', { out: true, patches: [E(5.3, 7.4, 1, 1.3, 'O'), E(7.6, 9.8, 0.9, 1, 'K')] }),
-    E(6.5, 8.8, 1.4, 2.1, '#FFFFFF', { a: 0.35, flat: true }),
+    group('body', [
+      B([[4.8, 5.5], [8.2, 5.5], [9.1, 8], [9, 10.4], [7.8, 11.4], [6.5, 11], [5.2, 11.4], [4, 10.4], [3.9, 8]], 'M'),
+      L([[4.8, 7], [3.6 + s * 0.4, 9.4], [3.6 + s, 10.6]], 0.7, 'M'), L([[8.2, 7], [9.4 - s * 0.4, 9.4], [9.4 - s, 10.6]], 0.7, 'M'),
+      L([[5.4, 10], [4.8 + s, 12.1]], 0.78, 'M'), paw(4.8 + s, 12.3, { rx: 0.9 }),
+      L([[7.6, 10], [8.2 - s, 12.1]], 0.78, 'M'), paw(8.2 - s, 12.3, { rx: 0.9 }),
+      spot([[2, 6], [5.6, 6.6], [5.8, 8.4], [4.6, 9], [2, 9.4]], 'O'),
+      spot([[11, 8.6], [7.6, 9.4], [7.4, 10.8], [11, 11.4]], 'K'),
+      spot([[5.3, 7], [7.7, 7], [7.6, 10], [6.5, 10.6], [5.4, 10]], '#FFFFFF', { a: 0.55, soft: true }),
+    ]),
+    crease([[5, 7.4], [4.6, 9]]), crease([[8, 7.4], [8.4, 9]]),
     head(6.5, 4.05, 3.6, 2.85, { eyes: 'open' }),
   ], { head: { L: 4, top: 0, neck: 6, ...anchor(6.5, 4.05, 3.6, 2.85) } });
   const HANG = hanger(0), HANG_B = hanger(0.9);
   // буханка: лапы спрятаны, хвост обёрнут вокруг
   const loafer = (eyes) => model(22, 12, [
     groundAt(11, 11.45, 10),
-    torso(10.2, 8.5, 7.4, 2.95),
+    group('body', [torso(10.4, 8.5, 7.5, 2.95), E(14.8, 7.6, 3, 2, '#3a1530', { patch: true, soft: true, a: 0.28 })]),
     head(16, 5.2, 3.85, 2.9, { eyes }),
-    paw(16.4, 10.9, { rx: 1.25, ry: 0.6 }), paw(18.6, 10.9, { rx: 1.25, ry: 0.6 }),
-    tail([[3.4, 9.4], [4.2, 10.9], [8, 11.1], [14.6, 11]], 0.74),
+    group('paws', [paw(16.4, 10.8, { rx: 1.25, ry: 0.62 }), paw(18.7, 10.8, { rx: 1.25, ry: 0.62 })]),
+    crease([[17.55, 10.4], [17.55, 11.3]]),
+    tail([[3.4, 9.4], [4.2, 10.9], [8, 11.1], [14.4, 11]], 0.74),
   ], { head: { L: 13, top: 1, neck: 7, ...anchor(16, 5.2, 3.85, 2.9) } });
   const LOAF = loafer('open'), LOAF_BLINK = loafer('blink');
   // крадётся: низко, хвост прямо назад. legs — x задних и передних лап
   function crawler(o) {
-    const b = o.b || [4.8, 4.2, 7.4, 7.6], f = o.f || [11.4, 11.8, 14.2, 15.2];
+    const b = o.b || [4.8, 4.2, 7.4, 7.6], f = o.f || [11.4, 11.8, 14, 15];
     const hy = o.hy || 7.2, top = o.top === undefined ? 3 : o.top, neck = o.neck || 8;
     return model(20, 13, [
       groundAt(10, 12.45, 8.8),
+      farLegs([[b[2], 10, b[3], 11.6], [f[0], 10, f[1], 11.6]]),
       tail(o.tail || [[4.4, 9.6], [2.6, 9], [1.3, 8.8]], 0.72),
-      leg(b[2], 10, b[3], 11.6, true), leg(f[0], 10, f[1], 11.6, true),
-      torso(8.9, 9.7 + (o.butt || 0), 5.7, 2.1),
-      leg(b[0], 10, b[1], 11.65), o.paw ? [L(o.paw, 0.8, 'M', { out: true, edge: true }), paw(o.paw[o.paw.length - 1][0], o.paw[o.paw.length - 1][1])] : leg(f[2], 10, f[3], 11.65),
-      head(15.9, hy, 3.3, 2.65, { eyes: o.eyes }),
-    ], { head: { L: 13, top, neck, ...anchor(15.9, hy, 3.3, 2.65) } });
+      group('body', [torso(8.9, 9.6 + (o.butt || 0), 5.6, 2.15), leg(b[0], 10, b[1], 11.6),
+        o.paw ? null : leg(f[2], 10, f[3], 11.6), E(14.2, hy + 2.2, 2.4, 0.9, '#3a1530', { patch: true, soft: true, a: 0.28 })]),
+      o.paw ? group('arm', [L(o.paw, 0.8, 'M'), paw(o.paw[o.paw.length - 1][0], o.paw[o.paw.length - 1][1])]) : null,
+      crease([[b[0] + 1.4, 9.6], [b[0] + 1, 10.9]]),
+      head(15.9, hy, 3.35, 2.7, { eyes: o.eyes }),
+    ], { head: { L: 13, top, neck, ...anchor(15.9, hy, 3.35, 2.7) } });
   }
-  const STALK_A = crawler({}), STALK_B = crawler({ b: [5.6, 5.8, 8, 8.2], f: [11, 11, 13.6, 13.4] });
+  const STALK_A = crawler({}), STALK_B = crawler({ b: [5.6, 5.8, 8, 8.2], f: [11, 11, 13.4, 13.2] });
   // перед прыжком виляет задом, кончик хвоста дёргается
   const WIGGLE = crawler({ tail: [[4.4, 9.4], [2.6, 8.4], [1.5, 6.8]], butt: -0.45 });
   // играет: лапа вперёд по полу, потом — удар
-  const PLAY_A = crawler({ paw: [[14.5, 10.2], [16.5, 11.2], [18.4, 11.6]] }), PLAY_B = crawler({ paw: [[14.5, 10], [17, 9.4], [18.7, 10.2]] });
+  const PLAY_A = crawler({ paw: [[13.5, 10.2], [16.5, 11.2], [18.4, 11.6]] }), PLAY_B = crawler({ paw: [[13.5, 10], [17, 9.4], [18.7, 10.2]] });
   // потягивается: зад вверх, передние лапы вытянуты вперёд; точит когти — лапы ходят вперёд-назад
   const stretcher = (reach) => model(24, 12, [
     groundAt(12, 11.45, 11),
+    farLegs([[7, 6, 7.4, 10.4], [15, 9.2, reach - 1.6, 10.5]]),
     tail([[4, 4.6], [2.3, 3.4], [1.9, 1.6]], 0.75),
-    leg(6.6, 5.8, 7.2, 10.4, true), L([[15, 9.2], [reach - 1.6, 10.5]], 0.75, 'M', { out: true, k: -0.16 }),
-    P([[3.4, 4.6], [5, 2.9], [7.4, 2.9], [10, 4.8], [13.5, 6.6], [17, 7.6], [18.4, 9], [17.6, 10.6], [15, 10.8], [11.5, 9.8], [8.5, 8.4], [5.8, 8.2], [3.8, 7]], 'M', { out: true, patches: [E(7, 4, 2, 1.1, 'O'), E(12.6, 7.4, 1.6, 0.9, 'K')] }),
-    leg(4.6, 6.4, 4.4, 10.5),
-    L([[16.5, 9.6], [reach, 10.6]], 0.82, 'M', { out: true, edge: true }), paw(reach + 0.1, 10.75),
-    head(20, 7.2, 3.3, 2.65, { eyes: 'open' }),
-  ], { head: { L: 18, top: 4, neck: 9, ...anchor(20, 7.2, 3.3, 2.65) } });
+    group('body', [
+      B([[3.2, 4.6], [5.4, 2.8], [8, 3.2], [11, 5.4], [15, 7], [18.4, 8], [19, 10], [17, 10.9], [13, 10.2], [9, 8.8], [6, 8.6], [3.6, 7.2]], 'M'),
+      leg(4.8, 6, 4.4, 10.45), L([[16.5, 9.6], [reach, 10.6]], 0.85, 'M'), paw(reach + 0.1, 10.75),
+      spot([[5, 0], [9.6, 0], [9.4, 4.8], [8, 5.6], [7, 5], [5.6, 5.4]], 'O'),
+      spot([[11.6, 4], [15, 5], [14.4, 7.8], [13.2, 8.2], [11.8, 7.4]], 'K'),
+      ...[10, 12.6].map((x) => spot([[x - 0.3, 3], [x + 0.6, 3], [x + 0.4, 7], [x, 7.8]], 'K', { only: TABBY })),
+    ]),
+    crease([[6.6, 6], [6, 8]]),
+    head(20, 7.2, 3.35, 2.7, { eyes: 'open' }),
+  ], { head: { L: 18, top: 4, neck: 9, ...anchor(20, 7.2, 3.35, 2.7) } });
   const STRETCH = stretcher(22.4), SCRATCH = stretcher(20.6);
   // сидит на краю карточки, лапы и хвост свешены вниз (3 клетки ниже линии, на которой сидит)
   const edger = (s, eyes) => model(16, 13, [
     E(7.4, 10, 5.6, 0.55, '#000000', { floor: true }),
     tail([[10.4, 8.8], [12.4, 9.4], [12.6 + s * 0.8, 12]], 0.7),
-    E(7.4, 8.1, 4.4, 2.35, 'M', { out: true, patches: [E(5.1, 7.7, 1.6, 0.95, 'O'), E(10.2, 8.6, 1.3, 0.9, 'K')] }),
-    L([[5, 9], [4.6 - s * 0.7, 11.7]], 0.82, 'M', { out: true, edge: true }), paw(4.6 - s * 0.7, 11.9, { rx: 1 }),
-    L([[8.8, 9], [9.1 + s * 0.7, 11.7]], 0.82, 'M', { out: true, edge: true }), paw(9.1 + s * 0.7, 11.9, { rx: 1 }),
+    group('body', [
+      B([[3.2, 7.4], [5.6, 6], [9.4, 6], [11.6, 7.8], [11.4, 9.6], [9, 10.3], [5.4, 10.3], [3, 9.4]], 'M'),
+      L([[5, 9], [4.6 - s * 0.7, 11.6]], 0.82, 'M'), paw(4.6 - s * 0.7, 11.9, { rx: 1 }),
+      L([[8.8, 9], [9.1 + s * 0.7, 11.6]], 0.82, 'M'), paw(9.1 + s * 0.7, 11.9, { rx: 1 }),
+      spot([[1, 5], [4.8, 6.8], [5, 8.6], [3.8, 9], [1, 9.4]], 'O'),
+      spot([[13, 7], [10, 7.8], [9.6, 9], [13, 10]], 'K'),
+      E(6.9, 7.2, 3.2, 0.9, '#3a1530', { patch: true, soft: true, a: 0.3 }),
+    ]),
+    crease([[5.6, 9], [5.4, 10.4]]), crease([[8.2, 9], [8.4, 10.4]]),
     head(6.9, 4.5, 3.7, 2.95, { eyes }),
   ], { drop: 3, head: { L: 4, top: 1, neck: 7, ...anchor(6.9, 4.5, 3.7, 2.95) } });
   const EDGE = edger(0, 'open'), EDGE_B = edger(1, 'open'), EDGE_BLINK = edger(0, 'blink');
@@ -702,7 +767,15 @@
   const DEFS = '<defs><radialGradient id="vy3s" cx=".36" cy=".28" r=".82" fx=".32" fy=".22">'
     + '<stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset=".34" stop-color="#fff" stop-opacity=".14"/>'
     + '<stop offset=".58" stop-color="#3a2040" stop-opacity="0"/><stop offset="1" stop-color="#3a2040" stop-opacity=".36"/></radialGradient>'
-    + '<radialGradient id="vy3f"><stop offset=".25" stop-color="#000" stop-opacity=".34"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>';
+    + '<radialGradient id="vy3f"><stop offset=".25" stop-color="#000" stop-opacity=".34"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>'
+    + '<filter id="vy3g" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation=".32"/></filter>'
+    // от силуэта остаются только кромки: тень снизу справа, свет сверху слева
+    + '<filter id="vy3b" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">'
+    + '<feOffset in="SourceAlpha" dx="-.65" dy="-.95"/><feComposite in="SourceAlpha" operator="out"/><feGaussianBlur stdDeviation=".42" result="low"/>'
+    + '<feFlood flood-color="#3a1438" flood-opacity=".4"/><feComposite in2="low" operator="in"/><feComposite in2="SourceAlpha" operator="in" result="sh"/>'
+    + '<feOffset in="SourceAlpha" dx=".45" dy=".75"/><feComposite in="SourceAlpha" operator="out"/><feGaussianBlur stdDeviation=".34" result="top"/>'
+    + '<feFlood flood-color="#fff" flood-opacity=".55"/><feComposite in2="top" operator="in"/><feComposite in2="SourceAlpha" operator="in" result="hi"/>'
+    + '<feMerge><feMergeNode in="sh"/><feMergeNode in="hi"/></feMerge></filter></defs>';
   let defsOn = false;
   function defs() {
     if (defsOn) return;
@@ -730,11 +803,37 @@
     if (p.t === 's') return `<path fill="none" stroke="${colorOf(p, c)}" stroke-width="${p.w}" stroke-linecap="round" stroke-linejoin="round" d="${strokeOf(p)}"${a}/>`;
     if (p.floor) return `<path fill="url(#vy3f)" d="${oval(p)}"/>`;
     const d = pathOf(p);
+    // мягкое пятно (грудка, тень под подбородком) — размыто
+    if (p.soft) return `<path fill="${colorOf(p, c)}" filter="url(#vy3g)" d="${d}"${a}/>`;
     // edge — мягкая кромка своего же цвета: лапа читается на груди того же цвета
     let out = `<path fill="${colorOf(p, c)}" d="${d}"${p.edge ? ` stroke="${shade(c.ink || INK, 0.2)}" stroke-opacity=".5" stroke-width=".22"` : ''}${a}/>`;
     if (p.patches) out += p.patches.map((q) => paint(q, c)).join('');
     if (!p.flat) out += `<path fill="url(#vy3s)" d="${d}"${a}/>`;
     return out;
+  }
+  // подряд идущие фигуры с одним grp — одна форма; остальные — по одной пачке между ними
+  function blocks(parts) {
+    const out = [];
+    for (const p of parts) {
+      const last = out[out.length - 1];
+      if (last && last.grp === p.grp) last.push(p); else out.push(Object.assign([p], { grp: p.grp }));
+    }
+    return out;
+  }
+  // метка id обрезки: у каждой вставки картинки свой номер. С общим id пятна всех копий обрезались бы по первой,
+  // а если она в скрытом блоке (display: none) — не обрезались бы вовсе
+  const CLIP = 'vyc~';
+  let clipN = 0, uses = 0;
+  const unique = (svg) => (svg.includes(CLIP) ? svg.split(CLIP).join(`vyc${++uses}-`) : svg);
+  // общий контур формы, ровная заливка, пятна внутри силуэта и объём по его краю (свет сверху, тень снизу)
+  function paintGroup(b, c, outline, ink) {
+    const solid = b.filter((p) => !p.patch && fits(p, c)), spots = b.filter((p) => p.patch && fits(p, c));
+    const ds = solid.map(pathOf), id = CLIP + (++clipN);
+    let out = '';
+    if (outline) out += `<g fill="${ink}" stroke="${ink}" stroke-width=".52" stroke-linejoin="round">${solid.map((p, i) => (p.out ? `<path d="${ds[i]}"/>` : '')).join('')}</g>`;
+    out += solid.map((p, i) => `<path fill="${colorOf(p, c)}" d="${ds[i]}"/>`).join('');
+    if (spots.length) out += `<clipPath id="${id}">${ds.map((d) => `<path d="${d}"/>`).join('')}</clipPath><g clip-path="url(#${id})">${spots.map((p) => paint({ ...p, flat: true }, c)).join('')}</g>`;
+    return out + `<g filter="url(#vy3b)">${ds.map((d) => `<path d="${d}"/>`).join('')}</g>`;
   }
   // кадр → svg. ox и oy — поля под наряд, cw и ch — размер самого кота
   function sprite(rows, k, outline = true, cId, oId) {
@@ -756,8 +855,10 @@
       const fl = parts.filter((p) => p.floor).map((p) => paint(p, c)).join('');
       r = fl + r;
     }
-    r += parts.filter((p) => !p.floor || !outline).map((p) => paint(p, c)).join('');
-    out = { svg: `<svg viewBox="${-padX} ${-padY} ${W} ${H}" width="${W * k}" height="${H * k}" overflow="visible" aria-hidden="true" focusable="false">${r}</svg>`,
+    r += blocks(parts).map((b) => (b.grp ? paintGroup(b, c, outline, (rows.head && c.ink) || INK)
+      : b.filter((p) => !p.floor || !outline).map((p) => paint(p, c)).join(''))).join('');
+    const raw = `<svg viewBox="${-padX} ${-padY} ${W} ${H}" width="${W * k}" height="${H * k}" overflow="visible" aria-hidden="true" focusable="false">${r}</svg>`;
+    out = { get svg() { return unique(raw); },
       w: W * k, h: H * k, ox: padX * k, oy: padY * k, cw: rows.W * k, ch: rows.H * k };
     m.set(key, out);
     return out;
@@ -809,8 +910,8 @@
       // мелочь (глаз, нос, пуговица) — клеткой в своём центре
       if (p.dot) {
         const pts = p.t === 'e' ? [[p.x, p.y]] : p.t === 's' ? smooth(p.pts) : p.t === 'l' ? p.line : [[p.pts.reduce((s, q) => s + q[0], 0) / p.pts.length, p.pts.reduce((s, q) => s + q[1], 0) / p.pts.length]];
-        const v = p.dot === 'E' ? shade(c.M, -0.6) : col;
-        if (p.t === 'e' && (p.rx >= 0.9 || p.ry >= 0.9)) { /* крупное — как обычная фигура */ } else {
+        const v = p.dot === 'iris' ? c.E : p.dot === 'E' ? shade(c.M, -0.6) : col;
+        if (p.t === 'e' && p.dot !== 'iris' && (p.rx >= 0.9 || p.ry >= 0.9)) { /* крупное — как обычная фигура */ } else {
           for (const [x, y] of pts) put(Math.floor(x + padX), Math.floor(y + padY), v);
           return;
         }
@@ -830,7 +931,28 @@
       }
       if (p.patches && cover.length) p.patches.forEach((q) => draw(q, p));
     };
-    parts.forEach((p) => draw(p, null));
+    const drawGroup = (b) => {
+      const solid = b.filter((p) => !p.patch && fits(p, c)), spots = b.filter((p) => p.patch && fits(p, c));
+      const top = (x, y) => { for (let i = solid.length - 1; i >= 0; i--) if (hit(solid[i], x, y) !== null) return solid[i]; return null; };
+      const mine = new Set();
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const px = x - padX + 0.5, py = y - padY + 0.5, s = top(px, py);
+        if (!s) continue;
+        mine.add(y * W + x);
+        let col = colorOf(s, c);
+        const tone = !top(px + 0.7, py + 0.9) ? -0.2 : !top(px - 0.6, py - 0.8) ? 0.2 : 0;
+        for (const q of spots) if (hit(q, px, py) !== null) col = mixOver(colorOf(q, c), col, q.a);
+        g[y][x] = shade(col, tone);
+      }
+      // голова и поднятая лапа отделяются от тела того же цвета тенью вокруг
+      if (b.grp === 'head' || b.grp === 'arm') for (const i of mine) for (const d of [-1, 1, -W, W]) {
+        const n = i + d;
+        if (mine.has(n) || (d * d === 1 && Math.floor(n / W) !== Math.floor(i / W))) continue;
+        const row = g[Math.floor(n / W)], x = n % W;
+        if (row && row[x]) row[x] = shade(row[x], -0.3);
+      }
+    };
+    blocks(parts).forEach((b) => (b.grp ? drawGroup(b) : b.forEach((p) => draw(p, null))));
     if (outline) {
       const ink = (rows.head && c.ink) || INK, add = [];
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
@@ -2363,7 +2485,9 @@
   function cardRefresh() {
     if (!card || !cardOn) return;
     const h = cardHTML();
-    if (h !== cardLast) { cardLast = h; card.innerHTML = h; }
+    // у мордочки свои id на каждую вставку (см. unique) — при сравнении их не считаем
+    const same = h.replace(/vyc\d+-/g, 'vyc-');
+    if (same !== cardLast) { cardLast = same; card.innerHTML = h; }
     cardClamp();
   }
   function cardShow(ms) {
