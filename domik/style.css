@@ -15,7 +15,7 @@ body>[class^="vy-"]{visibility:hidden!important;pointer-events:none!important}
 .dk-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
 .dk-bars label{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .dk-bars meter{width:60%}
-.dk-acts,.dk-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin:12px 0}
+.dk-acts,.dk-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(152px,1fr));gap:8px;margin:12px 0}
 .dk button:not(.dk-cat){font:inherit;color:inherit;background:color-mix(in srgb,currentColor 7%,transparent);border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:12px;padding:10px 12px;cursor:pointer}
 .dk button:disabled{opacity:.55;cursor:default}
 .dk-item{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;overflow-wrap:anywhere}
@@ -26,7 +26,7 @@ body>[class^="vy-"]{visibility:hidden!important;pointer-events:none!important}
 .dk-wear{background:#2563eb;color:#fff}
 .dk-price{background:#ffc53d;color:#2a1c00}
 .dk-lv{background:#7c3aed;color:#fff}
-.dk-ach{background:#be185d;color:#fff;border-radius:10px}
+.dk-ach{background:#be185d;color:#fff;border-radius:10px;padding-inline:6px;overflow-wrap:break-word}
 .dk-go{background:#ea580c;color:#fff}
 .dk-item svg{width:56px;height:56px}
 .dk-item[aria-pressed="true"]{outline:3px solid #f2a12c}
@@ -45,3 +45,10 @@ body>[class^="vy-"]{visibility:hidden!important;pointer-events:none!important}
 @keyframes dk-swap{0%{opacity:0;transform:translateY(-45%) scale(.4) rotate(-12deg)}55%{opacity:1;transform:translateY(0) scale(1.18,.82)}75%{transform:translateY(-8%) scale(.94,1.06)}100%{opacity:1;transform:none}}
 @keyframes dk-ring{15%{opacity:.9}100%{opacity:0;transform:translate(-50%,-50%) scale(1.7)}}
 @media (prefers-reduced-motion:reduce){.dk-swap>svg,.dk-swap::after{animation:none}}
+.dk-bond{display:flex;flex-wrap:wrap;gap:8px}
+.dk-tag{padding:6px 14px;border-radius:999px;color:#fff}
+.dk-tag-bond{background:#be185d}
+.dk-tag-mood{background:#2563eb}
+.dk-bars{gap:12px}
+.dk-bars label{display:flex;flex-direction:column;gap:4px;padding:8px 12px;border:1px solid var(--line,#8886);border-radius:12px;font-weight:800;white-space:nowrap}
+.dk-bars meter{width:100%;height:16px}

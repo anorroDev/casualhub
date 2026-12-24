@@ -3663,13 +3663,13 @@
       if (bw.flip) { bowlClick(); return 'flipped'; }
       const full = st.bowl >= 3;
       if (!full) { st.bowl += 1; st.seed = newSeed(); hopBowl(); }
-      const eats = !out() && st.hunger > 30;
+      const eats = !out() && st.hunger > 2; // в домике докармливаем до полной шкалы
       if (eats) st.bowl -= 1;
       drawBowl();
       if (eats) ate(); else save();
       return !full ? true : eats ? 'ate' : 'full';
     },
-    water: () => { if (!alive) return false; pour(); if (!out() && st.thirst > 30 && st.water > 0) drank(); return true; },
+    water: () => { if (!alive) return false; pour(); if (!out() && st.thirst > 2 && st.water > 0) drank(); return true; },
     clean: () => { if (!alive) return false; cleanBox(); return true; },
   };
   window.CasualVasyan = {

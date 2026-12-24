@@ -3509,7 +3509,7 @@ window.CasualLangPack = {
 "Домик Васяна":"Vasyan's house",
 "Уютная комната твоего кота Васяна: покорми, погладь, переодень.":"A cosy room for your cat Vasyan: feed, pet, dress up.",
 "Дружба":"Bond",
-"Вода в нём":"Hydration",
+"Напоенность":"Hydration",
 "Покормить":"Feed",
 "Налить воды":"Pour water",
 "Убрать лоток":"Clean litter",

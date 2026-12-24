@@ -75,7 +75,7 @@
     $('dkMood').textContent = h.mood;
     $('dkV').value = h.bond.v;
     $('dkFood').value = 100 - h.hunger;
-    $('dkDrink').value = 100 - h.thirst;
+    $('dkDrink').value = 100 - h.thirst; // насколько кот напился
     $('dkN').textContent = `${h.bowl}/3`;
     $('dkW').textContent = `${h.water}/3`;
     $('dkD').textContent = h.dirt || '';
