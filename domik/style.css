@@ -1,0 +1,28 @@
+.dk{max-width:760px;margin:0 auto;padding:0 12px 48px}
+/* котик и его вещи внизу экрана здесь не нужны: они в комнате */
+body>[class^="vy-"]{visibility:hidden!important;pointer-events:none!important}
+.dk-room{position:relative;height:clamp(250px,52vw,400px);overflow:hidden;border-radius:18px;border:2px solid #1b1b1f;background:linear-gradient(#f3d9b1 0 68%,#8a5a30 68% 70%,#b07a45 70%)}
+.dk-window{position:absolute;left:7%;top:10%;width:24%;height:34%;background:linear-gradient(#8cc8f0,#d4edfc);border:6px solid #6e4a2a;border-radius:8px}
+.dk-shelf{position:absolute;right:7%;top:24%;width:24%;height:8px;background:#6e4a2a;box-shadow:12px -14px 0 -1px #e8584d,28px -18px 0 -1px #4f8be8}
+.dk-rug{position:absolute;left:22%;right:22%;bottom:4%;height:18%;border-radius:50%;background:#a8362f;border:5px solid #f2c230}
+.dk-cat{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);background:none;border:0;padding:0;cursor:pointer;line-height:0}
+.dk-cat svg{width:clamp(130px,32vw,240px);height:auto}
+.dk-things{position:absolute;inset:auto 3% 5%;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+.dk-things svg{width:clamp(56px,13vw,100px);height:auto}
+.dk-pop{animation:dk-pop .5s}
+@keyframes dk-pop{40%{transform:translateX(-50%) scale(1.08,.94)}}
+.dk-empty .dk-cat,.dk-empty .dk-things{display:none}
+.dk-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.dk-bars label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.dk-bars meter{width:60%}
+.dk-acts,.dk-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin:12px 0}
+.dk button:not(.dk-cat){font:inherit;color:inherit;background:color-mix(in srgb,currentColor 7%,transparent);border:1px solid color-mix(in srgb,currentColor 30%,transparent);border-radius:12px;padding:10px 12px;cursor:pointer}
+.dk button:disabled{opacity:.55;cursor:default}
+.dk-item{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;overflow-wrap:anywhere}
+.dk-item small{display:flex;flex-direction:column;gap:2px}
+.dk-item svg{width:56px;height:56px}
+.dk-item[aria-pressed="true"]{outline:3px solid #f2a12c}
+.dk-msg{text-align:center;margin:12px 0}
+.dk-say{min-height:1.4em;text-align:center}
+.dk-pals{padding:0;list-style:none}
+@media (prefers-reduced-motion:reduce){.dk-pop{animation:none}}

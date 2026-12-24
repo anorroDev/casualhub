@@ -357,6 +357,8 @@ html.unslop .hero-art i { animation: none; filter: none; }
 .app:nth-child(4) { animation-delay: .12s; }
 /* Царь Горы: корона прыгает с царя на претендента, претендент бросается на гору */
 /* все Игры Казуала: пять в первом ряду, остальные — по центру второго */
+.pv-domik { display: grid; place-items: center; }
+.pv-domik img { width: 120px; height: 120px; image-rendering: pixelated; }
 .pv-games { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 10px; max-width: 290px; margin: 0 auto; }
 .pv-games .gm-l { width: 38px; height: 38px; image-rendering: pixelated; }
 @media (prefers-reduced-motion: no-preference) { .app:hover .pv-games .gm-l { transform: translateY(-3px); transition: transform .2s; } .app:hover .pv-games .gm-l2 { transition-delay: .04s; } .app:hover .pv-games .gm-l3 { transition-delay: .08s; } .app:hover .pv-games .gm-l4 { transition-delay: .12s; } .app:hover .pv-games .gm-l5 { transition-delay: .16s; } .app:hover .pv-games .gm-l6 { transition-delay: .06s; } .app:hover .pv-games .gm-l7 { transition-delay: .1s; } .app:hover .pv-games .gm-l8 { transition-delay: .14s; } .app:hover .pv-games .gm-l9 { transition-delay: .18s; } .app:hover .pv-games .gm-l10 { transition-delay: .05s; } .app:hover .pv-games .gm-l11 { transition-delay: .09s; } }
@@ -755,6 +757,15 @@ html.unslop .chip.alert { animation: nudge 2.4s ease-in-out 1.6s 2; }
         <span class="app-desc">Одиннадцать игр — от «Васян ловит еду» и «Хронологии» до Арены, тира и хоррора. Каждый день новое, рекорды — среди друзей.</span>
       </span>
       <span class="app-foot"><span class="app-meta"></span><span class="app-go">Играть <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
+    </a>
+    <a class="app" href="/domik/">
+      <span class="pv pv-domik" aria-hidden="true"><img src="/domik/logo.svg" width="120" height="120" alt="" loading="lazy" decoding="async"></span>
+      <span class="app-icon" aria-hidden="true"><img src="/domik/logo.svg" width="52" height="52" alt=""></span>
+      <span class="app-text">
+        <span class="app-name">Домик Васяна</span>
+        <span class="app-desc">Покорми, погладь и напои кота, переодень его и посмотри, с кем он дружит.</span>
+      </span>
+      <span class="app-foot"><span class="app-meta"></span><span class="app-go">В гости <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
     </a>
   </section>
 
