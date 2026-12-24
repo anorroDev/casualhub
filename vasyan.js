@@ -1528,14 +1528,14 @@
 .vy-toy { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; line-height: 0; }
 .vy-toy.flip svg { transform: scaleX(-1); }
 .vy-bub { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); pointer-events: none; line-height: 0; }
-.vy-bub.think { padding: 6px 7px; background: var(--panel, #fff); border-radius: 12px; box-shadow: 0 0 0 2px #1B1B1F; }
-.vy-bub.think::after { content: ""; position: absolute; left: 30%; bottom: -10px; width: 6px; height: 6px; border-radius: 50%; background: var(--panel, #fff); box-shadow: 0 0 0 2px #1B1B1F; }
+.vy-bub.think { padding: 6px 7px; background: #fff; border-radius: 12px; box-shadow: 0 0 0 2px #1B1B1F; }
+.vy-bub.think::after { content: ""; position: absolute; left: 30%; bottom: -10px; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #1B1B1F; }
 .vy-bub.txt { font: 700 15px/1 var(--font-display, system-ui), sans-serif; letter-spacing: .04em; color: var(--accent, #8C9BFF); text-shadow: 1px 1px 0 #1B1B1F; white-space: nowrap; line-height: 1; }
 .vy-bub.zz { letter-spacing: .08em; animation: vy-zz 2.4s steps(6) infinite; }
 @keyframes vy-zz { from { translate: 0 6px; opacity: .3; } to { translate: 8px -10px; opacity: 1; } }
 .vy-bub.bang { font-size: 24px; color: #F2C230; animation: vy-pop .45s steps(3, jump-none) both; }
 @keyframes vy-pop { from { scale: .4; } 60% { scale: 1.3; } }
-.vy-bub.love, .vy-bub.achoo, .vy-bub.purr, .vy-bub.yum, .vy-bub.meow { animation: vy-love 1.4s steps(7) forwards; }
+.vy-bub.love, .vy-bub.achoo, .vy-bub.purr, .vy-bub.meow { animation: vy-love 1.4s steps(7) forwards; }
 @keyframes vy-love { to { translate: 0 -22px; opacity: 0; } }
 .vy-heart { position: absolute; bottom: 78%; margin-left: -9px; pointer-events: none; line-height: 0; animation: vy-love 1.3s steps(7) forwards; }
 .vy-plus { position: fixed; z-index: 41; font: 700 14px/1 var(--font-display, system-ui), sans-serif; color: var(--good, #43C97A); text-shadow: 1px 1px 0 #1B1B1F; pointer-events: none; animation: vy-love .9s steps(5) forwards; }
@@ -2735,7 +2735,7 @@
   function arrive(t) {
     const p = spotOf(goal);
     dir = p.dir; faced = dir;
-    if (goal.act === 'eat') { mode = 'eat'; until = t + 3200; wantEat = false; biteN = -1; say('yum'); }
+    if (goal.act === 'eat') { mode = 'eat'; until = t + 3200; wantEat = false; biteN = -1; clearBubble(); } // пока ест, над головой ничего: еда — только в миске
     else if (goal.act === 'drink') { mode = 'drink'; until = t + 2600; biteN = -1; }
     else if (goal.act === 'push') { mode = 'push'; goal.t0 = t; goal.hit = false; }
     else if (goal.act === 'potty') { mode = 'litter'; goal.t0 = t; goal.done = false; goal.turned = 0; }
@@ -2962,8 +2962,8 @@
     if (kind === 'love') bubble.innerHTML = sprite(HEART, K * 0.9).svg;
     else if (kind === 'thirst') bubble.innerHTML = sprite(DROP, K * 0.9).svg;
     else if (kind === 'vein') bubble.innerHTML = sprite(VEIN, K * 0.8).svg;
-    // голоден — думает о своей еде; ест — показывает, что ест
-    else if (kind === 'think' || kind === 'yum') bubble.innerHTML = sprite(foodOf(st.food).rows, K * 0.8).svg;
+    // голоден — думает о своей еде (облачко белое: на тёмной теме видно, что это мысль, а не летящая рыба)
+    else if (kind === 'think') bubble.innerHTML = sprite(foodOf(st.food).rows, K * 0.8).svg;
     else bubble.textContent = TXT[kind] || '';
     cat.appendChild(bubble);
     // у края экрана облачко сдвигается внутрь (margin: transform занят анимациями)
