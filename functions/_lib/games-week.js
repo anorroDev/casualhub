@@ -20,7 +20,7 @@ export const GW_MIN = 10; // меньше очков за неделю — не 
 // человек ?1 сегодня (?2 — день, ?3 — полночь этого дня по Киеву, мс) играл в эту игру. table — без неё игры ещё не было
 export const WEEK_GAMES = [
   // лучший счёт недели: очко за каждые 10, не больше 40
-  { id: 'catch', title: 'Васян ловит еду', table: 'catch_days',
+  { id: 'catch', title: 'Васянская рыбалка', table: 'catch_days',
     points: 'SELECT user_id, MIN(40, MAX(rated_best) / 10) AS pts FROM catch_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM catch_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
   // за угаданный день — 10 минус номер попытки (с 1-й — 9, с 6-й — 4); перенесённое из игры без входа (guest) — не в счёт
@@ -78,7 +78,7 @@ const COLS = { pixel_tries: [['guest', 'INTEGER NOT NULL DEFAULT 0'], ['diff', '
   logic_levels: [['rated', 'INTEGER NOT NULL DEFAULT 1']],
   // best_diff — раньше rated_best: на него опирается заполнение (казуальный рекорд, записанный в миг добавления, не в зачёт)
   catch_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
-  catch_days: [['best_diff', 'INTEGER NOT NULL DEFAULT 1'], ['rated_best', 'INTEGER NOT NULL DEFAULT 0', 'UPDATE catch_days SET rated_best = best WHERE best_diff <> 0']],
+  catch_days: [['best_diff', 'INTEGER NOT NULL DEFAULT 1'], ['rated_best', 'INTEGER NOT NULL DEFAULT 0', 'UPDATE catch_days SET rated_best = best WHERE best_diff <> 0'], ['v', 'INTEGER NOT NULL DEFAULT 1']],
   tygydyk_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']], tygydyk_days: [['best_diff', 'INTEGER NOT NULL DEFAULT 1']],
   night_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']], night_days: [['best_diff', 'INTEGER NOT NULL DEFAULT 1']],
   cukes_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
