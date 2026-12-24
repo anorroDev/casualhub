@@ -1768,7 +1768,7 @@
   }
   // линия пола под точкой x (в координатах окна)
   const floorAt = (px) => (cols.length ? cols[Math.max(0, Math.min(cols.length - 1, Math.floor(px / COL)))] : innerHeight) - 2;
-  const mine = (el) => !!el && (el === cat || el === bowl || (cat && cat.contains(el)) || (bowl && bowl.contains(el)) || (toy && toy.el === el) || sps.some((q) => q.el === el) || (box && (el === box || box.contains(el))) || (water && (el === water || water.contains(el))) || el === boxFront || poos.some((q) => q.el === el || q.el.contains(el)));
+  const mine = (el) => !!el && (el === cat || el === bowl || (cat && cat.contains(el)) || (bowl && bowl.contains(el)) || (toy && toy.el === el) || sps.some((q) => q.el.contains(el)) || (box && (el === box || box.contains(el))) || (water && (el === water || water.contains(el))) || (boxFront && boxFront.contains(el)) || poos.some((q) => q.el === el || q.el.contains(el)));
   const floorY = () => innerHeight - floor - 2;
   // выше, чем на REACH, за один прыжок не запрыгивает (прокрутка вверх, путь к миске) — идёт по плиткам
   const REACH = 320;
