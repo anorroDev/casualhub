@@ -1998,6 +1998,12 @@
       }
     }
   }
+  // кусок долетел до воды в поилке
+  function inWater(q) {
+    if (!water || !st.water || wb.mode !== 'rest') return false;
+    const cx = q.x + q.w / 2, top = wb.y - wb.h * 0.6;
+    return cx > wb.x && cx < wb.x + wb.w && q.y >= top && q.y <= wb.y + 6;
+  }
   // кучку корма отпустили или бросили: летит и падает на блок или пол («меньше движения» — сразу туда)
   function pileFall(q, vx = 0, vy = 0) {
     Object.assign(q, { mode: 'fall', s: null, vx, vy });
@@ -2016,13 +2022,18 @@
         if (q.x < 4) { q.x = 4; q.vx = Math.abs(q.vx) * 0.4; } else if (q.x > innerWidth - q.w - 4) { q.x = innerWidth - q.w - 4; q.vx = -Math.abs(q.vx) * 0.4; }
       }
       if (q.av) q.rot = (q.rot || 0) + q.av * dt; // кувыркается в полёте
+      if (q.vy > 0 && !q.splashed && inWater(q)) { // кусок плюхнулся в поилку: брызги, и он выскакивает рядом
+        splash(q.x + q.w / 2, wb.y - wb.h * 0.6, 14, 80);
+        const dir = q.x + q.w / 2 < wb.x + wb.w / 2 ? -1 : 1;
+        Object.assign(q, { splashed: true, vy: -220, vx: dir * 110, av: dir * 420 });
+      }
       const hit = q.vy > 0 ? hitBelow(q, prev) : undefined;
       if (hit !== undefined) {
         setOn(q, hit, q.x);
         // с размаху — подпрыгивает разок, потом ложится; приземлился — сплющился (.land)
         if (!calm && !q.bounced && q.vy > 420) { Object.assign(q, { bounced: true, mode: 'fall', s: null, vy: -q.vy * 0.3, vx: (q.vx || 0) * 0.5, av: (q.av || 0) * 0.5 }); q.y -= 1; }
         else {
-          Object.assign(q, { mode: 'rest', vy: 0, vx: 0, av: 0, rot: 0, bounced: false });
+          Object.assign(q, { mode: 'rest', vy: 0, vx: 0, av: 0, rot: 0, bounced: false, splashed: false });
           if (!calm) { q.el.classList.remove('land'); void q.el.offsetWidth; q.el.classList.add('land'); }
           if (sps.includes(q)) pileLand(q);
         }
