@@ -38,3 +38,10 @@ body>[class^="vy-"]{visibility:hidden!important;pointer-events:none!important}
 .dk-friends{border:2px solid #f2a12c;border-radius:16px;padding:12px 16px;background:var(--panel)}
 .dk-friends h2{margin:0 0 8px}
 .dk-friends ul{margin:0}
+/* смена вещи: новая падает на место с отскоком и вспышкой */
+.dk-things>span{position:relative;display:block;line-height:0}
+.dk-swap>svg{transform-origin:50% 100%;animation:dk-swap .7s cubic-bezier(.3,1.5,.5,1) both}
+.dk-swap::after{content:'';position:absolute;left:50%;top:50%;width:60%;aspect-ratio:1;border-radius:50%;border:4px solid #ffd35a;transform:translate(-50%,-50%) scale(.2);opacity:0;pointer-events:none;animation:dk-ring .7s ease-out}
+@keyframes dk-swap{0%{opacity:0;transform:translateY(-45%) scale(.4) rotate(-12deg)}55%{opacity:1;transform:translateY(0) scale(1.18,.82)}75%{transform:translateY(-8%) scale(.94,1.06)}100%{opacity:1;transform:none}}
+@keyframes dk-ring{15%{opacity:.9}100%{opacity:0;transform:translate(-50%,-50%) scale(1.7)}}
+@media (prefers-reduced-motion:reduce){.dk-swap>svg,.dk-swap::after{animation:none}}

@@ -1719,7 +1719,9 @@
   // [{ n, food, seed, el, x, y, s, ox, w, h, mode: rest | fall, vy }]; poos — кучки мимо лотка (до трёх), те же поля
   let sps = [], poos = [], bowlSpr = null, boxSpr = null, waterSpr = null, bowlT = 0, tpress = null;
   // вещь o (миска или рассыпанное) — на блок s (или на пол) в точку px; на карточке хоть 60 % вещи — на ней
+  // рассыпанная еда (у неё есть поле food) на карточки не ложится — только на пол, иначе куски висят посреди страницы
   function setOn(o, s, px) {
+    if (o.food !== undefined) s = null;
     o.s = s;
     if (s) {
       const r = s.getBoundingClientRect(), lo = isSeat(s) ? seatLeft(r) : r.left;
@@ -1737,7 +1739,7 @@
   // куда упала вещь, пролетев от prev до o.y: блок, через верх которого пролетела, пол (null) или ещё летит (undefined)
   function hitBelow(o, prev) {
     const cx = o.x + o.w / 2;
-    const p = platforms().find((q) => cx >= (q.seat ? seatLeft(q.r) : q.r.left) && cx <= q.r.right && q.top >= prev - 2 && q.top <= o.y);
+    const p = o.food === undefined && platforms().find((q) => cx >= (q.seat ? seatLeft(q.r) : q.r.left) && cx <= q.r.right && q.top >= prev - 2 && q.top <= o.y);
     if (p) return p.el;
     return o.y >= floorAt(cx) ? null : undefined;
   }
@@ -3254,6 +3256,8 @@
     if (kind === 'box' && BOXES.some((b) => b.id === bare)) return sprite(boxRows(0, boxSkinOf(bare)), k, true, 'classic', 'none').svg;
     return '';
   }
+  // миска домика: выбранная (или примеряемая) посуда с выбранной едой
+  const bowlPic = (bowlId, foodId, k = 3) => sprite(bowlRows(Math.max(2, st.bowl), foodOf(foodId), bowlOf(bowlId)), k, true, 'classic', 'none').svg;
   // окно Настроек рисуется позже: ждём блок data-vasyan-skins (только у хозяина; свои кадры Васяна не считаем)
   let mo = null;
   function watchSkins() {
@@ -3675,7 +3679,7 @@
     skins: [...COATS.map((c) => ({ id: c.id, kind: 'skin', name: c.name })), ...OUTFITS.map((o) => ({ id: o.id, kind: 'outfit', name: o.name })),
       ...BOWLS.map((b) => ({ id: b.id, kind: 'bowl', name: b.name })), ...BOXES.map((b) => ({ id: b.id, kind: 'box', name: b.name })),
       ...FOODS.map((f) => ({ id: f.id, kind: 'food', name: f.name }))],
-    preview, owned: (id) => owned(kindOf(id), String(id || '').replace(/^vasyan\.(skin|outfit|food|bowl|box)\./, '')),
+    preview, bowlPic, owned: (id) => owned(kindOf(id), String(id || '').replace(/^vasyan\.(skin|outfit|food|bowl|box)\./, '')),
     skin: () => coat.id, outfit: () => outfit.id, food: () => st.food, bowl: () => bowlSkin.id, box: () => boxSkin.id, setSkin, setOutfit, setFood, setBowl, setBox,
     act: (k) => { if (alive && !BUSY.includes(mode)) act(k); },
     bond: bondInfo, // отношения: { v, lv, name, text, next, levels } — магазин; меняются — событие casualhub:vasyan-bond
