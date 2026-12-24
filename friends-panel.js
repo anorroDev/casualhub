@@ -84,6 +84,10 @@ a.fr-who:hover b { text-decoration: underline; }
 .fr-sec { display: grid; gap: 8px; }
 .fr-sec + .fr-sec { padding-top: 14px; border-top: 1px solid var(--line); }
 .fr-list { display: grid; gap: 6px; }
+.fr-act { display: grid; gap: 6px; max-height: 260px; overflow-y: auto; }
+.fr-act button { display: grid; gap: 2px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.fr-act button.new { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.fr-act small { opacity: .7; font-size: 12px; }
 .fr-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
 .fr-row span { min-width: 0; overflow-wrap: anywhere; }
 .fr-row b { font-weight: 600; }
@@ -173,7 +177,45 @@ a.fr-who:hover b { text-decoration: underline; }
       onPick({ handle: b.dataset.sug, id: b.dataset.uid, rel: b.dataset.rel });
     });
   }
-  window.CasualFriendsUI = { avaHTML, whoHTML, hydrate, wireSearch };
+  // ---------- реакции и комментарии друзей на моё: один раздел для этого окна и окна Мнения ----------
+  const actWhat = (x) => x.target === 'wall' ? 'написал на твоей стене'
+    : x.target.startsWith('t.') ? (x.kind === 'react' ? 'реакция на твой тир-лист' : 'комментарий к твоему тир-листу')
+    : x.kind === 'react' ? 'реакция на твою оценку' : 'комментарий к твоей оценке';
+  const actURL = (target) => target === 'wall' ? '/profile/#wallSec'
+    : (target.startsWith('t.') ? '/tierlist/#l=' : '/opinion/#r=') + encodeURIComponent(target.slice(2));
+  // attr — атрибут клика окна (data-fp или data-fr); root() — карточка открытого окна или null
+  function activity(attr, root) {
+    let items = [], key = '', tok = null;
+    const when = (t) => new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    // меняем только свой раздел: перерисовка всего окна стёрла бы набранное в полях
+    function paint() {
+      const el = root();
+      if (!el) return;
+      const icon = (k) => (k && window.CasualOnline.rxIcon(k)) || '';
+      const html = tok !== token() || !items.length ? '' : `<div class="fr-sec" data-act-sec><span class="label">Реакции и комментарии</span><div class="fr-act">${items.map((x, i) => `<button type="button" class="${x.new ? 'new' : ''}" ${attr}="act" data-id="${i}">
+        <span><b translate="no">${esc(x.from.username)}</b> ${icon(x.emoji)} <span>${actWhat(x)}</span></span>
+        ${x.name ? `<span translate="no">«${esc(x.name)}»</span>` : ''}${x.text ? `<span translate="no">${esc(x.text)}</span>` : ''}
+        <small>${when(x.at)}</small></button>`).join('')}</div></div>`;
+      const old = el.querySelector('[data-act-sec]'), first = el.querySelector('.fr-sec');
+      if (old) { if (html) old.outerHTML = html; else old.remove(); }
+      else if (html && first) first.insertAdjacentHTML('beforebegin', html);
+    }
+    document.addEventListener('casual-activity', (e) => {
+      if (!root()) return;
+      const d = e.detail, k = d.items.map((x) => `${x.at}:${x.from.id}:${x.target}`).join();
+      // тот же список не перерисовываем: выделение новых держится до следующего открытия окна
+      if (tok !== token() || key !== k) { tok = token(); key = k; items = d.items; paint(); }
+      if (d.upto) window.CasualOnline.seenActivity(d.upto);
+    });
+    document.addEventListener('casual-unread', () => { if (root()) window.CasualOnline.activity(); });
+    return {
+      paint,
+      item: (i) => items[i],
+      open() { items = []; key = ''; tok = null; if (window.CasualOnline) window.CasualOnline.activity(); },
+    };
+  }
+  window.CasualFriendsUI = { avaHTML, whoHTML, hydrate, wireSearch, activity };
+  const acts = activity('data-fp', () => (sheet && !sheet.hidden ? card : null));
 
   // ---------- своё окно (вне Мнения) ----------
   const COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
@@ -204,6 +246,7 @@ a.fr-who:hover b { text-decoration: underline; }
     const x = card.querySelector('[data-fp="close"]');
     if (x) x.focus({ preventScroll: true });
     load();
+    acts.open();
   }
   function close() {
     if (!sheet) return;
@@ -269,6 +312,7 @@ a.fr-who:hover b { text-decoration: underline; }
         ${S.me ? `<div class="fr-sec"><label class="fr-toggle"><input type="checkbox" data-fp-online${S.me.hideOnline ? '' : ' checked'}> Показывать друзьям, что я в сети</label></div>` : ''}`;
     }
     card.innerHTML = head + msg + body;
+    acts.paint();
     if (window.CasualOnline) window.CasualOnline.paint(card);
     hydrate(card);
     const rf = card.querySelector('[data-fp-form="request"]');
@@ -297,6 +341,7 @@ a.fr-who:hover b { text-decoration: underline; }
     if (!b) return;
     const act = b.dataset.fp, id = b.dataset.id;
     if (act === 'close') return close();
+    if (act === 'act') { const x = acts.item(+id); if (x) { close(); location.href = actURL(x.target); } return; }
     if (act === 'copy' && S.me) {
       const t = '@' + S.me.handle;
       try { await navigator.clipboard.writeText(t); S.msg = 'Скопировано: ' + t; } catch (err) { S.msg = t; }

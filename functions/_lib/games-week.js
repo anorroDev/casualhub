@@ -123,7 +123,11 @@ async function gamesHere(env) {
   const have = new Set((results || []).map((r) => r.name));
   return { games: WEEK_GAMES.filter((g) => have.has(g.table)), have };
 }
-const unionOf = (games) => games.map((g) => `SELECT p.user_id AS user_id, '${g.id}' AS game, p.pts AS pts FROM (${g.points}) p`).join(' UNION ALL ');
+// по запросу на игру одной пачкой, суммы — здесь: D1 не пускает больше 5 SELECT в одном UNION
+async function pointsOf(env, games, sql, args) {
+  const got = await env.DB.batch(games.map((g) => env.DB.prepare(sql(g.points)).bind(...args)));
+  return got.flatMap((r, i) => (r.results || []).map((x) => ({ ...x, game: games[i].id })));
+}
 // сколько параметров (?1…?3) берёт запрос: лишние SQLite не принимает
 const argsFor = (sql, all) => all.slice(0, Math.max(0, ...[...sql.matchAll(/\?(\d)/g)].map((m) => +m[1])));
 
@@ -143,12 +147,11 @@ export async function weekBoard(env, uid, now = Date.now()) {
   await weekColumns(env);
   const { games } = await gamesHere(env);
   if (!games.length) return { week, ends, board: [] };
-  const sql = `SELECT g.user_id AS id, g.game, g.pts, u.username, u.uname FROM (${unionOf(games)}) g
+  const results = await pointsOf(env, games, (points) => `SELECT g.user_id AS id, g.pts, u.username, u.uname FROM (${points}) g
     JOIN users u ON u.id = g.user_id AND COALESCE(u.banned, 0) = 0
-    WHERE g.pts > 0 AND (g.user_id = ?3 OR g.user_id IN (SELECT CASE WHEN f.a = ?3 THEN f.b ELSE f.a END FROM friendships f WHERE (f.a = ?3 OR f.b = ?3) AND f.status = 'accepted'))`;
-  const { results } = await env.DB.prepare(sql).bind(week, shiftDay(week, 7), uid).all();
+    WHERE g.pts > 0 AND (g.user_id = ?3 OR g.user_id IN (SELECT CASE WHEN f.a = ?3 THEN f.b ELSE f.a END FROM friendships f WHERE (f.a = ?3 OR f.b = ?3) AND f.status = 'accepted'))`, [week, shiftDay(week, 7), uid]);
   const by = new Map();
-  for (const r of results || []) {
+  for (const r of results) {
     if (!by.has(r.id)) by.set(r.id, { id: r.id, username: r.username || '', handle: r.uname || '', me: r.id === uid, place: 0, total: 0, by: Object.fromEntries(WEEK_GAMES.map((g) => [g.id, 0])) });
     const row = by.get(r.id), pts = Math.max(0, Math.floor(+r.pts || 0));
     row.by[r.game] = pts;
@@ -165,12 +168,17 @@ export async function gamesTop(env, wk) {
   const { games, have } = await gamesHere(env);
   if (!games.length) return [];
   const lv = have.has('user_level');
-  const sql = `SELECT g.user_id AS id, SUM(g.pts) AS total${lv ? ', ul.prefs AS prefs' : ''} FROM (${unionOf(games)}) g
+  const rows = await pointsOf(env, games, (points) => `SELECT g.user_id AS id, g.pts${lv ? ', ul.prefs AS prefs' : ''} FROM (${points}) g
     JOIN users u ON u.id = g.user_id AND COALESCE(u.banned, 0) = 0${lv ? ' LEFT JOIN user_level ul ON ul.user_id = g.user_id' : ''}
-    GROUP BY g.user_id HAVING SUM(g.pts) >= ?3 ORDER BY total DESC, g.user_id LIMIT 30`;
-  const { results } = await env.DB.prepare(sql).bind(wk, shiftDay(wk, 7), GW_MIN).all();
-  return (results || []).filter((r) => !prefsOf(r).hideBoard).slice(0, GW_PRIZE.length)
-    .map((r, i) => ({ id: r.id, total: +r.total || 0, place: i + 1, prize: GW_PRIZE[i] }));
+    WHERE g.pts > 0`, [wk, shiftDay(wk, 7)]);
+  const sum = new Map();
+  for (const r of rows) {
+    if (!sum.has(r.id)) sum.set(r.id, { id: r.id, prefs: r.prefs, total: 0 });
+    sum.get(r.id).total += +r.pts || 0;
+  }
+  const results = [...sum.values()].filter((r) => r.total >= GW_MIN).sort((a, b) => b.total - a.total || (a.id < b.id ? -1 : 1));
+  return results.filter((r) => !prefsOf(r).hideBoard).slice(0, GW_PRIZE.length)
+    .map((r, i) => ({ id: r.id, total: r.total, place: i + 1, prize: GW_PRIZE[i] }));
 }
 
 // неделя в письме — числами («30.11–6.12»): письмо переводится шаблоном (lang-*.js), а название месяца в нём осталось бы русским

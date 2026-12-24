@@ -109,6 +109,7 @@ async function ensureScheme(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, rid TEXT NOT NULL, created_at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS shares_owner_rid ON shares(owner_id, rid)'),
     // комментарии: на стене профиля (target = 'wall') и под оценкой (target = 'r.<id оценки>')
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS activity_seen (user_id TEXT PRIMARY KEY, at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS comments (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, target TEXT NOT NULL, from_id TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS comments_owner ON comments(owner_id, target, at)'),
     // тир-листы: data пустая — тир-лист удалён (отметка нужна, чтобы его не вернуло другое устройство)
@@ -584,7 +585,7 @@ const USER_DROP = [
   [['gifts'], "DELETE FROM gifts WHERE kind = 'tree' AND by_id = ?1"],
   // уровни, магазин, Telegram, письма, советы и режимы
   ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear',
-    'tg_links', 'tg_codes', 'tg_sent', 'mail_prefs', 'mailout_queue', 'recs', 'ann_seen', 'guess_days', 'riddle_tries',
+    'tg_links', 'tg_codes', 'tg_sent', 'mail_prefs', 'mailout_queue', 'recs', 'ann_seen', 'activity_seen', 'guess_days', 'riddle_tries',
     // мини-игры (/games/): рекорды, попытки и начатые игры
     'catch_days', 'catch_runs', 'pixel_tries', 'chrono_days', 'chrono_live', 'hilo_runs', 'hilo_best', 'arena_days', 'arena_runs', 'tygydyk_days', 'tygydyk_runs', 'logic_days', 'logic_levels', 'night_days', 'night_runs', 'cukes_days', 'cukes_runs', 'snake_days', 'snake_runs', 'mines_days', 'mines_runs', 'vasyan_gone', 'vasyan_given', 'vasyan_bond', 'vasyan_look'].map((t) => [[t], `DELETE FROM ${t} WHERE user_id = ?1`]),
   [['vasyan_given'], 'DELETE FROM vasyan_given WHERE to_id = ?1'], // кому он подарил Васяна: уйдёт человек — отдавший снова может вернуть котика за рофланы
@@ -2532,6 +2533,56 @@ const routes = {
   },
 
   // ---------- комментарии: стена профиля («wall») и ветка под оценкой («r.<id оценки>»); видят хозяин и его друзья ----------
+  // реакции и комментарии друзей на моё: новые сверху, свои и от заблокированных не берём, под удалённым — тоже
+  // ?count=1 — только цифра для кнопки, одним COUNT: полку не читаем, поэтому удалённая оценка числится, пока не открыли окно
+  async 'GET /activity'({ env, request, me }) {
+    // первый заход: прочитанным считаем всё старше недели, а не показываем всю историю новой
+    let row = await env.DB.prepare('SELECT at FROM activity_seen WHERE user_id = ?').bind(me.id).first();
+    if (!row) {
+      row = { at: Date.now() - 7 * 86400e3 };
+      await env.DB.prepare('INSERT OR IGNORE INTO activity_seen (user_id, at) VALUES (?, ?)').bind(me.id, row.at).run();
+    }
+    const seen = row.at;
+    // только принятые друзья и не заблокированные
+    const from = `FROM (
+         SELECT 'react' AS kind, CASE WHEN substr(rid, 1, 2) = 't.' THEN rid ELSE 'r.' || rid END AS target, from_id, emoji, text, at FROM reactions WHERE owner_id = ?1 AND from_id <> ?1
+         UNION ALL SELECT 'comment', target, from_id, NULL, text, at FROM comments WHERE owner_id = ?1 AND from_id <> ?1
+       ) x JOIN users u ON u.id = x.from_id AND COALESCE(u.banned, 0) = 0
+       JOIN friendships f ON f.status = 'accepted' AND ((f.a = ?1 AND f.b = x.from_id) OR (f.a = x.from_id AND f.b = ?1))`;
+    if (new URL(request.url).searchParams.get('count')) {
+      const c = await env.DB.prepare(`SELECT COUNT(*) AS n ${from} WHERE x.at > ?2`).bind(me.id, seen).first();
+      return json({ unread: c.n });
+    }
+    const { results } = await env.DB.prepare(`SELECT x.kind, x.target, x.emoji, x.text, x.at, x.from_id, u.username, u.uname ${from} ORDER BY x.at DESC LIMIT 200`).bind(me.id).all();
+    const names = new Map([['wall', '']]);
+    if (results.length) {
+      const shelf = readShelf(await env.DB.prepare('SELECT data FROM shelves WHERE user_id = ?').bind(me.id).first());
+      for (const r of shelf.ratings) if (r && r.id) names.set('r.' + r.id, String(r.name || '').slice(0, 80));
+      const tiers = await env.DB.prepare('SELECT id, meta FROM tierlists WHERE user_id = ? AND data IS NOT NULL').bind(me.id).all();
+      for (const t of tiers.results || []) {
+        let title = '';
+        try { title = String(JSON.parse(t.meta).title || '').slice(0, 80); } catch (e) {}
+        names.set('t.' + t.id, title);
+      }
+    }
+    const live = results.filter((x) => names.has(x.target));
+    return json({
+      items: live.slice(0, 30).map((x) => ({
+        kind: x.kind, from: { id: x.from_id, username: x.username, handle: x.uname || '' },
+        target: x.target, name: names.get(x.target), emoji: x.emoji || '', text: x.text || '', at: x.at, new: x.at > seen,
+      })),
+      unread: live.filter((x) => x.at > seen).length,
+      // до какого времени отметить прочитанным: вместе с удалёнными целями, иначе счётчик COUNT не обнулится
+      upto: results.length && results[0].at > seen ? results[0].at : 0,
+    });
+  },
+  // at — самое позднее из показанного: пришедшее, пока окно открывалось, остаётся новым
+  async 'POST /activity/seen'({ env, request, me }) {
+    const body = await readBody(request);
+    const at = Math.min(Date.now(), +body.at || Date.now());
+    await env.DB.prepare('INSERT INTO activity_seen (user_id, at) VALUES (?1, ?2) ON CONFLICT(user_id) DO UPDATE SET at = MAX(at, ?2)').bind(me.id, at).run();
+    return json({ ok: true });
+  },
   async 'GET /comments/:uid/:target'({ env, request, me, arg }) {
     const [uid, target] = arg;
     const seen = await canSee(env, me, uid);

@@ -1210,6 +1210,7 @@ ${ICON.chev}
         <div class="fr-sec"><label class="fr-toggle"><input type="checkbox" data-fr-online${F.me.hideOnline ? '' : ' checked'}> Показывать друзьям, что я в сети</label></div>`;
     }
     card.innerHTML = head + msg + body;
+    if (acts) acts.paint();
     if (window.CasualOnline) window.CasualOnline.paint(card);
     if (window.CasualFriendsUI) window.CasualFriendsUI.hydrate(card);
     // подсказки по части ника: выбрал человека — заявка уходит сразу (или принимается его заявка)
@@ -1234,13 +1235,37 @@ ${ICON.chev}
     F.msg = '';
     sheet.hidden = false;
     renderSheet();
-    if (F.me) refreshFriends();
+    if (F.me) {
+      refreshFriends();
+      // окно по #friends открывается раньше, чем выполнится defer-скрипт friends-panel.js
+      if (window.CasualFriendsUI) openActs(); else document.addEventListener('DOMContentLoaded', openActs, { once: true });
+    }
     const first = card.querySelector('input, button:not([data-fr="close"])');
     if (first) first.focus();
   }
   function closeSheet() { sheet.hidden = true; F.removeArmed = ''; }
   function redraw() { if (!sheet.hidden) renderSheet(); if (state.sfilter === 'mine') renderBoard(); }
 
+  // ---------- реакции и комментарии друзей на моё (GET /activity через online.js) ----------
+  let acts = null; // раздел общий с окном друзей на других страницах (friends-panel.js)
+  function openActs() {
+    if (!window.CasualFriendsUI) return;
+    if (!acts) acts = window.CasualFriendsUI.activity('data-fr', () => (!sheet.hidden && F.me ? card : null));
+    acts.open();
+  }
+  // ведёт к тому, что комментировали. false — это не своя оценка на этой странице
+  function openActivity(target) {
+    if (target === 'wall') location.href = '/profile/#wallSec';
+    else if (target.startsWith('t.')) location.href = '/tierlist/#l=' + encodeURIComponent(target.slice(2));
+    else {
+      const rid = target.slice(2);
+      if (!state.ratings.some((r) => r.id === rid)) return false;
+      closeSheet();
+      goToRating(rid);
+    }
+    return true;
+  }
+  document.addEventListener('casual-open-activity', (e) => { if (openActivity(e.detail.target)) e.preventDefault(); });
   card.addEventListener('submit', async (e) => {
     const form = e.target.closest('[data-fr-form]');
     if (!form) return;
@@ -1283,6 +1308,7 @@ ${ICON.chev}
     const b = e.target.closest('[data-fr]');
     if (!b) return;
     const act = b.dataset.fr, id = b.dataset.id;
+    if (act === 'act') { const x = acts && acts.item(+id); if (x && !openActivity(x.target)) location.href = '/opinion/#r=' + encodeURIComponent(x.target.slice(2)); return; }
     if (act === 'close') return closeSheet();
     if (act === 'copy' && F.me) {
       const t = '@' + F.me.handle;

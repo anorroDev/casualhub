@@ -48,7 +48,8 @@ test('змейка: потолок по времени, один счёт на �
   assert.deepEqual(given.pop(), [{ kind: 'snake_play', ref: '2026-12-02' }]);
   assert.equal((await at(NOW + 71e3, () => R['POST /games/snake/score']({ env, request: { body: { run: a.s.run, score: 1, ms } }, me: { id: 'u1' } }))).status, 409, 'один счёт на игру');
   assert.equal((await game('u1', NOW + 100e3, 70e3, { score: cap + 1, ms })).r.status, 400, 'выше потолка');
-  assert.equal((await game('u1', NOW + 200e3, 30e3, { score: 5, ms })).r.status, 400, 'дольше, чем прошло');
+  assert.equal((await game('u1', NOW + 200e3, 30e3, { score: cap, ms })).r.status, 400, 'за прошедшее по часам сервера столько не набрать');
+  assert.equal((await game('f1', NOW + 300e3, 30e3, { score: 5, ms })).r.saved, true, 'медленный старт: время срезается, а не отклоняется');
   await game('f1', NOW, 70e3, { score: 12, ms });
   const top = await at(NOW + 999e3, () => R['GET /games/snake/top']({ env, me: { id: 'u1' } }));
   assert.deepEqual(top.board.map((x) => [x.id, x.score]), [['u1', cap], ['f1', 12]]);

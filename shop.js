@@ -207,8 +207,12 @@
   }
   let D = null; // последний ответ /shop/me: каталог, баланс, заработанное, надетое
   const titleOf = (id) => { const it = D && (D.items || []).find((x) => x.id === id); return it ? it.title : ''; };
-  function take(d) {
-    if (!d || !d.on) { D = d; return; }
+  let Du = ''; // чей это ответ: после смены аккаунта чужой каталог не показываем и опоздавший ответ не берём
+  const drop = () => { if (Du !== uid()) D = null; };
+  function take(d, who) {
+    if (who !== uid()) return false;
+    Du = who;
+    if (!d || !d.on) { D = d; return true; }
     D = d;
     const before = JSON.stringify([S.owned, S.balance, S.wear]);
     const wear = { ...DEF, ...(d.wear || {}) };
@@ -221,11 +225,16 @@
     applyCursor();
     applyBg();
     if (JSON.stringify([S.owned, S.balance, S.wear]) !== before) emit();
+    return true;
   }
-  let loading = null;
+  let loading = null, loadingFor = '';
   function refresh() {
     if (!token()) return Promise.resolve(null);
-    if (!loading) loading = api('/shop/me').then((d) => { take(d); return d; }).finally(() => { loading = null; });
+    const who = uid();
+    if (!loading || loadingFor !== who) {
+      const p = api('/shop/me').then((d) => { take(d, who); return d; }).finally(() => { if (loading === p) loading = null; });
+      loading = p; loadingFor = who;
+    }
     return loading;
   }
 
@@ -366,8 +375,8 @@
       return true;
     }
     if (!it.slot) return false;
-    take(await api('/shop/wear', 'PUT', { item: it.id }));
-    return true;
+    const who = uid();
+    return take(await api('/shop/wear', 'PUT', { item: it.id }), who);
   }
 
   // ---------- окно ----------
@@ -501,6 +510,7 @@ html.unslop .sh-it.on { box-shadow: none; }
     }
     document.body.appendChild(ov);
     document.documentElement.style.overflow = 'hidden';
+    drop();
     paintAva();
     say('');
     render();
@@ -516,6 +526,7 @@ html.unslop .sh-it.on { box-shadow: none; }
   }
   function render() {
     if (!ov) return;
+    drop();
     const bal = ov.querySelector('#shBal span');
     if (bal) bal.textContent = mine() || (D && D.on) ? coins(D && D.on ? D.balance : S.balance) : '—';
     ov.querySelector('.sh-tabs').innerHTML = SECTIONS.map(([k, n]) => `<button type="button" role="tab" data-sec="${k}" aria-selected="${k === sec}">${n}</button>`).join('');
@@ -628,8 +639,8 @@ html.unslop .sh-it.on { box-shadow: none; }
     if (text.length < 12) { say('Напиши Васяну письмо: хотя бы пару слов от души.', true); if (tx) tx.focus(); return; }
     btn.disabled = true;
     try {
-      const d = await api('/shop/vasyan/back', 'POST', { letter: text });
-      take(d);
+      const who = uid(), d = await api('/shop/vasyan/back', 'POST', { letter: text });
+      if (!take(d, who)) return;
       letter = '';
       vyHome(d.back);
       render();
@@ -649,6 +660,8 @@ html.unslop .sh-it.on { box-shadow: none; }
     document.dispatchEvent(new CustomEvent('casualhub:vasyan', { detail: { own: true } }));
   }
   async function onCard(e) {
+    // аккаунт сменили при открытом окне: кнопки ещё прежнего — сначала показать своё
+    if (Du !== uid()) { render(); refresh().then(() => render()).catch(() => {}); return; }
     const bk = e.target.closest('[data-vy-back]');
     if (bk) { vyBack(bk); return; }
     const w = e.target.closest('[data-wear]');
@@ -679,8 +692,8 @@ html.unslop .sh-it.on { box-shadow: none; }
     try {
       const rid = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
       // цена с кнопки: если скидка за это время кончилась, сервер не спишет больше молча, а скажет новую
-      const d = await api('/shop/buy', 'POST', { item: it.id, rid, price: it.price });
-      take(d);
+      const who = uid(), d = await api('/shop/buy', 'POST', { item: it.id, rid, price: it.price });
+      if (!take(d, who)) return;
       // купленное сервер надевает сам; Васяна (окрас, наряд, еду) — vasyan.js, если умеет
       if (VY_SET[it.kind]) await wearIt(it).catch(() => {});
       render();
@@ -701,6 +714,7 @@ html.unslop .sh-it.on { box-shadow: none; }
     open,
     close,
     refresh,
+    wear: wearIt, // Домик (/domik/) надевает так же, как витрина
     worn,
     look,
     dress,

@@ -232,6 +232,12 @@ async function settle(env, uid, day, now) {
   if (live && now > live.until + GRACE_MS) { await lose(env, uid, day, live.diff, now); return null; }
   return live || null;
 }
+// день для запроса: набор, начатый до полуночи по Киеву и ещё идущий, доигрывается во вчерашнем дне (как curDay в riddle.js)
+async function curDay(env, uid, now) {
+  const day = dayKey(now, CHRONO_TZ), prev = dayKey(now - Math.max(...LEVELS.map((l) => l.ms)) - GRACE_MS, CHRONO_TZ);
+  if (prev === day) return day;
+  return (await settle(env, uid, prev, now)) ? prev : day;
+}
 // id карточек на странице — непрозрачные (blindId в answers.js: HMAC от ключа ответов, свой на каждый день). Внутри
 // (chronoOf, scoreOf, chrono_days) карточка — место тайтла в POOL, а по месту и открытому порядку дней (riddle.js,
 // game-pixel.js) за пару дней «Хронологии» вычислялись бы загадка и картинка любого будущего дня
@@ -252,8 +258,7 @@ const LEVELS_VIEW = LEVELS.map((l) => ({ size: l.n, max: maxOf(l.n), ms: l.ms })
 // что видит страница: без начатого набора карточек нет (только размер, очки и время на набор); с «Начать» — карточки без годов
 // сложности, на которой начат, и сколько осталось (ms); если сегодня уже отвечал или проиграл — итог с годами (сложность — та,
 // на которой отвечал, lock), серия (дни подряд не на «Казуальном») и прошлые дни
-async function stateOf(env, me, now, want = DIFF_DEF) {
-  const day = dayKey(now, CHRONO_TZ);
+async function stateOf(env, me, now, want = DIFF_DEF, day = dayKey(now, CHRONO_TZ)) {
   let d0 = diffOf(want), live = null;
   if (me) { await ensure(env); live = await settle(env, me.id, day, now); if (live) d0 = diffOf(live.diff); }
   const { n, ids } = chronoOf(day, d0);
@@ -325,11 +330,12 @@ export function makeChronoRoutes(h) {
     async 'POST /games/chrono/leave'({ env, request }) {
       const me = await userOf(env, request);
       if (!me) return fail(401, NEED_LOGIN);
-      const now = Date.now(), day = dayKey(now, CHRONO_TZ);
+      const now = Date.now();
       await ensure(env);
+      const day = await curDay(env, me.id, now);
       const cur = await settle(env, me.id, day, now);
       if (cur) await lose(env, me.id, day, cur.diff, now);
-      return json(await stateOf(env, me, now));
+      return json(await stateOf(env, me, now, undefined, day));
     },
     // { order: [id × n], day } — ответ на идущем наборе (его сложность — та, что начата, и она же на весь день). Только пока
     // идёт время; без «Начать» — 409; повторный ответ (и после проигрыша) получает записанный итог, again: true. Опыт — не на
@@ -338,12 +344,13 @@ export function makeChronoRoutes(h) {
       const me = await userOf(env, request), bad = guard(me, request);
       if (bad) return bad;
       const b = (await h.readBody(request)) || {};
-      const now = Date.now(), day = dayKey(now, CHRONO_TZ);
-      if (typeof b.day === 'string' && b.day && b.day !== day) return fail(409, NEW_DAY);
+      const now = Date.now();
       await ensure(env);
+      const day = await curDay(env, me.id, now);
+      if (typeof b.day === 'string' && b.day && b.day !== day) return fail(409, NEW_DAY);
       const cur = await settle(env, me.id, day, now);
       const done = await env.DB.prepare('SELECT 1 AS ok FROM chrono_days WHERE user_id = ? AND day = ?').bind(me.id, day).first();
-      if (done) return json({ ...(await stateOf(env, me, now)), saved: true, again: true });
+      if (done) return json({ ...(await stateOf(env, me, now, undefined, day)), saved: true, again: true });
       if (!cur) return fail(409, 'Сначала нажми «Начать»: время на набор идёт с него.');
       const want = diffOf(cur.diff), { n, ids } = chronoOf(day, want);
       // порядок приходит непрозрачными id (pubOf) — обратно в места POOL; чужой или старый id — не карточка этого набора
@@ -366,15 +373,16 @@ export function makeChronoRoutes(h) {
           if (items.length || more.length) await h.lvGive(env, request, me, me.id, [...items, ...more]);
         } catch (e) { console.error('chrono xp', e && e.message); }
       }
-      return json({ ...(await stateOf(env, me, now)), saved: true, again: !fresh });
+      return json({ ...(await stateOf(env, me, now, undefined, day)), saved: true, again: !fresh });
     },
     // обложки идущего (или сегодня сыгранного) набора: { day, covers: { id: картинка } } — у кого не нашлась, того нет (id — как у
     // карточек). Без начатого набора — пусто: по обложкам карточки не угадать раньше времени
     async 'GET /games/chrono/covers'({ env, request } = {}) {
-      const me = request ? await userOf(env, request) : null, now = Date.now(), day = dayKey(now, CHRONO_TZ);
-      let diff = null;
+      const me = request ? await userOf(env, request) : null, now = Date.now();
+      let day = dayKey(now, CHRONO_TZ), diff = null;
       if (me) {
         await ensure(env);
+        day = await curDay(env, me.id, now);
         const live = await settle(env, me.id, day, now);
         if (live) diff = diffOf(live.diff);
         else { const row = await env.DB.prepare('SELECT diff FROM chrono_days WHERE user_id = ? AND day = ?').bind(me.id, day).first(); if (row) diff = diffOf(row.diff); }

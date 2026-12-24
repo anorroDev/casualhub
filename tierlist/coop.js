@@ -129,26 +129,28 @@ html.unslop:not([data-ui]) :is(.tc-ov, .tc-card) { animation: none; }
       if (take(n, await api('GET', `/tiercoop/room?c=${code}`)) && !dirty && at === edits) picks = { ...(D.mine || {}) };
       // закрыто или без входа — сразу итог компании
       if (first && (D.room.status !== 'open' || !token())) tab = 'avg';
-      msg = '';
+      if (!unsent) msg = '';
     }
     catch (e) { msg = e.message; if (e.status === 404) gone = true; }
     paint();
   }
   // комнаты нет (ссылка с ошибкой или её удалили) — не спрашивать её каждые 5 с
-  function poll() { clearTimeout(timer); if (gone) return; timer = setTimeout(async () => { if (!document.hidden && ov) await load(); if (ov) poll(); }, 5000); }
+  function poll() { clearTimeout(timer); if (gone) return; timer = setTimeout(async () => { if (!document.hidden && ov) { if (unsent && D.room.status === 'open' && token()) await send(); await load(); } if (ov) poll(); }, 5000); }
+  let unsent = false; // сохранение не прошло: повторяем из опроса, сообщение об ошибке держим
+  async function send() {
+    const at = edits, n = ++asked;
+    unsent = false;
+    try {
+      take(n, await api('POST', '/tiercoop/vote', { c: code, picks }));
+      if (at === edits) dirty = false; // пока ждали ответ, поставили ещё: та правка уйдёт своим сохранением
+      msg = '';
+    }
+    catch (e) { msg = e.message; unsent = true; }
+    paint();
+  }
   function save() {
-    clearTimeout(saveT); dirty = true;
-    const at = ++edits;
-    saveT = setTimeout(async () => {
-      const n = ++asked;
-      try {
-        take(n, await api('POST', '/tiercoop/vote', { c: code, picks }));
-        if (at === edits) dirty = false; // пока ждали ответ, поставили ещё: та правка уйдёт своим сохранением
-        msg = '';
-      }
-      catch (e) { msg = e.message; }
-      paint();
-    }, 600);
+    clearTimeout(saveT); dirty = true; edits++;
+    saveT = setTimeout(send, 600);
   }
   // Esc — на всём документе: фокус часто не в окне (страница под ним, перерисованная карточка)
   const onKey = (e) => { if (e.key === 'Escape' && ov) close(); };

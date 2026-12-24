@@ -733,3 +733,40 @@ test('админка, «Пользователи»: у тех, кто сейча
   const page = readFileSync(fileURLToPath(new URL('../admin/app.js', import.meta.url)), 'utf8');
   assert.ok(/\$\{u\.online \?[^}]*в сети/.test(page), 'метка «в сети» в userRow');
 });
+
+test('«Реакции и комментарии»: чужое на моём, без удалённого и заблокированных, прочитанное запоминается', async () => {
+  const s = await site();
+  const a = await s.join('owner'), b = await s.join('guest'), c = await s.join('banned_one');
+  await s.friends(a, b); await s.friends(a, c);
+  const r = { id: 'r1', name: 'Моя оценка', cat: 'c1', catName: 'Игры', scores: [{ id: 'k', v: 7 }], total: 7, at: Date.now() - 60e3 };
+  await s.shelf(a, [r]);
+  const ok = async (p) => assert.equal((await p).status, 200);
+  await ok(s.call('PUT', `/react/${a.id}/r1`, { token: b.token, body: { emoji: 'fire' } }));
+  await ok(s.call('POST', `/comments/${a.id}/wall`, { token: b.token, body: { text: 'привет' } }));
+  await ok(s.call('POST', `/comments/${a.id}/wall`, { token: a.token, body: { text: 'своё' } }));
+  await ok(s.call('POST', `/comments/${a.id}/r.r1`, { token: c.token, body: { text: 'от заблокированного' } }));
+  s.env.DB.raw.prepare('UPDATE users SET banned = 1 WHERE id = ?').run(c.id);
+  s.env.DB.raw.prepare('INSERT INTO comments (id, owner_id, target, from_id, text, at) VALUES (?, ?, ?, ?, ?, ?)').run('gone', a.id, 'r.deleted', b.id, 'под удалённым', Date.now());
+  const list = async () => (await s.call('GET', '/activity', { token: a.token })).data;
+  let d = await list();
+  assert.equal(d.unread, 2);
+  assert.deepEqual(d.items.map((x) => [x.kind, x.target, x.name, x.emoji, x.text, x.new, x.from.id]).sort(), [
+    ['comment', 'wall', '', '', 'привет', true, b.id],
+    ['react', 'r.r1', 'Моя оценка', 'fire', '', true, b.id],
+  ]);
+  await ok(s.call('POST', '/activity/seen', { token: a.token, body: { at: d.upto } }));
+  await ok(s.call('POST', '/activity/seen', { token: a.token, body: { at: 1 } }));
+  d = await list();
+  assert.equal(d.unread, 0);
+  assert.equal(d.items.length, 2);
+  // счётчик для кнопки; не друг не считается; первый заход видит новой только последнюю неделю
+  const count = async () => (await s.call('GET', '/activity?count=1', { token: a.token })).data.unread;
+  assert.equal(await count(), 0);
+  s.env.DB.raw.prepare('DELETE FROM activity_seen').run();
+  s.env.DB.raw.prepare('INSERT INTO comments (id, owner_id, target, from_id, text, at) VALUES (?, ?, ?, ?, ?, ?)').run('old', a.id, 'wall', b.id, 'давно', Date.now() - 8 * 86400e3);
+  assert.equal(await count(), 3); // с комментарием под удалённой оценкой: COUNT полку не читает, а восьмидневный уже прочитан
+  s.env.DB.raw.prepare('DELETE FROM friendships').run();
+  assert.equal(await count(), 0);
+  assert.equal((await list()).items.length, 0);
+  assert.equal((await s.call('GET', '/activity')).status, 401);
+});

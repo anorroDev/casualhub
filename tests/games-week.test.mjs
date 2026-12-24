@@ -269,3 +269,15 @@ test('адрес GET /games/week: вход обязателен, отдаёт т
     assert.equal(db.prepare("SELECT v FROM meta WHERE k = 'games_week'").get().v, '2026-11-23');
   } finally { Date.now = real; }
 });
+
+test('D1: не больше 5 SELECT в одном UNION — таблица недели и топ сайта считаются и при всех играх', async () => {
+  const { env, db, q } = await setup();
+  await fill(env, db, q);
+  const real = env.DB.prepare;
+  env.DB.prepare = (sql) => {
+    assert.ok((sql.match(/\b(UNION|INTERSECT|EXCEPT)\b/g) || []).length < 5, 'too many terms in compound SELECT');
+    return real(sql);
+  };
+  assert.equal((await weekBoard(env, 'u1', NOW)).board[0].total, 69);
+  assert.ok((await gamesTop(env, WK)).length);
+});

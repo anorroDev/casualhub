@@ -6,7 +6,7 @@ import { dayKey } from './levels.js';
 import { allPlayedItem } from './games-week.js';
 
 export const SIMPLE_TZ = 'Europe/Kiev';
-const MAX_MS = 2 * 3600e3, RUN_TTL = 6 * 3600e3, RUN_KEEP = 5, SLACK_MS = 10e3, BOARD_N = 20;
+const MAX_MS = 2 * 3600e3, RUN_TTL = 6 * 3600e3, RUN_KEEP = 5, SLACK_MS = 2e3, BOARD_N = 20;
 const n0 = (v) => +v || 0;
 const runId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -73,8 +73,9 @@ export function makeSimpleGame(cfg) {
         if (!r) return fail(409, BAD_RUN);
         const del = await env.DB.prepare(`DELETE FROM ${R} WHERE id = ? AND user_id = ?`).bind(run, me.id).run();
         if (!(del.meta && del.meta.changes) || now - r.at > RUN_TTL) return fail(409, BAD_RUN);
-        if (ms > MAX_MS || ms > now - r.at + SLACK_MS) return fail(400, 'Время игры не сходится с часами сервера.');
-        const bad = cfg.check(score, ms);
+        if (ms > MAX_MS) return fail(400, 'Время игры не сходится с часами сервера.');
+        // медленный /start: у игрока прошло чуть больше, чем у сервера, — срезаем до серверного времени, а очки проверяем по нему
+        const bad = cfg.check(score, Math.min(ms, now - r.at + SLACK_MS));
         if (bad) return fail(400, bad);
         const day = dayKey(now, SIMPLE_TZ);
         await env.DB.prepare(`INSERT INTO ${T} (user_id, day, best, best_at, games, at, rated_best) VALUES (?1, ?2, ?3, ?4, 1, ?4, ?3)

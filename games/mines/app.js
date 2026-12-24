@@ -43,7 +43,7 @@
       let cls = 'mn-c', t = '';
       if (c.o) { cls += ' open'; if (c.n) { cls += ' n' + c.n; t = c.n; } }
       else if (c.f) cls += ' flag';
-      if (show) { if (c.m && !c.f) cls += ' mine'; if (c.f && !c.m) cls += ' wrong'; if (show === i) cls += ' boom'; }
+      if (typeof show === 'number') { if (c.m && !c.f) cls += ' mine'; if (c.f && !c.m) cls += ' wrong'; if (show === i) cls += ' boom'; }
       if (b.className !== cls) b.className = cls;
       if (b.textContent !== String(t)) b.textContent = t;
       b.setAttribute('aria-label', c.o ? (c.n ? String(c.n) : 'пусто') : c.f ? 'флажок' : 'закрыто');
@@ -140,10 +140,14 @@
       else if (e.button === 0) { const i = +b.dataset.i; if (g.cells[i].o) chord(i); else openAt(i); }
       return;
     }
-    hold = { i: +b.dataset.i, long: false, t: setTimeout(() => { if (hold) { hold.long = true; flag(hold.i); if (navigator.vibrate) navigator.vibrate(15); } }, 380) };
+    if (hold) clearTimeout(hold.t); // второй палец: долгое нажатие первого не должно сработать потом
+    const h = hold = { id: e.pointerId, i: +b.dataset.i, long: false };
+    h.t = setTimeout(() => { if (hold === h) { h.long = true; flag(h.i); if (navigator.vibrate) navigator.vibrate(15); } }, 380);
   });
+  // проиграл или выиграл по нажатию мышью: mousedown идёт следом и увёл бы фокус с «Ещё раз» (Enter не начинал бы заново)
+  frame.addEventListener('mousedown', (e) => { if (g.state === 'over' && !e.target.closest('button, a')) e.preventDefault(); });
   const hEnd = (cancel) => (e) => {
-    if (!hold || e.pointerType === 'mouse') return;
+    if (!hold || e.pointerType === 'mouse' || e.pointerId !== hold.id) return;
     clearTimeout(hold.t);
     const h = hold; hold = null;
     if (!cancel && !h.long) { const c = g.cells[h.i]; if (c.o) chord(h.i); else openAt(h.i); }

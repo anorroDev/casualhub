@@ -406,3 +406,16 @@ test('«Хронология»: до SECRET_FROM — как раньше, с н�
   } finally { await loadOrderKey({ ANSWERS_KEY }); }
   assert.deepEqual(sets(NEXT), next, 'вернули ключ — вернулся и порядок');
 });
+
+test('набор, начатый до полуночи по Киеву, доигрывается во вчерашнем дне: ответ и уход', { skip: NO_KEY }, async () => {
+  const T0 = Date.UTC(2026, 11, 3, 21, 59, 55); // 23:59:55 по Киеву
+  const T = setup({ p: { id: 'p1' }, q: { id: 'q1' } });
+  const b = await start(T.routes, T.env, 'p', 1, T0);
+  await start(T.routes, T.env, 'q', 1, T0);
+  const order = await pubSorted(T.env, b.day, b.items.map((x) => x.id));
+  const r = await at(T0 + 10e3, () => T.routes['POST /games/chrono']({ env: T.env, request: { token: 'p', body: { day: b.day, order } } }));
+  assert.deepEqual([r.day, r.saved, r.lost], ['2026-12-03', true, false]);
+  assert.ok(T.given[0].items.some((i) => i.kind === 'chrono' && i.ref === '2026-12-03'));
+  const left = await at(T0 + 10e3, () => T.routes['POST /games/chrono/leave']({ env: T.env, request: { token: 'q' } }));
+  assert.deepEqual([left.day, left.lost], ['2026-12-03', true]);
+});

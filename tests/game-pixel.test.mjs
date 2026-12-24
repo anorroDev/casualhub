@@ -561,3 +561,15 @@ test('«Пиксели»: до SECRET_FROM — как раньше, с него 
   } finally { await loadOrderKey({ ANSWERS_KEY }); }
   assert.deepEqual(firsts(), next, 'вернули ключ — вернулся и порядок');
 });
+
+test('попытка, начатая до полуночи по Киеву, доигрывается во вчерашнем дне: ответ и уход', { skip: NO_KEY }, async () => {
+  const T0 = Date.UTC(2026, 11, 3, 21, 59, 55), day = '2026-12-03'; // 23:59:55 по Киеву
+  const { env, call } = setup();
+  await begin(call, { id: 'u1' }, day, T0, 1);
+  await begin(call, { id: 'u2' }, day, T0, 1);
+  const r = POOL[pickRow(env, day).idx];
+  const got = await at(T0 + 8000, () => call('POST /games/pixel/guess', { user: { id: 'u1' }, body: { day, guess: r.a, at: 0 } }));
+  assert.deepEqual([got.day, got.right], [day, true]);
+  const left = await at(T0 + 8000, () => call('POST /games/pixel/leave', { user: { id: 'u2' } }));
+  assert.deepEqual([left.day, left.lost], [day, true]);
+});

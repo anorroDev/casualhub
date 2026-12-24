@@ -84,10 +84,13 @@
     const field = openId ? '[data-ls-rename] input' : '[data-ls-new] input';
     const typed = card.querySelector(field);
     const draft = typed ? typed.value : '';
+    const pick = card.querySelector('.ls-pick'), pickTop = pick ? pick.scrollTop : 0;
     card.innerHTML = `<div class="rd-head"><h2>Подборки</h2><button type="button" class="rd-x" data-rd-x aria-label="${esc(T('Закрыть'))}">✕</button></div>${bodyHTML()}
       ${msg ? `<p class="rd-msg err" role="alert">${esc(msg)}</p>` : ''}${ok ? `<p class="rd-msg ok" role="status">${ok}</p>` : ''}`;
     const input = draft && card.querySelector(field);
     if (input) input.value = draft;
+    const picked = card.querySelector('.ls-pick');
+    if (picked) picked.scrollTop = pickTop;
     card.scrollTop = top;
     if (!ov.contains(document.activeElement)) card.querySelector('[data-rd-x]').focus({ preventScroll: true });
   }
@@ -152,7 +155,15 @@
       if (sure !== d.lsDel) { sure = d.lsDel; paint(); return; }
       sure = null;
       run(async (same) => { await api('/collections/drop', { id: d.lsDel }); if (same()) lists = lists.filter((x) => x.id !== d.lsDel); });
-    } else if (d.lsAdd && l) run(save({ items: [...l.items.map(keep), { rid: d.lsAdd }] }));
+    } else if (d.lsAdd && l) {
+      // нажатая кнопка пропадает при перерисовке: фокус — на ту, что встала на её место
+      const at = [...ov.querySelectorAll('[data-ls-add]')].indexOf(b);
+      run(save({ items: [...l.items.map(keep), { rid: d.lsAdd }] })).then(() => {
+        if (!ov) return;
+        const left = ov.querySelectorAll('[data-ls-add]'), next = left[Math.min(at, left.length - 1)] || ov.querySelector('[data-ls-q]');
+        if (next) next.focus({ preventScroll: true });
+      });
+    }
     else if (d.lsRm && l) run(save({ items: l.items.filter((_, i) => i !== +d.lsRm).map(keep) }));
   }
   function onSubmit(e) {

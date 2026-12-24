@@ -1,6 +1,6 @@
 // Казуал Хаб: «Итоги недели» — карточка вверху «Почты»: что за последние 7 дней оценили друзья, самая спорная оценка и лидер
 // недели по опыту. Данные — полки друзей (без «только я» и примеров) и журнал xp_log; ничего отдельно не хранится.
-import { isScored, nameKey } from './levels.js';
+import { isScored, nameKey, prefsOf } from './levels.js';
 
 export const WEEK_MS = 7 * 864e5, WEEK_FRIENDS = 30, WEEK_LIST = 8, SPREAD_MIN = 3;
 const stampOf = (r) => +new Date(r.createdAt || r.updatedAt || 0) || 0;
@@ -9,14 +9,14 @@ const shown = (r) => !!r && !r.example && r.vis !== 'private' && !r.albumOf && i
 
 export async function weeklyDigest(env, uid, now) {
   const from = now - WEEK_MS;
-  const { results: fr } = await env.DB.prepare("SELECT CASE WHEN a = ?1 THEN b ELSE a END AS id FROM friendships WHERE (a = ?1 OR b = ?1) AND status = 'accepted'").bind(uid).all();
+  const { results: fr } = await env.DB.prepare("SELECT u.id FROM friendships f JOIN users u ON u.id = CASE WHEN f.a = ?1 THEN f.b ELSE f.a END AND COALESCE(u.banned, 0) = 0 WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted'").bind(uid).all();
   const ids = (fr || []).map((x) => x.id).slice(0, WEEK_FRIENDS);
   if (!ids.length) return { friends: [], hot: null, leader: null, from, to: now, nofriends: true };
   const all = [uid, ...ids], q = all.map(() => '?').join(',');
   const [sh, us, xp] = await env.DB.batch([
     env.DB.prepare(`SELECT user_id, data FROM shelves WHERE user_id IN (${q})`).bind(...all),
     env.DB.prepare(`SELECT id, username FROM users WHERE id IN (${q})`).bind(...all),
-    env.DB.prepare(`SELECT user_id, SUM(xp) AS s FROM xp_log WHERE user_id IN (${q}) AND gone = 0 AND at >= ? AND at < ? GROUP BY user_id HAVING s > 0 ORDER BY s DESC, user_id LIMIT 1`).bind(...all, from, now + 1),
+    env.DB.prepare(`SELECT x.user_id, SUM(x.xp) AS s, ul.prefs FROM xp_log x LEFT JOIN user_level ul ON ul.user_id = x.user_id WHERE x.user_id IN (${q}) AND x.gone = 0 AND x.at >= ? AND x.at < ? GROUP BY x.user_id HAVING s > 0 ORDER BY s DESC, x.user_id`).bind(...all, from, now + 1),
   ]);
   const name = new Map((us.results || []).map((u) => [u.id, u.username || '']));
   const mine = [], theirs = [];
@@ -53,7 +53,8 @@ export async function weeklyDigest(env, uid, now) {
     if (spread < SPREAD_MIN || (hot && spread <= hot.spread)) continue;
     hot = { name: e.name, spread: Math.round(spread * 10) / 10, scores: [...e.v.entries()].map(([id, total]) => ({ id, me: id === uid, username: name.get(id) || '', total: Math.round(total * 10) / 10 })).sort((a, b) => b.total - a.total || (a.id < b.id ? -1 : 1)) };
   }
-  const top = (xp.results || [])[0];
+  // скрывший себя из «Рейтинга» или скрывший уровень лидером у других не бывает; свой опыт виден всегда
+  const top = (xp.results || []).find((r) => { const p = prefsOf(r); return r.user_id === uid || !(p.hideBoard || p.hideLevel); });
   const leader = top ? { id: top.user_id, me: top.user_id === uid, username: name.get(top.user_id) || '', xp: +top.s } : null;
   return { friends, hot, leader, from, to: now };
 }

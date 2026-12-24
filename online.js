@@ -64,6 +64,9 @@
   document.head.appendChild(css);
   window.CasualOnline = {
     paint,
+    activity: loadActivity,
+    seenActivity,
+    rxIcon: (k) => RXI[k] || '',
     get count() { return st.online; },
     get ready() { return st.ready; },
     get incoming() { return st.incoming; },
@@ -332,6 +335,7 @@
   }
   // снимок присутствия: ответ пинга или state из сокета (там у друзей ещё on — сайт открыт прямо сейчас)
   function apply(d, fromRT) {
+    if (!fromRT) loadBadge(); // без сокета о новых реакциях узнаём по пингу
     st.online = +d.online || 0;
     st.friends = new Map((d.friends || []).map((x) => [x.id, +x.at || Date.now()]));
     // комната знает точно, у кого сайт открыт сейчас: остальные недавно ушли, даже если заходили минуту назад
@@ -354,11 +358,58 @@
     document.querySelectorAll('[data-friends-btn]').forEach((el) => {
       const g = el.querySelector('.fb-on'), r = el.querySelector('.fb-req');
       if (g) { g.hidden = !on; if (on) bump(g, on); }
-      if (r) { r.hidden = !st.incoming; if (st.incoming) bump(r, st.incoming); }
-      el.title = 'Друзья' + (on ? ` · в сети: ${on}` : '') + (st.incoming ? ` · заявок: ${st.incoming}` : '');
+      const red = st.incoming + unread;
+      if (r) { r.hidden = !red; if (red) bump(r, red); }
+      el.title = 'Друзья' + (on ? ` · в сети: ${on}` : '') + (st.incoming ? ` · заявок: ${st.incoming}` : '') + (unread ? ` · новых реакций: ${unread}` : '');
     });
     document.dispatchEvent(new CustomEvent('casual-online', { detail: { online: st.online, friends: [...new Set([...st.friends.keys(), ...st.on])] } }));
   }
+
+  // ---------- непрочитанные реакции и комментарии: цифра вместе с заявками на кнопке «Друзья» ----------
+  const SEEN_KEY = 'casualhub.activitySeen.v1';
+  let unread = 0, actGen = 0, listGen = 0;
+  async function getActivity(query) {
+    const t = token();
+    if (!t) return null;
+    try {
+      const r = await fetch('/api/activity' + query, { cache: 'no-store', headers: { authorization: 'Bearer ' + t } });
+      const d = r.ok ? await r.json() : null;
+      return t === token() ? d : null; // пока ждали, сменили аккаунт
+    } catch (e) { return null; }
+  }
+  // для цифры на кнопке — только счётчик; открытое окно по casual-unread само запросит список
+  async function loadBadge() {
+    const gen = ++actGen;
+    if (!token()) { if (unread) { unread = 0; render(); } return; }
+    const d = await getActivity('?count=1');
+    if (!d || gen !== actGen) return; // пока ждали, прочитали
+    unread = +d.unread || 0;
+    render();
+    if (unread) document.dispatchEvent(new CustomEvent('casual-unread'));
+  }
+  async function loadActivity() {
+    const gen = ++listGen;
+    const d = await getActivity('');
+    if (!d || gen !== listGen || !Array.isArray(d.items)) return null;
+    actGen++;
+    unread = +d.unread || 0;
+    render();
+    document.dispatchEvent(new CustomEvent('casual-activity', { detail: d }));
+    return d;
+  }
+  async function seenActivity(at) {
+    const t = token();
+    if (!t) return;
+    actGen++; unread = 0; render();
+    try {
+      const r = await fetch('/api/activity/seen', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + t }, body: JSON.stringify({ at }) });
+      if (r.ok) localStorage.setItem(SEEN_KEY, String(Date.now()));
+    } catch (e) {}
+  }
+  addEventListener('storage', (e) => {
+    if (e.key === SEEN_KEY) loadBadge();
+    else if (e.key === 'casualhub.tokens.v1' || e.key === 'ocenshik.user.v1') authChanged();
+  });
 
   // ---------- присутствие вживую: WebSocket к комнате PresenceDO ----------
   let rt = null, rtToken = null, hideT = 0;
@@ -396,12 +447,14 @@
   // вход или выход без перезагрузки (окно входа в Мнении, сигнал из friends.js): заявки и друзья в сети — сразу под новым
   // входом, а не через минуту, до следующего пинга (без сокета до него на кнопке «Друзья» оставались заявки прошлого аккаунта)
   let authTok = token();
-  document.addEventListener('casualhub:auth', () => {
+  function authChanged() {
     const t = token();
     if (t === authTok) return;
     authTok = t;
+    unread = 0; listGen++; render(); loadBadge(); // цифра прошлого аккаунта не остаётся
     if (rt) { stopRT(); startRT(); } else ping();
-  });
+  }
+  document.addEventListener('casualhub:auth', authChanged);
 
   // ---------- уведомление: друг отреагировал или написал, пока ты на сайте ----------
   const RXI = { fire: '🔥', skull: '💀', nope: '🙅', lol: '😂', love: '😍', like: '👍', dislike: '👎', think: '🤔', cry: '😭', clown: '🤡', moai: '🗿', goat: '🐐' };
@@ -455,11 +508,16 @@
     // имя и текст — только как текст: их написал человек
     box.querySelector('i').innerHTML = n.kind === 'react' && ico ? '' : CM_ICON;
     if (n.kind === 'react' && ico) box.querySelector('i').textContent = ico;
-    box.querySelector('a').href = href;
+    const link = box.querySelector('a');
+    link.href = href;
+    // окно друзей на этой странице само открывает нужное: переход по #r= на уже открытой «Мнении» ничего не делает
+    const target = n.kind !== 'react' ? String(n.target || '') : /^t\./.test(n.rid || '') ? n.rid : 'r.' + (n.rid || '');
+    link.onclick = (e) => { if (!document.dispatchEvent(new CustomEvent('casual-open-activity', { cancelable: true, detail: { target } }))) { e.preventDefault(); box.remove(); } };
     box.querySelector('b').textContent = `${who}: ${what}`;
     box.querySelector('small').textContent = sub;
     clearTimeout(noteT);
     noteT = setTimeout(() => box.remove(), 9000);
+    loadBadge();
     document.dispatchEvent(new CustomEvent('casual-notify', { detail: n }));
   }
   let annTimer = 0;

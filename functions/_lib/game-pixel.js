@@ -456,6 +456,16 @@ export function makePixelRoutes(h) {
     const pick = await pickOf(env, day, depOf());
     return { now, day, pick };
   }
+  // день для ответа и ухода: попытка, начатая до полуночи по Киеву и ещё идущая, доигрывается во вчерашнем дне (как curDay в riddle.js)
+  async function playDay(env, uid) {
+    await ensure(env);
+    const now = Date.now(), prev = dayKey(now - TRY_MS[0] - GRACE_MS, PIXEL_TZ);
+    if (prev !== dayKey(now, PIXEL_TZ)) {
+      const cur = await settle(env, uid, prev, now);
+      if (cur && cur.live_until != null && !cur.solved && !cur.lost) return { now, day: prev, pick: await pickOf(env, prev, depOf()) };
+    }
+    return today(env);
+  }
   const NOT_READY = 'Картинка дня ещё не готова, попробуй через минуту.';
   const NEW_DAY = 'Наступил новый день — обнови страницу: там уже новая картинка.';
   const NEED_LOGIN = 'Нужно войти в онлайн-аккаунт.';
@@ -514,7 +524,7 @@ export function makePixelRoutes(h) {
     async 'POST /games/pixel/leave'({ env, request }) {
       const me = await userOf(env, request);
       if (!me) return fail(401, NEED_LOGIN);
-      const { now, day, pick } = await today(env);
+      const { now, day, pick } = await playDay(env, me.id);
       const cur = await settle(env, me.id, day, now);
       if (cur && cur.live_until != null && !cur.solved && !cur.lost) {
         await env.DB.prepare('UPDATE pixel_tries SET lost = 1, live_until = NULL, at = ?, done_at = ? WHERE user_id = ? AND day = ? AND solved = 0 AND lost = 0').bind(now, now, me.id, day).run(); // проигрыш — день сыгран («Игроман», рекорды), но не угадан
@@ -554,7 +564,7 @@ export function makePixelRoutes(h) {
       const me = await userOf(env, request), bad = guard(me, 'pixelg:');
       if (bad) return bad;
       const b = await h.readBody(request);
-      const { now, day, pick } = await today(env);
+      const { now, day, pick } = await playDay(env, me.id);
       if (b.day && b.day !== day) return fail(409, NEW_DAY);
       if (!pick) return fail(503, NOT_READY);
       const r = POOL[pick.idx], skip = b.skip === true, g = skip ? '' : cleanGuess(b.guess);
