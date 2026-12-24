@@ -218,7 +218,7 @@ h1, h2, p { margin: 0; }
 .mark { display: inline-flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 700; font-size: 22px; text-decoration: none; letter-spacing: .02em; border-radius: 10px; }
 .mark img { width: 32px; height: 32px; transition: transform .5s var(--spring); }
 .mark:hover img { transform: rotate(-8deg) scale(1.08); }
-/* пиксельный логотип (/art/logo/hub.svg) появляется ступенькой, как спрайт */
+/* пиксельный логотип (/art/v2/logo/hub.svg) появляется ступенькой, как спрайт */
 .mark img { animation: lg-pop .24s steps(3, jump-end) backwards; }
 @keyframes lg-pop { from { transform: scale(.4); opacity: 0; } }
 .online-chip { cursor: default; }
@@ -304,7 +304,7 @@ h1, h2, p { margin: 0; }
 .lede { max-width: 58ch; color: var(--ink-2); font-size: clamp(15px, 1.6vw, 17.5px); text-wrap: pretty; animation: rise .3s var(--out) .06s backwards; }
 .meter-row { animation: rise .3s var(--out) .04s backwards; }
 @keyframes rise { from { transform: translateY(14px); } }
-/* Пиксельные штуки справа от надписи: то, что люди оценивают (игры, кино, еда, музыка). Лист /art/hero.webp 4×2.
+/* Пиксельные штуки справа от надписи: то, что люди оценивают (игры, кино, еда, музыка). Лист /art/v2/hero.webp 4×2.
    Покачиваются ступеньками, как спрайты в старых играх; без анимации — при «меньше движения» и в казуальном виде */
 .hero { position: relative; }
 .hero > :not(.hero-art) { position: relative; z-index: 1; }
@@ -312,10 +312,11 @@ h1, h2, p { margin: 0; }
 .hero-art i {
   /* не правее края героя: при крупном размере интерфейса страница уже, чем думает @media, и картинка вылезла бы за экран */
   position: absolute; left: min(var(--x), calc(100% - var(--s))); top: var(--y); width: var(--s); aspect-ratio: 1; rotate: var(--t, 0deg);
-  background: url(/art/hero.webp) calc(var(--c) * 100% / 3) calc(var(--r) * 100%) / 400% 200% no-repeat;
+  background: url(/art/v2/hero.webp) calc(var(--c) * 100% / 3) calc(var(--r) * 100%) / 400% 200% no-repeat;
   filter: drop-shadow(0 10px 14px color-mix(in srgb, #000 28%, transparent));
   animation: art-in .3s var(--out) backwards calc(var(--d, 0s) / 10), art-bob 2.4s steps(2, jump-none) infinite calc(-1 * var(--d, 0s));
 }
+html.art-old .hero-art i { background-image: url(/art/hero.webp); image-rendering: pixelated; }
 @keyframes art-in { from { opacity: 0; transform: translateY(18px); } }
 @keyframes art-bob { 50% { translate: 0 -4px; } }
 /* уже 1100 px справа от надписи места нет: четыре штуки помельче встают строкой над ней, в отступ героя */
@@ -666,7 +667,7 @@ html.unslop .chip.alert { animation: nudge 2.4s ease-in-out 1.6s 2; }
 <div class="page">
   <header class="top">
     <a class="mark" href="/" aria-label="Казуал Хаб, главная">
-      <img src="/art/logo/hub.svg" width="32" height="32" alt="">
+      <img src="/art/v2/logo/hub.svg" width="32" height="32" alt="">
       casualhub
     </a>
     <div class="user-bar">
@@ -707,7 +708,7 @@ html.unslop .chip.alert { animation: nudge 2.4s ease-in-out 1.6s 2; }
     <a class="app" href="/opinion/">
       <span class="glow" aria-hidden="true"><i></i></span>
       <span class="pv pv-board" id="mnPreview" aria-hidden="true"></span>
-      <span class="app-icon" aria-hidden="true"><img src="/art/logo/opinion.svg" width="52" height="52" alt=""></span>
+      <span class="app-icon" aria-hidden="true"><img src="/art/v2/logo/opinion.svg" width="52" height="52" alt=""></span>
       <span class="app-text">
         <span class="app-name">Мнение Казуала</span>
         <span class="app-desc">Игры, фильмы, еда, места или что угодно своё. Критерии, рейтинг, тиры, статистика и оценки друзей.</span>
@@ -719,7 +720,7 @@ html.unslop .chip.alert { animation: nudge 2.4s ease-in-out 1.6s 2; }
       <span class="pv pv-wheel" aria-hidden="true">
         <span class="wheel" id="wheel"></span>
       </span>
-      <span class="app-icon" aria-hidden="true"><img src="/art/logo/wheel.svg" width="52" height="52" alt=""></span>
+      <span class="app-icon" aria-hidden="true"><img src="/art/v2/logo/wheel.svg" width="52" height="52" alt=""></span>
       <span class="app-text">
         <span class="app-name">Колесо Казуала</span>
         <span class="app-desc">На выбывание или один победитель с одной прокрутки, шансы у всех равные. Своя музыка, стикеры в центре и лоты по ссылке: друзья предлагают, колесо выбирает.</span>
@@ -729,7 +730,7 @@ html.unslop .chip.alert { animation: nudge 2.4s ease-in-out 1.6s 2; }
     <a class="app" href="/tierlist/">
       <span class="glow" aria-hidden="true"><i></i></span>
       <span class="pv pv-tiers" aria-hidden="true"><span class="pv-tier"><i style="background:#43C97A"></i><span><b style="--j:0"></b><b style="--j:1"></b><b style="--j:2"></b></span></span><span class="pv-tier"><i style="background:#F2BA44"></i><span><b style="--j:0"></b><b style="--j:1"></b><b style="--j:2"></b><b style="--j:3"></b><b style="--j:4"></b></span></span><span class="pv-tier"><i style="background:#F28E4C"></i><span><b style="--j:0"></b><b style="--j:1"></b></span></span><span class="pv-tier"><i style="background:#F26A55"></i><span><b style="--j:0"></b><b style="--j:1"></b><b style="--j:2"></b><b style="--j:3"></b></span></span></span>
-      <span class="app-icon" aria-hidden="true"><img src="/art/logo/tierlist.svg" width="52" height="52" alt=""></span>
+      <span class="app-icon" aria-hidden="true"><img src="/art/v2/logo/tierlist.svg" width="52" height="52" alt=""></span>
       <span class="app-text">
         <span class="app-name">Тир-листы Казуала</span>
         <span class="app-desc">Свои картинки, текст, оценки или стикеры. Разложи по рядам, покажи друзьям и скачай картинкой.</span>
@@ -738,8 +739,8 @@ html.unslop .chip.alert { animation: nudge 2.4s ease-in-out 1.6s 2; }
     </a>
     <a class="app" href="/king/">
       <span class="glow" aria-hidden="true"><i></i></span>
-      <span class="pv pv-king" aria-hidden="true"><span class="kh-hill"></span><img class="kh-crown" src="/art/logo/king.svg" width="36" height="36" alt=""><span class="kh-card kh-a">A</span><span class="kh-card kh-b">B</span><span class="kh-card kh-c">C</span></span>
-      <span class="app-icon" aria-hidden="true"><img src="/art/logo/king.svg" width="52" height="52" alt=""></span>
+      <span class="pv pv-king" aria-hidden="true"><span class="kh-hill"></span><img class="kh-crown" src="/art/v2/logo/king.svg" width="36" height="36" alt=""><span class="kh-card kh-a">A</span><span class="kh-card kh-b">B</span><span class="kh-card kh-c">C</span></span>
+      <span class="app-icon" aria-hidden="true"><img src="/art/v2/logo/king.svg" width="52" height="52" alt=""></span>
       <span class="app-text">
         <span class="app-name">Царь Горы</span>
         <span class="app-desc">Турнир по ссылке: царь держится против претендентов или сетка на выбывание. Решаешь сам или голосуют зрители.</span>
@@ -748,7 +749,7 @@ html.unslop .chip.alert { animation: nudge 2.4s ease-in-out 1.6s 2; }
     </a>
     <a class="app" href="/games/">
       <span class="glow" aria-hidden="true"><i></i></span>
-      <span class="pv pv-games" aria-hidden="true"><img class="gm-l gm-l1" src="/games/catch/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l2" src="/games/pixel/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l3" src="/games/chrono/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l4" src="/games/hilo/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l5" src="/games/arena/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l6" src="/games/tygydyk/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l7" src="/games/logic/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l8" src="/games/night/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l9" src="/games/cukes/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l10" src="/games/snake/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l11" src="/games/mines/logo.svg" width="44" height="44" alt=""></span>
+      <span class="pv pv-games" aria-hidden="true"><img class="gm-l gm-l1" src="/games/catch/logo.svg" width="44" height="44" alt=""><img class="gm-l gm-l2" src="/art/v2/games/pixel.svg" width="44" height="44" alt=""><img class="gm-l gm-l3" src="/art/v2/games/chrono.svg" width="44" height="44" alt=""><img class="gm-l gm-l4" src="/art/v2/games/hilo.svg" width="44" height="44" alt=""><img class="gm-l gm-l5" src="/art/v2/games/arena.svg" width="44" height="44" alt=""><img class="gm-l gm-l6" src="/art/v2/games/tygydyk.svg" width="44" height="44" alt=""><img class="gm-l gm-l7" src="/art/v2/games/logic.svg" width="44" height="44" alt=""><img class="gm-l gm-l8" src="/art/v2/games/night.svg" width="44" height="44" alt=""><img class="gm-l gm-l9" src="/art/v2/games/cukes.svg" width="44" height="44" alt=""><img class="gm-l gm-l10" src="/art/v2/games/snake.svg" width="44" height="44" alt=""><img class="gm-l gm-l11" src="/art/v2/games/mines.svg" width="44" height="44" alt=""></span>
       <span class="app-icon" aria-hidden="true"><img src="/games/catch/logo.svg" width="52" height="52" alt=""></span>
       <span class="app-text">
         <span class="app-name">Игры Казуала</span>

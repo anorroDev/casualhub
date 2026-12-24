@@ -289,7 +289,7 @@ html.unslop:not([data-ui]) :is(.kg-pp.in, .kg-pp.pop) { animation: none; }
     trash: svg(15, '<path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4"/>', 1.6),
     check: svg(12, '<path d="M3 8.5l3.2 3L13 4.5"/>', 2.4),
   };
-  // пиксельная корона — та же, что в значке «Царя Горы» (/art/logo/king.svg), без фона
+  // пиксельная корона — та же, что в значке «Царя Горы» (/art/v2/logo/king.svg), без фона
   const CROWN_PX = '<rect x="6" y="11" width="3" height="9" fill="#F2C230"/><rect x="15" y="9" width="3" height="11" fill="#F2C230"/><rect x="24" y="11" width="3" height="9" fill="#F2C230"/><rect x="9" y="14" width="3" height="6" fill="#F2C230"/><rect x="21" y="14" width="3" height="6" fill="#F2C230"/><rect x="12" y="16" width="3" height="4" fill="#F2C230"/><rect x="18" y="16" width="3" height="4" fill="#F2C230"/><rect x="6" y="18" width="21" height="2" fill="#D9A21B"/><rect x="6" y="9" width="3" height="2" fill="#E5534B"/><rect x="15" y="7" width="3" height="2" fill="#5B74FF"/><rect x="24" y="9" width="3" height="2" fill="#E5534B"/><rect x="15" y="18" width="3" height="2" fill="#E5534B"/>';
   const crown = (cls, w) => `<svg class="${cls}" viewBox="5 6 23 15" width="${w}" height="${Math.round((w * 15) / 23)}" shape-rendering="crispEdges" aria-hidden="true">${CROWN_PX}</svg>`;
 

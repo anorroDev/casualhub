@@ -32,8 +32,8 @@
   // бесплатное «как у всех» в каждом слоте (сервер считает так же)
   const DEF = { frame: 'shop.frame.none', badge: 'shop.badge.none', nick: 'shop.nick.none', wheel: 'shop.wheel.default', confetti: 'shop.confetti.default', tier: 'shop.tier.default', bg: 'site.bg.stars', cursor: 'site.cursor.default' };
   const FREE = new Set([...Object.values(DEF), 'vasyan.skin.classic', 'vasyan.outfit.none', 'vasyan.food.kibble', 'vasyan.bowl.steel', 'vasyan.box.blue']);
-  // монетка «рофлан» (Souls) — пиксельная, в манере значков званий (/art/shop/roflan-coin.svg)
-  const COIN = '/art/shop/roflan-coin.svg';
+  // монетка «рофлан» (Souls) — пиксельная, в манере значков званий (/art/v2/shop/roflan-coin.svg)
+  const COIN = window.CasualUtil.art ? window.CasualUtil.art.url('/art/v2/shop/roflan-coin.svg') : '/art/v2/shop/roflan-coin.svg';
   const coinImg = (s = 18) => `<img class="sh-coin" src="${COIN}" width="${s}" height="${s}" alt="" decoding="async">`;
 
   // ---------- как выглядит каждый предмет ----------
@@ -230,47 +230,15 @@
   }
 
   // ---------- картинки карточек ----------
-  // Васян: картинку даёт vasyan.js (CasualVasyan.preview), а пока его нет — своя мордочка с окрасом и нарядом
-  const HEAD = ['.O.........O.', 'OOO.......OOO', 'OPOOOOOOOOOPO', 'OMMMMMMMMMMMO', 'MMMMMMMMMMMMM', 'MMEEMMMMMEEMM', 'MMEEMMNMMEEMM', 'MMMMMKMKMMMMM', '.MMMMMMMMMMM.', '..MMMMMMMMM..'];
-  const SKIN = {
-    classic: { M: '#F4F4F0', O: '#F28E4C', P: '#F59AC4', E: '#1B1B1F', N: '#F59AC4', K: '#1B1B1F' },
-    ginger: { M: '#F2A54C', O: '#D9772A', P: '#F59AC4', E: '#1B1B1F', N: '#E26D8F', K: '#1B1B1F' },
-    black: { M: '#2C2F38', O: '#1E2027', P: '#C06A8A', E: '#F5D547', N: '#C06A8A', K: '#0E0F12' },
-    white: { M: '#FAFAF7', O: '#E9E6DF', P: '#F59AC4', E: '#4AA3E0', N: '#F59AC4', K: '#9AA1AE' },
-    tabby: { M: '#A1A6B0', O: '#6E7480', P: '#E8A0B8', E: '#2E7D32', N: '#E26D8F', K: '#1B1B1F', S: '#5B606B' },
-    siamese: { M: '#F2E6D3', O: '#5A4032', P: '#B5838D', E: '#4AA3E0', N: '#3B2A22', K: '#3B2A22', D: '#7A5A48' },
-    calico: { M: '#F4F4F0', O: '#F28E4C', P: '#F59AC4', E: '#1B1B1F', N: '#F59AC4', K: '#1B1B1F', B: '#353A47' },
-    ghost: { M: '#E6EEFF', O: '#C9D7F5', P: '#D7C9F5', E: '#7A8BB0', N: '#B9C6E6', K: '#7A8BB0' },
-  };
-  // полоски у серого, маска у сиамского, тёмное пятно у трёхцветного — поверх общей мордочки
-  const MARKS = {
-    tabby: { 3: '.....S.S.....', 4: '....S.S.S....', 8: '.S.........S.' },
-    siamese: { 5: '.....DDD.....', 6: '....DDDDD....', 7: '.....DDD.....' },
-    calico: { 2: '..........BB.', 3: '.........BBB.', 4: '.........BBBB' },
-  };
-  const OUTFIT = { // слой поверх, строки от самого верха картинки (у мордочки 4 строки сверху — под шляпы)
-    hat: { 0: '....HHHHHH.....', 1: '....HHHHHH.....', 2: '....HRRRRH.....', 3: '..HHHHHHHHHH...' },
-    crown: { 1: '...C..C..C.....', 2: '...CCCJCCC.....', 3: '...CCCCCCC.....' },
-    bow: { 3: '..........QQ.QQ', 4: '...........QQQ.', 5: '..........QQ.QQ' },
-    glasses: { 9: '..GGGG.GGGG....', 10: '..GLLGGGLLG....' },
-    scarf: { 12: '..RRRRRRRRR....', 13: '...RRRRRRRRR...', 14: '........RR.....' },
-    headphones: { 3: '...AAAAAAAA....', 4: '..A.........A..', 8: 'BB...........BB', 9: 'BB...........BB', 10: 'BB...........BB' },
-  };
-  const OPAL = { H: '#2B2D35', R: '#D9443B', C: '#F5C542', J: '#E8483B', Q: '#F28EB8', G: '#14121A', L: '#7FC8F8', A: '#5E6573', B: '#3550E8' };
-  function catSvg(skin = 'classic', outfit = '') {
-    const pal = { ...SKIN.classic, ...(SKIN[skin] || {}), ...OPAL };
-    const W = 15, H = 16, ox = 1, oy = 4;
-    const g = Array.from({ length: H }, () => Array(W).fill(''));
-    HEAD.forEach((row, y) => [...row].forEach((c, x) => { if (c !== '.') g[y + oy][x + ox] = c; }));
-    Object.entries(MARKS[skin] || {}).forEach(([y, row]) => [...row].forEach((c, x) => { if (c !== '.' && g[+y + oy][x + ox]) g[+y + oy][x + ox] = c; }));
-    Object.entries(OUTFIT[outfit] || {}).forEach(([y, row]) => [...row].forEach((c, x) => { if (c !== '.' && g[+y]) g[+y][x] = c; }));
-    // контур: тёмная клетка вокруг всего, что нарисовано
-    const out = g.map((r) => r.slice());
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!g[y][x] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => g[y + dy] && g[y + dy][x + dx] && !'GK'.includes(g[y + dy][x + dx]))) out[y][x] = 'Z';
-    pal.Z = '#14121A';
-    let r = '';
-    out.forEach((row, y) => row.forEach((c, x) => { if (c && pal[c]) r += `<rect x="${x}" y="${y}" width="1" height="1" fill="${pal[c]}"/>`; }));
-    return `<svg viewBox="0 0 ${W} ${H}" width="64" height="68" shape-rendering="crispEdges" aria-hidden="true" focusable="false"${skin === 'ghost' ? ' opacity=".82"' : ''}>${r}</svg>`;
+  // пока vasyan.js не подгрузился — объёмная мордочка цветом окраса (наряды, еду и миски рисует только он)
+  const SKIN = { classic: ['#F4F4F0'], ginger: ['#F8B466'], black: ['#454A59'], tabby: ['#C3C9D3'], btabby: ['#C79263'], siamese: ['#F5EBDA'], calico: ['#FFFBF4'],
+    white: ['#FFFFFF'], ghost: ['#EEF4FF'], choco: ['#99694A'], smoke: ['#A4AFC2'], peach: ['#FCE5C5'], neon: ['#424769'] };
+  function catSvg(skin) {
+    const [fur] = SKIN[skin] || SKIN.classic;
+    return `<svg viewBox="0 0 20 18" width="64" height="58" aria-hidden="true" focusable="false"><g fill="${fur}" stroke="#1B1B1F" stroke-width=".7" stroke-linejoin="round">`
+      + '<path d="M3 9L3.6 1.6L8.6 5ZM17 9L16.4 1.6L11.4 5Z"/><ellipse cx="10" cy="10.5" rx="8" ry="6.6"/></g>'
+      + '<ellipse cx="7.6" cy="7.4" rx="4" ry="2.4" fill="#fff" opacity=".45"/><g fill="#1B1B1F"><ellipse cx="6.8" cy="10.4" rx="1.1" ry="1.5"/><ellipse cx="13.2" cy="10.4" rx="1.1" ry="1.5"/></g>'
+      + '<path d="M9 12.6h2l-1 1.1z" fill="#F59AC4"/></svg>';
   }
   function vyPreview(id) {
     const V = window.CasualVasyan;
@@ -279,7 +247,7 @@
     }
     const [, kind, name] = id.split('.');
     if (kind === 'food' || kind === 'bowl' || kind === 'box') return ''; // еду, миски и лотки рисует только vasyan.js
-    return kind === 'skin' ? catSvg(name) : catSvg('classic', name === 'none' ? '' : name);
+    return catSvg(kind === 'skin' ? name : 'classic');
   }
   const FLAKE = px(['....W....', '.W..W..W.', '..W.W.W..', '...WWW...', 'WWWWWWWWW', '...WWW...', '..W.W.W..', '.W..W..W.', '....W....'], { W: '#7FC8F8' }, 5).svg;
   // маленькое колесо из палитры

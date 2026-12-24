@@ -33,6 +33,8 @@ input, textarea, [contenteditable="true"] { caret-color: var(--accent, #3550E8);
    data-nsfw — на картинке или на её рамке; clip-path не даёт размытию вылезти за края */
 html:not(.nsfw-on) img[data-nsfw], html:not(.nsfw-on) [data-nsfw] img { filter: blur(20px) saturate(.7); clip-path: inset(0 round 8px); cursor: help; }
 .no-match:has(> .empty-art), .feed-empty:has(> .empty-art) { text-align: center; }
+/* новые картинки (/art/v2/) гладкие — без пиксельного увеличения, которое нужно прежним */
+img[src^="/art/v2/"] { image-rendering: auto !important; }
 /* значок раздела над заголовком страницы (пиксельный логотип из /art/logo) */
 .title-logo { display: block; width: clamp(44px, 6vw, 56px); height: auto; margin-bottom: 14px; }
 /* Фон сайта — пиксельные звёзды (html[data-bg="stars"], ставит util.js всем по умолчанию). Картинки в /art/site — маски:

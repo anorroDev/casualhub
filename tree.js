@@ -344,7 +344,7 @@
   sheet.addEventListener('click', (e) => { if (e.target === sheet || e.target.closest('.tr-x')) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden) close(); });
 
-  const COIN = '<img class="tr-coin" src="/art/shop/roflan-coin.svg" width="14" height="14" alt="" decoding="async">';
+  const COIN = '<img class="tr-coin" src="/art/v2/shop/roflan-coin.svg" width="14" height="14" alt="" decoding="async">';
   const len = (s) => [...s].length;
 
   async function open() {
