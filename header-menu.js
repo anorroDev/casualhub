@@ -1,6 +1,6 @@
 /* Казуал Хаб: шапка без россыпи кнопок.
    На виду остаются главная, «Мнение», «Колесо», «Тир-листы», «Друзья», профиль и кнопка ☰. В меню ☰ уезжают «Помощь»,
-   «⚙️ Настройки» (окно /settings.js: аккаунт, безопасность, тема, язык, данные) и GitHub. «Что нового» на широком экране стоит в самом углу страницы, на узком — тоже в меню.
+   «⚙️ Настройки» (окно /settings.js: аккаунт, безопасность, тема, язык, данные) и GitHub. «Что нового» тоже всегда в ☰; раньше на широком экране стояла в самом углу страницы, на узком — тоже в меню.
    Тема и язык меняются только в Настройках (раздел «Внешний вид»), тему ставит CasualThemes.apply из /themes.js.
    Кнопки переносятся целиком, поэтому их обработчики и счётчики (online.js, whatsnew.js) продолжают работать. */
 (() => {
@@ -102,6 +102,7 @@ header.top > .hm-left { margin-left: 4px; }
   header.top > .mark img { width: 40px; height: 40px; }
 }
 /* счётчик «на сайте»: в правом углу страницы, а если места нет — строкой в меню */
+@media (min-width: 1400px) { header .masthead-right > .user-bar { flex-wrap: nowrap; justify-content: flex-end; } }
 .wn-corner .oc-mini { box-shadow: 0 10px 24px -14px rgba(0, 0, 0, .6); }
 @media (max-width: 480px) { #homeLink, #backLink, header .pill[href="/"] { width: 36px; min-width: 36px; padding: 0 !important; font-size: 0 !important; justify-content: center; } }
 /* у гостя на главной «Регистрация» на телефоне не помещается — она есть в окне «Войти» */
@@ -312,14 +313,12 @@ header.top > .oc-mini { margin-right: auto; margin-left: 4px; }
       if (wn && !wn.textContent.trim()) wn.insertAdjacentHTML('beforeend', '<span class="hm-t">Что нового</span>');
       const room = document.documentElement.clientWidth - header.getBoundingClientRect().right;
       const ocW = oc ? (oc.parentElement === corner && oc.offsetWidth) || 70 : 0;
-      const wnW = wn ? (wn.parentElement === corner && wn.offsetWidth) || 140 : 0;
-      // онлайн важнее: он в углу, если влезает хотя бы он; «Что нового» — если влезают оба
-      const ocFits = !!oc && room >= ocW + 40, wnFits = !!wn && room >= ocW + wnW + 48;
+      const ocFits = !!oc && room >= ocW + 40;
       if (oc) {
         if (ocFits) { oc.classList.add('oc-mini'); if (oc.parentElement !== corner) corner.prepend(oc); }
         else { oc.classList.remove('oc-mini'); if (oc.parentElement !== panel) panel.appendChild(oc); }
       }
-      if (wn) { if (wnFits) { if (wn.parentElement !== corner) corner.appendChild(wn); } else if (wn.parentElement !== panel) panel.appendChild(wn); }
+      if (wn && wn.parentElement !== panel) panel.appendChild(wn); // «Что нового» — всегда в меню ☰
       if (adm) panel.appendChild(adm);
       // по высоте — середина полосы кнопок шапки: у страниц с большим заголовком (Мнение, Колесо…) header выше полосы
       const hb = (header.querySelector('.theme-btn, .pill') || header.querySelector('a, button') || header).getBoundingClientRect();

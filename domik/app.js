@@ -8,7 +8,7 @@
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const user = () => read('ocenshik.user.v1');
   const token = () => { const u = user(); return (u && (read('casualhub.tokens.v1') || {})[u.id]) || ''; };
-  let V = null, items = [], tryOn = {}, drawn = '', warded = '', palsFor = false;
+  let V = null, items = [], tryOn = {}, warded = '', palsFor = false;
   // сравниваем с тем, что клали сами: переводчик меняет DOM, и по innerHTML блок пересобирался бы каждую секунду
   const src = new WeakMap();
   const put = (el, html) => { if (src.get(el) !== html) { src.set(el, html); el.innerHTML = html; } };
@@ -18,22 +18,28 @@
     put($('dkMsg'), text ? `<p>${text}</p>${shop ? '<button type="button" data-shop>Открыть магазин</button>' : ''}` : '');
     $('dkMsg').hidden = !text;
   }
+  // каждая вещь перерисовывается отдельно; сменилась — новая появляется с анимацией (не при первом показе)
+  function swap(el, key, html) {
+    if (el.dataset.key === key) return;
+    const changed = el.dataset.key !== undefined;
+    el.dataset.key = key;
+    el.innerHTML = html();
+    if (!changed) return;
+    el.classList.remove('dk-swap'); void el.offsetWidth; el.classList.add('dk-swap');
+  }
   function art() {
     const look = { coat: tryOn.skin || V.skin(), outfit: tryOn.outfit || V.outfit() };
-    const thing = (kind, now) => V.preview(`vasyan.${kind}.${tryOn[kind] || now}`) || '';
-    const key = [look.coat, look.outfit, tryOn.bowl || V.bowl(), tryOn.box || V.box()].join();
-    if (key === drawn) return;
-    drawn = key;
-    $('dkCat').innerHTML = V.svg('sit', look, 8);
-    $('dkBowl').innerHTML = thing('bowl', V.bowl());
-    $('dkBox').innerHTML = thing('box', V.box());
+    const bowl = tryOn.bowl || V.bowl(), food = tryOn.food || V.food(), box = tryOn.box || V.box();
+    swap($('dkCat'), `${look.coat},${look.outfit}`, () => V.svg('sit', look, 8));
+    swap($('dkBowl'), `${bowl},${food},${V.home.state().bowl}`, () => V.bowlPic(bowl, food));
+    swap($('dkBox'), box, () => V.preview(`vasyan.box.${box}`) || '');
   }
   function lockText(it) {
     const Sh = window.CasualShop;
-    if (it.secret) return '<span>За тайное достижение</span>';
-    if (it.achieve) { const a = Sh.achOf(it.id); return a ? `<span>За достижение</span> <span>${esc(a)}</span>` : '<span>За достижение</span>'; }
+    if (it.secret) return '<span class="dk-ach">За тайное достижение</span>';
+    if (it.achieve) { const a = Sh.achOf(it.id); return `<span class="dk-ach"><span>За достижение</span>${a ? ` <span>${esc(a)}</span>` : ''}</span>`; }
     const lv = Sh.unlockAt(it.id);
-    return (lv ? `<span>С уровня</span> ${lv}` : '') + (it.price > 0 ? ` <span>${+it.price}</span> <span>рофланов</span>` : '');
+    return (lv ? `<span class="dk-lv"><span>С уровня</span> ${lv}</span>` : '') + (it.price > 0 ? `<span class="dk-price">${+it.price} <span>рофланов</span></span>` : '');
   }
   function wardrobe() {
     const now = { skin: V.skin(), outfit: V.outfit(), bowl: V.bowl(), box: V.box(), food: V.food() };
@@ -47,7 +53,7 @@
       return `<h3>${name}</h3><div class="dk-row">` + list.map((i) => {
         const on = now[kind] === short(i.id);
         return `<button type="button" class="dk-item" data-item="${esc(i.id)}" aria-pressed="${on}">${V.preview(i.id) || ''}<b>${esc(i.title)}</b><small>${
-          on ? '<span>Надето</span>' : i.owned ? '<span>Надеть</span>' : `${lockText(i)} <span>В магазин</span>`}</small></button>`;
+          on ? '<span class="dk-on">Надето</span>' : i.owned ? '<span class="dk-wear">Надеть</span>' : `${lockText(i)}<span class="dk-go">В магазин</span>`}</small></button>`;
       }).join('') + '</div>';
     }).join('');
     if (focus) { const el = $('dkWard').querySelector(`[data-item="${CSS.escape(focus)}"]`); if (el) el.focus({ preventScroll: true }); }
