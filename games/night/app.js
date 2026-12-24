@@ -48,6 +48,18 @@
   function sprite(rows, pal, glow) {
     const h = rows.length, w = Math.max(...rows.map((r) => r.length)), p = new Array(w * h).fill(null), e = new Uint8Array(w * h);
     rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch !== '.' && pal[ch]) { p[y * w + x] = pal[ch]; if (glow && glow.includes(ch)) e[y * w + x] = 1; } }));
+    // новая графика: свет на верхней и левой кромке, тень на нижней и правой (светящиеся клетки не трогаются)
+    if (!(window.CasualUtil && window.CasualUtil.art && window.CasualUtil.art.old)) {
+      const at = (x, y) => (x >= 0 && x < w && y >= 0 && y < h ? p[y * w + x] : null);
+      const lit = [];
+      p.forEach((c, i) => {
+        const x = i % w, y = Math.floor(i / w);
+        if (!c || e[i]) return;
+        const k = !at(x, y - 1) || !at(x - 1, y) ? 1.45 : !at(x, y + 1) || !at(x + 1, y) ? 0.65 : 1;
+        if (k !== 1) lit.push([i, c.map((v) => Math.min(255, Math.round(v * k + (k > 1 ? 14 : 0))))]);
+      });
+      lit.forEach(([i, c]) => { p[i] = c; });
+    }
     return { w, h, p, e };
   }
   const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];

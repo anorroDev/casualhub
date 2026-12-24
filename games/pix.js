@@ -44,9 +44,29 @@
   // ---------- спрайты ----------
   const INK = '#1B1B1F';
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  // новая графика (CasualUtil.art): объём спрайта — свет на верхней и левой кромке, тень на нижней и правой
+  const FLAT = !!(window.CasualUtil && window.CasualUtil.art && window.CasualUtil.art.old);
+  const tone = (v, k) => {
+    if (!/^#[0-9a-f]{6}$/i.test(v)) return v;
+    const n = parseInt(v.slice(1), 16), to = k > 0 ? 255 : 0, a = Math.abs(k);
+    return '#' + [16, 8, 0].map((s) => Math.round(((n >> s) & 255) * (1 - a) + to * a).toString(16).padStart(2, '0')).join('');
+  };
+  function volume(p) {
+    if (FLAT) return p;
+    const open = (x, y) => { const v = p.px[y] && p.px[y][x]; return !v || v === INK; };
+    const px = p.px.map((row, y) => row.map((v, x) => {
+      if (!v || v === INK) return v;
+      if (open(x, y - 1) || open(x - 1, y)) return tone(v, 0.3);
+      if (open(x, y + 1) || open(x + 1, y)) return tone(v, -0.26);
+      if (open(x, y - 2) || open(x - 2, y)) return tone(v, 0.12);
+      if (open(x, y + 2) || open(x + 2, y)) return tone(v, -0.1);
+      return v;
+    }));
+    return { w: p.w, h: p.h, px };
+  }
   const fromRows = (rows, pal) => {
     const w = Math.max(...rows.map((r) => r.length));
-    return { w, h: rows.length, px: rows.map((r) => [...r.padEnd(w, '.')].map((ch) => (ch === '.' ? null : pal[ch] || null))) };
+    return volume({ w, h: rows.length, px: rows.map((r) => [...r.padEnd(w, '.')].map((ch) => (ch === '.' ? null : pal[ch] || null))) });
   };
   function inkOf(px) {
     const n = new Map();
