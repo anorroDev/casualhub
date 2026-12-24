@@ -1,4 +1,4 @@
-// «Васян ловит еду»: правила появления у страницы и сервера одни, потолок счёта по ним на каждой сложности, забег и
+// «Васянская рыбалка»: пруд у страницы и сервера один, вываживание проходимо на каждой сложности, проверка улова, забег и
 // сохранение, рекорд и опыт, сложность (множитель, «Казуальный» — без рекорда для опыта и «Недели игр»), лучшие за сегодня
 // среди друзей, день по Киеву, кадры Васяна для холста (vasyan.js). node --test tests/game-catch.test.mjs
 import { test } from 'node:test';
@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { SPAWN, POINTS, GAP, MAX_MS, gapAt, spawnsBy, maxScore, makeCatchRoutes } from '../functions/_lib/game-catch.js';
+import { DURATION, CYCLE, FISH, MAX_MS, GAME_V, check, makeCatchRoutes } from '../functions/_lib/game-catch.js';
 import { DIFF } from '../functions/_lib/game-diff.js';
 import { WEEK_GAMES } from '../functions/_lib/games-week.js';
 import { RULES, dayKey } from '../functions/_lib/levels.js';
@@ -22,83 +22,93 @@ function pageRules() {
 }
 // повторяемый случай
 const rng = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
-// вся игра по правилам страницы на сложности d, как будто поймано всё съедобное: очки на момент каждого появления
-function run(P, rnd, until, d) {
-  const last = {}, out = [];
-  let sum = 0;
-  for (let s = P.SPAWN.first; s <= until; s += P.gapAt(s, d)) {
-    const k = P.pick(s, last, rnd, d);
-    if (k in P.POINTS) sum += P.POINTS[k];
-    out.push([s, sum, k]);
-  }
-  return out;
-}
 const LEVELS = DIFF.map((_, d) => d);
+// улов на ровно n очков: мелочь, которой хватит без лимитов (карась 10, окунь 20, лещ 30 …)
+const catches = (score) => {
+  const out = [];
+  let left = score;
+  for (const id of ['som', 'shuka', 'lesch', 'okun', 'karas']) {
+    const f = FISH[id];
+    for (let n = 0; left >= f.points && (!f.max || n < f.max); n++) { out.push(id); left -= f.points; }
+  }
+  assert.equal(left, 0, 'из таких рыб не собрать ' + score);
+  return out;
+};
 
-test('правила появления у страницы (rules.js) и у сервера — одни и те же, на каждой сложности', () => {
+test('рыбы, длительности и время забега у страницы (rules.js) и у сервера — одни и те же', () => {
   const P = pageRules();
-  assert.deepEqual(plain(P.SPAWN), plain(SPAWN));
-  assert.deepEqual(plain(P.POINTS), plain(POINTS));
-  // сложности — те же пять, что у всех игр (game-diff.js), частота появления — копия у сервера
+  assert.equal(P.DURATION, DURATION);
+  assert.equal(P.CYCLE, CYCLE);
+  assert.deepEqual(plain(Object.fromEntries(Object.entries(P.FISH).map(([k, { force, ...f }]) => [k, f]))), FISH);
   assert.deepEqual(plain(P.DIFF.map((x) => x.id)), DIFF.map((x) => x.id));
-  assert.deepEqual(plain(P.DIFF.map((x) => x.gap)), GAP);
-  for (const d of [...LEVELS, undefined]) for (const t of [0, 0.8, 10, 50, 90.5, 300]) assert.equal(P.gapAt(t, d), gapAt(t, d), `d ${d}, ${t} с`);
-  assert.equal(P.gapAt(0), SPAWN.gap0);
-  assert.equal(P.gapAt(1000), SPAWN.gapMin, 'чаще gapMin не бывает');
-  assert.equal(P.hazardAt(1), 0, 'первые секунды без огурцов');
-  for (const d of LEVELS) assert.equal(P.hazardAt(P.HAZ.from - 0.01, d), 0, 'первые секунды без огурцов на любой сложности');
-  assert.ok(P.fallAt(600) === P.FALL.max && P.fallAt(0) === P.FALL.v0);
-});
-
-test('сложность: «Дефолтный» — прежняя игра, дальше — всё труднее, «Хардкорщик» — одна жизнь', () => {
-  const P = pageRules();
-  assert.deepEqual(plain(P.DIFF[1]), { id: 'default', desc: 'Как задумано', fall: 1, gap: 1, haz: 1, cloud: 1, lives: 3 }, '«Дефолтный» — прежние числа');
-  for (let d = 1; d < P.DIFF.length; d++) {
+  assert.deepEqual(plain(P.DIFF.map((x) => x.hooks)), [5, 3, 3, 2, 1]);
+  assert.deepEqual(plain(P.DIFF[1]), { id: 'default', desc: 'Как задумано', hooks: 3, bite: 1, ten: 1, tug: 1 });
+  for (let d = 2; d < P.DIFF.length; d++) {
     const a = P.DIFF[d - 1], b = P.DIFF[d];
-    assert.ok(b.fall > a.fall && b.haz > a.haz && b.cloud < a.cloud && b.gap <= a.gap && b.lives <= a.lives, 'сложнее по порядку: ' + b.id);
-    assert.ok(b.desc && typeof b.desc === 'string', 'подпись: ' + b.id);
+    assert.ok(b.bite < a.bite && b.ten > a.ten && b.tug > a.tug && b.hooks <= a.hooks, 'сложнее по порядку: ' + b.id);
   }
-  assert.deepEqual(plain(P.DIFF.map((x) => x.lives)), [5, 3, 3, 2, 1]);
-  // огурцов в секунду — больше с каждой сложностью; еды в секунду после первой минуты примерно столько же, сколько на
-  // «Дефолтном» (сложнее — значит больше огурцов, а не больше еды), и огурцов меньше половины всего, что падает
-  const rate = (d, t, cuke) => (cuke ? P.hazardAt(t, d) : 1 - P.hazardAt(t, d)) / P.gapAt(t, d);
-  for (const t of [10, 30, 90, 300]) for (let d = 1; d < P.DIFF.length; d++) assert.ok(rate(d, t, true) > rate(d - 1, t, true), `огурцов в секунду, d ${d}, ${t} с`);
-  for (const t of [60, 90, 300]) for (const d of [2, 3, 4]) assert.ok(Math.abs(rate(d, t) / rate(1, t) - 1) < 0.15, `еды в секунду, d ${d}, ${t} с`);
-  assert.ok(P.hazardAt(600, 4) < 0.5);
-  // без сложности (старая вкладка, чужое число) — «Дефолтный»
-  for (const t of [5, 60, 200]) { assert.equal(P.fallAt(t, 9), P.fallAt(t, 1)); assert.equal(P.hazardAt(t), P.hazardAt(t, 1)); }
-  assert.equal(P.cloudFrom(), P.CLOUD.from);
-  assert.ok(P.cloudFrom(4) < P.cloudFrom(1) && P.cloudFrom(0) > P.cloudFrom(1));
-  assert.equal(P.cloudGap(10, () => 0.5, 1), 11.5);
+  for (const d of [9, undefined, 'x']) assert.equal(P.dif(d), P.DIFF[1], 'чужая сложность — «Дефолтный»');
+  // все, кто клюёт по дальности, есть в пруду; дальше — крупнее; ждать не меньше, чем считает сервер
+  for (const z of P.ZONES) {
+    for (const k of Object.keys(z.fish)) assert.ok(FISH[k], k);
+    assert.ok(z.wait[0] >= P.WAIT_MIN);
+  }
+  for (const k of Object.keys(FISH)) assert.ok(P.ZONES.some((z) => z.fish[k]), 'где-то клюёт: ' + k);
+  assert.deepEqual([P.zoneOf(0), P.zoneOf(0.5), P.zoneOf(1)], [0, 1, 2]);
+  for (const rnd of [() => 0, () => 0.999]) assert.ok(P.waitFor(0, rnd) >= P.WAIT_MIN);
+  // редкая рыба сверх лимита не клюёт
+  const r = rng(5);
+  for (let i = 0; i < 2000; i++) { const k = P.pick(2, { tsar: 1, gold: 2, som: 3, chest: 1 }, r); assert.ok(!['tsar', 'gold', 'som', 'chest'].includes(k), k); }
 });
 
-test('потолок счёта: по правилам страницы больше не набрать ни на одной сложности, а честная жадная игра близко к нему', () => {
-  const P = pageRules();
-  assert.equal(maxScore(0), 0);
-  assert.equal(maxScore(1000), 3, 'за секунду — одна штука, лучшая из возможных — рыбка');
-  assert.equal(maxScore(60e3, 1), maxScore(60e3), 'без сложности — «Дефолтный»');
-  assert.equal(maxScore(60e3, 'x'), maxScore(60e3));
-  for (const d of LEVELS) {
-    let prev = 0;
-    for (let ms = 0; ms <= 600e3; ms += 1700) { const m = maxScore(ms, d); assert.ok(m >= prev, 'не убывает'); prev = m; }
-    assert.equal(maxScore(MAX_MS * 5, d), maxScore(MAX_MS, d), 'дольше двух часов не считается');
-    // случайные игры: в любой момент очков не больше потолка (ms — время появления, округлённое вниз)
-    for (let seed = 1; seed <= 120; seed++) {
-      for (const [s, sum] of run(P, rng(seed * 7 + d), 400, d)) assert.ok(sum <= maxScore(Math.floor(s * 1000), d), `d ${d}, seed ${seed}, ${s.toFixed(2)} с: ${sum} > ${maxScore(Math.floor(s * 1000), d)}`);
-    }
-    // жадный случай: огурцов нет, каждая еда — как только можно. Это и есть самое большее по правилам
-    let calls = 0;
-    const greedy = () => (calls++ === 0 ? 0.999999 : 0);
-    const P2 = { ...P, pick: (s, last, rnd, dd) => { calls = 0; return P.pick(s, last, greedy, dd); } };
-    const g = run(P2, null, 600, d);
-    for (const [s, sum] of g) assert.ok(sum <= maxScore(Math.floor(s * 1000), d), `d ${d}, жадно, ${s.toFixed(2)} с`);
-    const at120 = g.filter(([s]) => s <= 120).pop()[1];
-    assert.ok(at120 >= 0.85 * maxScore(120e3, d), `d ${d}: потолок не слишком щедрый: ${at120} из ${maxScore(120e3, d)}`);
+// бот: мотает, пока натяжение невысоко, перед рывком отпускает заранее — реакция 0,15 с
+function reel(P, id, d, seed, lag = 0.15) {
+  const r = rng(seed), f = P.fight(id, r), dt = 1 / 60, seen = [];
+  for (let i = 0; i < 60 * 40; i++) {
+    seen.push({ ten: f.ten, tug: f.tug > 0 || f.next < P.WARN });
+    const s = seen[Math.max(0, seen.length - 1 - Math.round(lag * 60))];
+    const res = P.step(f, s.ten < (s.tug ? 0.35 : 0.75), dt, d, r);
+    if (res) return { res, t: f.t };
   }
-  // чаще появляется — выше потолок: на «Хардкорщике» штук больше, чем на «Дефолтном»
-  assert.ok(maxScore(300e3, 4) > maxScore(300e3, 1) && maxScore(300e3, 0) === maxScore(300e3, 1));
-  assert.equal(spawnsBy(SPAWN.first - 0.01), 0);
-  assert.equal(spawnsBy(SPAWN.first), 1);
+  return { res: 'вечно' };
+}
+
+test('вываживание: внимательный игрок вытаскивает любую рыбу на любой сложности, быстрее len не бывает', () => {
+  const P = pageRules();
+  for (const d of LEVELS) for (const id of Object.keys(FISH)) {
+    let got = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const x = reel(P, id, d, seed * 31 + d);
+      if (x.res === 'caught') { got++; assert.ok(x.t >= FISH[id].len - 1e-6, `${id}: ${x.t}`); }
+    }
+    assert.ok(got >= (d < 4 ? 17 : 12), `d ${d}, ${id}: выловил ${got} из 20`);
+  }
+});
+
+test('вываживание: кто не отпускает — рвёт леску, кто не мотает — упускает', () => {
+  const P = pageRules();
+  for (const [hold, want] of [[true, 'snap'], [false, 'slack']]) {
+    const r = rng(3), f = P.fight('tsar', r);
+    let res = null;
+    for (let i = 0; i < 60 * 40 && !res; i++) res = P.step(f, hold, 1 / 60, 1, r);
+    assert.equal(res, want);
+  }
+});
+
+test('проверка улова: время на каждую рыбу, лимиты редкой, 90 секунд игры, чужие id', () => {
+  assert.equal(check([], 0), 0);
+  assert.equal(check(['karas'], (CYCLE + 1.2) * 1000), 10);
+  assert.equal(check(['karas'], 2000), null, 'быстрее полёта, ожидания и борьбы не выловить');
+  assert.equal(check(['karas', 'karas'], (CYCLE + 1.2) * 1000), null);
+  assert.equal(check(['tsar', 'tsar'], 60e3), null, 'царь-карп — раз за игру');
+  assert.equal(check(['gold', 'gold'], 60e3), 200);
+  assert.equal(check(['gold', 'gold', 'gold'], 60e3), null);
+  assert.equal(check(['boot', 'weed', 'can'], 20e3), 0, 'мусор ничего не стоит');
+  for (const bad of [null, 'karas', [1], ['shark'], ['__proto__'], ['constructor'], Array(81).fill('boot')]) assert.equal(check(bad, MAX_MS), null);
+  // 90 секунд: больше, чем помещается в игру (кроме последней борьбы), не выловить, даже если «игра шла» дольше
+  const many = Array(28).fill('karas'); // 28 × 3,3 с = 92,4 с
+  assert.equal(check(many, MAX_MS), 280);
+  assert.equal(check(Array(30).fill('karas'), MAX_MS), null);
 });
 
 test('опыт: правила catch_play и catch_record — раз в день, немного', () => {
@@ -151,9 +161,9 @@ function setup(lv) {
 }
 // одна игра: start в t0 (со сложностью diff, без неё — как старая вкладка), счёт через wait мс
 async function play(R, env, uid, t0, wait, body, diff) {
-  const s = await at(t0, () => R['POST /games/catch/start']({ env, request: { body: diff === undefined ? {} : { diff } }, me: { id: uid } }));
+  const s = await at(t0, () => R['POST /games/catch/start']({ env, request: { body: diff === undefined ? { v: 2 } : { v: 2, diff } }, me: { id: uid } }));
   assert.match(s.run, /^[0-9a-f]{32}$/);
-  const res = await at(t0 + wait, () => R['POST /games/catch/score']({ env, request: { body: { run: s.run, ...body } }, me: { id: uid } }));
+  const res = await at(t0 + wait, () => R['POST /games/catch/score']({ env, request: { body: { v: 2, run: s.run, catches: body.catches || catches(body.score), ...body } }, me: { id: uid } }));
   return { run: s.run, start: s, res };
 }
 
@@ -168,7 +178,7 @@ test('игра: начало, счёт один раз на игру, рекор
   assert.deepEqual(given.pop(), { uid: 'u1', items: [{ kind: 'catch_play', ref: '2026-11-26' }] });
   assert.equal(a.res.xp, 10);
   // тот же номер забега второй раз (двойное нажатие, повтор) — не принимается
-  const again = await at(NOW + 66e3, () => R['POST /games/catch/score']({ env, request: { body: { run: a.run, score: 150, ms: 60e3 } }, me: { id: 'u1' } }));
+  const again = await at(NOW + 66e3, () => R['POST /games/catch/score']({ env, request: { body: { v: 2, run: a.run, catches: catches(150), ms: 60e3 } }, me: { id: 'u1' } }));
   assert.equal(again.status, 409);
 
   // хуже лучшего — лучший остаётся, игр стало две
@@ -178,9 +188,9 @@ test('игра: начало, счёт один раз на игру, рекор
   // лучше — рекорд и опыт за него
   const c = await play(R, env, 'u1', NOW + 110e3, 92e3, { score: 210, ms: 90e3 });
   assert.deepEqual([c.res.today.best, c.res.all.best, c.res.record], [210, 210, true]);
-  // строка рекорда — на каждый рекорд («день:счёт», опыт — за первый за день), рекорд за всё время — мерка «Ловких лап»
+  // строка рекорда — на каждый рекорд («день:счёт», опыт — за первый за день), рекорд за всё время — мерка «Клёвых лап»
   assert.deepEqual(given.pop().items, [{ kind: 'catch_play', ref: '2026-11-26' }, { kind: 'catch_record', ref: '2026-11-26:210' }]);
-  assert.deepEqual(opts.pop(), { metrics: { catch: 210 } });
+  assert.deepEqual(opts.pop(), { metrics: { fish: 210 } });
   // ноль очков — сохраняется, но опыта нет
   const z = await play(R, env, 'u1', NOW + 210e3, 15e3, { score: 0, ms: 14e3 });
   assert.equal(z.res.today.games, 4);
@@ -195,34 +205,39 @@ test('игра: начало, счёт один раз на игру, рекор
   assert.equal(new Date(NOW + 3600e3).toISOString().slice(0, 10), '2026-11-26', 'по UTC ещё 26-е — день считается по Киеву');
 });
 
-test('проверки: забег чужой или неизвестный, время больше прошедшего, счёт больше потолка, не числа', async () => {
+test('проверки: забег чужой или неизвестный, старая страница, время больше прошедшего, такого улова не бывает', async () => {
   const { env, routes: R, given } = setup();
-  const score = (t, body, uid = 'u1') => at(t, () => R['POST /games/catch/score']({ env, request: { body }, me: { id: uid } }));
-  const s = await at(NOW, () => R['POST /games/catch/start']({ env, me: { id: 'u1' } }));
-  assert.equal((await score(NOW + 60e3, { run: s.run, score: 10, ms: 50e3 }, 's1')).status, 409, 'чужой забег');
-  assert.equal((await score(NOW + 60e3, { run: 'f'.repeat(32), score: 10, ms: 50e3 })).status, 409, 'такого забега нет');
-  assert.equal((await score(NOW + 60e3, { score: 10, ms: 50e3 })).status, 409, 'без забега');
-  assert.equal((await score(NOW + 60e3, { run: s.run, score: 1.5, ms: 50e3 })).status, 400, 'счёт — целое');
-  assert.equal((await score(NOW + 60e3, { run: s.run, score: 10, ms: '50000' })).status, 400, 'время — число');
+  const score = (t, body, uid = 'u1') => at(t, () => R['POST /games/catch/score']({ env, request: { body: { v: GAME_V, ...body } }, me: { id: uid } }));
+  const start = (t = NOW, uid = 'u1') => at(t, () => R['POST /games/catch/start']({ env, request: { body: { v: GAME_V } }, me: { id: uid } }));
+  const s = await start();
+  const one = { catches: ['karas'], ms: 50e3 };
+  assert.equal((await score(NOW + 60e3, { run: s.run, ...one }, 's1')).status, 409, 'чужой забег');
+  assert.equal((await score(NOW + 60e3, { run: 'f'.repeat(32), ...one })).status, 409, 'такого забега нет');
+  assert.equal((await score(NOW + 60e3, one)).status, 409, 'без забега');
+  assert.equal((await score(NOW + 60e3, { run: s.run, score: 999, ms: 50e3 })).status, 400, 'очки со страницы не принимаются — нужен улов');
+  assert.equal((await score(NOW + 60e3, { run: s.run, catches: [], ms: '50000' })).status, 400, 'время — число');
+  // старая вкладка «Васян ловит еду» шлёт запросы без версии игры
+  assert.equal((await at(NOW, () => R['POST /games/catch/start']({ env, request: { body: { diff: 1 } }, me: { id: 'u1' } }))).status, 409);
+  assert.equal((await at(NOW, () => R['POST /games/catch/score']({ env, request: { body: { run: s.run, score: 50, ms: 1e3 } }, me: { id: 'u1' } }))).status, 409);
   // игра «шла» две минуты, а прошла одна — не сходится (запас на сеть — 10 с)
-  assert.equal((await score(NOW + 60e3, { run: s.run, score: 10, ms: 120e3 })).status, 400);
+  assert.equal((await score(NOW + 60e3, { run: s.run, catches: [], ms: 120e3 })).status, 400);
   // неудачная попытка забег уже потратила
-  assert.equal((await score(NOW + 61e3, { run: s.run, score: 10, ms: 50e3 })).status, 409);
-  const s2 = await at(NOW, () => R['POST /games/catch/start']({ env, me: { id: 'u1' } }));
-  assert.equal((await score(NOW + 60e3, { run: s2.run, score: maxScore(55e3) + 1, ms: 55e3 })).status, 400, 'больше, чем можно поймать');
-  const s3 = await at(NOW, () => R['POST /games/catch/start']({ env, me: { id: 'u1' } }));
-  const ok = await score(NOW + 58e3, { run: s3.run, score: maxScore(66e3), ms: 66e3 });
-  assert.equal(ok.saved, true, 'ровно потолок — можно; запас на сеть — 10 с');
+  assert.equal((await score(NOW + 61e3, { run: s.run, ...one })).status, 409);
+  const s2 = await start();
+  assert.equal((await score(NOW + 60e3, { run: s2.run, catches: ['tsar', 'tsar'], ms: 55e3 })).status, 400, 'редкая рыба дважды');
+  const s3 = await start();
+  const ok = await score(NOW + 58e3, { run: s3.run, catches: ['tsar'], ms: 66e3 });
+  assert.deepEqual([ok.saved, ok.score], [true, 200]);
   assert.equal(given.length, 1);
   // начатых и не сохранённых игр — не больше пяти: самая старая забывается
   const runs = [];
-  for (let i = 0; i < 6; i++) runs.push((await at(NOW + i * 1000, () => R['POST /games/catch/start']({ env, me: { id: 'u1' } }))).run);
+  for (let i = 0; i < 6; i++) runs.push((await start(NOW + i * 1000)).run);
   assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM catch_runs WHERE user_id = 'u1'").get().n, 5);
-  assert.equal((await score(NOW + 90e3, { run: runs[0], score: 5, ms: 20e3 })).status, 409);
-  assert.equal((await score(NOW + 90e3, { run: runs[5], score: 5, ms: 20e3 })).saved, true);
+  assert.equal((await score(NOW + 90e3, { run: runs[0], ...one, ms: 20e3 })).status, 409);
+  assert.equal((await score(NOW + 90e3, { run: runs[5], ...one, ms: 20e3 })).saved, true);
   // забег, начатый больше шести часов назад, — забыт
-  const old = await at(NOW, () => R['POST /games/catch/start']({ env, me: { id: 'f1' } }));
-  assert.equal((await score(NOW + 7 * 3600e3, { run: old.run, score: 5, ms: 20e3 }, 'f1')).status, 409);
+  const old = await start(NOW, 'f1');
+  assert.equal((await score(NOW + 7 * 3600e3, { run: old.run, ...one, ms: 20e3 }, 'f1')).status, 409);
 });
 
 test('лучшие за сегодня: я и друзья (только принятые), по убыванию; без друзей — friends: 0', async () => {
@@ -260,25 +275,19 @@ test('опыт не сохранился (ошибка уровней) — сч�
   } finally { console.error = err; }
 });
 
-test('сложность на сервере: счёт с множителем, потолок — своей сложности, сложность лучшей игры у друзей; чужая — «Дефолтный»', async () => {
+test('сложность на сервере: счёт с множителем по сложности забега, сложность лучшей игры у друзей; чужая — «Дефолтный»', async () => {
   const { env, routes: R } = setup();
-  // «Хардкорщик»: очки ×3, в списке друзей — его сложность
   const h = await play(R, env, 'u1', NOW, 61e3, { score: 100, ms: 60e3 }, 4);
   assert.deepEqual([h.start.diff, h.res.diff, h.res.score, h.res.today.best, h.res.all.best], [4, 4, 300, 300, 300]);
   assert.deepEqual(plain(h.res.board.map((x) => [x.id, x.score, x.diff])), [['u1', 300, 4]]);
   assert.equal(env.DB.raw.prepare("SELECT best_diff FROM catch_days WHERE user_id = 'u1'").get().best_diff, 4);
-  // каждая сложность: ровно её потолок — можно (и умножается), на очко больше — нет
   for (const d of LEVELS) {
-    const ok = await play(R, env, 'f1', NOW + d * 200e3, 61e3, { score: maxScore(60e3, d), ms: 60e3 }, d);
-    assert.deepEqual([ok.res.saved, ok.res.score], [true, Math.round(maxScore(60e3, d) * DIFF[d].score)], 'потолок, d ' + d);
-    const no = await play(R, env, 'f1', NOW + d * 200e3 + 100e3, 61e3, { score: maxScore(60e3, d) + 1, ms: 60e3 }, d);
-    assert.equal(no.res.status, 400, 'выше потолка, d ' + d);
+    const ok = await play(R, env, 'f1', NOW + d * 100e3, 61e3, { score: 100, ms: 60e3 }, d);
+    assert.equal(ok.res.score, Math.round(100 * DIFF[d].score), 'множитель, d ' + d);
   }
-  // «Хардкорщик» выпускает больше: его потолок «Дефолтному» не годится — сложность сервер берёт у забега, а не со страницы
-  assert.ok(maxScore(60e3, 4) > maxScore(60e3, 1));
-  assert.equal((await play(R, env, 's1', NOW, 61e3, { score: maxScore(60e3, 4), ms: 60e3 }, 1)).res.status, 400);
-  assert.equal((await play(R, env, 's1', NOW + 100e3, 61e3, { score: maxScore(60e3, 4), ms: 60e3, diff: 4 }, 1)).res.status, 400, 'сложность в счёте не меняет забег');
-  // чужая сложность и без неё (старая вкладка) — «Дефолтный»: ×1
+  // сложность берётся у забега, а не из присланного счёта
+  assert.equal((await play(R, env, 's1', NOW, 61e3, { score: 50, ms: 60e3, diff: 4 }, 1)).res.score, 50);
+  // чужая сложность и без неё — «Дефолтный»: ×1
   const odd = ['hard', 7, -1, 2.5, '3', null, undefined];
   for (let i = 0; i < odd.length; i++) {
     const x = await play(R, env, 's1', NOW + 200e3 + i * 100e3, 61e3, { score: 50, ms: 60e3 }, odd[i]);
@@ -286,7 +295,7 @@ test('сложность на сервере: счёт с множителем, 
   }
 });
 
-test('«Казуальный» — тренировка: счёт ×0,5 сохраняется и виден, а рекорд для опыта и «Ловких лап» — только без него', async () => {
+test('«Казуальный» — тренировка: счёт ×0,5 сохраняется и виден, а рекорд для опыта и «Клёвых лап» — только без него', async () => {
   const { env, routes: R, given, opts } = setup();
   await play(R, env, 'u1', NOW, 61e3, { score: 100, ms: 60e3 }, 1); // есть что побить: 100
   given.length = 0; opts.length = 0;
@@ -294,14 +303,14 @@ test('«Казуальный» — тренировка: счёт ×0,5 сохр
   const c = await play(R, env, 'u1', NOW + 100e3, 61e3, { score: 240, ms: 60e3 }, 0);
   assert.deepEqual([c.res.score, c.res.diff, c.res.record, c.res.today.best, c.res.all.best], [120, 0, true, 120, 120]);
   assert.deepEqual(given.pop().items, [{ kind: 'catch_play', ref: '2026-11-26' }]);
-  assert.deepEqual(opts.pop(), {}, 'мерка «Ловких лап» — без «Казуального»');
+  assert.deepEqual(opts.pop(), {}, 'мерка «Клёвых лап» — без «Казуального»');
   assert.deepEqual({ ...env.DB.raw.prepare("SELECT best, rated_best, best_diff FROM catch_days WHERE user_id = 'u1'").get() }, { best: 120, rated_best: 100, best_diff: 0 });
   assert.deepEqual(plain(c.res.board.map((x) => [x.score, x.diff])), [[120, 0]], 'у друзей виден, со своей сложностью');
   // снова «Дефолтный»: 110 — ниже лучшего в «Рекордах» (120), но выше лучшего без «Казуального» (100): опыт и мерка — за него
   const r = await play(R, env, 'u1', NOW + 200e3, 61e3, { score: 110, ms: 60e3 }, 1);
   assert.deepEqual([r.res.score, r.res.record, r.res.all.best], [110, false, 120]);
   assert.deepEqual(given.pop().items, [{ kind: 'catch_play', ref: '2026-11-26' }, { kind: 'catch_record', ref: '2026-11-26:110' }]);
-  assert.deepEqual(opts.pop(), { metrics: { catch: 110 } });
+  assert.deepEqual(opts.pop(), { metrics: { fish: 110 } });
   assert.deepEqual({ ...env.DB.raw.prepare("SELECT best, rated_best, best_diff FROM catch_days WHERE user_id = 'u1'").get() }, { best: 120, rated_best: 110, best_diff: 0 });
   // только «Казуальный» — лучший без него ноль; первая игра в зачёт после этого — не рекорд для опыта (нечего было побить)
   await play(R, env, 'f1', NOW, 61e3, { score: 200, ms: 60e3 }, 0);
@@ -312,19 +321,26 @@ test('«Казуальный» — тренировка: счёт ×0,5 сохр
   assert.deepEqual(given.pop().items, [{ kind: 'catch_play', ref: '2026-11-26' }]);
 });
 
-test('таблицы, созданные до сложности: колонки добавляет weekColumns, старый лучший счёт — «Дефолтный» и в зачёт', async () => {
+test('прежняя аркада: её рекорды не в счёте рыбалки, сегодняшняя строка остаётся в неделе, колонки добавляет weekColumns', async () => {
   const env = { DB: fakeD1() };
   const q = (sql, ...a) => env.DB.raw.prepare(sql).run(...a);
   q('CREATE TABLE catch_days (user_id TEXT NOT NULL, day TEXT NOT NULL, best INTEGER NOT NULL DEFAULT 0, best_ms INTEGER NOT NULL DEFAULT 0, best_at INTEGER NOT NULL DEFAULT 0, games INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, day))');
   q('CREATE TABLE catch_runs (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at INTEGER NOT NULL)');
   q("INSERT INTO users (id, username, uname) VALUES ('u1', 'Аня', 'anya')");
-  q("INSERT INTO catch_days (user_id, day, best, games, at) VALUES ('u1', '2026-11-26', 140, 2, 1)");
-  const R = makeCatchRoutes({ json: (o) => o, fail: (status, error) => ({ status, error }), readBody: async (req) => (req && req.body) || {} });
+  q("INSERT INTO catch_days (user_id, day, best, games, at) VALUES ('u1', '2026-11-26', 400, 2, 1)");
+  q("INSERT INTO catch_days (user_id, day, best, games, at) VALUES ('u1', '2026-11-25', 900, 1, 1)");
+  const given = [], opts = [];
+  const R = makeCatchRoutes({ json: (o) => o, fail: (status, error) => ({ status, error }), readBody: async (req) => (req && req.body) || {},
+    lvGive: async (e, r, me, uid, items, o) => { given.push(items); opts.push(o); return { gained: 0 }; } });
   const top = await at(NOW, () => R['GET /games/catch/top']({ env, me: { id: 'u1' } }));
-  assert.deepEqual(plain(top.board.map((x) => [x.score, x.diff])), [[140, 1]]);
-  assert.deepEqual({ ...env.DB.raw.prepare('SELECT rated_best, best_diff FROM catch_days').get() }, { rated_best: 140, best_diff: 1 });
-  const s = await at(NOW, () => R['POST /games/catch/start']({ env, request: { body: { diff: 3 } }, me: { id: 'u1' } }));
-  assert.equal(env.DB.raw.prepare('SELECT diff FROM catch_runs WHERE id = ?').get(s.run).diff, 3);
+  assert.deepEqual(plain([top.today, top.all, top.board]), [{ best: 0, games: 0 }, { best: 0, games: 0 }, []]);
+  const { res } = await play(R, env, 'u1', NOW, 61e3, { score: 50, ms: 60e3 }, 1);
+  assert.deepEqual([res.today.best, res.today.games, res.all.best, res.record], [50, 1, 50, false], 'старые 900 рекордом не считаются');
+  assert.deepEqual(given[0], [{ kind: 'catch_play', ref: '2026-11-26' }]);
+  assert.deepEqual(env.DB.raw.prepare('SELECT day, v, rated_best FROM catch_days ORDER BY day').all().map((r) => [r.day, r.v, r.rated_best]),
+    [['2026-11-25', 1, 900], ['2026-11-26', 2, 50], ['2026-11-26#old', 1, 400]]);
+  const g = WEEK_GAMES.find((x) => x.id === 'catch');
+  assert.deepEqual(env.DB.raw.prepare(g.points).all('2026-11-23', '2026-11-30').map((r) => r.pts), [40], 'за свою неделю аркада считается');
 });
 
 test('«Неделя игр»: лучший счёт недели без «Казуального»', async () => {

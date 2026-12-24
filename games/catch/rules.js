@@ -1,48 +1,74 @@
-/* Казуал Хаб: правила «Васян ловит еду» — что, когда и как быстро падает. Лежат отдельно от игры (app.js), потому что по
-   этим числам сервер проверяет счёт: SPAWN, POINTS и частота появления по сложности (DIFF[].gap) — копия из
-   functions/_lib/game-catch.js. tests/game-catch.test.mjs сверяет их и прогоняет pick много раз на каждой сложности: очков
-   по этим правилам не бывает больше, чем пропускает сервер (maxScore).
-   Время — секунды игры без пауз. Мир — 180×120 пикселей спрайтов, скорости — в них же.
-   Сложность d — номер 0–4, как в games/diff.js (там же названия и множитель очков, его считает сервер). Без d — «Дефолтный». */
+/* Казуал Хаб: правила «Васянской рыбалки» — кто водится в пруду, что клюёт на каком забросе и как идёт вываживание. Лежат
+   отдельно от игры (app.js), потому что по этим числам сервер проверяет улов: DURATION, CYCLE и FISH (очки, длина борьбы,
+   лимит за игру) — копия из functions/_lib/game-catch.js. tests/game-catch.test.mjs сверяет их и ловит рыбу ботом на каждой
+   сложности. Время — секунды игры без пауз. Сложность d — номер 0–4, как в games/diff.js. Без d — «Дефолтный». */
 (() => {
-  // первая штука — на first, следующая — через max(gapMin, gap0 − gapK·t) после предыдущей; тортик, сосиска и рыбка —
-  // [с какой секунды, не чаще чем раз в столько секунд]
-  const SPAWN = { first: 0.8, gap0: 1.05, gapK: 0.0078, gapMin: 0.34, fish: [0, 1.2], sausage: [5, 3], cake: [12, 9] };
-  const POINTS = { kibble: 1, fish: 3, sausage: 5, cake: 10 };
-  // шанс выпасть, когда перерыв уже прошёл (иначе — корм)
-  const CHANCE = { cake: 0.35, sausage: 0.3, fish: 0.35 };
-  // огурец — вместо еды, с from-й секунды, всё чаще: доля p0 + k·t, не больше max
-  const HAZ = { from: 4, p0: 0.1, k: 0.0025, max: 0.3 };
-  // тучка с дождём — своим расписанием: первая на from-й секунде, дальше через every секунд (после late — через everyLate)
-  const CLOUD = { from: 40, every: [9, 14], late: 90, everyLate: [7, 11] };
-  // скорость падения, пикселей в секунду: от v0 растёт на k каждую секунду, до max; у капель — в drop раз быстрее
-  const FALL = { v0: 44, k: 0.9, max: 120, drop: 1.5 };
-  // сложность: fall — множитель скорости падения; gap — перерыва между появлениями (меньше — чаще: огурцов больше, а еды в
-  // секунду столько же — её доля меньше); haz — доли огурцов; cloud — перерыва до тучки и между тучками; lives — жизни.
-  // «Дефолтный» — прежняя игра. desc — подпись на кнопке. gap сервер берёт из своей копии (GAP в game-catch.js)
+  const DURATION = 90; // секунд на игру; начатое вываживание доигрывается
+  const FLIGHT = 0.6, WAIT_MIN = 1.5; // полёт поплавка и самое короткое ожидание: вместе — CYCLE, меньше на улов не уходит
+  const CYCLE = FLIGHT + WAIT_MIN;
+  const FIGHT_MAX = 30; // дольше рыба не борется: уходит
+  // points — очки, len — секунд непрерывной подмотки (быстрее не вытащить), force — как растёт натяжение,
+  // max — не больше раз за игру
+  const FISH = {
+    boot: { points: 0, len: 0.8, force: 0.4 }, can: { points: 0, len: 0.8, force: 0.4 }, weed: { points: 0, len: 0.8, force: 0.4 },
+    karas: { points: 10, len: 1.2, force: 0.8 }, okun: { points: 20, len: 1.8, force: 0.9 }, lesch: { points: 30, len: 2.4, force: 1 },
+    shuka: { points: 50, len: 3.2, force: 1.1 }, chest: { points: 60, len: 3, force: 0.7, max: 1 },
+    som: { points: 80, len: 4.2, force: 1.2, max: 3 }, gold: { points: 100, len: 3, force: 1.15, max: 2 },
+    tsar: { points: 200, len: 5.5, force: 1.3, max: 1 },
+  };
+  // три дальности заброса: что клюёт (веса) и сколько ждать
+  const ZONES = [
+    { to: 0.4, wait: [1.5, 3], fish: { karas: 50, okun: 20, boot: 10, can: 8, weed: 12 } },
+    { to: 0.75, wait: [1.8, 4], fish: { karas: 15, okun: 30, lesch: 25, shuka: 12, weed: 8, boot: 5, chest: 5 } },
+    { to: 1, wait: [2.5, 5.5], fish: { okun: 10, lesch: 22, shuka: 30, som: 18, gold: 10, tsar: 5, chest: 5 } },
+  ];
+  // сложность: hooks — сколько раз можно порвать леску, bite — секунд на подсечку, ten — как быстро растёт натяжение,
+  // tug — как часто рыба дёргает. «Дефолтный» — всё ×1. desc — подпись на кнопке
   const DIFF = [
-    { id: 'casual', desc: 'Медленнее, огурцов меньше, жизней — пять', fall: 0.8, gap: 1, haz: 0.5, cloud: 1.5, lives: 5 },
-    { id: 'default', desc: 'Как задумано', fall: 1, gap: 1, haz: 1, cloud: 1, lives: 3 },
-    { id: 'hard', desc: 'Быстрее и чаще, огурцов больше', fall: 1.12, gap: 0.92, haz: 1.2, cloud: 0.85, lives: 3 },
-    { id: 'cruel', desc: 'Ещё быстрее, тучки чаще, жизней — две', fall: 1.25, gap: 0.85, haz: 1.4, cloud: 0.72, lives: 2 },
-    { id: 'hardcore', desc: 'Одна жизнь, а падает всё очень быстро', fall: 1.35, gap: 0.8, haz: 1.5, cloud: 0.65, lives: 1 },
+    { id: 'casual', desc: 'Крючков пять, клюёт с запасом, леска крепче', hooks: 5, bite: 1.5, ten: 0.7, tug: 0.6 },
+    { id: 'default', desc: 'Как задумано', hooks: 3, bite: 1, ten: 1, tug: 1 },
+    { id: 'hard', desc: 'Рыба дёргает чаще, подсекай быстрее', hooks: 3, bite: 0.8, ten: 1.12, tug: 1.2 },
+    { id: 'cruel', desc: 'Леска тоньше, крючков два', hooks: 2, bite: 0.65, ten: 1.25, tug: 1.35 },
+    { id: 'hardcore', desc: 'Один крючок и самая злая рыба', hooks: 1, bite: 0.55, ten: 1.35, tug: 1.5 },
   ].map((x) => Object.freeze(x));
   const dif = (d) => DIFF[d] || DIFF[1];
-
-  const gapAt = (t, d) => Math.max(SPAWN.gapMin, SPAWN.gap0 - SPAWN.gapK * t) * dif(d).gap;
-  const fallAt = (t, d) => Math.min(FALL.max, FALL.v0 + FALL.k * t) * dif(d).fall;
-  const hazardAt = (t, d) => (t < HAZ.from ? 0 : Math.min(HAZ.max, HAZ.p0 + HAZ.k * t) * dif(d).haz);
-  const cloudFrom = (d) => CLOUD.from * dif(d).cloud;
-  const cloudGap = (t, rnd, d) => { const [a, b] = t >= CLOUD.late ? CLOUD.everyLate : CLOUD.every; return (a + (b - a) * rnd()) * dif(d).cloud; };
-  // что появится на секунде s (время по цепочке gapAt, а не кадра). last — когда последний раз выпадали тортик, сосиска
-  // и рыбка ({ cake, sausage, fish }), обновляется здесь; rnd — случай от 0 до 1
-  function pick(s, last, rnd, d) {
-    if (rnd() < hazardAt(s, d)) return 'cucumber';
-    for (const k of ['cake', 'sausage', 'fish']) {
-      const [from, gap] = SPAWN[k], l = last[k];
-      if (s >= from && (l == null || s - l >= gap) && rnd() < CHANCE[k]) { last[k] = s; return k; }
-    }
-    return 'kibble';
+  const zoneOf = (power) => (power <= ZONES[0].to ? 0 : power <= ZONES[1].to ? 1 : 2);
+  // сколько ждать поклёвки (секунд после того, как поплавок сел)
+  const waitFor = (zone, rnd) => { const [a, b] = ZONES[zone].wait; return Math.max(WAIT_MIN, a + (b - a) * rnd()); };
+  // кто клюнул: got — сколько раз уже выловлено (редкие не клюют сверх лимита)
+  function pick(zone, got, rnd) {
+    const list = Object.entries(ZONES[zone].fish).filter(([k]) => !FISH[k].max || (got[k] || 0) < FISH[k].max);
+    let left = rnd() * list.reduce((n, [, w]) => n + w, 0);
+    for (const [k, w] of list) { left -= w; if (left < 0) return k; }
+    return list[list.length - 1][0];
   }
-  window.CasualCatchRules = Object.freeze({ SPAWN, POINTS, CHANCE, HAZ, CLOUD, FALL, DIFF: Object.freeze(DIFF), gapAt, fallAt, hazardAt, cloudFrom, cloudGap, pick });
+  // вываживание: prog — вытянуто 0–1, ten — натяжение 0–1 (1 — леска лопнула), tug — сколько ещё дёргает, next — через
+  // сколько следующий рывок (за WARN секунд до него поплавок дрожит), slack — сколько леска висит свободно
+  const WARN = 0.45;
+  const fight = (id, rnd) => ({ id, t: 0, prog: 0, ten: 0.3, tug: 0, next: 0.9 + rnd() * 1.2, slack: 0 });
+  // шаг: hold — мотаем. Возвращает 'caught' | 'snap' | 'slack' | 'timeout' | null
+  function step(f, hold, dt, d, rnd) {
+    const F = FISH[f.id], D = dif(d), junk = !F.points;
+    f.t += dt;
+    if (f.tug > 0) f.tug -= dt;
+    else if (!junk) {
+      f.next -= dt;
+      if (f.next <= 0) { f.tug = 0.45 + rnd() * 0.55; f.next = (1.1 + rnd() * 1.6) / D.tug; }
+    }
+    const pulls = f.tug > 0;
+    if (hold) {
+      f.prog += dt / F.len * (pulls ? 0.3 : 1); // быстрее 1/len не бывает — на этом стоит проверка сервера
+      f.ten += dt * (pulls ? 0.95 : 0.22) * F.force * D.ten;
+    } else {
+      f.prog = Math.max(0, f.prog - dt * (junk ? 0 : pulls ? 0.09 : 0.035));
+      f.ten -= dt * 0.75;
+    }
+    f.ten = Math.max(0, f.ten);
+    f.slack = !hold && f.ten <= 0 ? f.slack + dt : 0;
+    if (f.ten >= 1) return 'snap';
+    if (f.prog >= 1) return 'caught';
+    if (f.slack > 1.5) return 'slack';
+    return f.t >= FIGHT_MAX ? 'timeout' : null;
+  }
+  window.CasualCatchRules = Object.freeze({ DURATION, FLIGHT, WAIT_MIN, CYCLE, FIGHT_MAX, WARN, FISH, ZONES, DIFF: Object.freeze(DIFF), dif, zoneOf, waitFor, pick, fight, step });
 })();

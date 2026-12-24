@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Аркада с котиком Васяном: лови еду, уворачивайся от огурцов и тучек. Рекорды дня — среди друзей.">
+<meta name="description" content="Васян с удочкой на мостках: забрось, подсеки и вытяни рыбу, не порвав леску. Рекорды дня — среди друзей.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Казуал Хаб">
-<meta property="og:title" content="Васян ловит еду">
-<meta property="og:description" content="Аркада с котиком Васяном: лови еду, уворачивайся от огурцов и тучек. Рекорды дня — среди друзей.">
+<meta property="og:title" content="Васянская рыбалка">
+<meta property="og:description" content="Васян с удочкой на мостках: забрось, подсеки и вытяни рыбу, не порвав леску. Рекорды дня — среди друзей.">
 <meta property="og:url" content="https://casualhub.pages.dev/games/catch/">
 <meta property="og:image" content="https://casualhub.pages.dev/og/hub.jpg">
 <meta property="og:image:width" content="1200">
@@ -23,7 +23,7 @@ body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif}
 img{max-width:100%}
 [hidden]{display:none!important}
 </style>
-<title>Васян ловит еду · Казуал Хаб</title>
+<title>Васянская рыбалка · Казуал Хаб</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Handjet:wght@400..800&family=Onest:wght@400..700&display=block">
@@ -226,7 +226,7 @@ svg { flex: none; }
   .btn.ghost:hover { border-color: color-mix(in srgb, var(--ink) 32%, var(--line)); }
 }
 
-/* ===== «Васян ловит еду»: слева поле, справа рекорды, лучшие среди друзей и что ловить; на узком экране — одно под другим ===== */
+/* ===== «Васянская рыбалка»: слева поле, справа рекорды, лучшие среди друзей и кто в пруду; на узком экране — одно под другим ===== */
 .cg-layout { display: grid; gap: 20px; align-items: start; }
 @media (min-width: 980px) { .cg-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; } }
 .cg-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
@@ -253,6 +253,10 @@ svg { flex: none; }
 .cg-frame canvas { display: block; width: 100%; height: 100%; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: manipulation; }
 /* во время игры палец по полю не прокручивает страницу */
 .cg-frame.playing canvas { touch-action: none; }
+/* подсказка, что делать сейчас — снизу поля, клики проходят насквозь */
+.cg-hintlive { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 12px); padding: 3px 10px; border-radius: 999px; background: var(--panel); color: var(--ink); font-size: clamp(11px, 4.4cqh, 14px); font-weight: 600; line-height: 1.3; text-align: center; pointer-events: none; box-shadow: 0 0 0 1px var(--line); }
+.cg-hintlive b { color: var(--good); }
+.cg-hintlive.hot { background: var(--accent); color: var(--panel); box-shadow: none; }
 /* поверх поля: «Играть», пауза, итог */
 .cg-over { position: absolute; inset: 0; display: grid; place-items: center; padding: 4px; overflow: auto; background: color-mix(in srgb, var(--panel) 84%, transparent); }
 .cg-card { display: grid; justify-items: center; gap: clamp(3px, 2.6cqh, 12px); width: min(100%, 440px); padding: clamp(4px, 3cqh, 16px); text-align: center; }
@@ -262,6 +266,8 @@ svg { flex: none; }
 .cg-o-text { max-width: 38ch; font-size: clamp(12px, 4.8cqh, 15px); line-height: 1.35; color: var(--ink-2); text-wrap: pretty; }
 .cg-o-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; font-size: clamp(12px, 4.6cqh, 14px); color: var(--ink-2); }
 .cg-o-meta b { color: var(--ink); font-variant-numeric: tabular-nums; }
+/* на низком поле (телефон) итог должен помещаться без прокрутки: без сложности, она видна под полем */
+@container (max-height: 230px) { .cg-o-dif { display: none; } .cg-card { gap: 2px; padding-block: 2px; } }
 .cg-o-status { min-height: 1.35em; font-size: clamp(12px, 4.6cqh, 14px); font-weight: 600; color: var(--ink-2); }
 .cg-o-status.bad { color: var(--bad-ink); }
 .cg-o-status .xp { color: var(--good); }
@@ -302,8 +308,9 @@ svg { flex: none; }
 .cg-legend li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 30px; font-size: 14px; }
 .cg-legend li small { display: block; font-size: 12px; line-height: 1.3; color: var(--ink-3); }
 .cg-legend b { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-display); font-size: 22px; font-weight: 800; line-height: 1; color: var(--good); font-variant-numeric: tabular-nums; }
-.cg-legend li.bad b { color: var(--bad); }
+.cg-legend li.junk b { color: var(--ink-3); }
 .cg-ico { display: grid; place-items: center; width: 40px; height: 26px; }
+.cg-ico svg { max-width: 40px; height: auto; }
 .cg-ico svg, .cg-legend b svg { display: block; }
 .cg-note { font-size: 12.5px; line-height: 1.4; color: var(--ink-3); }
 
@@ -399,8 +406,8 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
     <div>
       <a class="cg-crumb" href="/games/"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3M7 4L3 8l4 4"/></svg>Игры</a>
       <img class="title-logo" src="/games/catch/logo.svg" width="56" height="56" alt="">
-      <h1 class="title" id="cgTitle">Васян ловит еду</h1>
-      <p class="lede">Аркада с котиком Васяном: лови еду, уворачивайся от огурцов и тучек. Рекорды дня — среди друзей.</p>
+      <h1 class="title" id="cgTitle">Васянская рыбалка</h1>
+      <p class="lede">Васян сидит на мостках с удочкой: забрось, подсеки и вытяни рыбу, не порвав леску. Рекорды дня — среди друзей.</p>
     </div>
     <div class="masthead-right">
       <div class="user-bar">
@@ -421,20 +428,21 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
         <span class="cg-stat"><span>Счёт</span><b id="cgScore">0</b></span>
         <span class="cg-stat best" id="cgBestBox"><span>Рекорд</span><b id="cgBest">0</b></span>
         <span class="cg-right">
-          <span class="cg-lives" id="cgLives" role="img" aria-label="Жизни: 3"></span>
+          <span class="cg-lives" id="cgLives" role="img" aria-label="Крючки: 3"></span>
           <button type="button" class="btn ghost small cg-pause" id="cgPause" title="Пауза" aria-label="Пауза" disabled><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3" width="3" height="10" rx=".8"/><rect x="9.5" y="3" width="3" height="10" rx=".8"/></svg></button>
         </span>
       </div>
       <div class="cg-box" id="cgBox">
         <div class="cg-frame" id="cgFrame">
-          <canvas id="cgCanvas" width="180" height="120" role="img" aria-label="Игровое поле: Васян ловит еду"></canvas>
+          <canvas id="cgCanvas" width="180" height="120" role="img" aria-label="Игровое поле: Васянская рыбалка"></canvas>
+          <span class="cg-hintlive" id="cgHint" role="status" hidden></span>
           <span class="cg-new" id="cgNew" role="status" hidden>Новый рекорд!</span>
           <div class="cg-over" id="cgOver"><div class="cg-card"><p class="cg-o-text">Загружаю…</p></div></div>
         </div>
       </div>
       <div class="cg-diffbox" id="cgDiff" hidden></div>
-      <p class="cg-hint cg-hint-keys">← → или A D — бежать, P — пауза. Мышью — зажми и веди</p>
-      <p class="cg-hint cg-hint-touch">Держи палец слева или справа — Васян побежит туда. Можно вести пальцем</p>
+      <p class="cg-hint cg-hint-keys">Пробел или Enter — та же кнопка, что мышь по полю: держи, отпускай. P — пауза</p>
+      <p class="cg-hint cg-hint-touch">Держи палец на поле — забрасывай и тяни, отпусти — отпускай леску</p>
     </section>
 
     <aside class="cg-side">
@@ -453,15 +461,19 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
         <p class="cg-empty" id="cgNoGames" hidden>Сегодня из друзей ещё никто не играл</p>
       </section>
       <section class="card cg-panel" aria-labelledby="cgLgT">
-        <h2 class="cg-h" id="cgLgT">Что ловить</h2>
+        <h2 class="cg-h" id="cgLgT">Кто в пруду</h2>
         <ul class="cg-legend">
-          <li><span class="cg-ico" data-spr="kibble"></span><span>Сухой корм</span><b>+1</b></li>
-          <li><span class="cg-ico" data-spr="fish"></span><span>Рыбка</span><b>+3</b></li>
-          <li><span class="cg-ico" data-spr="sausage"></span><span>Сосиска</span><b>+5</b></li>
-          <li><span class="cg-ico" data-spr="cake"></span><span>Тортик</span><b>+10</b></li>
-          <li class="bad"><span class="cg-ico" data-spr="cucumber"></span><span>Огурец</span><b><span aria-hidden="true">−1</span><span class="cg-hh" data-spr="heart"></span><span class="vh">жизнь</span></b></li>
-          <li class="bad"><span class="cg-ico" data-spr="cloud"></span><span>Тучка с дождём<small>Позже в игре</small></span><b><span aria-hidden="true">−1</span><span class="cg-hh" data-spr="heart"></span><span class="vh">жизнь</span></b></li>
+          <li><span class="cg-ico" data-spr="karas" data-k="2"></span><span>Карасик<small>У берега</small></span><b>+10</b></li>
+          <li><span class="cg-ico" data-spr="okun" data-k="2"></span><span>Окунь</span><b>+20</b></li>
+          <li><span class="cg-ico" data-spr="lesch" data-k="1.5"></span><span>Лещ<small>Средний заброс</small></span><b>+30</b></li>
+          <li><span class="cg-ico" data-spr="shuka" data-k="1.5"></span><span>Щука</span><b>+50</b></li>
+          <li><span class="cg-ico" data-spr="chest" data-k="2"></span><span>Сундучок</span><b>+60</b></li>
+          <li><span class="cg-ico" data-spr="som" data-k="1.5"></span><span>Сом<small>Дальний заброс</small></span><b>+80</b></li>
+          <li><span class="cg-ico" data-spr="gold" data-k="2"></span><span>Золотая рыбка<small>Дальний заброс</small></span><b>+100</b></li>
+          <li><span class="cg-ico" data-spr="tsar" data-k="1.5"></span><span>Царь-карп<small>Раз за игру, самый дальний</small></span><b>+200</b></li>
+          <li class="junk"><span class="cg-ico" data-spr="boot" data-k="2"></span><span>Мусор<small>Ботинок, банка, водоросли</small></span><b>0</b></li>
         </ul>
+        <p class="cg-note">Чем дальше заброс, тем крупнее рыба и дольше ждать. Порванная леска забирает крючок</p>
         <p class="cg-note">Опыт — за первую игру дня и за новый рекорд</p>
       </section>
     </aside>

@@ -1,28 +1,27 @@
-/* Казуал Хаб: «Васян ловит еду» — аркада на холсте (/games/catch/; что и когда падает — rules.js, сервер — functions/_lib/game-catch.js).
-   Васян бегает по низу и ловит еду; огурцы и капли из тучки отнимают жизнь. Промах по еде жизни не стоит.
-   Сложность (games/diff.js, CasualDiff; что меняет — R.DIFF): выбирается под полем до игры, помнится для этой игры и уходит в
-   start; во время игры видна выбранная, остальные недоступны. Счёт над полем и в итоге — с множителем сложности (так его
-   сохранит сервер: страница шлёт очки без множителя), «+3» над Васяном — очки самой еды.
-   Управление: ← → или A D; мышью — нажать или зажать и вести (бежит к курсору); пальцем — держать слева или справа от
-   середины поля (бежит туда), повёл пальцем — следует за ним. P или Esc — пауза; вкладку спрятали, окно потеряло фокус,
-   нажали мимо поля — тоже пауза.
-   Рисунок: мир 180×120 пикселей на отдельном холсте, на экран — целым числом точек экрана на пиксель (fit), поэтому пиксели
-   ровные при любом размере сайта и экрана. Васян и еда — пиксели из vasyan.js (CasualVasyan.pixels), у хозяев Васяна — свой
-   окрас и наряд; огурец, тучка и капля нарисованы здесь. Цвета сцены — из темы, перечитываются при смене темы и вида.
-   Движение — по времени (CasualUtil.loop), а не по кадрам. «Меньше движения»: без крошек, кувырков, подскоков и мигания.
-   Вошёл в аккаунт — счёт уходит на сервер: start в начале игры (номер забега), score в конце; оттуда же рекорды и лучшие
-   за сегодня среди друзей. Гость играет без сохранения. */
+/* Казуал Хаб: «Васянская рыбалка» — игра на холсте (/games/catch/; кто клюёт и как идёт борьба — rules.js, сервер —
+   functions/_lib/game-catch.js). Васян сидит на мостках: заброс (держи — растёт сила, отпусти — поплавок полетел), поклёвка
+   (поплавок ушёл под воду — подсекай), вываживание (держишь — мотаешь, натяжение растёт; отпустил — падает; 100 % — леска
+   лопнула, долго висит свободно — рыба ушла). Всё одной кнопкой: мышь или палец по полю, пробел или Enter. 90 секунд, начатое
+   вываживание доигрывается. Порванная леска забирает крючок; крючки кончились — конец.
+   Сложность (games/diff.js; что меняет — R.DIFF) выбирается под полем до игры, помнится и уходит в start. P или Esc — пауза;
+   вкладку спрятали, окно потеряло фокус, нажали мимо поля — тоже пауза.
+   Рисунок: мир 180×120 пикселей на отдельном холсте, на экран — целым числом точек экрана на пиксель (CasualPix.fitter).
+   Васян — пиксели из vasyan.js (CasualVasyan.pixels), у хозяев Васяна — свой окрас и наряд; рыба и мусор нарисованы здесь.
+   Слов на холсте нет — подсказки лежат поверх поля обычным текстом (#cgHint), их переводит lang-core. «Меньше движения» —
+   без волн, брызг и дрожи.
+   Вошёл в аккаунт — улов уходит на сервер: start в начале игры (номер забега), score в конце (список выловленного; очки
+   сервер считает сам). Гость играет без сохранения. */
 (() => {
   const U = window.CasualUtil || {};
-  const R = window.CasualCatchRules, DF = window.CasualDiff;
+  const R = window.CasualCatchRules, DF = window.CasualDiff, P = window.CasualPix;
   const $ = (id) => document.getElementById(id);
   const cv = $('cgCanvas'), frame = $('cgFrame'), box = $('cgBox'), over = $('cgOver');
-  if (!cv || !R || !DF || !window.CasualPix) return;
+  if (!cv || !R || !DF || !P) return;
   const ctx = cv.getContext('2d');
   const esc = U.esc || ((s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const read = U.read || ((k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } });
-  const token = () => { const u = read('ocenshik.user.v1'); return (u && (read('casualhub.tokens.v1') || {})[u.id]) || ''; };
-  // кто вошёл (id аккаунта; без входа — ''): по нему счёт уходит только тому, кто начинал игру
+  const { api, token, rgb, mix, fromRows, outlined, mirror, toCanvas, toSvg, text } = P;
+  // кто вошёл (id аккаунта; без входа — ''): по нему улов уходит только тому, кто начинал игру
   const who = () => { if (!token()) return ''; const u = read('ocenshik.user.v1'); return String((u && u.id) || ''); };
   const onMq = (mq, f) => { if (mq.addEventListener) mq.addEventListener('change', f); else if (mq.addListener) mq.addListener(f); };
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -30,140 +29,66 @@
   onMq(motion, (e) => { calm = e.matches; });
 
   // ---------- мир ----------
-  const W = 180, H = 120, FLOOR = 110; // мир в пикселях спрайтов; с FLOOR начинается пол
-  // Васян: пикселей в секунду; сколько секунд после удара не бьют; ближе к краю не бегает и ничего не падает (жизни — по
-  // сложности, R.DIFF[].lives)
-  const SPEED = 155, INV = 1.3, EDGE = 10;
+  const W = 180, H = 120, SEA = 72, DECK = 66; // SEA — поверхность воды, DECK — настил мостков
+  const CATX = 28, TIP = { x: 64, y: 40 };    // где сидит Васян и конец удочки
+  const BOB_NEAR = 80, BOB_FAR = 168;          // куда долетает поплавок при слабом и сильном забросе
+  const bobX = (power) => Math.round(BOB_NEAR + (BOB_FAR - BOB_NEAR) * power);
   const buf = document.createElement('canvas');
   buf.width = W; buf.height = H;
   const b = buf.getContext('2d');
 
-  async function api(method, path, body) {
-    const t = token();
-    let r;
-    try {
-      r = await fetch('/api' + path, { method, cache: 'no-store', headers: { ...(t ? { authorization: 'Bearer ' + t } : {}), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
-    } catch (e) { throw new Error('Нет связи с сервером. Счёт не сохранился'); }
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) { const er = new Error(d.error || 'Не получилось, попробуй ещё раз'); er.status = r.status; throw er; }
-    return d;
-  }
-
   // ---------- цвета темы ----------
-  // переменные темы → [r, g, b]: через пробный элемент, так понимается любой вид записи цвета
-  const probe = document.createElement('i');
-  probe.hidden = true;
-  document.body.appendChild(probe);
-  function rgbOf(s) {
-    let m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(s || '');
-    if (m) return [+m[1], +m[2], +m[3]].map(Math.round);
-    m = /color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/.exec(s || '');
-    return m ? [+m[1], +m[2], +m[3]].map((v) => Math.round(v * 255)) : null;
-  }
-  const theme = (v, fb) => { probe.style.color = `var(${v}, ${fb})`; return rgbOf(getComputedStyle(probe).color) || rgbOf(fb) || [128, 128, 128]; };
-  const rgb = (c, a = 1) => (a >= 1 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a})`);
-  const mix = (a, c, t) => a.map((v, i) => Math.round(v + (c[i] - v) * t));
   let C = null, bgCv = null;
   function colors() {
+    const t = P.theme;
     C = {
-      bg: theme('--panel-2', 'rgb(244,245,248)'), ink: theme('--ink', 'rgb(20,22,28)'), cell: theme('--cell', 'rgb(225,228,235)'),
-      good: theme('--good', 'rgb(46,173,96)'), bad: theme('--bad', 'rgb(228,85,63)'), accent: theme('--accent', 'rgb(53,80,232)'),
+      bg: t('--panel-2', 'rgb(244,245,248)'), ink: t('--ink', 'rgb(20,22,28)'), cell: t('--cell', 'rgb(225,228,235)'),
+      good: t('--good', 'rgb(46,173,96)'), bad: t('--bad', 'rgb(228,85,63)'), accent: t('--accent', 'rgb(53,80,232)'),
     };
     bgCv = null;
-    texts.clear();
+    P.clearText();
   }
-  // фон сцены — один раз на тему: точки, как на фоне сайта, и пол плитками
+  const WATER = [58, 128, 196];
   function background() {
     if (bgCv) return bgCv;
     bgCv = document.createElement('canvas');
     bgCv.width = W; bgCv.height = H;
     const g = bgCv.getContext('2d');
     g.fillStyle = rgb(C.bg); g.fillRect(0, 0, W, H);
+    // дальний берег
     g.fillStyle = rgb(mix(C.bg, C.ink, 0.1));
-    for (let y = 7, row = 0; y < FLOOR - 6; y += 10, row++) for (let x = 5 + (row % 2) * 5; x < W; x += 10) g.fillRect(x, y, 1, 1);
-    g.fillStyle = rgb(C.cell); g.fillRect(0, FLOOR, W, H - FLOOR);
-    g.fillStyle = rgb(mix(C.cell, C.ink, 0.16)); g.fillRect(0, FLOOR, W, 1);
-    g.fillStyle = rgb(mix(C.cell, C.ink, 0.08));
-    g.fillRect(0, FLOOR + 5, W, 1);
-    for (let x = 14; x < W; x += 24) g.fillRect(x, FLOOR + 1, 1, 4);
-    for (let x = 2; x < W; x += 24) g.fillRect(x, FLOOR + 6, 1, H - FLOOR - 6);
+    for (let x = 0; x < W; x += 2) { const h = 7 + Math.round(3 * Math.sin(x / 11) + 2 * Math.sin(x / 4.7)); g.fillRect(x, SEA - h, 2, h); }
+    const top = mix(C.bg, WATER, 0.55), deep = mix(C.bg, WATER, 0.85);
+    for (let y = SEA; y < H; y++) { g.fillStyle = rgb(mix(top, deep, Math.min(1, Math.floor((y - SEA) / 8) / 5))); g.fillRect(0, y, W, 1); }
+    // мостки: настил и сваи
+    const wood = [150, 103, 62], dark = [104, 68, 40];
+    g.fillStyle = rgb(dark); for (const x of [6, 26, 46]) g.fillRect(x, DECK + 4, 4, H - DECK - 4);
+    g.fillStyle = rgb(wood); g.fillRect(0, DECK, 54, 5);
+    g.fillStyle = rgb(dark); g.fillRect(0, DECK + 4, 54, 1);
+    for (let x = 9; x < 54; x += 10) g.fillRect(x, DECK, 1, 4);
     return bgCv;
   }
 
   // ---------- спрайты ----------
-  const INK = '#1B1B1F';
-  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  const fromRows = (rows, pal) => {
-    const w = Math.max(...rows.map((r) => r.length));
-    return { w, h: rows.length, px: rows.map((r) => [...r.padEnd(w, '.')].map((ch) => (ch === '.' ? null : pal[ch] || null))) };
+  const FISH_ROWS = ['........oo....', '......oobboo..', 't...oobbbbbbo.', 'tt.obbbbbbbeko', 'tttbbbbbbbbbbo', 'tt.obwwwwwwwo.', 't...oowwwwoo..', '.......oo.....'];
+  const BIG_ROWS = ['..........ooo.......', '.......ooobbboo.....', 't....oobbbbbbbbboo..', 'tt..obbbbbbbbbbbbbo.', 'ttt.obbbbbbbbbbbbeko', 'ttttbbbbbbbbbbbbbbbo', 'ttt.obbbwwwwwwwwwwo.', 'tt..oowwwwwwwwwwoo..', 't.....oooowwwooo....', '.........oooo.......'];
+  const fishSpr = (rows, body, fin, belly = '#E7EEF4') => fromRows(rows, { o: '#1B1B1F', b: body, t: fin, w: belly, e: '#FFFFFF', k: '#1B1B1F' });
+  const ART = {
+    karas: () => fishSpr(FISH_ROWS, '#D9A441', '#B07C22', '#F3D89A'),
+    okun: () => fishSpr(FISH_ROWS, '#5E9A4C', '#E0603A'),
+    lesch: () => fishSpr(BIG_ROWS, '#A9B5C4', '#7D8899'),
+    shuka: () => fishSpr(BIG_ROWS, '#6F8B3A', '#4F6426', '#D9E6A8'),
+    som: () => fishSpr(BIG_ROWS, '#5A5F6E', '#3F4350', '#AEB4C2'),
+    gold: () => fishSpr(FISH_ROWS, '#FFC53D', '#FF8A1E', '#FFE9A8'),
+    tsar: () => fishSpr(BIG_ROWS, '#C24A4A', '#FFC53D', '#FFD9A0'),
+    boot: () => fromRows(['.bbbbb....', '.bbbbb....', '.bbbbb....', '.bbbbbb...', '.bbbbbbbbb', 'bbbbbbbbbb', 'ssssssssss', '.ss....ss.'], { b: '#6B4A32', s: '#3A2A1E' }),
+    can: () => fromRows(['.ssssss.', 'sggggggs', '.rrrrrr.', '.rwwrrr.', '.rrrrrr.', '.rrrrrr.', 'sggggggs', '.ssssss.'], { s: '#5B616E', g: '#C9CFD9', r: '#C8483A', w: '#F2F4F7' }),
+    weed: () => fromRows(['.g....g..', '.gg..gg..', '..g..g.g.', '..gg.g.g.', '...ggg.g.', '....gg.g.', '...gg.gg.', '....ggg..'], { g: '#3F8F4A' }),
+    chest: () => fromRows(['..bbbbbbbb..', '.bbbbbbbbbb.', 'bbbbbbbbbbbb', 'yyyyyyyyyyyy', 'bbbbbyybbbbb', 'bbbbbyybbbbb', 'bbbbbbbbbbbb', 'yyyyyyyyyyyy'], { b: '#8A5A2B', y: '#FFC53D' }),
+    hook: () => fromRows(['.ss..', '.s.s.', '.ss..', '.s...', '.s...', '.s..s', '.s..s', '..ss.'], { s: '#9AA3B2' }),
   };
-  // цвет контура у сетки из vasyan.js: обычно INK, у окраса «Призрак» — свой (самый частый цвет по краю рисунка)
-  function inkOf(px) {
-    const n = new Map();
-    px.forEach((row, y) => row.forEach((v, x) => {
-      if (v && DIRS.some(([dx, dy]) => !(px[y + dy] && px[y + dy][x + dx]))) n.set(v, (n.get(v) || 0) + 1);
-    }));
-    if (n.has(INK)) return INK;
-    let best = INK, k = 0;
-    for (const [v, c] of n) if (c > k) { best = v; k = c; }
-    return best;
-  }
-  // на пиксель шире со всех сторон, и контур дорисован там, где рисунок упирался в край кадра
-  function outlined(p, ink = inkOf(p.px)) {
-    const w = p.w + 2, h = p.h + 2;
-    const px = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => (p.px[y - 1] && p.px[y - 1][x - 1]) || null));
-    const add = [];
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      if (!px[y][x] && DIRS.some(([dx, dy]) => { const v = px[y + dy] && px[y + dy][x + dx]; return v && v !== ink && v !== INK; })) add.push([x, y]);
-    }
-    add.forEach(([x, y]) => { px[y][x] = ink; });
-    return { w, h, px };
-  }
-  const mirror = (p) => ({ w: p.w, h: p.h, px: p.px.map((r) => r.slice().reverse()) });
-  const rot90 = (p) => ({ w: p.h, h: p.w, px: Array.from({ length: p.w }, (_, y) => Array.from({ length: p.h }, (_, x) => p.px[p.h - 1 - x][y])) });
-  // сетка → холст спрайта и где на нём сам рисунок (x0…x1, y0…y1): по нему спрайт ставится серединой и лапами на пол
-  function toCanvas(p) {
-    const c = document.createElement('canvas');
-    c.width = p.w; c.height = p.h;
-    const g = c.getContext('2d');
-    let x0 = p.w, x1 = 0, y0 = p.h, y1 = 0;
-    p.px.forEach((row, y) => row.forEach((v, x) => {
-      if (!v) return;
-      g.fillStyle = v; g.fillRect(x, y, 1, 1);
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-    }));
-    return { cv: c, w: p.w, h: p.h, x0, x1, y0, y1, cx: (x0 + x1 + 1) / 2, cy: (y0 + y1 + 1) / 2, hw: (x1 - x0 + 1) / 2, hh: (y1 - y0 + 1) / 2 };
-  }
-  // сетка → svg для легенды и жизней; off — потерянная жизнь: цветом текста, контур ярче заливки
-  function toSvg(p, k, off) {
-    const ink = inkOf(p.px), by = new Map();
-    p.px.forEach((row, y) => {
-      for (let x = 0; x < row.length;) {
-        const v = row[x];
-        if (!v) { x++; continue; }
-        let e = x + 1;
-        while (e < row.length && row[e] === v) e++;
-        const key = off ? (v === ink ? 'o' : 'f') : v;
-        by.set(key, (by.get(key) || '') + `M${x} ${y}h${e - x}v1h-${e - x}z`);
-        x = e;
-      }
-    });
-    let out = '';
-    for (const [v, d] of by) out += off ? `<path fill="currentColor" opacity="${v === 'o' ? '.75' : '.2'}" d="${d}"/>` : `<path fill="${v}" d="${d}"/>`;
-    return `<svg viewBox="0 0 ${p.w} ${p.h}" width="${p.w * k}" height="${p.h * k}" shape-rendering="crispEdges" aria-hidden="true" focusable="false">${out}</svg>`;
-  }
-  const colorsOf = (p) => [...new Set(p.px.flat().filter((v) => v && v !== INK))];
-
-  // огурец, капля и тучка — свои рисунки (у Васяна в vasyan.js их нет); у тучки перед дождём — сердитые брови и цвет темнее
-  const CUKE = fromRows(['..GGGGGGGGG...', '.GgglggglgggG.', 'bggggggggggggG', '.GgggglgggglG.', '..GGGGGGGGG...'], { G: '#2E7D32', g: '#43A047', l: '#8BCF7A', b: '#8D6E3F' });
-  const DROP = fromRows(['..b..', '.bbb.', '.bWb.', 'bWbbb', 'bbbbb', '.bbb.'], { b: '#4FA3F7', W: '#D4EDFC' });
-  const CLOUD_ROWS = ['......wwww......', '..www.wwwwww.ww.', '.wwwwwwwwwwwwwww', 'wwwwwwwwwwwwwwww', 'wwwwkwwwwwwkwwww', 'wwwwwwwwwwwwwwww', 'ssssssssssssssss', '.ssssssssssssss.'];
-  const STORM_ROWS = CLOUD_ROWS.slice();
-  STORM_ROWS[3] = 'wwwkwwwwwwwwkwww';
-  const CLOUD = fromRows(CLOUD_ROWS, { w: '#EEF2F7', s: '#C9D3E3', k: INK });
-  const STORM = fromRows(STORM_ROWS, { w: '#AEB7C6', s: '#7E8798', k: INK });
-  const CAT_FRAMES = ['walkA', 'walkB', 'sit', 'blink', 'eatA', 'eatB', 'scared', 'jump', 'hang', 'hangB'];
-  const FOOD = Object.keys(R.POINTS);
+  const NAMES = { boot: 'Дырявый ботинок', can: 'Консервная банка', weed: 'Водоросли', karas: 'Карасик', okun: 'Окунь', lesch: 'Лещ', shuka: 'Щука', chest: 'Сундучок', som: 'Сом', gold: 'Золотая рыбка', tsar: 'Царь-карп' };
+  const CAT_FRAMES = ['sit', 'blink', 'eatA', 'scared', 'jump', 'hang'];
   let S = null, look = '';
   // окрас и наряд — свои, если Васян у тебя есть (CasualVasyan.own), иначе «Классика» без наряда
   function sprites() {
@@ -174,249 +99,253 @@
     if (S && key === look) return;
     look = key;
     const cat = {};
-    for (const n of CAT_FRAMES) { const p = outlined(V.pixels(n, o)); cat[n] = [toCanvas(p), toCanvas(mirror(p))]; }
+    for (const n of CAT_FRAMES) cat[n] = toCanvas(outlined(V.pixels(n, o)));
     if (S) { S.cat = cat; return; }
-    const grids = {}, food = {}, crumb = {};
-    for (const k of FOOD) { grids[k] = outlined(V.pixels(k)); food[k] = toCanvas(grids[k]); crumb[k] = colorsOf(grids[k]); }
-    grids.cucumber = outlined(CUKE, INK);
-    grids.cloud = outlined(CLOUD, INK);
-    grids.heart = outlined(V.pixels('heart'));
-    const turns = [grids.cucumber];
-    for (let i = 1; i < 4; i++) turns.push(rot90(turns[i - 1]));
-    S = { cat, food, crumb, grids, cuke: turns.map(toCanvas), drop: toCanvas(outlined(DROP, INK)), cloud: toCanvas(grids.cloud), storm: toCanvas(outlined(STORM, INK)) };
-  }
-
-  // «+3», «-1» — пиксельным шрифтом 3×5 с обводкой цветом фона: читается поверх еды и пола
-  const GLYPH = {
-    0: ['111', '101', '101', '101', '111'], 1: ['010', '110', '010', '010', '111'], 2: ['111', '001', '111', '100', '111'],
-    3: ['111', '001', '011', '001', '111'], 4: ['101', '101', '111', '001', '001'], 5: ['111', '100', '111', '001', '111'],
-    6: ['111', '100', '111', '101', '111'], 7: ['111', '001', '010', '010', '010'], 8: ['111', '101', '111', '101', '111'],
-    9: ['111', '101', '111', '001', '111'], '+': ['000', '010', '111', '010', '000'], '-': ['000', '000', '111', '000', '000'],
-  };
-  const texts = new Map();
-  function textSprite(s, color) {
-    const key = s + '|' + color;
-    let t = texts.get(key);
-    if (t) return t;
-    const w = s.length * 4 + 1, h = 7, dots = [];
-    [...s].forEach((ch, i) => (GLYPH[ch] || []).forEach((row, y) => [...row].forEach((v, x) => { if (v === '1') dots.push([1 + i * 4 + x, 1 + y]); })));
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    const g = c.getContext('2d');
-    g.fillStyle = rgb(C.bg);
-    for (const [x, y] of dots) for (const [dx, dy] of DIRS) g.fillRect(x + dx, y + dy, 1, 1);
-    g.fillStyle = color;
-    for (const [x, y] of dots) g.fillRect(x, y, 1, 1);
-    t = { cv: c, w, h };
-    if (texts.size > 40) texts.clear();
-    texts.set(key, t);
-    return t;
+    const grids = {}, items = {};
+    for (const [k, f] of Object.entries(ART)) { grids[k] = outlined(f()); items[k] = toCanvas(grids[k]); }
+    S = { cat, grids, items };
   }
 
   // ---------- состояние игры ----------
   // state: load → ready → play ⇄ pause → over → play …
-  // score — очки без множителя (их проверяет и умножает сервер), на экране — shown(); diff — сложность, выбранная для
-  // следующей игры (CasualDiff, помнится для 'catch'), runDiff — сложность идущей (или последней) игры
-  const GAME = 'catch';
-  const g = { state: 'load', t: 0, next: 0, cloudAt: 0, cloud: null, items: [], fx: [], pops: [], score: 0, caught: 0, lives: 0, inv: 0, last: {}, runP: null, runTok: '', idleT: 0, overT: 0, guard: 0, beat: false,
-    diff: DF.get(GAME), runDiff: DF.get(GAME) };
-  const dif = () => R.DIFF[g.runDiff] || R.DIFF[DF.DEF];
-  g.lives = dif().lives;
+  // ph (внутри play): idle — можно забрасывать, aim — копится сила, fly — летит, wait — ждём, bite — клюёт, fight — тянем,
+  // show — показываем улов. diff — выбранная для следующей игры, runDiff — сложность идущей (или последней)
+  const GAME = 'catch', VERSION = 2;
+  const g = { state: 'load', ph: 'idle', t: 0, pt: 0, power: 0, hold: false, bx: BOB_NEAR, zone: 0, wait: 0, nibbles: [], nib: 0, f: null, last: null, got: {}, catches: [], score: 0, hooks: 0, fx: [], pops: [],
+    runP: null, runTok: '', idleT: 0, overT: 0, guard: 0, beat: false, joyT: 0, sadT: 0, diff: DF.get(GAME), runDiff: DF.get(GAME) };
+  const dif = () => R.dif(g.runDiff);
+  g.hooks = dif().hooks;
   // счёт с множителем сложности — как его посчитает сервер (scoreIn в functions/_lib/game-diff.js)
   const scoreIn = (raw, d) => Math.round(raw * (DF.LIST[d] || DF.LIST[DF.DEF]).score);
   const shown = () => scoreIn(g.score, g.runDiff);
-  const cat = { x: W / 2, face: 1, moving: false, walkT: 0, eatT: 0, hitT: 0, joyT: 0 };
-  const keys = { l: false, r: false };
-  let ptr = null, target = null;
   // best — рекорд для строки над полем: у вошедшего — за всё время с сервера, у гостя — лучший за этот заход на страницу;
   // saveN — номер сохранения: ответ про прошлую игру не пишет в итог следующей
   let best = 0, guestBest = 0, seenToken = null, saveN = 0;
 
   function reset() {
-    Object.assign(g, { t: 0, next: R.SPAWN.first, cloudAt: R.cloudFrom(g.runDiff), cloud: null, items: [], fx: [], pops: [], score: 0, caught: 0, lives: dif().lives, inv: 0, last: {}, runP: null, runTok: '', overT: 0, beat: false });
-    Object.assign(cat, { x: W / 2, face: 1, moving: false, walkT: 0, eatT: 0, hitT: 0, joyT: 0 });
-    keys.l = keys.r = false;
-    ptr = null; target = null;
+    Object.assign(g, { ph: 'idle', t: 0, pt: 0, power: 0, hold: false, f: null, last: null, got: {}, catches: [], score: 0, hooks: dif().hooks, fx: [], pops: [], runP: null, runTok: '', overT: 0, beat: false, joyT: 0, sadT: 0 });
     clearTimeout(newT); newEl.hidden = true;
-    hudScore(); hudLives();
-  }
-  const clampX = (x) => Math.max(EDGE, Math.min(W - EDGE, x));
-
-  // появление — по цепочке правил (rules.js), по времени из расписания, а не кадра: так же считает сервер
-  function spawn(s) {
-    const k = R.pick(s, g.last, Math.random, g.runDiff);
-    const spr = k === 'cucumber' ? S.cuke[0] : S.food[k];
-    g.items.push({ k, x: EDGE + Math.random() * (W - 2 * EDGE), y: -spr.hh, vy: R.fallAt(s, g.runDiff) * (0.9 + Math.random() * 0.2), t: Math.random() * 4, spr });
-  }
-  // огурец кувыркается ступеньками по 90°; при «меньше движения» — летит ровно
-  const sprOf = (it) => (it.k === 'cucumber' ? S.cuke[calm ? 0 : Math.floor(it.t * 6) % 4] : it.spr);
-
-  function moveCat(dt) {
-    let dir = keys.l === keys.r ? 0 : keys.l ? -1 : 1;
-    if (!dir && ptr && ptr.mode === 'half') dir = ptr.half;
-    const was = cat.x;
-    if (dir) { cat.x += dir * SPEED * dt; target = null; }
-    else if (target != null) { const d = target - cat.x; cat.x = Math.abs(d) <= SPEED * dt ? target : cat.x + Math.sign(d) * SPEED * dt; }
-    cat.x = clampX(cat.x);
-    const dx = cat.x - was;
-    cat.moving = Math.abs(dx) > 0.01;
-    if (cat.moving) { cat.face = dx > 0 ? 1 : -1; cat.walkT += dt; }
+    hudScore(); hudLives(); hint();
   }
 
-  // поймал или задело: еда — у головы и спины, опасное — с поблажкой в полтора пикселя (задело краешком — не считается)
-  function updItems(dt) {
-    const top = FLOOR - 12, bottom = FLOOR - 1;
-    for (let i = g.items.length - 1; i >= 0; i--) {
-      const it = g.items[i];
-      it.y += it.vy * dt; it.t += dt;
-      const s = sprOf(it), food = it.k in R.POINTS, sh = food ? 0 : 1.5, reach = food ? 8 : 6;
-      if (Math.abs(it.x - cat.x) < reach + s.hw - sh && it.y + s.hh - sh > top && it.y - s.hh + sh < bottom) {
-        g.items.splice(i, 1);
-        if (food) eat(it); else hurt(it);
-        if (g.state !== 'play') return; // последняя жизнь: дальше уже ничего не ловится
-        continue;
-      }
-      if (it.y + s.hh >= FLOOR + 1) { g.items.splice(i, 1); landed(it); }
-    }
-  }
   const snd = (n, p) => { if (window.CasualSound) window.CasualSound.play(n, p); }; // звуки — /games/sound.js
   // музыка — пока идёт игра: пауза, итог и уход со страницы её глушат (sound.js)
   const bgm = (on) => { if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(on); };
-  function eat(it) {
-    const p = R.POINTS[it.k];
-    g.score += p; g.caught++;
-    snd('coin', p >= 10 ? 1.5 : p >= 5 ? 1.26 : p >= 3 ? 1.12 : 1); // чем ценнее еда, тем выше звук
-    cat.eatT = 0.22;
-    pop('+' + p, it.k === 'cake' ? C.accent : C.good, cat.x, FLOOR - 17);
-    bits(it.x, FLOOR - 11, S.crumb[it.k], 3);
-    // побил свой рекорд посреди игры — подпрыгнул от радости и плашка «Новый рекорд!» на пару секунд (один раз за игру)
+
+  // ---------- подсказка поверх поля ----------
+  const HINTS = { idle: 'Держи и отпусти — забросить', aim: 'Отпусти — заброс', fly: '', wait: 'Ждём поклёвку…', bite: 'Клюёт! Жми!', fight: 'Держи — тяни, отпусти — не порви леску' };
+  const hintEl = $('cgHint');
+  let hintNow = '';
+  function hint() {
+    let html = '';
+    if (g.state === 'play' || g.state === 'pause') {
+      if (g.ph === 'show' && g.last) html = g.last.msg ? `<span>${g.last.msg}</span>` : `<span>${NAMES[g.last.id]}</span>${g.last.points ? ` <b>+${g.last.points}</b>` : ''}`;
+      else if (HINTS[g.ph]) html = `<span>${HINTS[g.ph]}</span>`;
+    }
+    if (html === hintNow) return;
+    hintNow = html;
+    hintEl.innerHTML = html;
+    hintEl.hidden = !html;
+    hintEl.classList.toggle('hot', g.ph === 'bite');
+  }
+
+  // ---------- ход рыбалки ----------
+  const phase = (ph) => { g.ph = ph; g.pt = 0; hint(); };
+  function splash(x, n) {
+    if (calm) return;
+    for (let i = 0; i < n; i++) g.fx.push({ x, y: SEA, vx: (Math.random() - 0.5) * 50, vy: -25 - Math.random() * 40, t: 0 });
+    if (g.fx.length > 60) g.fx.splice(0, g.fx.length - 60);
+  }
+  function miss(msg, sound) {
+    g.last = { msg };
+    g.sadT = 0.7;
+    g.f = null;
+    snd(sound || 'skip');
+    phase('show');
+  }
+  function press() {
+    if (g.state !== 'play') return;
+    g.hold = true;
+    if (g.ph === 'idle') { g.power = 0; phase('aim'); }
+    else if (g.ph === 'bite') {
+      g.f = R.fight(g.hooked, Math.random);
+      splash(g.bx, 8);
+      snd('good');
+      phase('fight');
+    } else if (g.ph === 'wait') { splash(g.bx, 3); miss('Рано! Рыба испугалась', 'bad'); }
+  }
+  function release() {
+    g.hold = false;
+    if (g.state !== 'play' || g.ph !== 'aim') return;
+    g.bx = bobX(g.power);
+    g.zone = R.zoneOf(g.power);
+    snd('tap', 1.2);
+    phase('fly');
+  }
+  function landCatch() {
+    const id = g.f.id, points = R.FISH[id].points;
+    g.got[id] = (g.got[id] || 0) + 1;
+    g.catches.push(id);
+    g.score += points;
+    g.last = { id, points };
+    g.f = null;
+    g.joyT = points ? 0.5 : 0;
+    g.sadT = points ? 0 : 0.6;
+    splash(g.bx, 10);
+    snd(points ? 'coin' : 'skip', points >= 80 ? 1.5 : points >= 30 ? 1.26 : 1);
+    if (points) g.pops.push({ s: '+' + points, c: rgb(points >= 80 ? C.accent : C.good), x: CATX + 14, y: 32, t: 0 });
+    // побил свой рекорд посреди игры — плашка «Новый рекорд!» на пару секунд (один раз за игру)
     if (!g.beat && best > 0 && shown() > best) {
-      g.beat = true; cat.joyT = 0.4;
+      g.beat = true;
       snd('win');
       newEl.hidden = false;
       clearTimeout(newT); newT = setTimeout(() => { newEl.hidden = true; }, 2500);
     }
     hudScore(true);
+    phase('show');
   }
-  function hurt(it) {
-    if (it.k === 'drop') bits(it.x, it.y, ['#4FA3F7', '#D4EDFC'], 3);
-    if (g.inv > 0) return; // только что задело: ещё не бьют
-    g.lives--; g.inv = INV; cat.hitT = 0.5; cat.eatT = 0;
-    if (g.lives > 0) snd('bad'); // последнюю жизнь озвучит конец игры
-    pop('-1', C.bad, cat.x, FLOOR - 19);
-    hudLives(true);
-    if (g.lives <= 0) end();
-  }
-  function landed(it) {
-    if (it.k === 'drop') bits(it.x, FLOOR - 1, ['#4FA3F7', '#D4EDFC'], 3);
-    else if (it.k === 'cucumber') bits(it.x, FLOOR - 1, ['#43A047', '#2E7D32'], 2);
-    else bits(it.x, FLOOR - 1, S.crumb[it.k], 2);
-  }
-
-  // тучка: выплывает сбоку туда, где Васян, хмурится (пунктир до пола — куда пойдёт дождь), четыре капли, уплывает
-  function startCloud() {
-    const side = Math.random() < 0.5 ? -1 : 1;
-    g.cloud = { x: side < 0 ? -S.cloud.w : W + S.cloud.w, tx: Math.max(16, Math.min(W - 16, cat.x + (Math.random() - 0.5) * 24)), y: 13, st: 'in', t: 0, n: 0, side };
-  }
-  function updCloud(dt) {
-    if (!g.cloud) { if (g.t >= g.cloudAt) startCloud(); return; }
-    const c = g.cloud;
-    c.t += dt;
-    if (c.st === 'in') {
-      const d = c.tx - c.x, v = 120 * dt;
-      if (Math.abs(d) <= v) { c.x = c.tx; c.st = 'warn'; c.t = 0; } else c.x += Math.sign(d) * v;
-    } else if (c.st === 'warn') {
-      if (c.t >= 0.85) { c.st = 'rain'; c.t = 0; }
-    } else if (c.st === 'rain') {
-      while (c.n < 4 && c.t >= c.n * 0.11) {
-        c.n++;
-        g.items.push({ k: 'drop', x: c.x + (Math.random() - 0.5) * 10, y: c.y + 5, vy: R.fallAt(g.t, g.runDiff) * R.FALL.drop * (0.95 + Math.random() * 0.1), t: 0, spr: S.drop });
+  function step(dt) {
+    g.t += dt; g.pt += dt; g.idleT += dt; g.joyT -= dt; g.sadT -= dt;
+    updFx(dt);
+    // время вышло: начатую борьбу доигрываем, остальное кончается
+    if (g.t >= R.DURATION && g.ph !== 'fight') { end(); return; }
+    if (g.ph === 'aim') { const k = (g.pt / 0.8) % 2; g.power = k <= 1 ? k : 2 - k; }
+    else if (g.ph === 'fly') {
+      if (g.pt >= R.FLIGHT) {
+        splash(g.bx, 5);
+        snd('tap', 0.7);
+        g.wait = R.waitFor(g.zone, Math.random);
+        // пустые подёргивания перед поклёвкой: сбивают с толку, но не позже чем за 0,4 с до неё
+        g.nibbles = [];
+        for (let i = 0, n = Math.floor(Math.random() * 3); i < n; i++) g.nibbles.push(0.3 + Math.random() * Math.max(0, g.wait - 0.9));
+        g.nib = 0;
+        phase('wait');
       }
-      if (c.n >= 4 && c.t > 0.5) { c.st = 'out'; c.t = 0; }
-    } else {
-      c.x -= c.side * 90 * dt;
-      if (c.x < -S.cloud.w || c.x > W + S.cloud.w) { g.cloud = null; g.cloudAt = g.t + R.cloudGap(g.t, Math.random, g.runDiff); }
+    } else if (g.ph === 'wait') {
+      if (g.nibbles.some((t) => g.pt >= t && g.pt - dt < t)) { g.nib = 0.2; snd('tick'); }
+      g.nib -= dt;
+      if (g.pt >= g.wait) {
+        g.hooked = R.pick(g.zone, g.got, Math.random);
+        snd('good', 1.4);
+        splash(g.bx, 4);
+        phase('bite');
+      }
+    } else if (g.ph === 'bite') {
+      if (g.pt >= dif().bite) miss('Ушла…', 'skip');
+    } else if (g.ph === 'fight') {
+      const r = R.step(g.f, g.hold, dt, g.runDiff, Math.random);
+      if (r === 'caught') landCatch();
+      else if (r === 'snap') {
+        g.hooks--;
+        hudLives(true);
+        splash(g.bx, 10);
+        if (g.hooks <= 0) { g.f = null; end(); return; }
+        miss('Леска лопнула!', 'bad');
+      } else if (r) miss('Ушла…', 'skip');
+    } else if (g.ph === 'show') {
+      if (g.pt >= 0.9) phase('idle');
     }
-  }
-
-  // крошки и брызги — пиксели с тяжестью; «+N» — над Васяном, поднимается по пикселю
-  function bits(x, y, cols, n) {
-    if (calm || !cols || !cols.length) return;
-    for (let i = 0; i < n; i++) g.fx.push({ x, y, vx: (Math.random() - 0.5) * 70, vy: -35 - Math.random() * 45, c: cols[Math.floor(Math.random() * cols.length)], t: 0 });
-    if (g.fx.length > 60) g.fx.splice(0, g.fx.length - 60);
-  }
-  function pop(s, c, x, y) {
-    g.pops.push({ s, c: rgb(c), x, y, t: 0 });
-    if (g.pops.length > 8) g.pops.shift();
   }
   function updFx(dt) {
-    for (const p of g.fx) {
-      p.t += dt; p.vy += 260 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
-      if (p.y > FLOOR - 1) { p.y = FLOOR - 1; p.vy = 0; p.vx *= 0.5; }
-    }
-    g.fx = g.fx.filter((p) => p.t < 0.5);
+    for (const p of g.fx) { p.t += dt; p.vy += 200 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    g.fx = g.fx.filter((p) => p.t < 0.6 && p.y <= SEA + 2);
     for (const p of g.pops) p.t += dt;
-    g.pops = g.pops.filter((p) => p.t < 0.75);
-  }
-
-  function step(dt) {
-    g.t += dt; g.idleT += dt;
-    while (g.t >= g.next) { spawn(g.next); g.next += R.gapAt(g.next, g.runDiff); }
-    moveCat(dt);
-    updCloud(dt);
-    updItems(dt);
-    if (g.state !== 'play') return; // последняя жизнь кончилась на этом шаге
-    updFx(dt);
-    cat.eatT -= dt; cat.hitT -= dt; cat.joyT -= dt; g.inv -= dt;
+    g.pops = g.pops.filter((p) => p.t < 1);
   }
 
   // ---------- рисунок ----------
   const put = (s, x, y) => b.drawImage(s.cv, Math.round(x - s.cx), Math.round(y - s.cy));
+  function line(x0, y0, x1, y1, color, sag = 0) {
+    const n = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+    b.fillStyle = color;
+    for (let i = 0; i <= n; i++) { const k = i / n; b.fillRect(Math.round(x0 + (x1 - x0) * k), Math.round(y0 + (y1 - y0) * k + sag * 4 * k * (1 - k)), 1, 1); }
+  }
+  function bar(x, y, w, v, color) {
+    b.fillStyle = rgb(mix(C.bg, C.ink, 0.35)); b.fillRect(x - 1, y - 1, w + 2, 6);
+    b.fillStyle = rgb(C.bg); b.fillRect(x, y, w, 4);
+    b.fillStyle = color; b.fillRect(x, y, Math.round(w * Math.max(0, Math.min(1, v))), 4);
+  }
   function catFrame() {
-    if (g.state === 'over') return g.overT < 0.45 ? 'scared' : calm || Math.floor(g.overT / 0.4) % 2 ? 'hang' : 'hangB';
-    if (cat.hitT > 0) return 'scared';
-    if (cat.joyT > 0 && !calm) return 'jump';
-    if (cat.eatT > 0) return cat.eatT > 0.11 ? 'eatA' : 'eatB';
-    if (cat.moving) return Math.floor(cat.walkT / 0.11) % 2 ? 'walkB' : 'walkA';
+    if (g.state === 'over') return g.overT < 0.45 ? 'scared' : 'hang';
+    if (g.ph === 'bite') return 'scared';
+    if (g.sadT > 0) return 'scared';
+    if (g.joyT > 0 && !calm) return 'jump';
+    if (g.ph === 'show' && g.last && g.last.points) return 'eatA';
     return g.idleT % 3.2 < 0.16 ? 'blink' : 'sit';
   }
-  function drawCat() {
-    const s = S.cat[catFrame()][cat.face < 0 ? 1 : 0];
-    let lift = 0;
-    // конец игры: Васяна поднимают за шкирку, лапки болтаются
-    if (g.state === 'over' && g.overT >= 0.45) lift = calm ? 8 : Math.min(8, Math.floor((g.overT - 0.45) / 0.08) * 2);
-    else if (!calm && (cat.hitT > 0 || cat.joyT > 0)) { const p = cat.hitT > 0 ? 1 - cat.hitT / 0.5 : 1 - cat.joyT / 0.4; lift = Math.round(Math.sin(Math.PI * Math.min(1, p)) * 3) * 2; }
-    // после удара: мигает, а при «меньше движения» — просто полупрозрачный
-    if (g.inv > 0 && g.state === 'play') { if (calm) b.globalAlpha = 0.5; else if (Math.floor(g.inv * 10) % 2) return; }
-    b.drawImage(s.cv, Math.round(cat.x - s.cx), FLOOR - 1 - s.y1 - lift);
-    b.globalAlpha = 1;
-  }
-  function drawCloud() {
-    const c = g.cloud;
-    if (!c) return;
-    if (c.st === 'warn') {
-      b.fillStyle = 'rgba(79,163,247,.65)';
-      const x = Math.round(c.x);
-      for (let y = c.y + 8, i = 0; y < FLOOR - 1; y += 5, i++) b.fillRect(x + (i % 3 - 1) * 4, y, 1, 2);
+  // где поплавок сейчас
+  function bobber(now) {
+    if (g.ph === 'fly') { const k = Math.min(1, g.pt / R.FLIGHT); return { x: TIP.x + (g.bx - TIP.x) * k, y: TIP.y + (SEA - TIP.y) * k - (calm ? 0 : Math.sin(Math.PI * k) * 26) }; }
+    let x = g.bx, y = SEA;
+    if (g.ph === 'wait') y += (calm ? 0 : Math.sin(now * 2.6) * 0.8) + (g.nib > 0 ? 2 : 0);
+    else if (g.ph === 'bite') y += 5;
+    else if (g.ph === 'fight' && g.f) {
+      // чем ближе к концу борьбы, тем ближе к мосткам; перед рывком и в рывок дрожит
+      x = g.bx - (g.bx - (TIP.x + 8)) * g.f.prog;
+      const warn = g.f.tug > 0 || g.f.next < R.WARN;
+      if (warn && !calm) x += Math.floor(now * 24) % 2 ? 1 : -1;
+      y += g.f.tug > 0 ? 4 : 2;
     }
-    const storm = c.st === 'rain' || (c.st === 'warn' && (calm || Math.floor(c.t / 0.12) % 2 === 0));
-    const shake = c.st === 'warn' && !calm ? (Math.floor(c.t / 0.06) % 2 ? 1 : -1) : 0;
-    put(storm ? S.storm : S.cloud, c.x + shake, c.y);
+    return { x, y };
   }
   function draw() {
     if (!C) colors();
     b.drawImage(background(), 0, 0);
-    if (S) {
-      for (const it of g.items) put(sprOf(it), it.x, it.y);
-      drawCloud();
-      drawCat();
-      for (const p of g.fx) { b.fillStyle = p.c; b.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
-      for (const p of g.pops) {
-        if (!calm && p.t > 0.6 && Math.floor(p.t * 20) % 2) continue; // мигнул и пропал
-        const t = textSprite(p.s, p.c), rise = calm ? 0 : Math.min(8, Math.floor(p.t / 0.07));
-        b.drawImage(t.cv, Math.round(Math.max(0, Math.min(W - t.w, p.x - t.w / 2))), Math.round(p.y - rise - t.h));
-      }
+    if (!S) { blit(); return; }
+    const now = calm ? 0 : g.idleT;
+    // тени рыб под водой и блики
+    b.fillStyle = 'rgba(10,30,60,.22)';
+    for (const [y, sp, ph, w] of [[88, 7, 0, 8], [101, -5, 60, 11], [112, 9, 130, 7]]) {
+      const x = Math.round(((ph + now * sp) % (W + 30) + W + 30) % (W + 30)) - 15;
+      b.fillRect(x, y, w, 3); b.fillRect(x + 1, y - 1, w - 3, 5);
+      b.fillRect(sp > 0 ? x - 3 : x + w + 1, y - 1, 2, 5);
     }
+    b.fillStyle = 'rgba(255,255,255,.35)';
+    for (let i = 0; i < 14; i++) { const x = (i * 37 + 9 + Math.round(now * 4)) % W, y = SEA + 2 + (i * 13) % 42; if (x > 56 || y > 108) b.fillRect(x, y, 3, 1); }
+    // Васян на мостках и удочка
+    const s = S.cat[catFrame()];
+    const lift = g.joyT > 0 && !calm ? Math.round(Math.sin(Math.PI * (1 - g.joyT / 0.5)) * 4) : 0;
+    b.drawImage(s.cv, Math.round(CATX - s.cx), DECK - s.y1 - lift);
+    const playing = g.state === 'play' || g.state === 'pause';
+    const out = playing && ['fly', 'wait', 'bite', 'fight'].includes(g.ph);
+    const bend = g.ph === 'fight' && g.f ? Math.round(g.f.ten * 7) : 0;
+    const tip = { x: TIP.x, y: TIP.y + bend + (g.ph === 'aim' ? -Math.round(g.power * 5) : 0) };
+    line(CATX + 7, DECK - 8, tip.x, tip.y, rgb([122, 82, 48]));
+    const ink = rgb(mix(C.bg, C.ink, 0.7));
+    if (out) {
+      const bp = bobber(now);
+      line(tip.x, tip.y, bp.x, bp.y - 2, ink, g.ph === 'wait' ? 5 : g.ph === 'fight' && g.f ? Math.max(0, 4 - g.f.ten * 8) : 0);
+      // поплавок: красный верх, белый низ (под водой его меньше)
+      b.fillStyle = '#E4553F'; b.fillRect(Math.round(bp.x) - 1, Math.round(bp.y) - 3, 3, 2);
+      if (g.ph !== 'bite') { b.fillStyle = '#F4F6F8'; b.fillRect(Math.round(bp.x) - 1, Math.round(bp.y) - 1, 3, 2); }
+      b.fillStyle = 'rgba(255,255,255,.55)'; b.fillRect(Math.round(bp.x) - 4, SEA, 2, 1); b.fillRect(Math.round(bp.x) + 3, SEA, 2, 1);
+    } else line(tip.x, tip.y, tip.x + 3, tip.y + 12, ink);
+    for (const p of g.fx) { b.fillStyle = 'rgba(232,244,255,.9)'; b.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
+    if (g.ph === 'show' && g.last && g.last.id && playing) put(S.items[g.last.id], CATX + 14, 22);
+    if (g.ph === 'bite' && playing && (calm || Math.floor(g.pt / 0.1) % 2 === 0)) { const t = text('!', rgb(C.bad), rgb(C.bg)); b.drawImage(t.cv, Math.round(g.bx - t.w / 2), SEA - 16); }
+    if (playing) {
+      // где какая глубина: при забросе — метки на воде и шкала силы
+      if (g.ph === 'aim') {
+        b.fillStyle = 'rgba(255,255,255,.6)';
+        for (const z of R.ZONES.slice(0, 2)) b.fillRect(bobX(z.to), SEA - 3, 1, 6);
+        b.fillRect(bobX(g.power) - 1, SEA - 6, 3, 1); b.fillRect(bobX(g.power), SEA - 5, 1, 2);
+        bar(64, 14, 52, g.power, rgb(C.accent));
+      }
+      if (g.ph === 'fight' && g.f) {
+        const hot = g.f.ten > 0.72;
+        bar(52, 8, 76, g.f.ten, rgb(hot ? C.bad : g.f.ten > 0.45 ? [234, 169, 44] : C.good));
+        bar(52, 17, 76, g.f.prog, rgb(C.accent));
+        put(S.items.hook, 45, 10);
+        put(S.items.karas, 41, 19);
+      }
+      const left = Math.max(0, Math.ceil(R.DURATION - g.t));
+      const t = text(Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0'), rgb(left <= 10 ? C.bad : C.ink), rgb(C.bg));
+      b.drawImage(t.cv, W - t.w - 3, 3);
+    }
+    for (const p of g.pops) { const t = text(p.s, p.c, rgb(C.bg)), rise = calm ? 0 : Math.min(8, Math.floor(p.t / 0.08)); b.drawImage(t.cv, Math.round(p.x - t.w / 2 + 16), Math.round(p.y - rise - t.h)); }
+    blit();
+  }
+  function blit() {
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.drawImage(buf, 0, 0, cv.width, cv.height);
@@ -446,18 +375,13 @@
     }
     draw();
   }
+  const fit = P.fitter(box, frame, cv, W, H, 0.7, () => draw());
 
-  // ---------- поле на экране ----------
-  // целое число точек экрана на пиксель мира: не шире карточки и не выше места, которое остаётся полю в окне (во весь экран —
-  // в экране). Подгонка — общая для игр (CasualPix.fitter в /games/pix.js): по таймеру, а не по кадру (в фоновой вкладке
-  // кадров нет), со сменой экрана (другая плотность точек) и полноэкранного режима
-  const fit = window.CasualPix.fitter(box, frame, cv, W, H, 0.7, () => draw());
-
-  // ---------- над полем: счёт, рекорд, жизни ----------
+  // ---------- над полем: счёт, рекорд, крючки ----------
   const scoreEl = $('cgScore'), bestEl = $('cgBest'), bestBox = $('cgBestBox'), newEl = $('cgNew'), livesEl = $('cgLives'), pauseBtn = $('cgPause');
   const PAUSE_ICON = pauseBtn.innerHTML;
   const PLAY_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"/></svg>';
-  let heartOn = '', heartOff = '', newT = 0;
+  let hookOn = '', hookOff = '', newT = 0;
   function hudScore(bump) {
     const s = shown();
     scoreEl.textContent = s;
@@ -465,13 +389,13 @@
     bestBox.classList.toggle('up', best > 0 && s > best); // рекорд бьётся прямо сейчас — цветом акцента
     if (bump && !calm) { scoreEl.classList.remove('bump'); void scoreEl.offsetWidth; scoreEl.classList.add('bump'); }
   }
-  // сердечки — сколько жизней даёт сложность этой игры; больше трёх — на узком экране помельче (строка счёта не переносится)
+  // крючки — сколько раз ещё можно порвать леску (по сложности этой игры)
   function hudLives(lost) {
-    if (!heartOn) return;
-    const n = dif().lives;
-    livesEl.innerHTML = Array.from({ length: n }, (_, i) => `<span class="cg-heart${lost && i === g.lives ? ' lost' : ''}">${i < g.lives ? heartOn : heartOff}</span>`).join('');
+    if (!hookOn) return;
+    const n = dif().hooks;
+    livesEl.innerHTML = Array.from({ length: n }, (_, i) => `<span${lost && i === g.hooks ? ' class="lost"' : ''}>${i < g.hooks ? hookOn : hookOff}</span>`).join('');
     livesEl.classList.toggle('many', n > 3);
-    livesEl.setAttribute('aria-label', 'Жизни: ' + Math.max(0, g.lives));
+    livesEl.setAttribute('aria-label', 'Крючки: ' + Math.max(0, g.hooks));
   }
   function pauseIcon(paused) {
     pauseBtn.innerHTML = paused ? PLAY_ICON : PAUSE_ICON;
@@ -500,8 +424,8 @@
     g.diff = i;
     DF.set(GAME, i);
     snd('tap');
-    // до первой игры над полем — жизни новой сложности; после игры там остаётся её итог, до «Сыграть ещё»
-    if (g.state === 'ready' || g.state === 'load') { g.runDiff = i; g.lives = dif().lives; hudLives(); hudScore(); }
+    // до первой игры над полем — крючки новой сложности; после игры там остаётся её итог, до «Сыграть ещё»
+    if (g.state === 'ready' || g.state === 'load') { g.runDiff = i; g.hooks = dif().hooks; hudLives(); hudScore(); }
     if (g.state === 'ready') showReady(); else diffUI();
   });
 
@@ -520,14 +444,16 @@
   function showReady() {
     g.state = 'ready';
     diffUI();
-    overlay(`<p class="cg-o-text"><span>Лови еду и не попадай под огурцы и капли</span>. <span>Жизни: ${dif().lives}</span></p>
-      <button type="button" class="btn primary" data-act="start">Играть</button>${guestNote()}`);
+    hint();
+    overlay(`<p class="cg-o-text"><span>Забрось удочку, подсеки и вытяни рыбу. У тебя 90 секунд</span>. <span>Крючки: ${dif().hooks}</span></p>
+      <button type="button" class="btn primary" data-act="start">Рыбачить</button>${guestNote()}`);
   }
-  const mmss = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-  function showOver(score, ms, rec) {
-    overlay(`<p class="cg-o-title${rec ? ' rec' : ''}" id="cgOverT">${rec ? 'Новый рекорд!' : 'Игра окончена'}</p>
+  function showOver(score, rec) {
+    const fish = g.catches.filter((id) => R.FISH[id].points);
+    const top = fish.reduce((a, id) => (!a || R.FISH[id].points > R.FISH[a].points ? id : a), '');
+    overlay(`<p class="cg-o-title${rec ? ' rec' : ''}" id="cgOverT">${rec ? 'Новый рекорд!' : 'Рыбалка окончена'}</p>
       <p class="cg-o-score">${score}</p>
-      <p class="cg-o-meta"><span><span>Время</span> <b>${mmss(ms)}</b></span><span><span>Поймано</span> <b>${g.caught}</b></span><span><span>Сложность</span> <b>${esc(DF.name(g.runDiff))}</b></span></p>
+      <p class="cg-o-meta"><span><span>Поймано рыбы</span> <b>${fish.length}</b></span>${top ? `<span><span>Лучший улов</span> <b><span>${NAMES[top]}</span></b></span>` : ''}<span class="cg-o-dif"><span>Сложность</span> <b>${esc(DF.name(g.runDiff))}</b></span></p>
       <p class="cg-o-status" id="cgStatus" role="status">${token() ? '' : GUEST}</p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Сыграть ещё</button></div>`, 700);
   }
@@ -546,17 +472,17 @@
     sprites(); // окрас могли сменить, пока шла прошлая игра
     fit(); // окно могли поменять, пока вкладка была в фоне (там нет ни кадров, ни событий resize)
     g.runDiff = g.diff; // сложность — та, что выбрана под полем; до конца игры она не меняется
-    reset();
     g.state = 'play';
+    reset();
     diffUI();
     snd('tap');
     over.hidden = true;
     frame.classList.add('playing');
     pauseBtn.disabled = false;
     pauseIcon(false);
-    // номер забега — сразу, не дожидаясь ответа: счёт уйдёт с ним в конце (и только от того же входа — runTok)
+    // номер забега — сразу, не дожидаясь ответа: улов уйдёт с ним в конце (и только от того же входа — runTok)
     g.runTok = who();
-    g.runP = g.runTok ? api('POST', '/games/catch/start', { diff: g.runDiff }).catch((e) => ({ error: e.message })) : null;
+    g.runP = g.runTok ? api('POST', '/games/catch/start', { v: VERSION, diff: g.runDiff }).catch((e) => ({ error: e.message })) : null;
     bgm(true);
     const r = frame.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) frame.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
@@ -565,7 +491,8 @@
   function pause() {
     if (g.state !== 'play') return;
     g.state = 'pause';
-    keys.l = keys.r = false; ptr = null; target = null;
+    g.hold = false;
+    if (g.ph === 'aim') phase('idle');
     frame.classList.remove('playing');
     halt();
     draw();
@@ -584,27 +511,26 @@
     runLoop(60);
   }
   function end() {
-    g.state = 'over'; g.overT = 0;
-    g.guard = performance.now() + 700; // пробел или Enter сразу после удара не начинают новую игру
-    keys.l = keys.r = false; ptr = null; target = null;
+    g.state = 'over'; g.overT = 0; g.hold = false; g.ph = 'idle'; g.joyT = 0; g.sadT = 0;
+    g.guard = performance.now() + 700; // пробел или Enter сразу после конца не начинают новую игру
     clearTimeout(newT); newEl.hidden = true;
     frame.classList.remove('playing');
     pauseBtn.disabled = true;
     pauseIcon(false);
+    hint();
     diffUI(); // сложность снова можно выбрать — для следующей игры
-    // на сервер — очки без множителя (он проверит их потолком своей сложности и умножит сам), на экран — с ним
-    const raw = g.score, score = shown(), ms = Math.round(g.t * 1000);
+    const score = shown(), ms = Math.round(g.t * 1000);
     const rec = best > 0 && score > best;
     bgm(false);
     snd(rec ? 'win' : 'lose');
     if (!token()) { guestBest = Math.max(guestBest, score); best = guestBest; }
-    showOver(score, ms, rec);
-    save(raw, ms, g.runP, g.runTok);
+    showOver(score, rec);
+    save(g.catches.slice(), ms, g.runP, g.runTok);
     runLoop(20);
   }
-  // счёт — на сервер (только вошедшим, только с номером забега и только от того же входа, что начинал игру); ответ — свежие
+  // улов — на сервер (только вошедшим, только с номером забега и только от того же входа, что начинал игру); ответ — свежие
   // рекорды и лучшие за сегодня. my — номер сохранения: поздний ответ про прошлую игру не пишет в итог следующей
-  async function save(raw, ms, runP, tok) {
+  async function save(catches, ms, runP, tok) {
     const my = ++saveN;
     const say = (html, bad) => { const el = $('cgStatus'); if (el && my === saveN) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
     if (!runP) { if (token()) say('<span>Эта игра началась без входа — счёт не сохранился</span>', true); return; }
@@ -620,7 +546,7 @@
     if (moved()) return;
     if (!run || !run.run) { say(`<span>${esc((run && run.error) || 'Нет связи с сервером. Счёт не сохранился')}</span>`, true); return; }
     try {
-      const d = await api('POST', '/games/catch/score', { run: run.run, score: raw, ms });
+      const d = await api('POST', '/games/catch/score', { v: VERSION, run: run.run, catches, ms });
       if (who() === tok) applyTop(d); // счёт сохранён тому, кто играл; пока шёл ответ, вход сменился — его рекорды в панель не пишем
       if (d.record && my === saveN) { const t = $('cgOverT'); if (t) { t.textContent = 'Новый рекорд!'; t.classList.add('rec'); } }
       say(`<span>${d.record ? 'Рекорд сохранён' : 'Сохранено'}</span>${d.xp ? ` · <span class="xp">+${d.xp} опыта</span>` : ''}`);
@@ -660,47 +586,35 @@
   // ---------- управление ----------
   // ползунок громкости — не ввод текста: посреди игры стрелки и пробел на нём — игре (игра их и гасит)
   const typing = (el) => !!(el && el.closest && el.closest('input:not([type="range"]), textarea, select, [contenteditable]:not([contenteditable="false"])'));
+  const ACTION = ['Space', 'Enter', 'ArrowDown', 'KeyS'];
   addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
     const c = e.code;
+    // на кнопке или ссылке пробел и Enter — им самим; посреди игры пробел всё равно удочке, а Enter — кнопке
+    const onCtl = !!(e.target.closest && e.target.closest('button, a, [role="button"], summary'));
     if (g.state === 'play') {
-      if (c === 'ArrowLeft' || c === 'KeyA') { keys.l = true; e.preventDefault(); }
-      else if (c === 'ArrowRight' || c === 'KeyD') { keys.r = true; e.preventDefault(); }
+      if (ACTION.includes(c) && here(e.target) && !(c === 'Enter' && onCtl)) { e.preventDefault(); if (!e.repeat) press(); }
       else if (c === 'KeyP' || c === 'Escape') { e.preventDefault(); if (!e.repeat) pause(); }
-      else if (c === 'Space' || c === 'ArrowUp' || c === 'ArrowDown') e.preventDefault(); // посреди игры страница не прокручивается
       return;
     }
     if (!here(e.target)) return; // клавиши в окне друзей, «Что нового» или меню — им, а не игре под ними
     // зажатая клавиша (автоповтор): P не мигает паузой и продолжением, а пробел или Enter, которые держали, когда игра
     // кончилась, не начинают новую мимо итога
     if (e.repeat) { if (c === 'Space') e.preventDefault(); return; }
-    // на кнопке или ссылке пробел и Enter — им самим
-    const onCtl = !!(e.target.closest && e.target.closest('button, a, [role="button"], summary'));
     if (g.state === 'pause' && (c === 'KeyP' || ((c === 'Space' || c === 'Enter') && !onCtl))) { e.preventDefault(); resume(); return; }
     if ((g.state === 'ready' || g.state === 'over') && (c === 'Space' || c === 'Enter') && !onCtl && performance.now() > g.guard) { e.preventDefault(); start(); }
   });
-  addEventListener('keyup', (e) => {
-    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.l = false;
-    else if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.r = false;
-  });
-  // мышь — бежит к курсору (нажал и отпустил — добежит до места); палец — держать слева или справа от середины,
-  // а повёл больше чем на 10 px — Васян идёт за пальцем, куда бы его ни поставили
-  const toWorld = (e) => { const r = cv.getBoundingClientRect(); return (e.clientX - r.left) / (r.width || 1) * W; };
+  addEventListener('keyup', (e) => { if (ACTION.includes(e.code) && ptr === null) release(); });
+  // мышь или палец по полю: нажал — то же, что пробел
+  let ptr = null;
   cv.addEventListener('pointerdown', (e) => {
-    if (g.state !== 'play' || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (g.state !== 'play' || ptr !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.preventDefault();
     try { cv.setPointerCapture(e.pointerId); } catch (x) {}
-    const wx = toWorld(e), mouse = e.pointerType === 'mouse';
-    ptr = { id: e.pointerId, mode: mouse ? 'abs' : 'half', half: wx < W / 2 ? -1 : 1, x0: e.clientX, cat0: cat.x };
-    target = mouse ? clampX(wx) : null;
+    ptr = e.pointerId;
+    press();
   });
-  cv.addEventListener('pointermove', (e) => {
-    if (!ptr || e.pointerId !== ptr.id || g.state !== 'play') return;
-    if (ptr.mode === 'abs') { target = clampX(toWorld(e)); return; }
-    if (ptr.mode === 'half' && Math.abs(e.clientX - ptr.x0) > 10) { ptr.mode = 'rel'; ptr.x0 = e.clientX; ptr.cat0 = cat.x; }
-    if (ptr.mode === 'rel') { const r = cv.getBoundingClientRect(); target = clampX(ptr.cat0 + (e.clientX - ptr.x0) / (r.width || 1) * W); }
-  });
-  const ptrEnd = (e) => { if (!ptr || e.pointerId !== ptr.id) return; if (ptr.mode === 'half') target = null; ptr = null; };
+  const ptrEnd = (e) => { if (ptr !== e.pointerId) return; ptr = null; release(); };
   cv.addEventListener('pointerup', ptrEnd);
   cv.addEventListener('pointercancel', ptrEnd);
   cv.addEventListener('contextmenu', (e) => { if (g.state === 'play') e.preventDefault(); });
@@ -713,7 +627,7 @@
   const keepPlay = (el) => !!(el && el.closest && el.closest('[data-full], .snd'));
   document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !keepPlay(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  addEventListener('blur', () => { keys.l = keys.r = false; pause(); });
+  addEventListener('blur', () => { ptr = null; pause(); });
   // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза
   document.addEventListener('focusin', (e) => { if (g.state === 'play' && !here(e.target) && !keepPlay(e.target)) pause(); });
 
@@ -731,9 +645,9 @@
   (U.script ? U.script('/vasyan.js', ready) : Promise.resolve()).catch(() => {}).then(() => {
     if (!ready()) { overlay('<p class="cg-o-text">Не загрузился котик. Обнови страницу</p>'); return; }
     sprites();
-    document.querySelectorAll('[data-spr]').forEach((el) => { const p = S.grids[el.dataset.spr]; if (p) el.innerHTML = toSvg(p, el.classList.contains('cg-hh') ? 1.5 : 2); });
-    heartOn = toSvg(S.grids.heart, 2);
-    heartOff = toSvg(S.grids.heart, 2, true);
+    document.querySelectorAll('[data-spr]').forEach((el) => { const p = S.grids[el.dataset.spr]; if (p) el.innerHTML = toSvg(p, el.dataset.k ? +el.dataset.k : 2); });
+    hookOn = toSvg(S.grids.hook, 2);
+    hookOff = toSvg(S.grids.hook, 2, true);
     hudLives();
     hudScore();
     auth();
