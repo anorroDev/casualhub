@@ -1,10 +1,21 @@
 .dk{max-width:760px;margin:0 auto;padding:0 12px 48px}
 /* котик и его вещи внизу экрана здесь не нужны: они в комнате */
 body>[class^="vy-"]{visibility:hidden!important;pointer-events:none!important}
-.dk-room{position:relative;height:clamp(250px,52vw,400px);overflow:hidden;border-radius:18px;border:2px solid #1b1b1f;background:linear-gradient(#f3d9b1 0 68%,#8a5a30 68% 70%,#b07a45 70%)}
-.dk-window{position:absolute;left:7%;top:10%;width:24%;height:34%;background:linear-gradient(#8cc8f0,#d4edfc);border:6px solid #6e4a2a;border-radius:8px}
-.dk-shelf{position:absolute;right:7%;top:24%;width:24%;height:8px;background:#6e4a2a;box-shadow:12px -14px 0 -1px #e8584d,28px -18px 0 -1px #4f8be8}
-.dk-rug{position:absolute;left:22%;right:22%;bottom:4%;height:18%;border-radius:50%;background:#a8362f;border:5px solid #f2c230}
+.dk-room{position:relative;height:clamp(250px,52vw,400px);overflow:hidden;border-radius:18px;border:2px solid #1b1b1f;background:var(--wall,#f3d9b1)}
+/* пол с плинтусом */
+.dk-room::before{content:'';position:absolute;inset:68% 0 0;border-top:6px solid #8a5a30;background:var(--floor,#b07a45)}
+.dk-defs{position:absolute;width:0;height:0}
+.dk-window{position:absolute;left:7%;top:10%;width:24%;height:34%;overflow:hidden;background:#8cc8f0;border:6px solid #6e4a2a;border-radius:8px;box-shadow:0 7px 0 -1px #59391f}
+.dk-window::before{content:'';position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,#0000 calc(50% - 2px),#6e4a2a 0 calc(50% + 2px),#0000 0),linear-gradient(#0000 calc(50% - 2px),#6e4a2a 0 calc(50% + 2px),#0000 0)}
+.dk-window svg,.dk-rug svg,.dk-furn svg{display:block;width:100%;height:100%}
+.dk-art{position:absolute;left:36%;width:28%;top:4%;height:25%}
+.dk-art svg{display:block;width:100%;height:100%}
+.dk-art[data-v="garland"]{left:0;width:100%;top:0;height:auto}
+.dk-art[data-v="garland"] svg{height:auto}
+.dk-shelf{position:absolute;right:7%;top:12%;width:24%}
+.dk-shelf svg{display:block;width:100%;height:auto}
+.dk-rug{position:absolute;left:22%;right:22%;bottom:4%;height:18%}
+.dk-furn{position:absolute;right:4%;bottom:27%;width:19%;height:32%}
 .dk-cat{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);background:none;border:0;padding:0;cursor:pointer;line-height:0}
 .dk-cat svg{width:clamp(130px,32vw,240px);height:auto}
 .dk-things{position:absolute;inset:auto 3% 5%;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
@@ -52,3 +63,35 @@ body>[class^="vy-"]{visibility:hidden!important;pointer-events:none!important}
 .dk-bars{gap:12px}
 .dk-bars label{display:flex;flex-direction:column;gap:4px;padding:8px 12px;border:1px solid var(--line,#8886);border-radius:12px;font-weight:800;white-space:nowrap}
 .dk-bars meter{width:100%;height:16px}
+/* комната: цвета стен и пола — общие для комнаты и образцов на плитках */
+[data-wall="beige"]{--wall:#f3d9b1}
+[data-wall="mint"]{--wall:#cbe8d5}
+[data-wall="blue"]{--wall:#c3dbf3}
+[data-wall="pink"]{--wall:#f6cfda}
+[data-wall="dark"]{--wall:radial-gradient(#ffffff1f 1.5px,#0000 2px) 0 0/28px 28px,#423c5c}
+[data-wall="brick"]{--wall:linear-gradient(#e9d3bd 3px,#0000 0) 0 0/100% 20px,conic-gradient(from 270deg at 3px 20px,#e9d3bd 90deg,#0000 0) 0 0/44px 40px,conic-gradient(from 180deg at 3px 20px,#e9d3bd 90deg,#0000 0) 22px 0/44px 40px,#b9624a}
+[data-floor="wood"]{--floor:#b07a45}
+[data-floor="parquet"]{--floor:linear-gradient(#2f1b0e 2px,#0000 0) 0 0/100% 14px,conic-gradient(from 270deg at 2px 14px,#2f1b0e 90deg,#0000 0) 0 0/60px 28px,conic-gradient(from 180deg at 2px 14px,#2f1b0e 90deg,#0000 0) 30px 0/60px 28px,#6b4226}
+[data-floor="tiles"]{--floor:repeating-conic-gradient(#e9e5dc 0 25%,#9fb3c2 0 50%) 0 0/44px 44px}
+[data-floor="carpet"]{--floor:radial-gradient(#0000002e 1px,#0000 1.5px) 0 0/7px 7px,radial-gradient(#ffffff33 1px,#0000 1.5px) 3px 4px/9px 9px,#7b5e9e}
+/* живые мелочи: дождь, снег, звёзды, облака, стрелки часов */
+.dk-rain{animation:dk-rain 1.4s linear infinite}
+.dk-snow{animation:dk-snow 8s linear infinite}
+.dk-twinkle{animation:dk-twinkle 1.8s ease-in-out infinite alternate}
+.dk-drift{animation:dk-drift 16s ease-in-out infinite alternate}
+.dk-hand{transform-origin:50px 40px;animation:dk-hand linear infinite}
+@keyframes dk-rain{from{transform:translateY(-40px)}}
+@keyframes dk-snow{from{transform:translateY(-50px)}}
+@keyframes dk-twinkle{to{opacity:.3}}
+@keyframes dk-drift{from{transform:translateX(-7px)}to{transform:translateX(9px)}}
+@keyframes dk-hand{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.dk-rain,.dk-snow,.dk-twinkle,.dk-drift,.dk-hand{animation:none}}
+/* выбор обстановки */
+.dk-custom summary{cursor:pointer;font-weight:800;padding:10px 12px;border:1px solid var(--line,#8886);border-radius:12px;margin-top:8px}
+.dk-custom .dk-row{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
+.dk-custom button.dk-item{padding:8px}
+.dk-custom .dk-item[aria-pressed="true"] .dk-wear,.dk-custom .dk-item[aria-pressed="false"] .dk-on{display:none}
+.dk-mini{display:block;width:100%;height:60px;overflow:hidden;border-radius:8px;background:var(--floor,var(--wall,#f3d9b1))}
+.dk-item .dk-mini svg{display:block;width:100%;height:100%}
+.dk-mini[data-kind="rug"]{background:#b07a45}
+[data-v="garland"] .dk-mini svg{width:260%;margin:12px 0 0 -80%}

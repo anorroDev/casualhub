@@ -67,7 +67,7 @@
       : !V.on() ? 'Васян выключен в настройках.' : '';
     const ok = !why;
     message(why || (h.out ? 'Васян сейчас гуляет' : ''), !ok && !!token());
-    $('dkHome').hidden = !ok;
+    $('dkHome').hidden = $('dkWardBox').hidden = !ok;
     $('dkRoom').classList.toggle('dk-empty', !ok || h.out);
     if (!ok) return;
     art();

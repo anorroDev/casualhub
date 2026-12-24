@@ -380,10 +380,11 @@ html.unslop.intro .gm > .gm-it { animation-name: u-in; animation-duration: var(-
   <main class="dk">
     <section class="dk-msg" id="dkMsg" hidden aria-live="polite"></section>
     <section class="dk-room" id="dkRoom">
-      <div class="dk-window" aria-hidden="true"></div><div class="dk-shelf" aria-hidden="true"></div><div class="dk-rug" aria-hidden="true"></div>
+      <div class="dk-window" aria-hidden="true"></div><div class="dk-art" aria-hidden="true"></div><div class="dk-shelf" aria-hidden="true"></div><div class="dk-rug" aria-hidden="true"></div><div class="dk-furn" aria-hidden="true"></div>
       <button type="button" class="dk-cat" id="dkCat" data-act="pet" aria-label="Погладить Васяна"></button>
       <div class="dk-things" aria-hidden="true"><span id="dkBowl"></span><span id="dkBox"></span></div>
     </section>
+    <script src="/domik/room.js"></script>
     <div id="dkHome" hidden>
       <p class="dk-bond"><span class="dk-tag dk-tag-bond"><span>Дружба</span>: <b id="dkStage"></b></span> <span class="dk-tag dk-tag-mood"><span>Настроение</span>: <b id="dkMood"></b></span></p>
       <div class="dk-bars">
@@ -402,6 +403,9 @@ html.unslop.intro .gm > .gm-it { animation-name: u-in; animation-duration: var(-
       <h2>Друзья Васяна</h2>
       <ul class="dk-pals" id="dkPals"></ul>
       </div>
+    </div>
+    <div class="dk-custom" id="dkCustom"><h2>Комната</h2></div>
+    <div id="dkWardBox" hidden>
       <h2>Гардероб</h2>
       <div id="dkWard"></div>
       <p><button type="button" data-shop>Все вещи в магазине</button></p>
