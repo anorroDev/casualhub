@@ -127,6 +127,7 @@
   if (artOld) {
     try {
       document.documentElement.classList.add('art-old');
+      document.querySelectorAll('img, link').forEach(artFix); // то, что разобрано до этого скрипта (значок вкладки)
       new MutationObserver((list) => {
         for (const m of list) {
           if (m.type === 'attributes') artFix(m.target);
