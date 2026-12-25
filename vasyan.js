@@ -1523,17 +1523,18 @@
 /* наполнитель летит из лотка, пока копает */
 .vy-sand { position: fixed; z-index: 42; width: 3px; height: 3px; pointer-events: none; animation: vy-crumb .55s steps(5, jump-none) forwards; }
 .vy-bub.hiss, .vy-bub.ugh, .vy-bub.hmph, .vy-bub.vein { animation: vy-love 1.4s steps(7) forwards; }
-.vy-bub.hiss { color: #E8483B; font-size: 17px; }
 .vy-cat:focus-visible, .vy-bowl:focus-visible { outline: 2px solid var(--accent, #5B74FF); outline-offset: 3px; }
 .vy-toy { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; line-height: 0; }
 .vy-toy.flip svg { transform: scaleX(-1); }
 .vy-bub { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); pointer-events: none; line-height: 0; }
 .vy-bub.think { padding: 6px 7px; background: #fff; border-radius: 12px; box-shadow: 0 0 0 2px #1B1B1F; }
 .vy-bub.think::after { content: ""; position: absolute; left: 30%; bottom: -10px; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #1B1B1F; }
-.vy-bub.txt { font: 700 15px/1 var(--font-display, system-ui), sans-serif; letter-spacing: .04em; color: var(--accent, #8C9BFF); text-shadow: 1px 1px 0 #1B1B1F; white-space: nowrap; line-height: 1; }
+.vy-bub.txt { bottom: calc(100% + 9px); padding: 5px 8px; font: 700 15px/1 var(--font-display, system-ui), sans-serif; letter-spacing: .04em; color: #1B1B1F; background: #fff; border: 2px solid #1B1B1F; border-radius: 12px; white-space: nowrap; }
+.vy-bub.txt::after { content: ""; position: absolute; left: calc(50% - 4px); top: calc(100% - 2px); box-sizing: content-box; width: 6px; height: 6px; background: inherit; border: solid #1B1B1F; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.vy-bub.txt.hiss { color: #C9261B; font-size: 17px; }
 .vy-bub.zz { letter-spacing: .08em; animation: vy-zz 2.4s steps(6) infinite; }
 @keyframes vy-zz { from { translate: 0 6px; opacity: .3; } to { translate: 8px -10px; opacity: 1; } }
-.vy-bub.bang { font-size: 24px; color: #F2C230; animation: vy-pop .45s steps(3, jump-none) both; }
+.vy-bub.bang { font-size: 24px; background: #F2C230; animation: vy-pop .45s steps(3, jump-none) both; }
 @keyframes vy-pop { from { scale: .4; } 60% { scale: 1.3; } }
 .vy-bub.love, .vy-bub.achoo, .vy-bub.purr, .vy-bub.meow { animation: vy-love 1.4s steps(7) forwards; }
 @keyframes vy-love { to { translate: 0 -22px; opacity: 0; } }

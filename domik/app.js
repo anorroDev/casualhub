@@ -18,6 +18,21 @@
     put($('dkMsg'), text ? `<p>${text}</p>${shop ? '<button type="button" data-shop>Открыть магазин</button>' : ''}` : '');
     $('dkMsg').hidden = !text;
   }
+  let sayOff = 0;
+  // реплика в облачке над головой: голова у спрайта правее середины, а рост зависит от наряда
+  function say(text) {
+    const el = $('dkSay'), cat = $('dkCat'), room = $('dkRoom');
+    clearTimeout(sayOff);
+    el.classList.remove('on');
+    el.textContent = text || '';
+    if (!text) return;
+    if (!cat.offsetWidth) { el.style.left = '50%'; el.style.bottom = '35%'; el.classList.add('on'); sayOff = setTimeout(() => { el.classList.remove('on'); el.textContent = ''; }, 2500); return; } // кот гуляет
+    const half = el.offsetWidth / 2 + 8; // заодно перезапускает анимацию
+    el.style.left = Math.max(half, Math.min(room.clientWidth - half, cat.offsetLeft + cat.offsetWidth * 0.25)) + 'px';
+    el.style.bottom = Math.min(room.clientHeight - el.offsetHeight - 8, room.clientHeight - cat.offsetTop + 6) + 'px';
+    el.classList.add('on');
+    sayOff = setTimeout(() => { el.classList.remove('on'); el.textContent = ''; }, 2500);
+  }
   // каждая вещь перерисовывается отдельно; сменилась — новая появляется с анимацией (не при первом показе)
   function swap(el, key, html) {
     if (el.dataset.key === key) return;
@@ -105,7 +120,7 @@
     if (a) {
       const r = V.home[a.dataset.act]();
       if (!r) return;
-      $('dkSay').textContent = SAID[r === true ? a.dataset.act : r];
+      say(SAID[r === true ? a.dataset.act : r]);
       const c = $('dkCat'); c.classList.remove('dk-pop'); void c.offsetWidth; c.classList.add('dk-pop');
     } else {
       const it = items.find((i) => i.id === t.dataset.item);
