@@ -1523,19 +1523,20 @@
 /* наполнитель летит из лотка, пока копает */
 .vy-sand { position: fixed; z-index: 42; width: 3px; height: 3px; pointer-events: none; animation: vy-crumb .55s steps(5, jump-none) forwards; }
 .vy-bub.hiss, .vy-bub.ugh, .vy-bub.hmph, .vy-bub.vein { animation: vy-love 1.4s steps(7) forwards; }
-.vy-bub.hiss { color: #E8483B; font-size: 17px; }
 .vy-cat:focus-visible, .vy-bowl:focus-visible { outline: 2px solid var(--accent, #5B74FF); outline-offset: 3px; }
 .vy-toy { position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none; line-height: 0; }
 .vy-toy.flip svg { transform: scaleX(-1); }
 .vy-bub { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); pointer-events: none; line-height: 0; }
-.vy-bub.think { padding: 6px 7px; background: var(--panel, #fff); border-radius: 12px; box-shadow: 0 0 0 2px #1B1B1F; }
-.vy-bub.think::after { content: ""; position: absolute; left: 30%; bottom: -10px; width: 6px; height: 6px; border-radius: 50%; background: var(--panel, #fff); box-shadow: 0 0 0 2px #1B1B1F; }
-.vy-bub.txt { font: 700 15px/1 var(--font-display, system-ui), sans-serif; letter-spacing: .04em; color: var(--accent, #8C9BFF); text-shadow: 1px 1px 0 #1B1B1F; white-space: nowrap; line-height: 1; }
+.vy-bub.think { padding: 6px 7px; background: #fff; border-radius: 12px; box-shadow: 0 0 0 2px #1B1B1F; }
+.vy-bub.think::after { content: ""; position: absolute; left: 30%; bottom: -10px; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #1B1B1F; }
+.vy-bub.txt { bottom: calc(100% + 9px); padding: 5px 8px; font: 700 15px/1 var(--font-display, system-ui), sans-serif; letter-spacing: .04em; color: #1B1B1F; background: #fff; border: 2px solid #1B1B1F; border-radius: 12px; white-space: nowrap; }
+.vy-bub.txt::after { content: ""; position: absolute; left: calc(50% - 4px); top: calc(100% - 2px); box-sizing: content-box; width: 6px; height: 6px; background: inherit; border: solid #1B1B1F; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.vy-bub.txt.hiss { color: #C9261B; font-size: 17px; }
 .vy-bub.zz { letter-spacing: .08em; animation: vy-zz 2.4s steps(6) infinite; }
 @keyframes vy-zz { from { translate: 0 6px; opacity: .3; } to { translate: 8px -10px; opacity: 1; } }
-.vy-bub.bang { font-size: 24px; color: #F2C230; animation: vy-pop .45s steps(3, jump-none) both; }
+.vy-bub.bang { font-size: 24px; background: #F2C230; animation: vy-pop .45s steps(3, jump-none) both; }
 @keyframes vy-pop { from { scale: .4; } 60% { scale: 1.3; } }
-.vy-bub.love, .vy-bub.achoo, .vy-bub.purr, .vy-bub.yum, .vy-bub.meow { animation: vy-love 1.4s steps(7) forwards; }
+.vy-bub.love, .vy-bub.achoo, .vy-bub.purr, .vy-bub.meow { animation: vy-love 1.4s steps(7) forwards; }
 @keyframes vy-love { to { translate: 0 -22px; opacity: 0; } }
 .vy-heart { position: absolute; bottom: 78%; margin-left: -9px; pointer-events: none; line-height: 0; animation: vy-love 1.3s steps(7) forwards; }
 .vy-plus { position: fixed; z-index: 41; font: 700 14px/1 var(--font-display, system-ui), sans-serif; color: var(--good, #43C97A); text-shadow: 1px 1px 0 #1B1B1F; pointer-events: none; animation: vy-love .9s steps(5) forwards; }
@@ -1768,7 +1769,7 @@
   }
   // линия пола под точкой x (в координатах окна)
   const floorAt = (px) => (cols.length ? cols[Math.max(0, Math.min(cols.length - 1, Math.floor(px / COL)))] : innerHeight) - 2;
-  const mine = (el) => !!el && (el === cat || el === bowl || (cat && cat.contains(el)) || (bowl && bowl.contains(el)) || (toy && toy.el === el) || sps.some((q) => q.el === el) || (box && (el === box || box.contains(el))) || (water && (el === water || water.contains(el))) || el === boxFront || poos.some((q) => q.el === el || q.el.contains(el)));
+  const mine = (el) => !!el && (el === cat || el === bowl || (cat && cat.contains(el)) || (bowl && bowl.contains(el)) || (toy && toy.el === el) || sps.some((q) => q.el.contains(el)) || (box && (el === box || box.contains(el))) || (water && (el === water || water.contains(el))) || (boxFront && boxFront.contains(el)) || poos.some((q) => q.el === el || q.el.contains(el)));
   const floorY = () => innerHeight - floor - 2;
   // выше, чем на REACH, за один прыжок не запрыгивает (прокрутка вверх, путь к миске) — идёт по плиткам
   const REACH = 320;
@@ -1998,6 +1999,12 @@
       }
     }
   }
+  // кусок долетел до воды в поилке
+  function inWater(q) {
+    if (!water || !st.water || wb.mode !== 'rest') return false;
+    const cx = q.x + q.w / 2, top = wb.y - wb.h * 0.6;
+    return cx > wb.x && cx < wb.x + wb.w && q.y >= top && q.y <= wb.y + 6;
+  }
   // кучку корма отпустили или бросили: летит и падает на блок или пол («меньше движения» — сразу туда)
   function pileFall(q, vx = 0, vy = 0) {
     Object.assign(q, { mode: 'fall', s: null, vx, vy });
@@ -2016,13 +2023,18 @@
         if (q.x < 4) { q.x = 4; q.vx = Math.abs(q.vx) * 0.4; } else if (q.x > innerWidth - q.w - 4) { q.x = innerWidth - q.w - 4; q.vx = -Math.abs(q.vx) * 0.4; }
       }
       if (q.av) q.rot = (q.rot || 0) + q.av * dt; // кувыркается в полёте
+      if (q.vy > 0 && !q.splashed && inWater(q)) { // кусок плюхнулся в поилку: брызги, и он выскакивает рядом
+        splash(q.x + q.w / 2, wb.y - wb.h * 0.6, 14, 80);
+        const dir = q.x + q.w / 2 < wb.x + wb.w / 2 ? -1 : 1;
+        Object.assign(q, { splashed: true, vy: -220, vx: dir * 110, av: dir * 420 });
+      }
       const hit = q.vy > 0 ? hitBelow(q, prev) : undefined;
       if (hit !== undefined) {
         setOn(q, hit, q.x);
         // с размаху — подпрыгивает разок, потом ложится; приземлился — сплющился (.land)
         if (!calm && !q.bounced && q.vy > 420) { Object.assign(q, { bounced: true, mode: 'fall', s: null, vy: -q.vy * 0.3, vx: (q.vx || 0) * 0.5, av: (q.av || 0) * 0.5 }); q.y -= 1; }
         else {
-          Object.assign(q, { mode: 'rest', vy: 0, vx: 0, av: 0, rot: 0, bounced: false });
+          Object.assign(q, { mode: 'rest', vy: 0, vx: 0, av: 0, rot: 0, bounced: false, splashed: false });
           if (!calm) { q.el.classList.remove('land'); void q.el.offsetWidth; q.el.classList.add('land'); }
           if (sps.includes(q)) pileLand(q);
         }
@@ -2724,7 +2736,7 @@
   function arrive(t) {
     const p = spotOf(goal);
     dir = p.dir; faced = dir;
-    if (goal.act === 'eat') { mode = 'eat'; until = t + 3200; wantEat = false; biteN = -1; say('yum'); }
+    if (goal.act === 'eat') { mode = 'eat'; until = t + 3200; wantEat = false; biteN = -1; clearBubble(); } // пока ест, над головой ничего: еда — только в миске
     else if (goal.act === 'drink') { mode = 'drink'; until = t + 2600; biteN = -1; }
     else if (goal.act === 'push') { mode = 'push'; goal.t0 = t; goal.hit = false; }
     else if (goal.act === 'potty') { mode = 'litter'; goal.t0 = t; goal.done = false; goal.turned = 0; }
@@ -2951,8 +2963,8 @@
     if (kind === 'love') bubble.innerHTML = sprite(HEART, K * 0.9).svg;
     else if (kind === 'thirst') bubble.innerHTML = sprite(DROP, K * 0.9).svg;
     else if (kind === 'vein') bubble.innerHTML = sprite(VEIN, K * 0.8).svg;
-    // голоден — думает о своей еде; ест — показывает, что ест
-    else if (kind === 'think' || kind === 'yum') bubble.innerHTML = sprite(foodOf(st.food).rows, K * 0.8).svg;
+    // голоден — думает о своей еде (облачко белое: на тёмной теме видно, что это мысль, а не летящая рыба)
+    else if (kind === 'think') bubble.innerHTML = sprite(foodOf(st.food).rows, K * 0.8).svg;
     else bubble.textContent = TXT[kind] || '';
     cat.appendChild(bubble);
     // у края экрана облачко сдвигается внутрь (margin: transform занят анимациями)
@@ -3787,13 +3799,13 @@
       if (bw.flip) { bowlClick(); return 'flipped'; }
       const full = st.bowl >= 3;
       if (!full) { st.bowl += 1; st.seed = newSeed(); hopBowl(); }
-      const eats = !out() && st.hunger > 30;
+      const eats = !out() && st.hunger > 2; // в домике докармливаем до полной шкалы
       if (eats) st.bowl -= 1;
       drawBowl();
       if (eats) ate(); else save();
       return !full ? true : eats ? 'ate' : 'full';
     },
-    water: () => { if (!alive) return false; pour(); if (!out() && st.thirst > 30 && st.water > 0) drank(); return true; },
+    water: () => { if (!alive) return false; pour(); if (!out() && st.thirst > 2 && st.water > 0) drank(); return true; },
     clean: () => { if (!alive) return false; cleanBox(); return true; },
   };
   window.CasualVasyan = {

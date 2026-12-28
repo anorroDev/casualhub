@@ -102,7 +102,14 @@ header.top > .hm-left { margin-left: 4px; }
   header.top > .mark img { width: 40px; height: 40px; }
 }
 /* счётчик «на сайте»: в правом углу страницы, а если места нет — строкой в меню */
-@media (min-width: 1400px) { header .masthead-right > .user-bar { flex-wrap: nowrap; justify-content: flex-end; } }
+/* от 1001 px подпись внутри кнопки не переносится и кнопка не сжимается; ряд подгоняет fit() по замерам:
+   шире колонки → разделы значками → перенос целыми кнопками */
+@media (min-width: 1001px) { header :is(.pill, .theme-btn, .user-pill, .acct-btn, .hm-left > *) { white-space: nowrap; flex-shrink: 0; } }
+header .user-bar.hm-fit { flex-wrap: nowrap; justify-content: flex-end; min-width: 0; }
+header .masthead-right > .user-bar.hm-fit { align-self: stretch; }
+header .user-bar.hm-icons .hm-nav :is(.hm-t, .t, .ml-text, .wl-text) { display: none !important; }
+header .user-bar.hm-icons .hm-nav { padding: 0 11px !important; }
+header .user-bar.hm-fit.hm-wraps { flex-wrap: wrap; row-gap: 6px; }
 .wn-corner .oc-mini { box-shadow: 0 10px 24px -14px rgba(0, 0, 0, .6); }
 @media (max-width: 480px) { #homeLink, #backLink, header .pill[href="/"] { width: 36px; min-width: 36px; padding: 0 !important; font-size: 0 !important; justify-content: center; } }
 /* у гостя на главной «Регистрация» на телефоне не помещается — она есть в окне «Войти» */
@@ -311,25 +318,72 @@ header.top > .oc-mini { margin-right: auto; margin-left: 4px; }
     // в угол — только если справа от шапки хватает места, чтобы кнопка ничего не закрывала
     const placeWn = () => {
       if (wn && !wn.textContent.trim()) wn.insertAdjacentHTML('beforeend', '<span class="hm-t">Что нового</span>');
-      const room = document.documentElement.clientWidth - header.getBoundingClientRect().right;
-      const ocW = oc ? (oc.parentElement === corner && oc.offsetWidth) || 70 : 0;
-      const ocFits = !!oc && room >= ocW + 40;
-      if (oc) {
-        if (ocFits) { oc.classList.add('oc-mini'); if (oc.parentElement !== corner) corner.prepend(oc); }
-        else { oc.classList.remove('oc-mini'); if (oc.parentElement !== panel) panel.appendChild(oc); }
-      }
+      if (oc && header.contains(oc)) panel.appendChild(oc); // из ряда — до замеров; куда дальше, решает place()
       if (wn && wn.parentElement !== panel) panel.appendChild(wn); // «Что нового» — всегда в меню ☰
-      if (adm) panel.appendChild(adm);
+      if (adm && adm.parentElement !== panel) panel.appendChild(adm);
+    };
+    // кнопки в один ряд. Меряем, а не смотрим на ширину окна: крупный размер сайта и колонку страницы @media не видят
+    const fit = () => {
+      if (!bar.classList.contains('user-bar')) return false;
+      const reset = () => { bar.style.marginInline = bar.style.flexBasis = ''; };
+      reset();
+      bar.classList.remove('hm-fit', 'hm-icons', 'hm-wraps');
+      if (!matchMedia('(min-width: 1001px)').matches) return false; // телефон и планшет — как задано стилями
+      bar.classList.add('hm-fit');
+      let m = 0, free = 0; // на сколько расширили с каждой стороны и сколько было можно
+      // не помещается — расширяем ряд за колонку поровну в обе стороны, не ближе 16 px к краю страницы
+      const widen = () => {
+        bar.style.flex = 'none';
+        bar.style.width = 'max-content';
+        const need = bar.offsetWidth;
+        bar.style.flex = bar.style.width = '';
+        const half = Math.ceil((need - bar.offsetWidth) / 2);
+        m = 0;
+        if (half <= 0) return true;
+        const r = bar.getBoundingClientRect();
+        free = Math.max(0, Math.floor(Math.min(r.left, document.documentElement.clientWidth - r.right)) - 16);
+        m = Math.min(half, free);
+        bar.style.marginInline = -m + 'px';
+        // на главной ряд стоит в одной строке с логотипом: расширенному нужна своя
+        if (bar.parentElement === header) bar.style.flexBasis = `calc(100% + ${2 * m}px)`;
+        return half <= free;
+      };
+      if (!widen()) {
+        reset();
+        bar.classList.add('hm-icons');
+        if (!widen()) bar.classList.add('hm-wraps');
+      }
+      // расширенный ряд занял правый край, где стоит счётчик «на сайте»
+      return m > 0 && m > free - ocW - 8;
+    };
+    let ocW = 70; // ширина счётчика в углу (пока его там не было — прикидка)
+    const place = () => {
+      placeWn();
+      if (oc && oc.parentElement === corner && oc.offsetWidth) ocW = oc.offsetWidth;
+      const crowded = fit();
+      // место счётчика — один раз за проход и после выбора вида ряда: лишние переносы будят наблюдателей по кругу
+      if (oc) {
+        const inCorner = !crowded && document.documentElement.clientWidth - header.getBoundingClientRect().right >= ocW + 40;
+        const box = inCorner ? corner : panel;
+        oc.classList.toggle('oc-mini', inCorner);
+        if (oc.parentElement !== box) box[inCorner ? 'prepend' : 'appendChild'](oc);
+      }
       // по высоте — середина полосы кнопок шапки: у страниц с большим заголовком (Мнение, Колесо…) header выше полосы
       const hb = (header.querySelector('.theme-btn, .pill') || header.querySelector('a, button') || header).getBoundingClientRect();
       corner.style.top = Math.round(hb.top + scrollY + hb.height / 2) + 'px';
     };
-    placeWn();
+    place();
     // /…#settings открывает настройки, #settings-security — сразу нужный раздел
     const sh = location.hash.match(/^#settings(?:-([a-z]+))?$/);
     if (sh) { history.replaceState(null, '', location.pathname + location.search); openSettings(sh[1]); }
     let rq = 0;
-    addEventListener('resize', () => { cancelAnimationFrame(rq); rq = requestAnimationFrame(placeWn); });
+    const later = () => { cancelAnimationFrame(rq); rq = requestAnimationFrame(place); };
+    addEventListener('resize', later);
+    document.addEventListener('casualhub:size', later);
+    // кнопка уровня и ник появляются позже, подписи меняются при смене языка. Стили и классы не слушаем: их меняет сам fit()
+    new MutationObserver(later).observe(header, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+    if (window.ResizeObserver) new ResizeObserver(later).observe(header);
+    if (document.fonts) { document.fonts.ready.then(later); document.fonts.addEventListener('loadingdone', later); }
 
     const open = (on) => {
       if (on) {
@@ -380,7 +434,8 @@ header.top > .oc-mini { margin-right: auto; margin-left: 4px; }
     } catch (e) { document.documentElement.classList.remove('hdr-wait'); }
 
     // точка на ☰: непрочитанное «Что нового» внутри меню (заявки в друзья видны на самой кнопке «Друзья»)
-    const sync = () => { dot.hidden = !panel.querySelector('.wn-dot'); };
+    // запись даже того же значения — мутация кнопки в шапке: пишем только при смене
+    const sync = () => { const off = !panel.querySelector('.wn-dot'); if (dot.hidden !== off) dot.hidden = off; };
     new MutationObserver(sync).observe(panel, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
     sync();
   }
