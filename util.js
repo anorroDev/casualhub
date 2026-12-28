@@ -123,7 +123,9 @@
   const artFix = (el) => {
     const name = el.tagName === 'IMG' ? 'src' : el.tagName === 'LINK' ? 'href' : null;
     const v = name && el.getAttribute(name);
-    if (v && v.includes('/art/v2/')) el.setAttribute(name, oldUrl(v));
+    if (!v || !v.includes('/art/v2/')) return;
+    const to = oldUrl(v);
+    if (to !== v) el.setAttribute(name, to); // тот же адрес заново — наблюдатель ниже зациклил бы вкладку
   };
   if (artOld) {
     try {

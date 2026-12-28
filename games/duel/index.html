@@ -130,12 +130,13 @@ img{max-width:100%}
 .du-table .du-card.sel { filter: drop-shadow(0 0 7px #fff) drop-shadow(0 0 2px #fff); }
 .du-card.du-big { --hw: 220px; flex: none; margin: 0 auto; cursor: default; }
 .du-bar .du-card.du-big { --hw: 170px; }
-/* телефон: не панель сбоку, а лист снизу экрана */
+/* телефон: не панель сбоку, а лист над рукой — руку не закрывает */
 @media (max-width: 700px) {
-  .du-table .du-bar { position: fixed; z-index: 40; top: auto; left: 0; right: 0; bottom: 0; width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-radius: 14px 14px 0 0; }
+  .du-table .du-bar { z-index: 40; top: auto; left: 0; right: 0; bottom: var(--handh, 0px); width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; }
   .du-table .du-bar-t { flex: 1 1 150px; }
   .du-bar .du-btn { flex: 1 1 40%; }
   .du-bar .du-card.du-big { --hw: 110px; margin: 0; }
+  .du-bar .du-card.du-big:first-child { --hw: min(110px, 26vw); }
 }
 .du-tip.card { width: auto; padding: 4px; }
 /* значки: числа поверх них */

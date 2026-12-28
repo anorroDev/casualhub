@@ -190,7 +190,7 @@
     const low = Math.min(56, (w - 36) / 5.3);
     let cw = Math.max(low, Math.min(0.174 * w, 118, (room - 120) / 7.3));
     for (let i = 0; i < 6; i++) {
-      const hw = Math.max(Math.min(96, (w - 24) / 4), Math.min(rows > 1 ? (w - 24) / 4 : 0.23 * w, 132, (room - 120 - 5.55 * cw) / (1.334 * rows)));
+      const hw = Math.max(Math.min(96, (w - 40) / 4), Math.min(rows > 1 ? (w - 40) / 4 : 0.23 * w, 132, (room - 120 - 5.55 * cw) / (1.334 * rows)));
       table.style.setProperty('--cwf', cw + 'px');
       table.style.setProperty('--hwf', hw + 'px');
       if (table.offsetHeight <= room) break;
@@ -209,6 +209,7 @@
     const free = g.sel && chosen.find((m) => m.to === undefined);
     const aimed = chosen.some((m) => m.to !== undefined);
     const c = !aimed && handCard(what); // с целью карта не показывается, чтобы не закрыть поле
+    table.style.setProperty('--handh', $('duHand').offsetHeight + 'px'); // на телефоне полоса встаёт над рукой
     bar.innerHTML = `${c ? bigCard(c) : ''}<span class="du-bar-t">${d}${aimed ? '<em>Выбери цель.</em>' : ''}</span>
       ${free ? `<button type="button" class="du-btn gold" data-act="free">${g.sel.k === 'power' ? 'Применить' : aimed ? 'Без цели' : 'Сыграть'}</button>` : ''}
       <button type="button" class="du-btn" data-act="cancel">${g.sel ? 'Отмена' : 'Закрыть'}</button>`;  }
