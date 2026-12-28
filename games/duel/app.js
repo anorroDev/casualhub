@@ -76,6 +76,7 @@
     g.gen++;
     resetFx();
     g.handN = -1;
+    g.pvp = null;
     const foe = E.botHero(hero, seed);
     g.s = E.init(seed, [hero, foe], [deck, E.botDeck(foe, seed)], diff);
     Object.assign(g, { view: g.s, run: run || null, v, moves: [], busy: false, sel: null, info: null });
@@ -91,7 +92,8 @@
   function toMenu() {
     g.gen++;
     resetFx();
-    g.s = g.view = null; g.sel = g.info = null; g.busy = false;
+    g.s = g.view = null; g.sel = g.info = null; g.busy = false; g.pvp = null;
+    say('');
     table.hidden = true; over.hidden = true; menu.hidden = false; $('duQuit').hidden = true;
     hideTip(); arrow.hidden = true;
     paintMenu();
@@ -273,6 +275,11 @@
   });
   $('duEnd').addEventListener('click', () => { if (legal().length) act({ t: 'end' }); });
   $('duQuit').addEventListener('click', () => { if (!g.s || g.s.winner !== null || confirm('Сдаться и выйти из боя?')) {
+    if (g.pvp && g.s && g.s.winner === null) {
+      const { net, id } = g.pvp;
+      // соперник мог сходить в тот же миг (409) — повторяем; не вышло — бой идёт дальше, об этом надо сказать
+      net.leave(id).catch(() => net.leave(id)).catch((e) => { $('duErr').textContent = e.message; });
+    }
     // бой уже решён, а итог ещё не показан (идут анимации) — сначала отправляем результат
     if (g.run && g.s && g.s.winner !== null && over.hidden) X.api('POST', '/games/duel/finish', { run: g.run, v: g.v, moves: g.moves }).catch(() => {});
     toMenu();
@@ -592,6 +599,7 @@
   }
   async function act(move) {
     if (g.busy || !g.s) return;
+    if (g.pvp) return actPvp(move);
     let next = E.apply(g.s, 0, move);
     if (!next) return;
     const gen = g.gen;
@@ -618,6 +626,80 @@
     render();
     if (g.s.winner !== null) finish(gen);
   }
+
+  // ---------- бой с другом: партию ведёт сервер, связь — pvp.js ----------
+  function openPvp(d, net) {
+    g.gen++;
+    resetFx();
+    g.handN = -1;
+    Object.assign(g, { s: d.state, view: d.state, run: null, moves: [], busy: false, sel: null, info: null, pvp: { id: d.id, ver: d.ver, net, chain: Promise.resolve() } });
+    menu.hidden = true; over.hidden = true; table.hidden = false; $('duQuit').hidden = false;
+    for (const id of ['duFoeBoard', 'duMyBoard', 'duHand']) $(id).textContent = '';
+    say(d.state.side === 0 ? 'Твой ход' : 'Ход врага');
+    render();
+    fit();
+    snd('coin');
+    if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(true);
+    stage.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+    if (d.state.winner !== null) finish(g.gen);
+  }
+  // ответы сервера проигрываются по очереди; старый и повторный ничего не меняет
+  function feed(d) {
+    const pvp = g.pvp, gen = g.gen;
+    if (!pvp || !d || d.id !== pvp.id) return Promise.resolve();
+    pvp.chain = pvp.chain.then(async () => {
+      if (gen !== g.gen) return;
+      if (d.status === 'off') return drop(d.id, 'Этот бой уже закончен или отменён.');
+      if (d.same || !d.state || d.ver <= pvp.ver) return;
+      const was = g.s.side;
+      g.busy = true;
+      g.sel = g.info = null;
+      for (const step of d.log || []) {
+        if (step.ver !== pvp.ver + 1) continue;
+        const prev = g.s;
+        g.s = step.state;
+        pvp.ver = step.ver;
+        if (!(await play(prev, g.s, gen))) return;
+      }
+      if (d.ver > pvp.ver) { g.s = g.view = d.state; pvp.ver = d.ver; } // отстали больше, чем хранит сервер
+      g.busy = false;
+      if (g.s.winner === null && g.s.side !== was) { say(g.s.side === 0 ? 'Твой ход' : 'Ход врага'); if (g.s.side === 0) snd('coin'); }
+      render();
+      if (g.s.winner !== null) finish(gen);
+    }).catch((e) => { g.busy = false; console.error('duel pvp', e); });
+    return pvp.chain;
+  }
+  async function actPvp(move) {
+    const pvp = g.pvp, gen = g.gen;
+    g.busy = true;
+    g.sel = g.info = null;
+    render();
+    try {
+      const d = await pvp.net.move(pvp.id, pvp.ver, move);
+      if (gen !== g.gen) return;
+      g.busy = false;
+      await feed(d);
+      render();
+    } catch (e) {
+      if (gen !== g.gen) return;
+      g.busy = false;
+      say(e.message);
+      render();
+    }
+  }
+  function drop(id, why) {
+    if (!g.pvp || g.pvp.id !== id) return;
+    toMenu();
+    $('duErr').textContent = why;
+  }
+  window.CasualDuelUI = {
+    hero: () => g.hero,
+    inMenu: () => !menu.hidden,
+    current: () => (g.pvp && g.s && g.s.winner === null ? { id: g.pvp.id, ver: g.pvp.ver, busy: g.busy, mine: g.s.side === 0 } : null),
+    open: openPvp,
+    feed,
+    drop,
+  };
 
   // ---------- конец боя ----------
   let skip = null; // пока рушится портрет, нажатие сразу показывает итог
@@ -689,6 +771,7 @@
   async function send(gen, req) {
     const note = $('duOverNote'), retry = $('duRetry');
     retry.hidden = true;
+    if (g.pvp) { note.textContent = 'Бой с другом: в «Неделю игр» не идёт.'; return; }
     if (!g.run) { note.textContent = 'Тренировка: результат не сохраняется.'; return; }
     note.textContent = 'Сохраняю результат…';
     try {

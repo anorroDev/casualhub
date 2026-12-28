@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Карточный бой с ботом: четыре героя, свои силы и колоды, бойцы и чары. Пять уровней сложности, твои оценки становятся картами.">
+<meta name="description" content="Карточный бой с ботом или с другом: четыре героя, свои силы и колоды, бойцы и чары. Пять уровней сложности, твои оценки становятся картами.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Казуал Хаб">
 <meta property="og:title" content="Казуалстоун">
-<meta property="og:description" content="Карточный бой с ботом: четыре героя, свои силы и колоды, бойцы и чары. Пять уровней сложности, твои оценки становятся картами.">
+<meta property="og:description" content="Карточный бой с ботом или с другом: четыре героя, свои силы и колоды, бойцы и чары. Пять уровней сложности, твои оценки становятся картами.">
 <meta property="og:url" content="https://casualhub.pages.dev/games/duel/">
 <meta property="og:image" content="https://casualhub.pages.dev/og/hub.jpg">
 <meta property="og:image:width" content="1200">
@@ -48,6 +48,12 @@ img{max-width:100%}
 .du-diff[aria-pressed="true"] { border-color: #f0cd79; background: #3a2a12; }
 .du-note { margin: 6px 0 0; font-size: 13px; color: #b7accb; }
 .du-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.du-h-pvp { margin-top: 22px; }
+.du-invites { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.du-invites li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #6b578c; border-radius: 12px; background: #191228; }
+.du-invites li span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.du-call { display: flex; flex-wrap: wrap; gap: 8px; }
+.du-call select { flex: 1 1 180px; max-width: 320px; min-width: 0; min-height: 46px; padding: 0 12px; border: 1px solid #4a3a63; border-radius: 10px; background: #191228; color: #efe9f7; font: inherit; }
 .du-go .gold { min-height: 46px; padding: 0 34px; font-weight: 800; font-size: 17px; }
 .du-err { margin: 0; color: #ff9a9a; font-size: 14px; }
 
@@ -567,7 +573,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
       <a class="cg-crumb" href="/games/"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3M7 4L3 8l4 4"/></svg>Игры</a>
       <img class="title-logo" src="/art/v2/games/duel.svg" width="56" height="56" alt="">
       <h1 class="title" id="cgTitle">Казуалстоун</h1>
-      <p class="lede">Карточный бой с ботом: четыре героя, свои силы и колоды, бойцы и чары. Пять уровней сложности, твои оценки становятся картами.</p>
+      <p class="lede">Карточный бой с ботом или с другом: четыре героя, свои силы и колоды, бойцы и чары. Пять уровней сложности, твои оценки становятся картами.</p>
     </div>
     <div class="masthead-right">
       <div class="user-bar">
@@ -598,6 +604,8 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
           <button type="button" class="du-btn" id="duLocal" hidden>Тренировка без зачёта</button>
           <p class="du-err" id="duErr" role="alert"></p>
         </div>
+        <h2 class="du-h du-h-pvp">Бой с другом 1×1</h2>
+        <div id="duFriends"></div>
       </div>
 
       <div class="du-table" id="duTable" hidden>
@@ -648,5 +656,6 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
 <script src="/games/sound.js"></script>
 <script src="/games/duel/fx.js"></script>
 <script src="/games/duel/app.js"></script>
+<script src="/games/duel/pvp.js"></script>
 </body>
 </html>

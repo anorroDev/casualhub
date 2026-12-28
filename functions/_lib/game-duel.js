@@ -36,7 +36,7 @@ export function replay({ seed, hero, deck, diff }, moves) {
 
 // ---------- база ----------
 const ready = new WeakSet();
-async function ensure(env) {
+export async function ensure(env) {
   if (ready.has(env.DB)) return;
   await env.DB.batch([
     // за день: games — доиграно партий, wins — побед, rated_best — побед не на «Казуальном», best_diff — самая сложная победа

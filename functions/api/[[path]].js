@@ -20,6 +20,7 @@ import { makePixelRoutes } from '../_lib/game-pixel.js';
 import { makeHiloRoutes } from '../_lib/game-hilo.js';
 import { makeArenaRoutes } from '../_lib/game-arena.js';
 import { makeDuelRoutes } from '../_lib/game-duel.js';
+import { makeDuelPvpRoutes } from '../_lib/game-duel-pvp.js';
 import { makeTygydykRoutes } from '../_lib/game-tygydyk.js';
 import { makeLogicRoutes } from '../_lib/game-logic.js';
 import { makeNightRoutes } from '../_lib/game-night.js';
@@ -560,6 +561,7 @@ const USER_DROP = [
   [['shares'], 'DELETE FROM shares WHERE owner_id = ?1'],
   [['collections'], 'DELETE FROM collections WHERE user_id = ?1'],
   [['friendships'], 'DELETE FROM friendships WHERE a = ?1 OR b = ?1'],
+  [['duel_pvp'], 'DELETE FROM duel_pvp WHERE a = ?1 OR b = ?1'],
   [['reactions'], 'DELETE FROM reactions WHERE owner_id = ?1 OR from_id = ?1'],
   [['comments'], 'DELETE FROM comments WHERE owner_id = ?1 OR from_id = ?1'],
   // сборы лотов: его прогнозы, вето и карточки бинго везде, а в его сборах — всё
@@ -3701,6 +3703,9 @@ Object.assign(routes, makeSnakeRoutes({ json, fail, readBody, burst, lvGive }));
 Object.assign(routes, makeMinesRoutes({ json, fail, readBody, burst, lvGive }));
 // «Казуалстоун» (/api/games/duel…, только со входом) — functions/_lib/game-duel.js, страница /games/duel/
 Object.assign(routes, makeDuelRoutes({ json, fail, readBody, burst, lvGive }));
+Object.assign(routes, makeDuelPvpRoutes({ json, fail, readBody, burst, lvGive, link,
+  poke: (env, uid, me, id, text) => pokePresence(env, { what: 'notify', to: uid, n: { kind: 'duel', from: pubUser(me), target: id, text: text || '' } }),
+}));
 // «Неделя игр» (/api/games/week, только со входом): очки недели по всем Играм Казуала, таблица с друзьями, награды топ-3 —
 // functions/_lib/games-week.js, блок на странице /games/ (games/week.js)
 Object.assign(routes, makeGamesWeekRoutes({ json, fail }));

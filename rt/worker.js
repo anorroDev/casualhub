@@ -359,7 +359,7 @@ export class PresenceDO {
     if (what === 'mail') { this.broadcast(JSON.stringify({ t: 'notify', kind: 'award' })); return; }
     if (what === 'notify') {
       const to = String(b.to || ''), n = b.n || {};
-      if (!UID_RE.test(to) || !['react', 'comment', 'award'].includes(n.kind)) return;
+      if (!UID_RE.test(to) || !['react', 'comment', 'award', 'duel'].includes(n.kind)) return;
       // уровни: только сигнал «загляни за наградами», сами награды страница возьмёт из /api/levels/news
       if (n.kind === 'award') { const t = JSON.stringify({ t: 'notify', kind: 'award' }); for (const w of this.live('u:' + to)) this.send(w, t); return; }
       const from = n.from || {};

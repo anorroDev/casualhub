@@ -474,6 +474,11 @@
         : n.emoji === 'nope' ? '🙅 «не согласен» на твою оценку' : ico ? `${ico} на твою оценку` : name ? `комментарий к «${name}»` : 'комментарий к твоей оценке';
       // как в ленте на главной: под реакцией — на какую оценку и что дописал друг
       if (ico && name) sub = [`«${name}»`, n.text].filter(Boolean).join(' · ');
+    } else if (n.kind === 'duel') {
+      what = n.text === 'joined' ? 'принял вызов: бой в «Казуалстоуне» начался' : 'зовёт на бой в «Казуалстоуне»';
+      sub = '';
+      ico = '⚔';
+      href = '/games/duel/?c=' + encodeURIComponent(n.target || '');
     } else {
       const t = String(n.target || '');
       if (t === 'wall') { what = 'написал на твоей стене'; href = '/profile/#wallSec'; }
@@ -506,13 +511,13 @@
       document.body.appendChild(box);
     }
     // имя и текст — только как текст: их написал человек
-    box.querySelector('i').innerHTML = n.kind === 'react' && ico ? '' : CM_ICON;
-    if (n.kind === 'react' && ico) box.querySelector('i').textContent = ico;
+    box.querySelector('i').innerHTML = ico ? '' : CM_ICON;
+    if (ico) box.querySelector('i').textContent = ico;
     const link = box.querySelector('a');
     link.href = href;
     // окно друзей на этой странице само открывает нужное: переход по #r= на уже открытой «Мнении» ничего не делает
     const target = n.kind !== 'react' ? String(n.target || '') : /^t\./.test(n.rid || '') ? n.rid : 'r.' + (n.rid || '');
-    link.onclick = (e) => { if (!document.dispatchEvent(new CustomEvent('casual-open-activity', { cancelable: true, detail: { target } }))) { e.preventDefault(); box.remove(); } };
+    link.onclick = n.kind === 'duel' ? null : (e) => { if (!document.dispatchEvent(new CustomEvent('casual-open-activity', { cancelable: true, detail: { target } }))) { e.preventDefault(); box.remove(); } };
     box.querySelector('b').textContent = `${who}: ${what}`;
     box.querySelector('small').textContent = sub;
     clearTimeout(noteT);
