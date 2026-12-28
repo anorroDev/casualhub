@@ -147,6 +147,7 @@
   function paintTop() {
     $('lgTabDay').setAttribute('aria-selected', String(g.tab === 'day'));
     $('lgTabLv').setAttribute('aria-selected', String(g.tab === 'lv'));
+    if ($('lgMap')) $('lgMap').hidden = g.tab !== 'lv';
     if (g.tab === 'day') {
       nameEl.innerHTML = `<span>Задача №${g.dayN}</span>`;
       const m = dayMine(), solved = !!(m && m.solved);
@@ -454,7 +455,12 @@
   if (window.ResizeObserver) new ResizeObserver(() => { clearTimeout(fitT); fitT = setTimeout(fitBoard, 40); }).observe(box);
   addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fitBoard, 40); });
   // во весь экран и обратно (/games/full.js): кнопка — в строке вкладок; паузы у головоломки нет — выход просто сворачивает
-  document.addEventListener('casualhub:full', fit);
+  // список сложностей: на широкой странице раскрыт (место справа от поля есть), во весь экран и на телефоне — строкой
+  const wide = matchMedia('(min-width: 1000px)');
+  const openDiff = (full) => { if (diffEl) diffEl.open = wide.matches && !full; };
+  if (wide.addEventListener) wide.addEventListener('change', () => openDiff(window.CasualFull && window.CasualFull.on()));
+  document.addEventListener('casualhub:full', (e) => { openDiff(e.detail && e.detail.on); fit(); });
+  openDiff(false);
   const lgStage = frame.closest('.cg-stage') || frame;
   if (window.CasualFull) window.CasualFull.mount({ stage: lgStage, into: lgStage.querySelector('.lg-top'), cls: 'btn ghost small cg-pause' });
   // музыка (sound.js) — с первого действия в игре (вещь, вкладка, «Пустить Васяна»); паузы у головоломки нет, а вкладку

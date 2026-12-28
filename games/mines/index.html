@@ -322,18 +322,6 @@ svg { flex: none; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
-/* ===== «Васян-сапёр»: над полем — счёт, рекорд, волна, корм в миске и усиление ===== */
-.cu-hud { gap: 6px 14px; }
-.cu-food { display: inline-flex; gap: 2px; align-items: center; }
-.cu-food i { display: block; width: 9px; height: 9px; border-radius: 3px; background: #A8693A; box-shadow: inset 0 -2px 0 rgb(0 0 0 / .25); }
-.cu-food i.off { background: var(--cell); box-shadow: none; }
-.cu-pow { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; font-size: 13px; font-weight: 700; color: var(--accent); }
-.cu-pow:empty { display: none; }
-.cg-frame.playing canvas { cursor: crosshair; }
-/* на узком экране — в два ряда: счёт, рекорд и волна, под ними корм и пауза. Два класса — иначе общее .cg-hud { flex-wrap:
-   nowrap } ниже перебивало это правило, и на 320 px пауза уезжала за край */
-@media (max-width: 560px) { .cg-hud.cu-hud { flex-wrap: wrap; row-gap: 6px; } }
-
 @media (max-width: 560px) {
   :root { --pad: 16px; }
   .page { padding-block: 18px 40px; }
@@ -421,15 +409,16 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
 
   <main class="cg-layout" id="view">
     <section class="card cg-stage" aria-labelledby="cgTitle">
-      <div class="cg-hud cu-hud">
+      <div class="cg-hud mn-hud">
         <span class="cg-stat"><span>Огурцы</span><b id="mnScore">0</b></span>
+        <span class="cg-stat"><span>Время</span><b id="mnTime">0:00</b></span>
         <span class="cg-stat best" id="mnBestBox"><span>Рекорд</span><b id="mnBest">0</b></span>
         <span class="cg-right">
           <button type="button" class="btn ghost small cg-pause" id="mnPause" title="Пауза" aria-label="Пауза" disabled><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3" width="3" height="10" rx=".8"/><rect x="9.5" y="3" width="3" height="10" rx=".8"/></svg></button>
         </span>
       </div>
       <div class="cg-box" id="mnBox">
-        <div class="cg-frame" id="mnFrame" style="aspect-ratio:1 / 1;max-width:min(100%,calc(72 * var(--dvh, 1vh)))">
+        <div class="cg-frame mn-frame" id="mnFrame">
           <div class="mn-grid" id="mnGrid" role="grid" aria-label="Поле сапёра"></div>
           <span class="cg-new" id="mnNew" role="status" hidden>Новый рекорд!</span>
           <div class="cg-over" id="mnOver"><div class="cg-card"><p class="cg-o-text">Загружаю…</p></div></div>
@@ -458,9 +447,9 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
       <section class="card cg-panel" aria-labelledby="mnLgT">
         <h2 class="cg-h" id="mnLgT">Как играть</h2>
         <ul class="cg-legend">
+          <li><span>Цифра в клетке</span><b>огурцы рядом</b></li>
           <li><span>Победа</span><b>300 − секунды</b></li>
-          <li><span>Огурец под клеткой</span><b>проигрыш</b></li>
-          <li><span>Опыт</span><b>за победу</b></li>
+          <li class="bad"><span>Огурец под клеткой</span><b>проигрыш</b></li>
         </ul>
         <p class="cg-note">Опыт — за победу (раз в день), быстрее трёх секунд не бывает</p>
       </section>

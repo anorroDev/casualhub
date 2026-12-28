@@ -213,7 +213,7 @@ svg { flex: none; }
 .online-chip { cursor: default; }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: var(--pad); min-width: 0; box-shadow: 0 1px 0 color-mix(in srgb, #fff 5%, transparent) inset, 0 26px 52px -32px rgba(0, 0, 0, .55); }
-.label { display: block; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 44px; padding: 0 18px; border: 1px solid transparent; border-radius: 11px; font-size: 14.5px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; background: transparent; text-decoration: none; transition: transform .12s, background-color .15s, border-color .15s, color .15s; }
 .btn.small { height: 36px; padding: 0 12px; font-size: 13.5px; border-radius: 9px; }
 .btn.primary { background: var(--ink); color: var(--panel); }
@@ -227,12 +227,11 @@ svg { flex: none; }
 }
 
 /* ===== «Васян ловит еду»: слева поле, справа рекорды, лучшие среди друзей и что ловить; на узком экране — одно под другим ===== */
-.cg-layout { display: grid; gap: 20px; align-items: start; }
-@media (min-width: 980px) { .cg-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; } }
+.cg-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .cg-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
-/* строка над полем: счёт, рекорд, жизни и пауза */
-.cg-hud { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; min-width: 0; min-height: 40px; }
-.cg-stat { display: inline-flex; align-items: baseline; gap: 7px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+/* строка над полем, по его ширине (--cf-w ставит pix.js): высота, рекорд, коробка и пауза */
+.cg-hud { display: flex; align-items: center; justify-self: center; flex-wrap: wrap; gap: 8px 20px; width: 100%; max-width: max(var(--cf-w, 100%), 300px); min-width: 0; min-height: 44px; }
+.cg-stat { display: grid; gap: 4px; font-size: 12px; font-weight: 600; line-height: 1.2; color: var(--ink-2); }
 .cg-stat b { font-family: var(--font-display); font-size: 30px; font-weight: 800; line-height: .9; color: var(--ink); font-variant-numeric: tabular-nums; }
 .cg-stat.best b { color: var(--ink-2); }
 .cg-stat.best.up b { color: var(--accent); }
@@ -241,7 +240,7 @@ svg { flex: none; }
 .cg-right { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; }
 .cg-lives { display: inline-flex; gap: 4px; color: var(--ink-3); }
 .cg-lives svg { display: block; }
-.cg-pause { width: 40px; padding: 0; }
+.cg-hud .btn.cg-pause { width: 44px; height: 44px; padding: 0; }
 /* поле: размер ставит app.js — целое число точек экрана на пиксель игры, поэтому пиксели ровные */
 .cg-box { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; min-width: 0; }
 /* z-index 41 — над снегом (snow.js, 40): снежинки не путаются с тем, что падает в игре; окна и меню всё равно выше */
@@ -266,21 +265,25 @@ svg { flex: none; }
 .cg-o-status.bad { color: var(--bad-ink); }
 .cg-o-status .xp { color: var(--good); }
 .cg-o-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.cg-card .btn { height: clamp(34px, 14cqh, 44px); }
+.cg-card .btn { height: 44px; }
 .cg-o-note { font-size: clamp(11.5px, 4.4cqh, 13.5px); color: var(--ink-3); }
 .cg-o-note a, .cg-o-status a { color: var(--accent); font-weight: 600; }
 .cg-hint { font-size: 12.5px; line-height: 1.4; color: var(--ink-3); text-align: center; text-wrap: pretty; }
 .cg-hint-touch { display: none; }
 @media (pointer: coarse) { .cg-hint-keys { display: none; } .cg-hint-touch { display: block; } }
 
-/* справа: рекорды, лучшие сегодня, что ловить */
-.cg-side { display: grid; gap: 20px; align-content: start; min-width: 0; }
-@media (min-width: 640px) and (max-width: 979px) { .cg-side { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* под карточкой игры: рекорды и лучшие «Забега дня», рядом — что где */
+.cg-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; min-width: 0; }
+@media (min-width: 640px) {
+  .cg-side { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); grid-template-rows: auto 1fr; }
+  .cg-side > .cg-panel { grid-column: 1; }
+  .cg-side > .cg-rules { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (min-width: 900px) { .cg-rules .cg-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; } }
 .cg-panel { display: grid; gap: 12px; padding: 18px; align-content: start; }
 .cg-h { font-family: var(--font-display); font-weight: 800; font-size: 26px; line-height: 1; }
 .cg-recs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .cg-rec { display: grid; gap: 4px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
-.cg-rec .label { letter-spacing: .06em; }
 .cg-rec b { font-family: var(--font-display); font-size: 36px; font-weight: 800; line-height: .9; font-variant-numeric: tabular-nums; }
 .cg-rec small { font-size: 12px; color: var(--ink-3); }
 .cg-guest { display: grid; gap: 10px; justify-items: start; font-size: 14px; color: var(--ink-2); text-wrap: pretty; }
@@ -317,37 +320,55 @@ svg { flex: none; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
-/* ===== «Тыгыдык»: поле вертикальное; над ним — высота, рекорд, шкала тыгыдыка и коробка; под ним — кнопка «Тыгыдык!» ===== */
-.ty-hud { gap: 6px 14px; }
-.ty-zoom { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+/* ===== «Тыгыдык»: поле вертикальное; над ним — высота, рекорд и коробка; под ним — кнопка «Тыгыдык!» со шкалой ===== */
+/* меню перед забегом: режим, сложность и «Прыгать». На широком экране — справа от поля, на телефоне и во весь экран — вместо
+   поля; «Прыгать» держится у нижнего края окна. Класс cg-diffbox: высоту поля меню не уменьшает (CasualFull.room) */
+.cg-setup { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cg-setup .cg-goal { margin-bottom: 8px; font-size: 15px; line-height: 1.45; text-wrap: pretty; }
+.cg-setup .cg-o-note { margin-bottom: 8px; font-size: 12.5px; line-height: 1.4; }
+.cg-setup .cd-note { margin: 0; line-height: 1.4; }
+.cg-setup .cd-diff { display: grid; gap: 4px; margin: 0; }
+.cg-setup .cd-diff button { align-content: center; min-height: 44px; padding: 8px 12px; border-color: transparent; border-radius: 10px; background: none; }
+.cg-setup .cd-diff button b { font-size: 14px; }
+.cg-setup .cd-diff button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: none; }
+@media (hover: hover) { .cg-setup .cd-diff button:not([aria-pressed="true"]):hover { background: var(--panel-2); } }
+.cg-go { position: sticky; bottom: max(12px, env(safe-area-inset-bottom, 0px)); z-index: 1; flex: none; height: 56px; margin-top: 8px; font-size: 18px; }
+.cf-on .cg-go { bottom: 0; }
+/* под прилипшей кнопкой — сплошной фон карточки: строки списка уходят под неё, а не торчат по краям */
+.cg-setup .btn.primary.cg-go { box-shadow: 0 -10px 0 var(--panel), 0 14px 0 var(--panel); }
+@media (min-width: 900px) {
+  .cg-ready .cg-stage:not(.cf-on) { grid-template-columns: minmax(0, 1fr) 256px; grid-template-rows: auto auto auto 1fr; column-gap: 20px; }
+  .cg-ready .cg-stage:not(.cf-on) > * { grid-column: 1; }
+  .cg-ready .cg-stage:not(.cf-on) > .cg-setup { grid-column: 2; grid-row: 1 / span 4; }
+}
+@media (min-width: 1200px) { .cg-ready .cg-stage:not(.cf-on) { grid-template-columns: minmax(0, 1fr) 300px; } }
+@media (min-width: 1600px) { .cg-ready .cg-stage:not(.cf-on) { grid-template-columns: minmax(0, 1fr) 340px; } }
+@media (max-width: 899px) { .cg-ready .cg-box, .cg-ready .ty-go { display: none; } }
+.cg-ready .cf-on > .cg-box, .cg-ready .cf-on > .ty-go { display: none; }
 .ty-pips { display: inline-flex; gap: 2px; }
 .ty-pips i { display: block; width: 7px; height: 12px; border-radius: 2px; background: var(--cell); }
 .ty-pips i.on { background: var(--mid); }
-.ty-pips.full i { background: var(--accent); }
+.ty-pips.full i { background: currentColor; }
 .ty-shield { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel-2); line-height: 0; }
 .ty-shield[hidden] { display: none; }
 .ty-go { display: flex; justify-content: center; }
-.ty-go .btn { min-width: min(100%, 260px); }
+/* кнопка по ширине поля, шкала — в ней же: пока корма мало, она видна как есть, а не бледной */
+.ty-go .btn { gap: 12px; width: 100%; max-width: max(var(--cf-w, 100%), 260px); height: 48px; }
+.ty-go .btn:disabled { opacity: 1; color: var(--ink-2); }
 .ty-go .btn:not(:disabled) { background: var(--accent); color: var(--panel); border-color: transparent; }
-.ty-modes { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.ty-modes button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: clamp(12px, 3.6cqw, 14px); font-weight: 600; cursor: pointer; }
+.ty-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 12px; background: var(--panel-2); }
+.ty-modes button { min-height: 44px; padding: 0 8px; border: 1px solid transparent; border-radius: 9px; background: none; font-size: 13px; font-weight: 600; cursor: pointer; }
 .ty-modes button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
 .ty-modes button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* сложность (кнопки — /games/diff.js) в окне поверх поля — такие же таблетки, как режимы; что меняет выбранная — строкой под ними */
-.cg-card .cd-diff { justify-content: center; gap: 6px; margin: 0; }
-.cg-card .cd-diff button { flex: 0 1 auto; display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 999px; background: var(--panel); }
-.cg-card .cd-diff button b { font-size: clamp(12px, 3.6cqw, 14px); font-weight: 600; }
-.cg-card .cd-note { margin: 0; max-width: 38ch; font-size: clamp(11.5px, 3.4cqw, 12.5px); }
 /* окно не помещается в поле (маленький экран, крупный размер сайта) — прокручивается с начала, а не обрезается сверху */
 .cg-over { place-items: start center; }
 .cg-over > .cg-card { margin-block: auto; }
 /* узкий экран: пока окно поверх поля открыто, поле выше, чтобы кнопка и галочки были видны без прокрутки. Размер от fitter
    задан в style — отсюда !important; холст пропорций не меняет, а в игре (окно скрыто) всё как было */
 @media (max-width: 560px) {
-  .cg-frame:has(> .cg-over:not([hidden])) { width: 100% !important; min-height: min(480px, calc(100 * var(--dvh, 1vh) - 96px)); }
+  .cg-frame:has(> .cg-over:not([hidden])) { width: 100% !important; min-height: min(340px, calc(100 * var(--dvh, 1vh) - 96px)); }
   .cg-frame:has(> .cg-over:not([hidden])) canvas { object-fit: contain; }
 }
-@media (max-width: 560px) { .cg-hud.ty-hud { flex-wrap: wrap; row-gap: 6px; } } /* .cg-hud ниже ставит nowrap — перебиваем точнее */
 
 @media (max-width: 560px) {
   :root { --pad: 16px; }
@@ -364,7 +385,6 @@ svg { flex: none; }
   .cg-right { gap: 8px; }
   .cg-lives { gap: 3px; }
   .cg-lives svg { width: 14px; height: auto; }
-  .cg-pause { width: 36px; height: 36px; }
   .cg-hint { padding: 0 6px; }
   .ml-text, .wn-text { display: none; }
   #opinionLink, #whatsNewBtn { width: 36px; padding: 0; }
@@ -386,7 +406,7 @@ svg { flex: none; }
 @supports (-webkit-touch-callout: none) { input, textarea, select { font-size: max(16px, 1em) !important; } }
 /* Большие экраны: шире страница — поле растёт само, по ширине карточки и высоте окна (/games/pix.js, /games/full.js) */
 @media (min-width: 1360px) { .page { max-width: 1640px; } }
-@media (min-width: 1600px) { .page { max-width: 1720px; } .cg-layout { grid-template-columns: minmax(0, 1fr) 340px; } }
+@media (min-width: 1600px) { .page { max-width: 1720px; } }
 @media (min-width: 2200px) { .page { max-width: 1900px; } .title { font-size: 104px; } }
 @media (min-width: 3000px) { .page { max-width: 2480px; } .title { font-size: 128px; } body { font-size: 17px; } }
 </style>
@@ -440,10 +460,10 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
         <span class="cg-stat best" id="tyBestBox"><span>Рекорд</span><b id="tyBest">0</b></span>
         <span class="cg-right">
           <span class="ty-shield" id="tyShield" title="Коробка: спасёт от одного удара" hidden></span>
-          <span class="ty-zoom" title="Тыгыдык: собери корм"><span>Тыгыдык</span><span class="ty-pips" id="tyPips" aria-hidden="true"></span></span>
           <button type="button" class="btn ghost small cg-pause" id="tyPause" title="Пауза" aria-label="Пауза" disabled><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3" width="3" height="10" rx=".8"/><rect x="9.5" y="3" width="3" height="10" rx=".8"/></svg></button>
         </span>
       </div>
+      <div class="cg-setup cg-diffbox" id="tySetup" hidden></div>
       <div class="cg-box" id="tyBox">
         <div class="cg-frame" id="tyFrame">
           <canvas id="tyCanvas" width="120" height="180" role="img" aria-label="Поле: Васян прыгает вверх по карточкам"></canvas>
@@ -451,7 +471,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
           <div class="cg-over" id="tyOver"><div class="cg-card"><p class="cg-o-text">Загружаю…</p></div></div>
         </div>
       </div>
-      <div class="ty-go"><button type="button" class="btn ghost" id="tyZoomBtn" disabled>Тыгыдык!</button></div>
+      <div class="ty-go"><button type="button" class="btn ghost" id="tyZoomBtn" title="Тыгыдык: собери корм" disabled><span>Тыгыдык!</span><span class="ty-pips" id="tyPips" aria-hidden="true"></span></button></div>
       <p class="cg-hint cg-hint-keys">← → или A D — в сторону, пробел — тыгыдык (когда шкала полная). Мышью — веди над полем. P — пауза</p>
       <p class="cg-hint cg-hint-touch">Держи палец слева или справа — Васян прыгнет туда. Шкала полная — жми «Тыгыдык!»</p>
     </section>
@@ -471,7 +491,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
         <p class="cg-empty" id="tyNoFriends" hidden><span>Добавь друзей — и здесь появятся их забеги дня</span> <a href="/opinion/#friends">Друзья</a></p>
         <p class="cg-empty" id="tyNoGames" hidden>Сегодня из друзей ещё никто не прыгал</p>
       </section>
-      <section class="card cg-panel" aria-labelledby="tyLgT">
+      <section class="card cg-panel cg-rules" aria-labelledby="tyLgT">
         <h2 class="cg-h" id="tyLgT">Что где</h2>
         <ul class="cg-legend">
           <li><span class="cg-ico" data-spr="pill"></span><span>Плашка<small>Ездит туда-сюда</small></span></li>

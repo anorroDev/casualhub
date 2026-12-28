@@ -408,15 +408,19 @@
   // Перерисовка не теряет фокус: с клавиатуры можно идти по кнопкам дальше
   const diffBox = $('cgDiff');
   const DESC = R.DIFF.map((x) => x.desc);
+  const goal = (d) => `<span>Забрось удочку, подсеки и вытяни рыбу. У тебя 90 секунд</span>. <span>Крючки: ${R.dif(d).hooks}</span>`;
   function diffUI() {
     if (!diffBox) return;
     const a = document.activeElement, f = a && diffBox.contains(a) ? a.dataset.diff : undefined;
     const lock = g.state === 'play' || g.state === 'pause';
-    diffBox.innerHTML = `<span class="label" aria-hidden="true">Сложность</span>${DF.html(g.diff, DESC, { lock })}${DF.note(g.diff)}`;
+    // на широком экране это меню рядом с полем: что делать и «Рыбачить» — здесь, на узком и во весь экран — поверх поля (CSS)
+    const first = g.state === 'ready' || g.state === 'load';
+    diffBox.innerHTML = `<p class="cg-goal">${goal(g.diff)}</p><span class="label" aria-hidden="true">Сложность</span>${DF.html(g.diff, DESC, { lock })}${DF.note(g.diff)}${first ? `<button type="button" class="btn primary cg-go" data-act="start"${g.state === 'load' ? ' disabled' : ''}>Рыбачить</button>` : ''}`;
     diffBox.hidden = false;
     if (f != null) { const btn = diffBox.querySelector(`[data-diff="${f}"]`); if (btn && !btn.disabled) btn.focus({ preventScroll: true }); }
   }
   if (diffBox) diffBox.addEventListener('click', (e) => {
+    if (e.target.closest('[data-act="start"]')) { start(); return; }
     const t = e.target.closest('[data-diff]');
     if (!t || t.disabled || g.state === 'play' || g.state === 'pause') return;
     const i = +t.dataset.diff;
@@ -439,23 +443,24 @@
   function overlay(html, focus) {
     over.innerHTML = `<div class="cg-card">${html}</div>`;
     over.hidden = false;
+    over.classList.toggle('ready', g.state === 'ready');
     if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden && here(document.activeElement)) btn.focus({ preventScroll: true }); }, focus);
   }
   function showReady() {
     g.state = 'ready';
     diffUI();
     hint();
-    overlay(`<p class="cg-o-text"><span>Забрось удочку, подсеки и вытяни рыбу. У тебя 90 секунд</span>. <span>Крючки: ${dif().hooks}</span></p>
+    overlay(`<p class="cg-o-text">${goal(g.runDiff)}</p>
       <button type="button" class="btn primary" data-act="start">Рыбачить</button>${guestNote()}`);
   }
-  function showOver(score, rec) {
+  function showOver(score, rec, was) {
     const fish = g.catches.filter((id) => R.FISH[id].points);
     const top = fish.reduce((a, id) => (!a || R.FISH[id].points > R.FISH[a].points ? id : a), '');
     overlay(`<p class="cg-o-title${rec ? ' rec' : ''}" id="cgOverT">${rec ? 'Новый рекорд!' : 'Рыбалка окончена'}</p>
       <p class="cg-o-score">${score}</p>
-      <p class="cg-o-meta"><span><span>Поймано рыбы</span> <b>${fish.length}</b></span>${top ? `<span><span>Лучший улов</span> <b><span>${NAMES[top]}</span></b></span>` : ''}<span class="cg-o-dif"><span>Сложность</span> <b>${esc(DF.name(g.runDiff))}</b></span></p>
+      <p class="cg-o-meta">${was > 0 ? `<span><span>${rec ? 'Прошлый рекорд' : 'Рекорд'}</span> <b>${was}</b></span>` : ''}<span><span>Поймано рыбы</span> <b>${fish.length}</b></span>${top ? `<span><span>Лучший улов</span> <b><span>${NAMES[top]}</span></b></span>` : ''}<span class="cg-o-dif"><span>Сложность</span> <b>${esc(DF.name(g.runDiff))}</b></span></p>
       <p class="cg-o-status" id="cgStatus" role="status">${token() ? '' : GUEST}</p>
-      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Сыграть ещё</button></div>`, 700);
+      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Сыграть ещё</button><a class="btn ghost" href="/games/">Все игры</a></div>`, 700);
   }
   over.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]');
@@ -520,11 +525,11 @@
     hint();
     diffUI(); // сложность снова можно выбрать — для следующей игры
     const score = shown(), ms = Math.round(g.t * 1000);
-    const rec = best > 0 && score > best;
+    const was = best, rec = was > 0 && score > was;
     bgm(false);
     snd(rec ? 'win' : 'lose');
     if (!token()) { guestBest = Math.max(guestBest, score); best = guestBest; }
-    showOver(score, rec);
+    showOver(score, rec, was);
     save(g.catches.slice(), ms, g.runP, g.runTok);
     runLoop(20);
   }
@@ -625,7 +630,8 @@
   if (window.CasualFull) window.CasualFull.mount({ stage, before: pauseBtn, cls: 'btn ghost small cg-pause', onExit: () => pause() });
   // «Во весь экран» и «Звук» с ползунками громкости (.snd из /games/sound.js): нажатие и фокус на них посреди игры паузы не ставят
   const keepPlay = (el) => !!(el && el.closest && el.closest('[data-full], .snd'));
-  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !keepPlay(e.target)) pause(); }, true);
+  let tapAt = -1e3; // второй щелчок двойного по «Старт» (кнопка бывает сбоку от поля) паузу не ставит
+  document.addEventListener('pointerdown', (e) => { if (g.state !== 'play') { tapAt = e.timeStamp; return; } if (e.timeStamp - tapAt > 500 && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !keepPlay(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { ptr = null; pause(); });
   // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза

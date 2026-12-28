@@ -27,7 +27,7 @@
     scoreEl.textContent = g.score;
     const b = Math.max(A.best, g.score);
     bestEl.textContent = b;
-    $('BestBox').classList.toggle('on', g.state === 'play' && g.score > 0 && g.score >= A.best);
+    $('BestBox').classList.toggle('up',g.state === 'play' && g.score > 0 && g.score >= A.best);
   }
   function reset() {
     const y = N >> 1;
@@ -112,25 +112,31 @@
     }
   }
 
-  function overlay(html) { A.overlay(html); const b = over.querySelector('[data-act]'); if (b) b.focus({ preventScroll: true }); }
+  // до игры «Играть» на широком экране — в меню рядом с полем (#snGo), на узком и во весь экран — поверх поля (CSS)
+  const go = $('Go');
+  function overlay(html) { A.overlay(html); over.classList.toggle('ready', g.state === 'ready'); const b = over.querySelector('[data-act]'); if (b) b.focus({ preventScroll: true }); }
   function showReady() {
     overlay(`<p class="cg-o-title">Змейка с Васяном</p><p class="cg-o-text">Съешь как можно больше корма и не врежься</p>
       <p class="cg-o-status" role="status">${A.guestNote()}</p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Играть</button></div>`);
   }
   function showOver() {
-    const rec = A.noteBest(g.score) && g.score > 0;
+    const was = A.best, rec = A.noteBest(g.score) && g.score > 0;
     if (rec) newEl.hidden = false;
     overlay(`<p class="cg-o-title${rec ? ' rec' : ''}">${rec ? 'Новый рекорд!' : 'Васян налетел'}</p>
       <p class="cg-o-score">${g.score}</p>
+      ${was > 0 ? `<p class="cg-o-meta"><span><span>${rec ? 'Прошлый рекорд' : 'Рекорд'}</span> <b>${was}</b></span></p>` : ''}
       <p class="cg-o-status" id="snStatus" role="status">${A.guestNote()}</p>
-      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё раз</button></div>`);
+      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё раз</button><a class="btn ghost" href="/games/">Все игры</a></div>`);
   }
   over.addEventListener('click', (e) => { const a = e.target.closest('[data-act]'); if (!a) return; if (a.dataset.act === 'start') { if (performance.now() > g.guard) start(); } else if (a.dataset.act === 'resume') resume(); });
+
+  go.addEventListener('click', start);
 
   function start() {
     reset();
     g.state = 'play';
+    go.hidden = true;
     g.tok = A.who();
     g.runP = A.begin();
     snd('tap');
@@ -199,7 +205,8 @@
   pauseBtn.addEventListener('click', () => { if (g.state === 'play') pause(); else resume(); });
   if (window.CasualFull) window.CasualFull.mount({ stage: document.querySelector('.cg-stage'), before: pauseBtn, cls: 'btn ghost small cg-pause', onExit: () => pause() });
   const keepPlay = (el) => !!(el && el.closest && el.closest('[data-full], .snd'));
-  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !keepPlay(e.target)) pause(); }, true);
+  let tapAt = -1e3; // второй щелчок двойного по «Старт» (кнопка бывает сбоку от поля) паузу не ставит
+  document.addEventListener('pointerdown', (e) => { if (g.state !== 'play') { tapAt = e.timeStamp; return; } if (e.timeStamp - tapAt > 500 && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !keepPlay(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', pause);
   document.addEventListener('focusin', (e) => { if (g.state === 'play' && !document.querySelector('.cg-stage').contains(e.target) && !keepPlay(e.target)) pause(); });

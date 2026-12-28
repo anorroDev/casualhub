@@ -131,6 +131,9 @@
       if (el.hidden || el.matches(full ? 'script, style' : '.cg-hint, .cg-diffbox, script, style') || !el.getClientRects().length || !el.offsetHeight) continue;
       // слои поверх поля (холст эффектов, окна) места в высоте не занимают
       if (/absolute|fixed/.test(getComputedStyle(el).position)) continue;
+      // колонка сбоку от поля (широкий экран) тоже
+      const side = el.getBoundingClientRect(), box = frame.getBoundingClientRect();
+      if (!full && (side.left >= box.right || side.right <= box.left)) continue;
       // открытый выбор сложности («Логика») — на время: поле по нему не мельчает, считается одна строка-заголовок
       const sum = el.matches('details[open]') && el.querySelector('summary');
       used += sum ? sum.offsetHeight + edges(getComputedStyle(el)) : el.offsetHeight;

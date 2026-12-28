@@ -296,26 +296,36 @@ button, label, summary, input, a { touch-action: manipulation; }
 @media (pointer: coarse) { .btn.text { height: 40px; } }
 
 /* ---------- список игр ---------- */
-.gm { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
-@media (min-width: 720px) { .gm { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; } }
-.gm-it { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 16px; align-items: start; color: inherit; text-decoration: none; cursor: pointer; transition: border-color .15s, transform .2s var(--out); }
+.gm-h { margin: 0 0 12px; font-family: var(--font-display); font-size: 32px; font-weight: 700; line-height: 1; }
+.gm { display: grid; gap: 8px; margin: 0 0 32px; padding: 0; list-style: none; }
+@media (min-width: 640px) { .gm { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+@media (min-width: 1000px) { .gm { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.gm-it { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 16px; align-items: start; height: 100%; padding: 18px; color: inherit; text-decoration: none; cursor: pointer; transition: border-color .15s, transform .2s var(--out); }
 .gm-it img { width: 64px; height: 64px; image-rendering: pixelated; }
-.gm-it h2 { margin: 2px 0 6px; font-family: var(--font-display); font-size: 28px; font-weight: 700; line-height: 1.05; }
-.gm-it p { margin: 0 0 12px; color: var(--ink-2); line-height: 1.45; }
-.gm-go { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--accent); }
+.gm-it h3 { margin: 2px 0 6px; font-family: var(--font-display); font-size: 26px; font-weight: 700; line-height: 1.05; }
+.gm-it p { color: var(--ink-2); font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+@media (max-width: 639px) { .gm-it { padding: 12px 14px; gap: 14px; border-radius: 16px; } .gm-it h3 { margin: 0 0 2px; font-size: 24px; } }
 .gm-it:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (hover: hover) { .gm-it:hover { border-color: color-mix(in srgb, var(--ink) 30%, var(--line)); transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .gm-it, .gm-it:hover { transition: none; transform: none; } }
-@media (max-width: 380px) { .gm-it { grid-template-columns: 48px minmax(0, 1fr); gap: 12px; } .gm-it img { width: 48px; height: 48px; } .gm-it h2 { font-size: 24px; } }
+@media (max-width: 380px) { .gm-it { grid-template-columns: 48px minmax(0, 1fr); gap: 12px; } .gm-it img { width: 48px; height: 48px; } }
 /* ---------- «Неделя игр»: очки недели — я и друзья (games/week.js) ---------- */
 .gw { margin-top: 20px; }
 .gw-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
 .gw-head h2 { margin: 0; font-family: var(--font-display); font-size: 32px; font-weight: 700; line-height: 1; }
 .gw-left { color: var(--ink-2); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.gw-lede { margin: 10px 0 16px; max-width: 70ch; color: var(--ink-2); line-height: 1.45; text-wrap: pretty; }
-.gw-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.gw-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); }
-.gw-row.me { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+.gw-lede { margin: 16px 0 0; max-width: 70ch; color: var(--ink-2); font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+#gwBody { margin-top: 14px; }
+.gw-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.gw-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px 8px 8px; border-radius: 12px; }
+.gw-row.me { background: var(--accent-soft); }
+/* широкий экран: слева таблица, справа — за что очки и награды */
+@media (min-width: 1000px) {
+  .gw { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto auto 1fr; column-gap: 32px; }
+  .gw-head { grid-column: 1 / -1; }
+  #gwBody { grid-row: 2 / -1; }
+  .gw-lede, .gw-how { grid-column: 2; }
+}
 .gw-pl { display: grid; place-items: center; height: 34px; border-radius: 9px; background: var(--panel-2); font-family: var(--font-display); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .gw-row[data-top="1"] .gw-pl { background: color-mix(in srgb, var(--mid) 30%, var(--panel-2)); }
 .gw-who { min-width: 0; }
@@ -325,9 +335,10 @@ button, label, summary, input, a { touch-action: manipulation; }
 .gw-g img { width: 16px; height: 16px; image-rendering: pixelated; }
 .gw-sum { font-family: var(--font-display); font-size: 30px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .gw-empty { margin: 0 0 12px; color: var(--ink-2); }
-.gw-how { margin-top: 14px; color: var(--ink-2); font-size: 13.5px; }
-.gw-how summary { cursor: pointer; font-weight: 600; color: var(--ink); }
-.gw-how ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.5; }
+.gw-how { margin-top: 4px; color: var(--ink-2); font-size: 13.5px; }
+.gw-how summary { padding: 11px 0; cursor: pointer; font-weight: 600; color: var(--ink); }
+.gw-how summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.gw-how ul { margin: 0; padding-left: 18px; line-height: 1.5; }
 @media (max-width: 380px) { .gw-row { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 10px; padding: 8px 10px; } .gw-pl { height: 28px; font-size: 18px; } .gw-sum { font-size: 26px; } }
 /* iPhone увеличивает страницу, если у поля шрифт меньше 16px: на iOS поля всегда 16px */
 @supports (-webkit-touch-callout: none) { input, textarea, select { font-size: max(16px, 1em) !important; } }
@@ -378,24 +389,28 @@ html.unslop.intro .gm > .gm-it { animation-name: u-in; animation-duration: var(-
   </header>
 
   <main>
-    <ul class="gm" aria-labelledby="gmTitle">
-      <li><a class="card gm-it" href="/games/catch/"><img src="/games/catch/logo.svg" width="64" height="64" alt=""><span><h2>Васянская рыбалка</h2><p>Васян с удочкой на мостках: забрось, подсеки и вытяни рыбу, не порвав леску. Рекорды дня — среди друзей.</p><span class="gm-go">Играть <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span></a></li>
-      <li><a class="card gm-it" href="/games/pixel/"><img src="/art/v2/games/pixel.svg" width="64" height="64" alt=""><span><h2>Угадай по пикселям</h2><p>Каждый день одна обложка на всех: игра, фильм, сериал или аниме крупными пикселями. Шесть попыток, и с каждой картинка чётче.</p><span class="gm-go">Играть <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span></a></li>
-      <li><a class="card gm-it" href="/games/chrono/"><img src="/art/v2/games/chrono.svg" width="64" height="64" alt=""><span><h2>Хронология</h2><p>Игры, фильмы, сериалы и аниме — расставь их по году выхода (от 4 до 8 карточек, смотря по сложности). Новый набор каждый день, попытка одна</p><span class="gm-go">Играть <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span></a></li>
-      <li><a class="card gm-it" href="/games/hilo/"><img src="/art/v2/games/hilo.svg" width="64" height="64" alt=""><span><h2>Выше или ниже</h2><p>Две обложки: игра, аниме или фильм. У первой балл открыт — угадай, у второй он выше или ниже. Уйдёшь со страницы — проиграешь.</p><span class="gm-go">Играть <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span></a></li>
-      <li><a class="card gm-it" href="/games/arena/"><img src="/art/v2/games/arena.svg" width="64" height="64" alt=""><span><h2>Васян Арена</h2><p>Васян против волн огурцов, пульверизаторов и пылесосов: оружие бьёт само, корм — опыт и монетки, между волнами — магазин. 15 волн и забег дня.</p><span class="gm-go">Играть <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span></a></li>
-      <li><a class="card gm-it" href="/games/tygydyk/"><img src="/art/v2/games/tygydyk.svg" width="64" height="64" alt=""><span><h2>Тыгыдык</h2><p>Васян прыгает вверх по карточкам и полкам сайта: ездящие, ломаются, мокрые скользят. Собери корм — и тыгыдык! Огурцы и пылесосы мешают.</p><span class="gm-go">Играть <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span></a></li>
-      <li><a class="card gm-it" href="/games/logic/"><img src="/art/v2/games/logic.svg" width="64" height="64" alt=""><span><h2>Логика Васяна</h2><p>Головоломка: Васян ходит сам — на запах корма, от огурцов, по мокрому скользит, коробки толкает. Расставь вещи так, чтобы он всё съел и дошёл до лежанки. Уровни и задача дня.</p><span class="gm-go">Решать <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span></a></li>
-      <li><a class="card gm-it" href="/games/duel/"><img src="/art/v2/games/duel.svg" width="64" height="64" alt=""><span><h2>Казуалстоун</h2><p>Карточный бой с ботом: четыре героя, свои силы и колоды, бойцы и чары. Пять уровней сложности.</p><span class="gm-go">Играть <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span></a></li>
-      <li><a class="card gm-it" href="/games/night/"><img src="/art/v2/games/night.svg" width="64" height="64" alt=""><span><h2>Не-Васян</h2><p>Хоррор от первого лица. Ночь, тёмная квартира, собери корм и вернись на лежанку. По комнатам ходит кто-то очень похожий на Васяна. Скримеры и резкие звуки.</p><span class="gm-go">Играть <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span></a></li>
-      <li><a class="card gm-it" href="/games/cukes/"><img src="/art/v2/games/cukes.svg" width="64" height="64" alt=""><span><h2>Огуречная оборона</h2><p>Тир: огурцы волнами идут к миске Васяна. Целься и стреляй клубками, лови усиления, держись до босса. Огурец дошёл — утащил корм.</p><span class="gm-go">Играть <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span></a></li>
-      <li><a class="card gm-it" href="/games/snake/"><img src="/art/v2/games/snake.svg" width="64" height="64" alt=""><span><h2>Змейка с Васяном</h2><p>Васян ползёт за кормом и растёт. Не врежься в стену и в свой хвост — с каждым куском он быстрее.</p></span></a></li>
-      <li><a class="card gm-it" href="/games/mines/"><img src="/art/v2/games/mines.svg" width="64" height="64" alt=""><span><h2>Васян-сапёр</h2><p>Поле 9×9, десять огурцов. Открой всё, кроме них, и отметь флажками — чем быстрее, тем больше очков.</p></span></a></li>
+    <h2 class="gm-h" id="gmDaily">Каждый день</h2>
+    <ul class="gm" aria-labelledby="gmDaily">
+      <li><a class="card gm-it" href="/games/pixel/"><img src="/art/v2/games/pixel.svg" width="64" height="64" alt=""><span><h3>Угадай по пикселям</h3><p>Одна обложка в день, крупными пикселями. Шесть попыток её узнать</p></span></a></li>
+      <li><a class="card gm-it" href="/games/chrono/"><img src="/art/v2/games/chrono.svg" width="64" height="64" alt=""><span><h3>Хронология</h3><p>Расставь игры, фильмы и аниме по году выхода. Одна попытка в день</p></span></a></li>
+      <li><a class="card gm-it" href="/games/logic/"><img src="/art/v2/games/logic.svg" width="64" height="64" alt=""><span><h3>Логика Васяна</h3><p>Расставь вещи так, чтобы Васян всё съел и дошёл до лежанки</p></span></a></li>
+    </ul>
+    <h2 class="gm-h" id="gmAny">В любое время</h2>
+    <ul class="gm" aria-labelledby="gmAny">
+      <li><a class="card gm-it" href="/games/duel/"><img src="/art/v2/games/duel.svg" width="64" height="64" alt=""><span><h3>Казуалстоун</h3><p>Карточный бой с ботом или с другом: четыре героя и своя колода</p></span></a></li>
+      <li><a class="card gm-it" href="/games/arena/"><img src="/art/v2/games/arena.svg" width="64" height="64" alt=""><span><h3>Васян Арена</h3><p>Пятнадцать волн огурцов и пылесосов, между волнами — магазин</p></span></a></li>
+      <li><a class="card gm-it" href="/games/catch/"><img src="/games/catch/logo.svg" width="64" height="64" alt=""><span><h3>Васянская рыбалка</h3><p>Забрось удочку, подсеки и вытяни рыбу, не порвав леску</p></span></a></li>
+      <li><a class="card gm-it" href="/games/night/"><img src="/art/v2/games/night.svg" width="64" height="64" alt=""><span><h3>Не-Васян</h3><p>Хоррор от первого лица: собери корм и вернись на лежанку. Есть скримеры и резкие звуки</p></span></a></li>
+      <li><a class="card gm-it" href="/games/tygydyk/"><img src="/art/v2/games/tygydyk.svg" width="64" height="64" alt=""><span><h3>Тыгыдык</h3><p>Прыгай вверх по карточкам и полкам сайта, собирай корм</p></span></a></li>
+      <li><a class="card gm-it" href="/games/cukes/"><img src="/art/v2/games/cukes.svg" width="64" height="64" alt=""><span><h3>Огуречная оборона</h3><p>Тир: сбивай огурцы клубками, пока они не дошли до миски</p></span></a></li>
+      <li><a class="card gm-it" href="/games/hilo/"><img src="/art/v2/games/hilo.svg" width="64" height="64" alt=""><span><h3>Выше или ниже</h3><p>У первой обложки балл открыт. Угадай, у второй он выше или ниже</p></span></a></li>
+      <li><a class="card gm-it" href="/games/snake/"><img src="/art/v2/games/snake.svg" width="64" height="64" alt=""><span><h3>Змейка с Васяном</h3><p>Васян ползёт за кормом, растёт и ускоряется. Не врежься в стену и в свой хвост</p></span></a></li>
+      <li><a class="card gm-it" href="/games/mines/"><img src="/art/v2/games/mines.svg" width="64" height="64" alt=""><span><h3>Васян-сапёр</h3><p>Открой поле 9×9 и не наткнись на десять огурцов. Чем быстрее, тем больше очков</p></span></a></li>
     </ul>
     <section class="card gw" id="gw" aria-labelledby="gwTitle">
       <div class="gw-head"><h2 id="gwTitle">Неделя игр</h2><span class="gw-left" id="gwLeft"></span></div>
-      <p class="gw-lede">Очки за все Игры Казуала с понедельника по воскресенье. Топ-3 всего сайта получают рофланы в «Почту», первое место — ещё и достижение «Король игр».</p>
       <div id="gwBody"></div>
+      <p class="gw-lede">Очки за все Игры Казуала с понедельника по воскресенье. Топ-3 всего сайта получают рофланы в «Почту», первое место — ещё и достижение «Король игр».</p>
       <details class="gw-how">
         <summary>Как считаются очки</summary>
         <ul>

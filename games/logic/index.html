@@ -228,7 +228,6 @@ svg { flex: none; }
 
 /* ===== «Васян ловит еду»: слева поле, справа рекорды, лучшие среди друзей и что ловить; на узком экране — одно под другим ===== */
 .cg-layout { display: grid; gap: 20px; align-items: start; }
-@media (min-width: 980px) { .cg-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; } }
 .cg-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
 /* строка над полем: счёт, рекорд, жизни и пауза */
 .cg-hud { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; min-width: 0; min-height: 40px; }
@@ -275,7 +274,7 @@ svg { flex: none; }
 
 /* справа: рекорды, лучшие сегодня, что ловить */
 .cg-side { display: grid; gap: 20px; align-content: start; min-width: 0; }
-@media (min-width: 640px) and (max-width: 979px) { .cg-side { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 800px) { .cg-side { grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); align-items: start; } }
 .cg-panel { display: grid; gap: 12px; padding: 18px; align-content: start; }
 .cg-h { font-family: var(--font-display); font-weight: 800; font-size: 26px; line-height: 1; }
 .cg-recs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -363,7 +362,45 @@ svg { flex: none; }
 .lg-diff > summary small { font-size: 12.5px; font-weight: 500; color: var(--ink-3); }
 .lg-diff > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 12px; }
 .lg-diff > div { padding: 0 8px 8px; }
+/* выбор сложности — списком: название и что меняется */
+.lg-diff .cd-diff { display: grid; gap: 2px; margin: 0; }
+.lg-diff .cd-diff button { align-content: center; gap: 0; min-height: 44px; padding: 4px 10px; border-color: transparent; border-radius: 9px; background: none; }
+.lg-diff .cd-diff button[aria-pressed="true"] { border-color: var(--accent); box-shadow: none; background: var(--accent-soft); }
+.lg-diff[open] > summary :is(b, small) { display: none; }
+.lg-inv button, .lg-tabs button, .lg-bar .lg-acts .btn, .lg-top .cg-pause { height: 44px; }
+.lg-top .cg-pause { width: 44px; }
+.lg-top .lg-tabs { padding: 0; border: 0; box-shadow: inset 0 0 0 1px var(--line); }
+.lg-tabs button[aria-selected="true"] { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.lg-acts .btn.primary { order: 9; }
+.lg-map { display: grid; gap: 8px; min-width: 0; }
+.lg-rules li { align-items: start; }
+.lg-rules .ic { min-height: 20px; }
+.lg-map .lg-levels { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); }
+.lg-stage .cg-over { place-items: safe center; background: color-mix(in srgb, var(--panel) 45%, transparent); }
+.lg-stage .cg-card .btn { height: 44px; }
+.lg-stage .cg-card { width: min(100%, 340px); padding: clamp(8px, 5cqh, 24px); border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.lg-stage .cg-card .lg-stars { gap: 4px; }
+.lg-stage .cg-card .lg-stars i { width: clamp(24px, 12cqh, 44px); height: clamp(24px, 12cqh, 44px); }
+.lg-stage.cf-on .lg-map { display: none; }
 @media (max-width: 560px) { .lg-acts { margin-left: 0; width: 100%; } .lg-acts .btn.primary { flex: 1; } }
+/* широкий экран: слева поле и уровни, справа вещи, запуск и сложность (во весь экран — прежней колонкой) */
+@media (min-width: 1000px) {
+  .lg-stage:not(.cf-on) { grid-template: "top top" auto "box bar" auto "box msg" auto "box diff" 1fr "map diff" auto "hint diff" auto / minmax(0, 1fr) 320px; gap: 12px 20px; }
+  .lg-stage:not(.cf-on) > .lg-top { grid-area: top; }
+  .lg-stage:not(.cf-on) > .cg-box { grid-area: box; align-self: start; }
+  .lg-stage:not(.cf-on) > .lg-bar { grid-area: bar; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .lg-stage:not(.cf-on) > .lg-msg { grid-area: msg; }
+  .lg-stage:not(.cf-on) > .lg-map { grid-area: map; }
+  .lg-stage:not(.cf-on) > .lg-diff { grid-area: diff; align-self: start; }
+  .lg-stage:not(.cf-on) > .cg-hint { grid-area: hint; }
+  .lg-stage:not(.cf-on) .lg-inv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lg-stage:not(.cf-on) .lg-inv .lg-msg { grid-column: 1 / -1; }
+  .lg-stage:not(.cf-on) .lg-inv b { margin-left: auto; }
+  .lg-stage:not(.cf-on) .lg-acts { display: flex; margin: 0; }
+  .lg-stage:not(.cf-on) .lg-acts .btn { flex: 1 1 auto; }
+  .lg-stage:not(.cf-on) .lg-bar .lg-acts .btn.primary { order: 0; flex-basis: 100%; height: 54px; font-size: 17px; }
+  .lg-rules { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+}
 
 @media (max-width: 560px) {
   :root { --pad: 16px; }
@@ -380,7 +417,10 @@ svg { flex: none; }
   .cg-right { gap: 8px; }
   .cg-lives { gap: 3px; }
   .cg-lives svg { width: 14px; height: auto; }
-  .cg-pause { width: 36px; height: 36px; }
+  .lg-top .lg-name { order: 3; flex-basis: 100%; margin: 0; }
+  .lg-tabs { flex: 1; }
+  .lg-tabs button { flex: 1; }
+  .lg-msg { padding: 0 6px; }
   .cg-hint { padding: 0 6px; }
   .ml-text, .wn-text { display: none; }
   #opinionLink, #whatsNewBtn { width: 36px; padding: 0; }
@@ -402,7 +442,7 @@ svg { flex: none; }
 @supports (-webkit-touch-callout: none) { input, textarea, select { font-size: max(16px, 1em) !important; } }
 /* Большие экраны: шире страница — поле растёт само, по ширине карточки и высоте окна (/games/pix.js, /games/full.js) */
 @media (min-width: 1360px) { .page { max-width: 1640px; } }
-@media (min-width: 1600px) { .page { max-width: 1720px; } .cg-layout { grid-template-columns: minmax(0, 1fr) 340px; } }
+@media (min-width: 1600px) { .page { max-width: 1720px; } }
 @media (min-width: 2200px) { .page { max-width: 1900px; } .title { font-size: 104px; } }
 @media (min-width: 3000px) { .page { max-width: 2480px; } .title { font-size: 128px; } body { font-size: 17px; } }
 </style>
@@ -436,7 +476,7 @@ html[data-ui="pixel"] .cd-diff button[aria-pressed="true"] { box-shadow: 0 0 0 2
       <a class="cg-crumb" href="/games/"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3M7 4L3 8l4 4"/></svg>Игры</a>
       <img class="title-logo" src="/art/v2/games/logic.svg" width="56" height="56" alt="">
       <h1 class="title" id="cgTitle">Логика Васяна</h1>
-      <p class="lede">Головоломка: Васян ходит сам — на запах корма, от огурцов, по мокрому скользит, коробки толкает. Расставь вещи так, чтобы он всё съел и дошёл до лежанки. Уровни и задача дня.</p>
+      <p class="lede">Расставь вещи так, чтобы Васян всё съел и дошёл до лежанки</p>
     </div>
     <div class="masthead-right">
       <div class="user-bar">
@@ -452,7 +492,7 @@ html[data-ui="pixel"] .cd-diff button[aria-pressed="true"] { box-shadow: 0 0 0 2
   </header>
 
   <main class="cg-layout" id="view">
-    <section class="card cg-stage" aria-labelledby="cgTitle">
+    <section class="card cg-stage lg-stage" aria-labelledby="cgTitle">
       <div class="lg-top">
         <div class="lg-tabs" role="tablist" aria-label="Что решать">
           <button type="button" role="tab" id="lgTabDay" aria-selected="true">Задача дня</button>
@@ -460,10 +500,6 @@ html[data-ui="pixel"] .cd-diff button[aria-pressed="true"] { box-shadow: 0 0 0 2
         </div>
         <span class="lg-name"><span id="lgName"></span><span class="lg-stars" id="lgStars" role="img"></span></span>
       </div>
-      <details class="lg-diff" id="lgDiff">
-        <summary><span>Сложность</span> <b id="lgDiffName">Дефолтный</b> <small id="lgDiffDesc"></small></summary>
-        <div id="lgDiffBox"></div>
-      </details>
       <div class="cg-box" id="lgBox">
         <div class="cg-frame" id="lgFrame">
           <canvas id="lgCanvas" width="144" height="128" role="img" aria-label="Поле головоломки: Васян, корм, лежанка и вещи"></canvas>
@@ -473,13 +509,22 @@ html[data-ui="pixel"] .cd-diff button[aria-pressed="true"] { box-shadow: 0 0 0 2
       <div class="lg-bar">
         <div class="lg-inv" id="lgInv" role="group" aria-label="Вещи, которые можно поставить"></div>
         <div class="lg-acts">
+          <button type="button" class="btn primary" id="lgRun">Пустить Васяна</button>
           <button type="button" class="btn ghost small" id="lgClear">Убрать всё</button>
           <button type="button" class="btn ghost small" id="lgHint" hidden>Подсказка</button>
           <button type="button" class="btn ghost small" id="lgSpeed" title="Скорость Васяна">1×</button>
-          <button type="button" class="btn primary" id="lgRun">Пустить Васяна</button>
         </div>
       </div>
       <p class="lg-msg" id="lgMsg" role="status"></p>
+      <!-- cg-diffbox: на странице поле от высоты этих блоков не мельчает (CasualFull.room) -->
+      <div class="lg-map cg-diffbox" id="lgMap" role="group" aria-label="Уровни" hidden>
+        <div class="lg-levels" id="lgLevels"></div>
+        <p class="cg-note">Звёзды — за решение наименьшим числом вещей</p>
+      </div>
+      <details class="lg-diff" id="lgDiff">
+        <summary><span>Сложность</span> <b id="lgDiffName">Дефолтный</b> <small id="lgDiffDesc"></small></summary>
+        <div id="lgDiffBox"></div>
+      </details>
       <p class="cg-hint">Выбери вещь и нажми на пустой пол, на поставленную — уберётся. Стрелки и Enter тоже работают</p>
     </section>
 
@@ -490,11 +535,6 @@ html[data-ui="pixel"] .cd-diff button[aria-pressed="true"] { box-shadow: 0 0 0 2
         <ol class="cg-board" id="lgBoard" hidden></ol>
         <p class="cg-empty" id="lgNoFriends" hidden><span>Добавь друзей — и здесь появятся их решения задачи дня</span> <a href="/opinion/#friends">Друзья</a></p>
         <div class="cg-guest" id="lgGuest" hidden><p>Войди, чтобы сохранять решения и получать опыт</p><a class="btn small primary" href="/opinion/#login">Войти</a></div>
-      </section>
-      <section class="card cg-panel" aria-labelledby="lgLvT">
-        <h2 class="cg-h" id="lgLvT">Уровни</h2>
-        <div class="lg-levels" id="lgLevels"></div>
-        <p class="cg-note">Звёзды — за решение наименьшим числом вещей</p>
       </section>
       <section class="card cg-panel" aria-labelledby="lgRuT">
         <h2 class="cg-h" id="lgRuT">Как ходит Васян</h2>

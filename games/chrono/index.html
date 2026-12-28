@@ -245,14 +245,14 @@ html.intro .cr-grid > .card + .card { animation-delay: .04s; }
 html.intro .masthead-right { animation: drop-in .25s var(--out) backwards; }
 @keyframes card-rise { from { transform: translateY(34px) scale(.985); } }
 @keyframes drop-in { from { transform: translateY(-14px); } }
-.eyebrow { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+.eyebrow { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 700; }
 .eyebrow .dot { position: relative; width: 9px; height: 9px; border-radius: 2px; background: var(--accent); }
 .eyebrow .dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: breathe 2.6s ease-out infinite; }
 @keyframes breathe { 0% { transform: scale(1); opacity: .6; } 60%, 100% { transform: scale(2.4); opacity: 0; } }
-.label { display: block; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 44px; padding: 0 18px; border: 1px solid transparent; border-radius: 11px; font-size: 14.5px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; background: transparent; text-decoration: none; transition: transform .22s var(--spring), background-color .15s, border-color .15s, color .15s; }
 .btn.small { height: 36px; padding: 0 12px; font-size: 13.5px; border-radius: 9px; }
-.btn.primary { background: var(--ink); color: var(--panel); box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--ink) 70%, transparent); }
+.btn.primary { background: var(--ink); color: var(--panel); }
 .btn.ghost { background: var(--panel); border-color: var(--line); color: var(--ink); }
 .btn:active:not(:disabled) { transform: scale(.96); }
 .btn:disabled { opacity: .45; cursor: default; }
@@ -265,16 +265,26 @@ html.intro .masthead-right { animation: drop-in .25s var(--out) backwards; }
 
 /* ---------- «Хронология» ---------- */
 .cr-grid { display: grid; gap: 20px; align-items: start; }
-@media (min-width: 980px) { .cr-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; } }
+.cr-grid > .card { scroll-margin-top: 8px; }
+@media (min-width: 900px) { .cr-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 24px; } }
 .cr-empty { margin: 8px 0; font-size: 14px; color: var(--ink-2); text-align: center; }
 .cr-empty .btn { margin-top: 12px; }
-.cr-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
-.cr-date { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-/* «Во весь экран» (/games/full.js) — справа в строке над карточками */
-.cr-top .cr-date { margin-left: auto; }
+/* строка над карточками: номер, под ним дата или сложность; «Во весь экран» (/games/full.js) — справа */
+.cr-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cr-hd { display: grid; gap: 2px; min-width: 0; margin-right: auto; }
+.cr-date { font-size: 13.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .cr-top .cf-btn { width: 36px; padding: 0; }
-/* узкий экран: кнопка — в первой строке справа, дата — второй строкой */
-@media (max-width: 420px) { .cr-top .cf-btn { order: 2; margin-left: auto; } .cr-top .cr-date { order: 3; flex-basis: 100%; margin-left: 0; } }
+@media (pointer: coarse) { .cr-top .cf-btn { width: 44px; height: 44px; } }
+/* во время игры строка со временем остаётся у верхнего края экрана */
+.cr-hud { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 8px); z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.cr-meter { grid-column: 1 / -1; height: 8px; border-radius: 99px; background: var(--cell); overflow: hidden; }
+.cr-meter i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--p, 1)); transition: transform .25s linear; }
+.cr-hud.low .cr-time { color: var(--bad-ink); }
+.cr-hud.low .cr-meter i { background: var(--bad); }
+/* до старта: пустые места под карточки */
+.cr-slots { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
+.cr-slots li { display: flex; align-items: center; height: 48px; padding: 0 16px; border: 1px dashed var(--line); border-radius: 14px; color: var(--ink-3); font-family: var(--font-display); font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+@media (max-width: 899px) { .cr-empties { display: none; } }
 .cr-rule { margin-top: 8px; font-size: 14px; color: var(--ink-2); text-wrap: pretty; }
 /* края шкалы: «Раньше» над первой карточкой, «Позже» под последней */
 .cr-edge { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; font-size: 12.5px; font-weight: 700; color: var(--ink-3); }
@@ -323,14 +333,18 @@ html.cr-dragging, html.cr-dragging * { cursor: grabbing !important; }
 .cr-list.reveal .cr-year { animation: cr-year .32s var(--out) backwards; animation-delay: calc(var(--k, 0) * 70ms); }
 @keyframes cr-year { from { opacity: 0; transform: translateY(6px); } }
 .cr-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 18px; }
-.cr-acts .btn.primary { min-width: 160px; }
-.cr-start { display: grid; gap: 12px; padding: 18px 4px; }
-.cr-time { font-family: var(--font-display); font-weight: 800; font-size: 22px; font-variant-numeric: tabular-nums; min-width: 3ch; }
+.cr-play { width: 100%; height: 56px; font-size: 18px; }
+.cr-start { display: grid; gap: 12px; }
+.cr-fine { font-size: 13.5px; color: var(--ink-2); text-wrap: pretty; }
+.cr-time { font-family: var(--font-display); font-weight: 800; font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cr-after { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .cr-msg { font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+.cr-msg:empty { display: none; }
 .cr-msg.err { color: var(--bad-ink); }
 .cr-msg.ok { color: color-mix(in srgb, var(--good) 75%, var(--ink)); }
-/* справа: правила или итог */
+/* справа: сложность и «Начать», правила или итог; в одной колонке итог — над карточками */
 .cr-side { display: grid; gap: 16px; align-content: start; }
+@media (max-width: 899px) { .cr-grid.done .cr-side { order: -1; } }
 .cr-h { font-size: 18px; font-weight: 700; }
 .cr-how { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: how; }
 .cr-how li { position: relative; padding-left: 34px; font-size: 14px; line-height: 1.45; color: var(--ink-2); text-wrap: pretty; counter-increment: how; }
@@ -365,9 +379,13 @@ html.cr-dragging, html.cr-dragging * { cursor: grabbing !important; }
 .cr-days li.best b { color: color-mix(in srgb, var(--good) 70%, var(--ink)); }
 /* день на «Казуальном» — тренировка, в серию не идёт */
 .cr-days li.cas { opacity: .6; }
-/* сложность — над карточками, пока не ответил (кнопки — /games/diff.js); в итоге — на какой играл */
-.cr-diff { display: grid; gap: 6px; margin-top: 14px; }
-.cr-diff .cd-diff { margin: 0; }
+/* сложность — списком перед стартом (кнопки — /games/diff.js): название и что меняется; в итоге — на какой играл */
+.cr-diff { display: grid; gap: 8px; }
+.cr-diff .cd-diff { display: grid; gap: 4px; margin: 0; }
+.cr-diff .cd-diff button { grid-template-columns: 104px minmax(0, 1fr); align-content: center; align-items: center; gap: 12px; min-height: 44px; padding: 5px 12px; border-color: transparent; background: transparent; }
+.cr-diff .cd-diff small { text-wrap: balance; }
+.cr-diff .cd-diff button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+@media (hover: hover) { .cr-diff .cd-diff button:not([aria-pressed="true"], :disabled):hover { background: var(--panel-2); } }
 .cr-lvl { font-size: 13.5px; color: var(--ink-2); text-wrap: pretty; }
 .cr-lvl b { color: var(--ink); }
 /* грузится набор другой сложности */
@@ -382,8 +400,14 @@ html.cr-dragging, html.cr-dragging * { cursor: grabbing !important; }
   .cr-year { font-size: 26px; padding-right: 2px; }
   .cr-big { min-width: 78px; height: 66px; font-size: 42px; }
 }
-/* пальцем: стрелки и ручка крупнее */
-@media (pointer: coarse) { .cr-move button { width: 38px; height: 34px; } .cr-grip { width: 34px; height: 60px; } }
+/* пальцем: стрелки и ручка крупнее, а нажать можно и чуть мимо — зона нажатия от 44 px */
+@media (pointer: coarse) {
+  .cr-move button { position: relative; width: 44px; height: 36px; }
+  .cr-move button::after { content: ""; position: absolute; inset: -6px 0 -2px; }
+  .cr-move .cr-dn::after { inset: -2px 0 -6px; }
+  .cr-grip { position: relative; width: 34px; height: 60px; }
+  .cr-grip::after { content: ""; position: absolute; inset: 0 -6px 0 -4px; }
+}
 /* шире страница — крупнее карточки: обложка и название */
 @media (min-width: 1360px) { .page { max-width: 1300px; } .cr-item { min-height: 80px; } .cr-art { width: 48px; } .cr-name { font-size: 16px; } }
 @media (min-width: 1600px) { .page { max-width: 1440px; } .cr-art { width: 52px; } }

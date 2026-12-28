@@ -213,7 +213,7 @@ svg { flex: none; }
 .online-chip { cursor: default; }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: var(--pad); min-width: 0; box-shadow: 0 1px 0 color-mix(in srgb, #fff 5%, transparent) inset, 0 26px 52px -32px rgba(0, 0, 0, .55); }
-.label { display: block; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 44px; padding: 0 18px; border: 1px solid transparent; border-radius: 11px; font-size: 14.5px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; background: transparent; text-decoration: none; transition: transform .12s, background-color .15s, border-color .15s, color .15s; }
 .btn.small { height: 36px; padding: 0 12px; font-size: 13.5px; border-radius: 9px; }
 .btn.primary { background: var(--ink); color: var(--panel); }
@@ -227,12 +227,11 @@ svg { flex: none; }
 }
 
 /* ===== «Васян ловит еду»: слева поле, справа рекорды, лучшие среди друзей и что ловить; на узком экране — одно под другим ===== */
-.cg-layout { display: grid; gap: 20px; align-items: start; }
-@media (min-width: 980px) { .cg-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; } }
+.cg-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .cg-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
-/* строка над полем: счёт, рекорд, жизни и пауза */
-.cg-hud { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; min-width: 0; min-height: 40px; }
-.cg-stat { display: inline-flex; align-items: baseline; gap: 7px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+/* строка над полем, по его ширине (--cf-w ставит pix.js): здоровье, волна, время, монетки, уровень и пауза */
+.cg-hud { display: flex; align-items: center; justify-self: center; gap: 8px 20px; width: 100%; max-width: max(var(--cf-w, 100%), 600px); min-width: 0; min-height: 44px; }
+.cg-stat { display: grid; gap: 4px; font-size: 12px; font-weight: 600; line-height: 1.2; color: var(--ink-2); }
 .cg-stat b { font-family: var(--font-display); font-size: 30px; font-weight: 800; line-height: .9; color: var(--ink); font-variant-numeric: tabular-nums; }
 .cg-stat.best b { color: var(--ink-2); }
 .cg-stat.best.up b { color: var(--accent); }
@@ -241,7 +240,7 @@ svg { flex: none; }
 .cg-right { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; }
 .cg-lives { display: inline-flex; gap: 4px; color: var(--ink-3); }
 .cg-lives svg { display: block; }
-.cg-pause { width: 40px; padding: 0; }
+.cg-hud .btn.cg-pause { width: 44px; height: 44px; padding: 0; }
 /* поле: размер ставит app.js — целое число точек экрана на пиксель игры, поэтому пиксели ровные */
 .cg-box { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; min-width: 0; }
 /* z-index 41 — над снегом (snow.js, 40): снежинки не путаются с тем, что падает в игре; окна и меню всё равно выше */
@@ -266,21 +265,25 @@ svg { flex: none; }
 .cg-o-status.bad { color: var(--bad-ink); }
 .cg-o-status .xp { color: var(--good); }
 .cg-o-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.cg-card .btn { height: clamp(34px, 14cqh, 44px); }
+.cg-card .btn { height: 44px; }
 .cg-o-note { font-size: clamp(11.5px, 4.4cqh, 13.5px); color: var(--ink-3); }
 .cg-o-note a, .cg-o-status a { color: var(--accent); font-weight: 600; }
 .cg-hint { font-size: 12.5px; line-height: 1.4; color: var(--ink-3); text-align: center; text-wrap: pretty; }
 .cg-hint-touch { display: none; }
 @media (pointer: coarse) { .cg-hint-keys { display: none; } .cg-hint-touch { display: block; } }
 
-/* справа: рекорды, лучшие сегодня, что ловить */
-.cg-side { display: grid; gap: 20px; align-content: start; min-width: 0; }
-@media (min-width: 640px) and (max-width: 979px) { .cg-side { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* под карточкой игры: рекорды и лучшие «Забега дня», рядом — враги */
+.cg-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; min-width: 0; }
+@media (min-width: 640px) {
+  .cg-side { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); grid-template-rows: auto 1fr; }
+  .cg-side > .cg-panel { grid-column: 1; }
+  .cg-side > .cg-rules { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (min-width: 900px) { .cg-rules .cg-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; } }
 .cg-panel { display: grid; gap: 12px; padding: 18px; align-content: start; }
 .cg-h { font-family: var(--font-display); font-weight: 800; font-size: 26px; line-height: 1; }
 .cg-recs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .cg-rec { display: grid; gap: 4px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
-.cg-rec .label { letter-spacing: .06em; }
 .cg-rec b { font-family: var(--font-display); font-size: 36px; font-weight: 800; line-height: .9; font-variant-numeric: tabular-nums; }
 .cg-rec small { font-size: 12px; color: var(--ink-3); }
 .cg-guest { display: grid; gap: 10px; justify-items: start; font-size: 14px; color: var(--ink-2); text-wrap: pretty; }
@@ -320,8 +323,16 @@ svg { flex: none; }
 /* ===== «Васян Арена»: над полем — здоровье, волна, время, монетки, уровень и эффекты; под полем — панель «Перед боем»,
    «Новый уровень» и «Магазин» (поле на это время прячется) ===== */
 :root { --r1: #4F8BE8; --r2: #9B6BFF; --r3: #F29A2E; }
-.ar-hud { gap: 6px 14px; }
-.ar-hp { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+/* два набора: здоровье, волна, время — и монетки, уровень, эффекты; на телефоне второй — строкой ниже, и посреди игры
+   ничего не переносится. Перед боем и в магазине поля нет — строка по ширине карточки */
+.ar-rows { display: flex; align-items: center; gap: 6px 24px; min-width: 0; flex: 1; }
+.ar-row { display: flex; align-items: center; gap: 20px; min-width: 0; }
+.cg-stage:has(> .cg-box[hidden]) > .cg-hud { max-width: none; }
+.cg-stage.cf-on:has(> .cg-box[hidden]) > .cg-hud { max-width: 1120px; }
+.ar-title { display: none; font-family: var(--font-display); font-weight: 800; font-size: clamp(30px, 5vw, 42px); line-height: .9; }
+.cg-ready .ar-title { display: block; }
+.cg-ready .ar-rows, .cg-ready #arPause { display: none; }
+.ar-hp { display: grid; gap: 6px; min-width: 0; }
 .ar-hp-bar { display: block; width: clamp(56px, 14vw, 110px); height: 10px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--bad) 16%, var(--panel-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 14%, transparent); }
 .ar-hp-bar i { display: block; height: 100%; width: 100%; background: var(--bad); }
 .ar-hp b, .ar-coins b, .ar-lv b { font-family: var(--font-display); font-size: 24px; font-weight: 800; line-height: .9; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -342,18 +353,39 @@ svg { flex: none; }
 .ar-ph .ar-coins b { font-size: 30px; }
 .ar-sub { color: var(--ink-2); font-size: 14px; text-wrap: pretty; }
 .ar-h3 { font-size: 13px; font-weight: 700; color: var(--ink-2); }
-.ar-seg { display: inline-flex; flex-wrap: wrap; gap: 6px; }
-.ar-seg button { display: grid; gap: 2px; justify-items: start; min-width: 150px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); text-align: left; cursor: pointer; }
-.ar-seg button b { font-size: 14.5px; }
-.ar-seg button small { font-size: 12.5px; color: var(--ink-2); }
-/* сложность: пять кнопок, переносятся в два ряда; множитель очков — цветом акцента */
-.ar-diff button { min-width: 0; flex: 1 1 120px; }
-.ar-diff .ar-mul { color: var(--accent); font-weight: 700; }
+/* перед боем: слева режим и первое оружие, справа сложность и «В бой»; на телефоне — одно под другим, а «В бой» держится
+   у нижнего края окна (там .ar-ready — flex, а не grid: в сетке sticky не выходит из своей ячейки) */
+.ar-ready { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ar-goal { font-size: 15px; line-height: 1.45; text-wrap: pretty; }
+.ar-load, .ar-setup { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.ar-load .ar-seg { margin-bottom: 8px; }
+.ar-go { position: sticky; bottom: max(12px, env(safe-area-inset-bottom, 0px)); z-index: 1; flex: none; height: 56px; font-size: 18px; }
+.cf-on .ar-go { bottom: 0; }
+/* под прилипшей кнопкой — сплошной фон карточки: строки списка уходят под неё, а не торчат по краям */
+@media (max-width: 899px) { .ar-ready .btn.primary.ar-go { box-shadow: 0 -10px 0 var(--panel), 0 14px 0 var(--panel); } }
+@media (min-width: 900px) {
+  .ar-ready { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto auto 1fr auto; gap: 16px 24px; }
+  .ar-goal, .ar-rules { grid-column: 1 / -1; }
+  .ar-load { grid-column: 1; grid-row: 2 / span 2; }
+  .ar-setup { grid-column: 2; grid-row: 2; }
+  .ar-go { position: static; grid-column: 2; grid-row: 3; }
+}
+@media (min-width: 1600px) { .ar-ready { grid-template-columns: minmax(0, 1fr) 340px; } }
+.ar-seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ar-seg button { display: grid; gap: 2px; justify-items: start; align-content: start; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); text-align: left; cursor: pointer; }
+.ar-seg button b { font-size: 14px; }
+.ar-seg button small { font-size: 12px; line-height: 1.3; color: var(--ink-2); }
+/* сложность: список строками — название и множитель очков, под ними что меняется */
+.ar-diff { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.ar-diff button { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-content: center; min-height: 44px; padding: 8px 12px; border-color: transparent; border-radius: 10px; background: none; }
+.ar-diff button small { grid-area: 2 / 1 / auto / -1; }
+.ar-diff button .ar-mul { grid-area: 1 / 2; align-self: center; font-size: 13px; color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (hover: hover) { .ar-diff button:not([aria-pressed="true"]):hover { background: var(--panel-2); } }
 /* время волны вышло, а пылесос цел */
-.ar-must { align-self: center; font-size: 13px; font-weight: 800; color: var(--bad); }
+.ar-must { max-width: 14ch; font-size: 13px; font-weight: 800; line-height: 1.15; color: var(--bad); }
 .ar-must[hidden] { display: none; }
 #arTime.over { color: var(--bad); }
-.ar-seg button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.ar-seg button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .ar-seg button:focus-visible, .ar-card:focus-visible, .ar-lock:focus-visible, .ar-sell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ar-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 10px; }
 .ar-card { position: relative; display: grid; gap: 8px; align-content: start; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-2); color: var(--ink); text-align: left; font: inherit; }
@@ -398,17 +430,36 @@ button.ar-card:hover { border-color: color-mix(in srgb, var(--ink) 30%, var(--li
 .ar-stats dt { color: var(--ink-2); }
 .ar-stats dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ar-empty { font-size: 13px; color: var(--ink-3); }
-/* справа: враги */
+/* первое оружие: три карточки с крупной картинкой; на телефоне — строками, характеристики сбоку */
+.ar-start { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ar-start .ar-top { display: grid; justify-items: center; gap: 10px; text-align: center; }
+.ar-start .ar-pic { width: 100%; height: 112px; }
+.ar-start .ar-nm b { font-size: 16px; }
+/* враги */
 .ar-foes li { grid-template-columns: 40px minmax(0, 1fr); }
 .ar-foes small { display: block; font-size: 12px; line-height: 1.3; color: var(--ink-3); }
+/* во весь экран панель шире строки счёта: в ней магазин и сборы в два столбца */
+.cg-stage.cf-on > .ar-panel.ar-panel { max-width: 1120px; }
 @media (max-width: 560px) {
-  .cg-hud.ar-hud { flex-wrap: wrap; row-gap: 6px; } /* .cg-hud ниже ставит nowrap — перебиваем точнее */
-  .ar-hp b, .ar-coins b, .ar-lv b { font-size: 20px; }
-  .ar-seg button { min-width: 0; flex: 1; }
-  .ar-diff button { flex: 1 1 46%; }
+  .ar-rows { flex-direction: column; align-items: flex-start; }
+  .ar-row { gap: 12px; }
+  .ar-hp-bar { width: 64px; }
+  .ar-hp b, .ar-coins b, .ar-lv b { font-size: 22px; }
+  .ar-xp { width: 20px; }
+  .ar-start { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ar-start .ar-card { grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px; }
+  .ar-start .ar-top { gap: 6px; }
+  .ar-start .ar-pic { height: 60px; }
+  .ar-start .ar-nm b { font-size: 14px; }
   .ar-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ar-acts .btn { flex: 1; }
+  /* пока окно поверх поля открыто, поле выше, чтобы итог помещался без прокрутки (размер от fitter задан в style) */
+  .cg-over { place-items: start center; }
+  .cg-over > .cg-card { margin-block: auto; }
+  .cg-frame:has(> .cg-over:not([hidden])) { width: 100% !important; min-height: min(320px, calc(100 * var(--dvh, 1vh) - 96px)); }
+  .cg-frame:has(> .cg-over:not([hidden])) canvas { object-fit: contain; }
 }
+@media (pointer: coarse) { .ar-lock { width: 44px; height: 44px; } .ar-buy .btn.small { height: 44px; } .ar-sell { min-height: 36px; } }
 
 @media (max-width: 560px) {
   :root { --pad: 16px; }
@@ -425,7 +476,6 @@ button.ar-card:hover { border-color: color-mix(in srgb, var(--ink) 30%, var(--li
   .cg-right { gap: 8px; }
   .cg-lives { gap: 3px; }
   .cg-lives svg { width: 14px; height: auto; }
-  .cg-pause { width: 36px; height: 36px; }
   .cg-hint { padding: 0 6px; }
   .ml-text, .wn-text { display: none; }
   #opinionLink, #whatsNewBtn { width: 36px; padding: 0; }
@@ -447,7 +497,7 @@ button.ar-card:hover { border-color: color-mix(in srgb, var(--ink) 30%, var(--li
 @supports (-webkit-touch-callout: none) { input, textarea, select { font-size: max(16px, 1em) !important; } }
 /* Большие экраны: шире страница — поле растёт само, по ширине карточки и высоте окна (/games/pix.js, /games/full.js) */
 @media (min-width: 1360px) { .page { max-width: 1640px; } }
-@media (min-width: 1600px) { .page { max-width: 1720px; } .cg-layout { grid-template-columns: minmax(0, 1fr) 340px; } }
+@media (min-width: 1600px) { .page { max-width: 1720px; } }
 @media (min-width: 2200px) { .page { max-width: 1900px; } .title { font-size: 104px; } }
 @media (min-width: 3000px) { .page { max-width: 2480px; } .title { font-size: 128px; } body { font-size: 17px; } }
 </style>
@@ -498,14 +548,21 @@ html[data-ui="pixel"] :is(.ar-card, .ar-slot, .ar-item, .ar-buff) { box-shadow: 
   <main class="cg-layout" id="view">
     <section class="card cg-stage" aria-labelledby="cgTitle">
       <div class="cg-hud ar-hud" id="arHud">
-        <span class="ar-hp"><i class="ar-hp-bar" aria-hidden="true"><i id="arHpFill"></i></i><b id="arHp" aria-label="Здоровье">12</b></span>
-        <span class="cg-stat"><span>Волна</span><b id="arWave">1</b></span>
-        <span class="cg-stat"><span>Время</span><b id="arTime">0:20</b></span>
-        <span class="ar-must" id="arMust" role="status" hidden>Добей пылесос</span>
+        <h2 class="ar-title">Перед боем</h2>
+        <span class="ar-rows">
+          <span class="ar-row">
+            <span class="ar-hp"><i class="ar-hp-bar" aria-hidden="true"><i id="arHpFill"></i></i><b id="arHp" aria-label="Здоровье">12</b></span>
+            <span class="cg-stat"><span>Волна</span><b id="arWave">1</b></span>
+            <span class="cg-stat"><span>Время</span><b id="arTime">0:20</b></span>
+            <span class="ar-must" id="arMust" role="status" hidden>Добей пылесос</span>
+          </span>
+          <span class="ar-row">
+            <span class="ar-coins" title="Монетки"><i id="arCoinIco" aria-hidden="true"></i><b id="arCoins">0</b></span>
+            <span class="ar-lv" title="Уровень"><span>Ур.</span><b id="arLv">1</b><i class="ar-xp" aria-hidden="true"><i id="arXp"></i></i></span>
+            <span class="ar-buffs" id="arBuffs"></span>
+          </span>
+        </span>
         <span class="cg-right">
-          <span class="ar-buffs" id="arBuffs"></span>
-          <span class="ar-coins" title="Монетки"><i id="arCoinIco" aria-hidden="true"></i><b id="arCoins">0</b></span>
-          <span class="ar-lv" title="Уровень"><span>Ур.</span><b id="arLv">1</b><i class="ar-xp" aria-hidden="true"><i id="arXp"></i></i></span>
           <button type="button" class="btn ghost small cg-pause" id="arPause" title="Пауза" aria-label="Пауза" disabled><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3" width="3" height="10" rx=".8"/><rect x="9.5" y="3" width="3" height="10" rx=".8"/></svg></button>
         </span>
       </div>
@@ -535,7 +592,7 @@ html[data-ui="pixel"] :is(.ar-card, .ar-slot, .ar-item, .ar-buff) { box-shadow: 
         <p class="cg-empty" id="arNoFriends" hidden><span>Добавь друзей — и здесь появятся их забеги дня</span> <a href="/opinion/#friends">Друзья</a></p>
         <p class="cg-empty" id="arNoGames" hidden>Сегодня из друзей ещё никто не выходил на арену</p>
       </section>
-      <section class="card cg-panel" aria-labelledby="arFoeT">
+      <section class="card cg-panel cg-rules" aria-labelledby="arFoeT">
         <h2 class="cg-h" id="arFoeT">Враги</h2>
         <ul class="cg-legend ar-foes">
           <li><span class="cg-ico" data-spr="cuke"></span><span>Огурец<small>Просто идёт на тебя</small></span></li>

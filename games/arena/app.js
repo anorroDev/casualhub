@@ -679,16 +679,24 @@
     halt(); // поле спрятано — рисовать нечего
     hudEl.pause.disabled = true;
     const modes = [['day', 'Забег дня', 'У всех одни волны и витрины, лучший — в списке друзей'], ['free', 'Свободная игра', 'Случайные волны, свой рекорд']];
-    show(`<div class="ar-ph"><h2>Перед боем</h2></div>
-      <p class="ar-sub">15 волн, оружие бьёт само. С врагов падает корм — это опыт и монетки. Между волнами — улучшение за уровень и магазин. На 5-й, 10-й и 15-й волне — пылесос: пока он цел, волна не кончится</p>
-      <div class="ar-seg" role="group" aria-label="Режим">${modes.map(([k, t, s]) => `<button type="button" data-mode="${k}" aria-pressed="${g.mode === k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>
-      <p class="ar-h3">Сложность</p>
-      <div class="ar-seg ar-diff" role="group" aria-label="Сложность">${R.DIFF.map((d, i) => `<button type="button" data-diff="${i}" aria-pressed="${g.diff === i}"><b>${esc(d.name)}</b><small>${esc(d.desc)}</small><small class="ar-mul">${mulText(d.score)}</small></button>`).join('')}</div>
-      ${R.DIFF[g.diff].rated ? '' : '<p class="ar-sub">На «Казуальном» волны и победа не идут в «Неделю игр», а опыта за победу нет</p>'}
-      <p class="ar-h3">Первое оружие</p>
-      <div class="ar-picks" role="group" aria-label="Первое оружие">${R.START.map((id) => `<button type="button" class="ar-card" data-start="${id}" aria-pressed="${g.start === id}"><span class="ar-top"><span class="ar-pic">${svgOf('w_' + id, 3)}</span><span class="ar-nm"><b>${esc(R.WEAPONS[id].name)}</b><small>I</small></span></span>${wepList(id, 0)}</button>`).join('')}</div>
-      <div class="ar-acts"><button type="button" class="btn primary" data-act="go">В бой</button></div>
-      ${P_GUEST()}`);
+    $('view').classList.add('cg-ready'); // вместо счёта — заголовок «Перед боем»
+    show(`<div class="ar-ready">
+      <p class="ar-goal">Переживи 15 волн: оружие бьёт само, твоё дело — бегать и собирать корм</p>
+      <div class="ar-load">
+        <p class="ar-h3">Режим</p>
+        <div class="ar-seg" role="group" aria-label="Режим">${modes.map(([k, t, s]) => `<button type="button" data-mode="${k}" aria-pressed="${g.mode === k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>
+        <p class="ar-h3">Первое оружие</p>
+        <div class="ar-picks ar-start" role="group" aria-label="Первое оружие">${R.START.map((id) => `<button type="button" class="ar-card" data-start="${id}" aria-pressed="${g.start === id}"><span class="ar-top"><span class="ar-pic">${svgOf('w_' + id, 5)}</span><span class="ar-nm"><b>${esc(R.WEAPONS[id].name)}</b></span></span>${wepList(id, 0)}</button>`).join('')}</div>
+      </div>
+      <div class="ar-setup">
+        <p class="ar-h3">Сложность</p>
+        <div class="ar-seg ar-diff" role="group" aria-label="Сложность">${R.DIFF.map((d, i) => `<button type="button" data-diff="${i}" aria-pressed="${g.diff === i}"><b>${esc(d.name)}</b><small>${esc(d.desc)}</small><small class="ar-mul">${mulText(d.score)}</small></button>`).join('')}</div>
+        ${R.DIFF[g.diff].rated ? '' : '<p class="ar-empty">На «Казуальном» волны и победа не идут в «Неделю игр», а опыта за победу нет</p>'}
+      </div>
+      <button type="button" class="btn primary ar-go" data-act="go">В бой</button>
+      <div class="ar-rules">${P_GUEST()}
+        <p class="ar-sub">15 волн, оружие бьёт само. С врагов падает корм — это опыт и монетки. Между волнами — улучшение за уровень и магазин. На 5-й, 10-й и 15-й волне — пылесос: пока он цел, волна не кончится</p></div>
+    </div>`);
   }
   // множитель очков сложности: «очки ×1,5» (в английском — с точкой)
   const mulText = (x) => 'очки ×' + String(x).replace('.', (window.CasualLang && window.CasualLang.lang === 'en') ? '.' : ',');
@@ -878,6 +886,7 @@
   }
   function play(n) {
     panel.hidden = true;
+    $('view').classList.remove('cg-ready');
     hideField(false);
     fit();
     startWave(n);
@@ -932,14 +941,14 @@
     hudEl.pause.disabled = true;
     pauseIcon(false);
     const res = { waves, kills: g.kills, bosses: g.bosses, win: why === 'win', ms: Math.round(fight * 1000) };
-    const score = R.scoreIn(res, g.runDiff), rec = best > 0 && score > best;
+    const score = R.scoreIn(res, g.runDiff), was = best, rec = was > 0 && score > was;
     bgm(false);
     snd(why === 'win' || rec ? 'win' : 'lose');
     if (!X.token()) { guestBest = Math.max(guestBest, score); best = guestBest; }
     const title = why === 'win' ? 'Победа!' : why === 'quit' ? 'Забег окончен' : 'Васян устал';
     overlay(`<p class="cg-o-title${why === 'win' || rec ? ' rec' : ''}" id="arOverT">${title}</p>
       <p class="cg-o-score">${score}</p>
-      <p class="cg-o-meta"><span><span>Волн</span> <b>${waves}/${R.WAVES}</b></span><span><span>Врагов</span> <b>${g.kills}</b></span><span><span>Время</span> <b>${X.mmss(fight)}</b></span><span><span>Сложность</span> <b>${esc(dif().name)}</b></span></p>
+      <p class="cg-o-meta">${was > 0 ? `<span><span>${rec ? 'Прошлый рекорд' : 'Рекорд'}</span> <b>${was}</b></span>` : ''}<span><span>Волн</span> <b>${waves}/${R.WAVES}</b></span><span><span>Врагов</span> <b>${g.kills}</b></span><span><span>Время</span> <b>${X.mmss(fight)}</b></span><span><span>Сложность</span> <b>${esc(dif().name)}</b></span></p>
       <p class="cg-o-status" id="arStatus" role="status">${X.token() ? '' : '<span>Войди, чтобы сохранять рекорды и получать опыт</span> · <a href="/opinion/#login">Войти</a>'}</p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="again">Ещё раз</button><button type="button" class="btn ghost" data-act="prep">Сменить оружие</button></div>`, 700);
     save(res, g.runP, g.runTok);

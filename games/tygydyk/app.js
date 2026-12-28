@@ -415,37 +415,43 @@
   }
   const modesHTML = () => `<div class="ty-modes" role="group" aria-label="Режим">${[['day', 'Забег дня'], ['free', 'Свободная игра']].map(([k, t]) => `<button type="button" data-mode="${k}" aria-pressed="${g.mode === k}">${t}</button>`).join('')}</div>`;
   const MODE_NOTE = { day: 'Забег дня: у всех одна башня, лучший — в списке друзей', free: 'Свободная игра: башня каждый раз новая' };
-  // сложность: кнопки — CasualDiff (games/diff.js). Перед забегом под ними — что меняет выбранная и (у «Казуального») что
-  // это тренировка; в окне итога — одни кнопки, как и режимы
-  const diffHTML = (full) => (!CD ? '' : CD.html(g.diff, null, { noScore: true })
-    + (full ? `<p class="cg-o-note ty-dnote">${esc(R.DIFF[g.diff].desc)}</p><div class="ty-dcas"${g.diff ? ' hidden' : ''}>${CD.note(0)}</div>` : ''));
-  // выбор режима и сложности меняет окно на месте, а не перерисовывает его: фокус остаётся на нажатой кнопке
+  // сложность: кнопки — CasualDiff (games/diff.js), в каждой — что она меняет; у «Казуального» — что это тренировка
+  const diffHTML = () => (!CD ? '' : `<span class="label" aria-hidden="true">Сложность</span>${CD.html(g.diff, R.DIFF.map((d) => d.desc), { noScore: true })}<div class="ty-dcas"${g.diff ? ' hidden' : ''}>${CD.note(0)}</div>`);
+  // меню перед забегом — рядом с полем (на телефоне и во весь экран — вместо него). Выбор режима и сложности меняет его на
+  // месте, а не перерисовывает: фокус остаётся на нажатой кнопке. Поле рядом показывает начало выбранной башни
+  const setup = $('tySetup');
   function syncPick() {
-    over.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.mode === g.mode)));
-    over.querySelectorAll('[data-diff]').forEach((x) => x.setAttribute('aria-pressed', String(+x.dataset.diff === g.diff)));
-    const mn = over.querySelector('.ty-mnote'), dn = over.querySelector('.ty-dnote'), dc = over.querySelector('.ty-dcas');
+    setup.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.mode === g.mode)));
+    setup.querySelectorAll('[data-diff]').forEach((x) => x.setAttribute('aria-pressed', String(+x.dataset.diff === g.diff)));
+    const mn = setup.querySelector('.ty-mnote'), dc = setup.querySelector('.ty-dcas');
     if (mn) mn.textContent = MODE_NOTE[g.mode];
-    if (dn) dn.textContent = R.DIFF[g.diff].desc;
     if (dc) dc.hidden = g.diff !== 0;
+    newRun();
   }
   function showReady() {
     g.state = 'ready';
-    overlay(`<p class="cg-o-title">Тыгыдык</p><p class="cg-o-text">Прыгай вверх по карточкам сайта. Собери восемь кусочков корма — и жми «Тыгыдык!»</p>
-      ${modesHTML()}<p class="cg-o-note ty-mnote">${MODE_NOTE[g.mode]}</p>
-      ${diffHTML(true)}
-      <button type="button" class="btn primary" data-act="start">Прыгать</button>${X.token() ? '' : `<p class="cg-o-note">${GUEST}</p>`}`);
+    newRun(); // после забега — снова начало башни, а не место, где он кончился
+    over.hidden = true;
+    setup.innerHTML = `<p class="cg-goal">Прыгай вверх по карточкам сайта. Собери восемь кусочков корма — и жми «Тыгыдык!»</p>
+      <span class="label" aria-hidden="true">Режим</span>${modesHTML()}<p class="cg-o-note ty-mnote">${MODE_NOTE[g.mode]}</p>
+      ${diffHTML()}
+      <button type="button" class="btn primary cg-go" data-act="start">Прыгать</button>${X.token() ? '' : `<p class="cg-o-note">${GUEST}</p>`}`;
+    setup.hidden = false;
+    $('view').classList.add('cg-ready');
+    fit();
   }
   const PAUSES = [3, 3, 3, 3, 0]; // пауз за забег по сложности: на «Хардкорщике» пауз нет (числа сверяет tests/game-tygydyk.test.mjs)
   const pausesOf = () => (PAUSES[g.runDiff] == null ? 3 : PAUSES[g.runDiff]);
   const WHY = { fall: 'Васян упал', cuke: 'Огурец!', vacuum: 'Засосал пылесос', left: 'Ушёл с игры' };
-  function showOver(score, ms, rec) {
+  function showOver(score, ms, rec, was) {
     overlay(`<p class="cg-o-title${rec ? ' rec' : ''}" id="tyOverT">${rec ? 'Новый рекорд!' : WHY[g.why] || 'Игра окончена'}</p>
       <p class="cg-o-score">${score}</p>
-      <p class="cg-o-meta"><span><span>метров</span></span><span><span>Время</span> <b>${X.mmss(ms / 1000)}</b></span>${CD ? `<span><span>Сложность</span> <b>${esc(CD.name(g.runDiff))}</b></span>${rated() ? '' : '<span>тренировка, не в рекордах</span>'}` : ''}</p>
+      <p class="cg-o-text">метров</p>
+      <p class="cg-o-meta">${was > 0 ? `<span><span>${rec ? 'Прошлый рекорд' : 'Рекорд'}</span> <b>${was}</b></span>` : ''}<span><span>Время</span> <b>${X.mmss(ms / 1000)}</b></span>${CD ? `<span><span>Сложность</span> <b>${esc(CD.name(g.runDiff))}</b></span>${rated() ? '' : '<span>тренировка, не в рекордах</span>'}` : ''}</p>
       <p class="cg-o-status" id="tyStatus" role="status">${X.token() ? '' : GUEST}</p>
-      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё раз</button></div>${modesHTML()}${diffHTML(false)}`, 700);
+      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё раз</button><button type="button" class="btn ghost" data-act="ready">Сменить сложность</button></div>`, 700);
   }
-  over.addEventListener('click', (e) => {
+  const onPick = (e) => {
     const m = e.target.closest('[data-mode]');
     if (m) { g.mode = m.dataset.mode; try { localStorage.setItem(KEY, JSON.stringify({ mode: g.mode })); } catch (x) {} snd('tap'); syncPick(); return; }
     const d = e.target.closest('[data-diff]');
@@ -455,12 +461,17 @@
     // «Ещё раз» появляется сразу и под пальцем: первые 0,7 с клик по ней не начинает новую игру мимо итога (как пробел и Enter)
     if (a.dataset.act === 'start') { if (performance.now() > g.guard) start(); }
     else if (a.dataset.act === 'resume') resume();
-  });
+    else if (a.dataset.act === 'ready' && g.state === 'over') showReady();
+  };
+  over.addEventListener('click', onPick);
+  setup.addEventListener('click', onPick);
 
   // ---------- игра ----------
   function start() {
     if (!S || g.state === 'load') return;
     sprites();
+    setup.hidden = true;
+    $('view').classList.remove('cg-ready');
     fit();
     newRun();
     g.state = 'play';
@@ -509,11 +520,11 @@
     pauseBtn.disabled = true;
     pauseIcon(false); hudZoom();
     // «Казуальный» — тренировка: ни «Нового рекорда», ни рекорда гостя
-    const score = meters(), ms = Math.round(g.t * 1000), rec = rated() && best > 0 && score > best;
+    const score = meters(), ms = Math.round(g.t * 1000), was = rated() ? best : 0, rec = was > 0 && score > was;
     bgm(false);
     snd(rec ? 'win' : 'lose');
     if (!X.token() && rated()) { guestBest = Math.max(guestBest, score); best = guestBest; }
-    showOver(score, ms, rec);
+    showOver(score, ms, rec, was);
     save(score, ms, g.runP, g.runTok);
     loop.run(20);
   }
@@ -616,7 +627,8 @@
   if (window.CasualFull) window.CasualFull.mount({ stage, before: pauseBtn, cls: 'btn ghost small cg-pause', onExit: () => pause('away') });
   // «Во весь экран» и «Звук» с ползунками громкости (.snd из /games/sound.js): нажатие и фокус на них посреди игры паузы не ставят
   const keepPlay = (el) => !!(el && el.closest && el.closest('[data-full], .snd'));
-  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !zoomBtn.contains(e.target) && !keepPlay(e.target)) pause(); }, true);
+  let tapAt = -1e3; // второй щелчок двойного по «Старт» (кнопка бывает сбоку от поля) паузу не ставит
+  document.addEventListener('pointerdown', (e) => { if (g.state !== 'play') { tapAt = e.timeStamp; return; } if (e.timeStamp - tapAt > 500 && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !zoomBtn.contains(e.target) && !keepPlay(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause('away'); });
   addEventListener('blur', () => { keys.l = keys.r = false; pause('away'); });
   // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза

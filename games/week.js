@@ -25,7 +25,7 @@
   function guest() {
     data = null;
     if (leftEl) leftEl.textContent = '';
-    body.innerHTML = '<p class="gw-empty">Войди, чтобы попасть в таблицу недели</p><a class="btn ghost" href="/opinion/#login">Войти</a>';
+    body.innerHTML = '<p class="gw-empty">Войди, чтобы попасть в таблицу недели</p><a class="btn primary" href="/opinion/#login">Войти</a>';
   }
   function paint() {
     left();

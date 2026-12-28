@@ -20,7 +20,15 @@
     grid.appendChild(b); btns.push(b);
   }
   const nb = (i) => { const x = i % W, y = (i / W) | 0, r = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const a = x + dx, c = y + dy; if (a >= 0 && c >= 0 && a < W && c < H) r.push(c * W + a); } return r; };
+  // время — только показ: сам отсчёт (g.ms) здесь не меняется
+  const timeEl = $('Time');
+  function clock() {
+    const t = X.mmss(Math.floor((g.ms + (g.state === 'play' && g.last ? performance.now() - g.last : 0)) / 1000));
+    if (timeEl.textContent !== t) timeEl.textContent = t;
+  }
+  setInterval(() => { if (g.state === 'play') clock(); }, 250);
   function hud() {
+    clock();
     scoreEl.textContent = MINES - g.flags;
     bestEl.textContent = Math.max(A.best, g.score);
   }
@@ -98,6 +106,7 @@
     paint(won ? false : hit);
     if (won) { g.cells.forEach((c) => { if (c.m && !c.f) { c.f = true; } }); g.flags = MINES; paint(); }
     snd(won ? 'win' : 'lose');
+    const prev = A.best;
     const rec = won && A.noteBest(g.score);
     if (rec) newEl.hidden = false;
     hud();
@@ -105,6 +114,7 @@
     overlay(`<p class="cg-o-title${rec ? ' rec' : ''}">${won ? (rec ? 'Новый рекорд!' : 'Поле чисто') : 'Огурец!'}</p>
       <p class="cg-o-score">${g.score}</p>
       <p class="cg-o-text">${won ? 'Время' : 'Продержался'}: ${X.mmss ? X.mmss(sec) : sec + ' с'}</p>
+      ${prev ? `<p class="cg-o-meta"><span><span>${rec ? 'Прошлый рекорд' : 'Рекорд'}</span> <b>${prev}</b></span></p>` : ''}
       <p class="cg-o-status" id="mnStatus" role="status">${A.guestNote()}</p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё раз</button></div>`);
     A.finish(g.score, won ? wms : ms, g.runP, g.tok);

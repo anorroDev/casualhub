@@ -318,15 +318,19 @@
   // Перерисовка не теряет фокус: с клавиатуры можно идти по кнопкам дальше
   const diffBox = $('cuDiff');
   const DESC = R.DIFF.map((x) => x.desc);
+  const GOAL = 'Огурцы идут к миске Васяна. Целься и стреляй клубками. Каждые пять волн — огурец-гигант';
   function diffUI() {
     if (!diffBox) return;
     const a = document.activeElement, f = a && diffBox.contains(a) ? a.dataset.diff : undefined;
     const lock = g.state === 'play' || g.state === 'pause';
-    diffBox.innerHTML = `<span class="label" aria-hidden="true">Сложность</span>${DF.html(g.diff, DESC, { lock })}${DF.note(g.diff)}`;
+    // на широком экране это меню рядом с полем: что делать и «Обороняться» — здесь, на узком и во весь экран — поверх поля (CSS)
+    const first = g.state === 'ready' || g.state === 'load';
+    diffBox.innerHTML = `<p class="cg-goal">${GOAL}</p><span class="label" aria-hidden="true">Сложность</span>${DF.html(g.diff, DESC, { lock })}${DF.note(g.diff)}${first ? `<button type="button" class="btn primary cg-go" data-act="start"${g.state === 'load' ? ' disabled' : ''}>Обороняться</button>` : ''}`;
     diffBox.hidden = false;
     if (f != null) { const btn = diffBox.querySelector(`[data-diff="${f}"]`); if (btn && !btn.disabled) btn.focus({ preventScroll: true }); }
   }
   if (diffBox) diffBox.addEventListener('click', (e) => {
+    if (e.target.closest('[data-act="start"]')) { start(); return; }
     const t = e.target.closest('[data-diff]');
     if (!t || t.disabled || g.state === 'play' || g.state === 'pause') return;
     const i = +t.dataset.diff;
@@ -348,20 +352,21 @@
   function overlay(html, focus) {
     over.innerHTML = `<div class="cg-card">${html}</div>`;
     over.hidden = false;
+    over.classList.toggle('ready', g.state === 'ready');
     if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden && here(document.activeElement)) btn.focus({ preventScroll: true }); }, focus);
   }
   function showReady() {
     g.state = 'ready';
     diffUI();
-    overlay(`<p class="cg-o-title">Огуречная оборона</p><p class="cg-o-text">Огурцы идут к миске Васяна. Целься и стреляй клубками. Каждые пять волн — огурец-гигант</p>
+    overlay(`<p class="cg-o-text">${GOAL}</p>
       <button type="button" class="btn primary" data-act="start">Обороняться</button>${X.token() ? '' : `<p class="cg-o-note">${GUEST}</p>`}`);
   }
-  function showOver(score, ms, rec) {
+  function showOver(score, ms, rec, was) {
     overlay(`<p class="cg-o-title${rec ? ' rec' : ''}">${rec ? 'Новый рекорд!' : 'Огурцы всё съели'}</p>
       <p class="cg-o-score">${score}</p>
-      <p class="cg-o-meta"><span><span>Волна</span> <b>${g.wave}</b></span><span><span>Время</span> <b>${X.mmss(ms / 1000)}</b></span><span><span>Сложность</span> <b>${esc(DF.name(g.runDiff))}</b></span></p>
+      <p class="cg-o-meta">${was > 0 ? `<span><span>${rec ? 'Прошлый рекорд' : 'Рекорд'}</span> <b>${was}</b></span>` : ''}<span><span>Волна</span> <b>${g.wave}</b></span><span><span>Время</span> <b>${X.mmss(ms / 1000)}</b></span><span class="cg-o-dif"><span>Сложность</span> <b>${esc(DF.name(g.runDiff))}</b></span></p>
       <p class="cg-o-status" id="cuStatus" role="status">${X.token() ? '' : GUEST}</p>
-      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё раз</button></div>`, 700);
+      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё раз</button><a class="btn ghost" href="/games/">Все игры</a></div>`, 700);
   }
   // «Ещё раз» появляется сразу и под пальцем, которым ещё стреляли: первые 0,7 с клик по ней не начинает новую игру мимо итога (как пробел и Enter)
   over.addEventListener('click', (e) => { const a = e.target.closest('[data-act]'); if (!a) return; if (a.dataset.act === 'start') { if (performance.now() > g.guard) start(); } else if (a.dataset.act === 'resume') resume(); });
@@ -418,11 +423,11 @@
     pauseIcon(false);
     diffUI(); // сложность снова можно выбрать — для следующей игры
     // на сервер — очки без множителя (он проверит их потолком своей сложности и умножит сам), на экран — с ним
-    const raw = g.score, score = shown(), ms = Math.round(g.t * 1000), rec = best > 0 && score > best;
+    const raw = g.score, score = shown(), ms = Math.round(g.t * 1000), was = best, rec = was > 0 && score > was;
     bgm(false);
     snd(rec ? 'win' : 'lose');
     if (!X.token()) { guestBest = Math.max(guestBest, score); best = guestBest; }
-    showOver(score, ms, rec);
+    showOver(score, ms, rec, was);
     save(raw, ms, g.runP, g.runTok);
     loop.run(20);
   }
@@ -529,7 +534,8 @@
   if (window.CasualFull) window.CasualFull.mount({ stage, before: pauseBtn, cls: 'btn ghost small cg-pause', onExit: () => pause() });
   // «Во весь экран» и «Звук» с ползунками громкости (.snd из /games/sound.js): нажатие и фокус на них посреди игры паузы не ставят
   const keepPlay = (el) => !!(el && el.closest && el.closest('[data-full], .snd'));
-  document.addEventListener('pointerdown', (e) => { if (g.state === 'play' && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !keepPlay(e.target)) pause(); }, true);
+  let tapAt = -1e3; // второй щелчок двойного по «Старт» (кнопка бывает сбоку от поля) паузу не ставит
+  document.addEventListener('pointerdown', (e) => { if (g.state !== 'play') { tapAt = e.timeStamp; return; } if (e.timeStamp - tapAt > 500 && e.pointerType === 'mouse' && !frame.contains(e.target) && !pauseBtn.contains(e.target) && !keepPlay(e.target)) pause(); }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   addEventListener('blur', () => { keys.l = keys.r = keys.fire = spaceHeld = spaceOver = false; pause(); });
   // фокус ушёл из игры (Tab к шапке; окно друзей или «Что нового», открытое с клавиатуры, поставило фокус себе) — тоже пауза

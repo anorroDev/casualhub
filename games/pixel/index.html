@@ -258,12 +258,12 @@ html::after {
   background: linear-gradient(180deg, color-mix(in srgb, var(--panel) 93%, var(--accent)) 0, var(--panel) 140px);
   box-shadow: var(--lift);
 }
-.label { display: block; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
-.eyebrow { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+.label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.eyebrow { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 700; }
 .eyebrow .dot { position: relative; width: 9px; height: 9px; border-radius: 2px; background: var(--accent); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 44px; padding: 0 18px; border: 1px solid transparent; border-radius: 11px; font-size: 14.5px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; background: transparent; text-decoration: none; transition: transform .22s var(--spring), background-color .15s, border-color .15s, color .15s; }
 .btn.small { height: 36px; padding: 0 12px; font-size: 13.5px; border-radius: 9px; }
-.btn.primary { background: var(--ink); color: var(--panel); box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--ink) 70%, transparent); }
+.btn.primary { background: var(--ink); color: var(--panel); }
 .btn.ghost { background: var(--panel); border-color: var(--line); color: var(--ink); }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn:focus-visible, .theme-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -281,12 +281,14 @@ html::after {
 /* ===== Игра ===== */
 .px { display: grid; gap: 20px; align-items: start; }
 @media (min-width: 900px) { .px { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 24px; } }
-.px-stage { display: grid; gap: 16px; }
-.px-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; }
-.px-res { font-size: 13.5px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-/* «Во весь экран» (/games/full.js) — справа в строке над картинкой */
-.px-head .px-res { margin-left: auto; }
+.px-stage { display: grid; gap: 16px; scroll-margin-top: 8px; }
+/* строка над картинкой: номер дня, под ним попытка и сложность; «Во весь экран» (/games/full.js) — справа */
+.px-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.px-hd { display: grid; gap: 2px; min-width: 0; }
+.px-sum { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 13.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.px-res { font-weight: 600; color: var(--ink); }
 .px-head .cf-btn { width: 36px; padding: 0; }
+@media (pointer: coarse) { .px-head .cf-btn { width: 44px; height: 44px; } }
 .px-frame { position: relative; display: grid; place-items: center; min-height: 180px; }
 /* холст по месту: не шире карточки и не выше ~60% окна (с поправкой на размер интерфейса), пропорции — как у обложки */
 .px-cv {
@@ -294,6 +296,8 @@ html::after {
   border-radius: 14px; background: var(--cell); box-shadow: 0 0 0 1px var(--line), 0 24px 48px -30px rgb(0 0 0 / .55);
 }
 .px-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 20px; text-align: center; font-size: 14px; color: var(--ink-2); text-wrap: pretty; }
+/* до старта картинки нет: знак вопроса клетками первой картинки (6 в ширину) */
+.px-mark { width: 84px; height: auto; color: var(--accent); }
 /* клеток — сколько попыток у сложности (--n ставит app.js: от 3 до 8) */
 .px-cells { list-style: none; display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); gap: 6px; width: min(100%, calc(var(--n, 6) * 62px)); margin: 0 auto; padding: 0; }
 .px-cells li {
@@ -307,13 +311,18 @@ html::after {
 .px-cells li.good { background: var(--good); box-shadow: none; color: var(--on-tier); }
 
 .px-play { display: grid; gap: 16px; align-content: start; }
+/* вопрос и время на попытку — прямо над полем: их видно и тогда, когда клавиатура закрыла половину экрана */
+.px-ask { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .px-q { font-family: var(--font-display); font-weight: 800; font-size: 38px; line-height: .9; }
-.px-sub { margin-top: 6px; font-size: 14px; color: var(--ink-2); text-wrap: pretty; }
-.px-form { display: grid; gap: 10px; margin-top: 14px; }
+.px-sub { font-size: 13.5px; color: var(--ink-2); text-wrap: pretty; }
+.px-meter { height: 8px; margin-top: 10px; border-radius: 99px; background: var(--cell); overflow: hidden; }
+.px-meter i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--p, 1)); transition: transform .25s linear; }
+.px-meter.low i { background: var(--bad); }
+.px-form { display: grid; gap: 10px; margin-top: 16px; }
+.px-form .inp { height: 52px; font-size: 16px; }
 .px-field { position: relative; }
-.px-row { display: flex; flex-wrap: wrap; gap: 8px; }
-.px-row .btn.primary { flex: 1 1 auto; min-width: 0; }
-.px-row .btn.ghost { flex: none; }
+.px-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 8px; }
+.px-row .btn { height: 48px; min-width: 0; padding: 0 10px; }
 .px-hint { font-size: 12.5px; color: var(--ink-3); text-wrap: pretty; }
 .px-sug {
   position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; list-style: none; margin: 0; padding: 4px;
@@ -326,7 +335,9 @@ html::after {
 .px-sug b { font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
 .px-sug small { font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
 .px-begin { display: grid; gap: 12px; }
-.px-time { font-family: var(--font-display); font-weight: 800; font-size: 22px; font-variant-numeric: tabular-nums; min-width: 3ch; margin-left: 12px; }
+.px-go { width: 100%; height: 56px; font-size: 18px; }
+.px-time { font-family: var(--font-display); font-weight: 800; font-size: 38px; line-height: .9; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.px-time.low { color: var(--bad-ink); }
 .px-msg { font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .px-msg:empty { display: none; }
 .px-msg.err { color: var(--bad-ink); }
@@ -336,8 +347,14 @@ html::after {
 .px-tries li.skip { background: var(--panel-2); color: var(--ink-3); text-decoration: none; }
 
 /* игра кончилась: итог — первым, попытки «мимо» — под ним */
-.px-end { display: grid; gap: 14px; order: -1; }
-.px-verdict { font-size: 16px; font-weight: 700; }
+.px-end { display: grid; gap: 16px; order: -1; }
+.px-score { display: flex; align-items: center; gap: 16px; }
+.px-score > div { display: grid; gap: 2px; min-width: 0; }
+.px-big { display: inline-flex; align-items: baseline; justify-content: center; flex: none; min-width: 92px; padding: 12px; border-radius: 16px; background: var(--good); color: var(--on-tier); font-family: var(--font-display); font-size: 50px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.px-big small { font-size: .5em; }
+.px-big.bad { background: var(--cell); color: var(--ink); }
+.px-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.px-verdict { font-size: 19px; font-weight: 700; line-height: 1.2; }
 .px-verdict.ok { color: var(--good); }
 .px-verdict.bad { color: var(--bad-ink); }
 .px-ans { display: grid; gap: 4px; }
@@ -364,13 +381,21 @@ html::after {
 /* друзья: имя, сложность дня, попытки */
 .px-fr li > :first-child { flex: 1 1 auto; }
 .px-fl { flex: none; align-self: center; font-size: 12.5px; color: var(--ink-2); }
-/* сложность — над полем ответа (кнопки — /games/diff.js); итог — на какой сложности играл */
-.px-diff { display: grid; gap: 6px; }
-.px-diff .cd-diff { margin: 0; }
+/* сложность — списком перед стартом (кнопки — /games/diff.js): название и что меняется; итог — на какой сложности играл */
+.px-diff { display: grid; gap: 8px; }
+.px-diff .cd-diff { display: grid; gap: 4px; margin: 0; }
+.px-diff .cd-diff button { grid-template-columns: 104px minmax(0, 1fr); align-content: center; align-items: center; gap: 12px; min-height: 44px; padding: 5px 12px; border-color: transparent; background: transparent; }
+.px-diff .cd-diff small { text-wrap: balance; }
+.px-diff .cd-diff button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+@media (hover: hover) { .px-diff .cd-diff button:not([aria-pressed="true"]):hover { background: var(--panel-2); } }
+/* пока идёт попытка, рекорды и друзья не отвлекают */
+.px-live :is(.px-stats-wrap, .px-fr) { display: none; }
 .px-lvl { font-size: 13.5px; color: var(--ink-2); text-wrap: pretty; }
 .px-lvl b { color: var(--ink); }
 /* конфетти на победе — квадратики цветами обложки (util.js → confetti) */
 .px-fx { position: fixed; inset: 0; z-index: 70; width: 100%; height: 100%; pointer-events: none; }
+/* одна колонка: пока картинки нет, её пустого места тоже нет — до «Начать попытку» не нужно прокручивать */
+@media (max-width: 899px) { .px-idle :is(.px-frame, .px-cells) { display: none; } }
 /* телефон: картинка ниже, чтобы под ней было видно клетки попыток */
 @media (max-width: 560px) { .px-cv { max-width: calc(min(52 * var(--dvh, 1vh), 480px) * var(--ar, .6667)); } }
 @media (max-width: 400px) { .px-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .px-q { font-size: 32px; } .px-cells li { font-size: 19px; border-radius: 7px; } }
@@ -385,6 +410,8 @@ main.px.cf-on { align-content: start; align-content: safe center; }
 @media (min-width: 900px) { main.px.cf-on { grid-template-columns: minmax(0, 1.05fr) minmax(320px, .8fr); max-width: none; } }
 .cf-on .px-cv { max-width: calc(min(100 * var(--dvh, 1vh) - 210px, 1200px) * var(--ar, .6667)); }
 @media (max-width: 560px) { .cf-on .px-cv { max-width: calc(min(100 * var(--dvh, 1vh) - 190px, 900px) * var(--ar, .6667)); } }
+/* телефон, идёт попытка: картинка, время, поле и кнопки — на одном экране */
+@media (max-width: 560px) { .px-live .px-cv { max-width: calc(min(42 * var(--dvh, 1vh), 480px) * var(--ar, .6667)); } }
 
 /* Движение: заголовок по буквам, карточки въезжают при загрузке; клетка-попытка отмечается мягко */
 :root { --spring: cubic-bezier(.34, 1.56, .64, 1); --out: cubic-bezier(.2, .8, .2, 1); --lift: 0 1px 0 color-mix(in srgb, #fff 5%, transparent) inset, 0 26px 52px -32px rgba(0, 0, 0, .55); }
@@ -456,8 +483,10 @@ html[data-ui="pixel"] .px-cv { border-radius: 0; }
   <main class="px" id="view">
     <section class="card px-stage" aria-labelledby="pxNo">
       <div class="px-head">
-        <h2 class="eyebrow"><i class="dot" aria-hidden="true"></i><span id="pxNo">Картинка дня</span></h2>
-        <span class="px-res" id="pxRes" aria-live="polite"></span>
+        <div class="px-hd">
+          <h2 class="eyebrow"><i class="dot" aria-hidden="true"></i><span id="pxNo">Картинка дня</span></h2>
+          <p class="px-sum"><span class="px-res" id="pxRes" aria-live="polite"></span><span id="pxLv"></span></p>
+        </div>
       </div>
       <div class="px-frame">
         <canvas class="px-cv" id="pxCv" width="240" height="360" role="img" aria-label="Обложка крупными пикселями"></canvas>
@@ -468,10 +497,10 @@ html[data-ui="pixel"] .px-cv { border-radius: 0; }
 
     <section class="card px-play" id="pxPlay">
       <div class="px-diff" id="pxDiff" hidden></div>
-      <div class="px-begin" id="pxBegin" hidden><p class="px-sub" id="pxBeginText"></p><div class="px-row"><button type="button" class="btn primary" id="pxStart">Начать попытку</button></div></div>
-<div id="pxGame">
-        <h2 class="px-q">Что это?</h2>
-        <p class="px-sub">Игра, фильм, сериал или аниме — по-русски или по-английски, написание не важно.</p>
+      <div class="px-begin" id="pxBegin" hidden><button type="button" class="btn primary px-go" id="pxStart">Начать попытку</button><p class="px-sub" id="pxBeginText"></p></div>
+      <div id="pxGame">
+        <div class="px-ask"><h2 class="px-q">Что это?</h2><b class="px-time" id="pxTime" role="timer"></b></div>
+        <div class="px-meter" aria-hidden="true"><i id="pxMeter"></i></div>
         <form class="px-form" id="pxForm" autocomplete="off">
           <div class="px-field">
             <input class="inp" id="pxIn" type="text" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="Твой ответ" aria-label="Твой ответ" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pxSug">
@@ -480,9 +509,9 @@ html[data-ui="pixel"] .px-cv { border-radius: 0; }
           <div class="px-row">
             <button type="submit" class="btn primary" id="pxGo">Угадать</button>
             <button type="button" class="btn ghost" id="pxSkip">Пропустить</button>
-<b class="px-time" id="pxTime" role="timer"></b>
           </div>
           <p class="px-hint">Пропуск тоже тратит попытку, зато картинка станет чётче.</p>
+          <p class="px-hint">Игра, фильм, сериал или аниме — по-русски или по-английски, написание не важно.</p>
         </form>
       </div>
       <p class="px-msg" id="pxMsg" role="status" aria-live="polite"></p>

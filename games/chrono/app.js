@@ -139,19 +139,28 @@
   const fsBtn = () => (window.CasualFull ? window.CasualFull.html('btn ghost small cr-fs') : '');
   function board() {
     const done = !!S.result, waiting = !done && !S.live;
+    const head = (a, b) => `<div class="cr-hd"><span class="eyebrow"><span class="dot" aria-hidden="true"></span><span>${esc(a)}</span></span><span class="cr-date">${esc(b)}</span></div>`;
+    const rule = '<p class="cr-rule" id="crRule">Расставь по году выхода: сверху — самое старое, внизу — самое новое.</p>';
+    // до старта — пустые места под карточки: столько, сколько их у выбранной сложности
+    if (waiting) return `<div class="cr-top">${head(label(), dayText(S.day))}${fsBtn()}</div>
+      <div class="cr-empties">${rule}<div class="cr-edge" aria-hidden="true"><span>Раньше</span></div><ol class="cr-slots" aria-hidden="true">${Array.from({ length: S.size || (S.max + 1) / 2 }, (_, i) => `<li>${i + 1}</li>`).join('')}</ol><div class="cr-edge end" aria-hidden="true"><span>Позже</span></div></div>`;
+    // пока идёт время — оно вверху и не уезжает при прокрутке
     const top = done
-      ? `<div class="cr-top"><span class="eyebrow"><span class="dot" aria-hidden="true"></span><span>Твой порядок</span></span><span class="cr-date">${esc(label())} · ${esc(dayText(S.day))}</span>${fsBtn()}</div>`
-      : `<div class="cr-top"><span class="eyebrow"><span class="dot" aria-hidden="true"></span><span>${esc(label())}</span></span><span class="cr-date">${esc(dayText(S.day))}</span>${fsBtn()}</div>
-        <p class="cr-rule" id="crRule">Расставь по году выхода: сверху — самое старое, внизу — самое новое.</p>${diffBlock()}`;
-    if (waiting) return `${top}<div class="cr-start"><p class="cr-rule">${esc(`На набор — ${Math.round((S.limit || MS[S.diff] || 30e3) / 1000)} с. Карточки появятся, когда нажмешь «Начать». Ушёл со страницы, свернул вкладку или сделал снимок экрана — проигрыш.`)}</p><div class="cr-acts"><button type="button" class="btn primary" id="crStart"${busy || loading ? ' disabled' : ''}>${esc(T('Начать'))}</button><span class="cr-msg ${msgCls}" role="status">${esc(msg)}</span></div></div>`;
+      ? `<div class="cr-top">${head('Твой порядок', `${label()} · ${dayText(S.day)}`)}${fsBtn()}</div>`
+      : `<div class="cr-top cr-hud">${head(label(), diffName(S.diff))}<b class="cr-time" id="crTime" role="timer">${esc(secs(msLeft()))}</b>${fsBtn()}<div class="cr-meter" aria-hidden="true"><i id="crMeter" style="--p:${part(msLeft())}"></i></div></div>${rule}`;
     const acts = done ? (msg ? `<div class="cr-acts"><span class="cr-msg ${msgCls}" role="status">${esc(msg)}</span></div>` : '')
-      : `<div class="cr-acts"><button type="button" class="btn primary" id="crGo"${busy || loading ? ' disabled' : ''}>${busy ? 'Проверяю…' : 'Проверить'}</button><b class="cr-time" id="crTime" role="timer">${esc(secs(S.ms))}</b><span class="cr-msg ${msgCls}" role="status">${esc(msg)}</span></div>`;
+      : `<div class="cr-acts"><button type="button" class="btn primary cr-play" id="crGo"${busy || loading ? ' disabled' : ''}>${busy ? 'Проверяю…' : 'Проверить'}</button><span class="cr-msg ${msgCls}" role="status">${esc(msg)}</span></div>`;
     return `${top}<div class="cr-edge" aria-hidden="true"><span>Раньше</span></div>`
       + `<ol class="cr-list ${done ? 'over' : 'play'}${done && fresh && !calm() ? ' reveal' : ''}${loading ? ' wait' : ''}" id="crList"${done ? '' : ' aria-describedby="crRule"'}>${listHTML()}</ol>`
       + `<div class="cr-edge end" aria-hidden="true"><span>Позже</span></div>${acts}<p class="vh" aria-live="polite" id="crLive"></p>`;
   }
   const guestNote = () => (S.lost ? `<p class="cr-note">${esc(T('Ты ушёл со страницы, время вышло или снял экран: набор проигран, опыта нет.'))}</p>` : '');
   const secs = (ms) => `${Math.ceil(Math.max(0, ms) / 1000)} с`;
+  const limit = () => S.limit || MS[S.diff] || 30e3;
+  const msLeft = () => (S.ms > 0 && S.end ? Math.max(0, S.end - Date.now()) : +S.ms || 0);
+  const part = (ms) => Math.min(1, ms / limit()).toFixed(3);
+  // перед стартом — справа (на телефоне сразу под заголовком): сложность, «Начать» и что будет дальше
+  const setup = () => `${diffBlock()}<div class="cr-start"><button type="button" class="btn primary cr-play" id="crStart"${busy || loading ? ' disabled' : ''}>${esc(T('Начать'))}</button><span class="cr-msg ${msgCls}" role="status">${esc(msg)}</span><p class="cr-fine">${esc(`На набор — ${Math.round(limit() / 1000)} с. Карточки появятся, когда нажмешь «Начать». Ушёл со страницы, свернул вкладку или сделал снимок экрана — проигрыш.`)}</p></div>`;
   // прошлые дни: счёт из очков своей сложности, сложность — в подсказке; «Казуальные» — бледнее (не в серии)
   function history() {
     const h = S.history || [];
@@ -164,7 +173,7 @@
     return `<div class="cr-hist"><div class="cr-hist-top"><h3 class="label">Прошлые дни</h3>${streak}</div><ul class="cr-days">${days}</ul></div>`;
   }
   function rules() {
-    return `<h2 class="cr-h">Как играть</h2>
+    return `${S.live ? '' : setup()}<h2 class="cr-h">Как играть</h2>
       <ol class="cr-how">
         <li>Перетащи карточки или двигай их стрелками: сверху — самое старое, внизу — самое новое.</li>
         <li>Нажми «Начать» — карточки появятся и пойдёт время, затем «Проверить». Попытка одна, завтра — новый набор.</li>
@@ -176,11 +185,12 @@
     const right = r.right.map((id, j) => { const x = byId(id); return `<li><b>${esc(r.years[id])}</b><span translate="no">${esc(name(x))}</span><i class="${r.ok[j] ? 'ok' : 'no'}" role="img" aria-label="${esc(T(r.ok[j] ? 'На своём месте' : 'Не на своём месте'))}">${r.ok[j] ? ICON.ok : ''}</i></li>`; }).join('');
     return `<div class="cr-score${r.perfect ? ' best' : ''}"><b class="cr-big" aria-hidden="true">${r.score}<small>/${r.max}</small></b>
         <div class="cr-score-t"><h2 id="crScore" tabindex="-1">${esc(`Счёт: ${r.score} из ${r.max}`)}</h2><p>${esc(`На своём месте: ${r.pos} из ${r.order.length}`)}</p><p>${esc(`Соседи по порядку: ${r.pairs} из ${r.order.length - 1}`)}</p></div></div>
-      ${diffName(k) ? `<p class="cr-lvl"><span>Сложность</span> <b>${esc(diffName(k))}</b>${k === 0 ? ' · <span>тренировка, не в рекордах</span>' : ''}</p>` : ''}
       ${r.perfect ? '<p class="cr-win">Без единой ошибки!</p>' : ''}
+      ${diffName(k) ? `<p class="cr-lvl"><span>Сложность</span> <b>${esc(diffName(k))}</b>${k === 0 ? ' · <span>тренировка, не в рекордах</span>' : ''}</p>` : ''}
+      ${guestNote()}
+      <div class="cr-after"><a class="btn primary" href="/games/">Все игры Казуала</a><p class="cr-next"><span>Следующая — через</span> <b id="crNext">${esc(left())}</b></p></div>
       <div><h3 class="label">Как на самом деле</h3><ol class="cr-right">${right}</ol></div>
-      <p class="cr-next"><span>Следующая — через</span> <b id="crNext">${esc(left())}</b></p>
-      ${guestNote()}${history()}`;
+      ${history()}`;
   }
   function paint() {
     if (!S) {
@@ -196,7 +206,7 @@
     first = false;
     // кнопка сложности была в фокусе (выбирали с клавиатуры) — после перерисовки фокус на нажатой
     const a = document.activeElement, dk = a && view.contains(a) && a.dataset && a.dataset.diff != null;
-    view.innerHTML = `<div class="cr-grid"><section class="card cr-board">${board()}</section><aside class="card cr-side">${S.result ? result() : rules()}</aside></div>`;
+    view.innerHTML = `<div class="cr-grid${S.result ? ' done' : ''}"><section class="card cr-board">${board()}</section><aside class="card cr-side">${S.result ? result() : rules()}</aside></div>`;
     if (dk) { const b = view.querySelector(`[data-diff="${shownDiff()}"]`); if (b) b.focus({ preventScroll: true }); }
     if (fxCv && fxCv.parentNode !== document.body) view.appendChild(fxCv);
     tick();
@@ -206,7 +216,7 @@
     if (st) st.disabled = busy || loading;
     const go = document.getElementById('crGo');
     if (go) { go.disabled = busy || loading; go.textContent = T(busy ? 'Проверяю…' : 'Проверить'); }
-    const m = view.querySelector('.cr-board .cr-msg');
+    const m = view.querySelector('.cr-msg');
     if (m) { m.className = 'cr-msg ' + msgCls; m.textContent = msg; }
     // пока проверяем, сложность не сменить
     view.querySelectorAll('.cr-diff [data-diff]').forEach((b) => { b.disabled = S.live || ((busy || loading) && +b.dataset.diff !== shownDiff()); });
@@ -391,8 +401,9 @@
     tickT = setInterval(() => {
       if (!running()) { clearInterval(tickT); tickT = null; return; }
       const left = Math.max(0, S.end - Date.now());
-      const el = document.getElementById('crTime');
-      if (el) el.textContent = secs(left);
+      const el = document.getElementById('crTime'), m = document.getElementById('crMeter');
+      if (el) { el.textContent = secs(left); el.parentNode.classList.toggle('low', left <= 5000); }
+      if (m) m.style.setProperty('--p', part(left));
       if (left <= 0) { clearInterval(tickT); tickT = null; S.ms = 0; msg = T('Время вышло…'); msgCls = 'err'; paintActs(); setTimeout(() => load(true), 2800); } // сервер запишет проигрыш после небольшого запаса на сеть
     }, 250);
   }
@@ -421,6 +432,9 @@
     }
     busy = false;
     paint();
+    // доска видна не целиком — её верх (время и первая карточка) к верху экрана
+    const b = view.querySelector('.cr-board'), r = b.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) b.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
   }
   // ушёл со страницы, свернул вкладку, потерял фокус (на компьютере), снял экран — набор проигран
   function leave() {
@@ -474,7 +488,12 @@
     if (fresh) snd(S.result.perfect ? 'win' : S.result.score * 2 >= S.result.max ? 'good' : 'bad');
     // кнопки «Проверить» больше нет: фокус — на счёт (экранный диктор прочтёт итог), страница не прыгает
     const sc = document.getElementById('crScore');
-    if (sc) sc.focus({ preventScroll: true });
+    if (sc) {
+      sc.focus({ preventScroll: true });
+      // на телефоне итог — над карточками, а «Проверить» была под ними: счёт за краем экрана — к нему
+      const r = sc.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > innerHeight) sc.closest('.cr-side').scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+    }
     if (fresh && S.result.perfect) celebrate();
     fresh = false;
   }

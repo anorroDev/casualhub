@@ -73,7 +73,7 @@
     </article>`;
   }
   // кнопки ответа — под второй карточкой (на телефоне — во всю ширину), а не в ней: так баллы обеих карточек на одной высоте
-  const acts = (off) => `<span class="hl-acts"><button type="button" class="btn primary" data-pick="higher"${off ? ' disabled' : ''}>${UP}<span>Выше</span></button><button type="button" class="btn ghost" data-pick="lower"${off ? ' disabled' : ''}>${DOWN}<span>Ниже</span></button></span>`;
+  const acts = (off) => `<span class="hl-acts"><button type="button" class="btn ghost" data-pick="higher"${off ? ' disabled' : ''}>${UP}<span>Выше</span></button><button type="button" class="btn ghost" data-pick="lower"${off ? ' disabled' : ''}>${DOWN}<span>Ниже</span></button></span>`;
   // «Во весь экран» (/games/full.js): кнопка — в верхней строке доски (и в «Как играть»), разворачивается весь блок игры (#view)
   const fsBtn = () => (window.CasualFull ? window.CasualFull.html('btn ghost hl-fs') : '');
   function top() {
@@ -86,18 +86,23 @@
     const i = S.info || {};
     const movies = (i.srcs || []).includes('IMDb');
     const off = S.phase === 'loading';
+    // сложность и «Начать» — раньше правил: на телефоне до кнопки не нужно прокручивать, на широком экране они справа
     return `<div class="hl-intro">
-      <div class="hl-ihead"><h2>Как играть</h2>${fsBtn()}</div>
+      <div class="hl-ihead"><p class="hl-lead">У первой карточки балл открыт. Угадай, у второй он выше или ниже.</p>${fsBtn()}</div>
+      <div class="hl-set">
+        ${CD ? `<div class="hl-diff"><h3>Сложность</h3>${CD.html(S.diff, DESC, { noScore: true, lock: off })}${CD.note(S.diff)}</div>` : ''}
+        <div class="hl-go"><button type="button" class="btn primary" data-act="start"${off ? ' disabled' : ''}>${off ? 'Загружаю…' : 'Начать'}</button><small>Клавиши: ↑ — выше, ↓ — ниже</small></div>
+        <p class="hl-msg" role="alert">${esc(S.err)}</p>
+        <div class="hl-warn" role="note">${WARN}<strong>Уйдёшь со страницы — проиграешь</strong><span>Другая вкладка, другое окно, свёрнутый браузер или другое приложение на телефоне — и игра сразу окончена. Погуглить не выйдет.</span></div>
+      </div>
+      <div class="hl-how">
+      <div class="hl-demo" aria-hidden="true"><span class="hl-ph"><em>${KIND.game}</em><span class="badge" data-tier="good">${num(8.4)}</span></span><span class="hl-or">или</span><span class="hl-ph"><em>${KIND.movie}</em><span class="badge" data-tier="idle">?</span></span></div>
+      <h2>Как играть</h2>
       <ol class="hl-rules">
-        <li>У первой карточки балл открыт. Угадай, у второй он выше или ниже.</li>
         <li>Угадал — вторая становится первой и приходит новая. Ошибся — игра окончена.</li>
         <li>На ответ ${SEC[S.diff] || +i.round || 15} секунд. Одинаковых баллов в паре не бывает.</li>
         <li>${movies ? 'Баллы — от 0 до 10: у игр — доля положительных отзывов в Steam (93 % — это 9,3), у аниме — средний балл AniList, у фильмов — рейтинг IMDb.' : 'Баллы — от 0 до 10: у игр — доля положительных отзывов в Steam (93 % — это 9,3), у аниме — средний балл AniList.'}</li>
-      </ol>
-      ${CD ? `<div class="hl-diff"><h3>Сложность</h3>${CD.html(S.diff, DESC, { noScore: true, lock: off })}${CD.note(S.diff)}</div>` : ''}
-      <div class="hl-warn" role="note">${WARN}<strong>Уйдёшь со страницы — проиграешь</strong><span>Другая вкладка, другое окно, свёрнутый браузер или другое приложение на телефоне — и игра сразу окончена. Погуглить не выйдет.</span></div>
-      <div class="hl-go"><button type="button" class="btn primary" data-act="start"${off ? ' disabled' : ''}>${off ? 'Загружаю…' : 'Начать'}</button><small>Клавиши: ↑ — выше, ↓ — ниже</small></div>
-      <p class="hl-msg" role="alert">${esc(S.err)}</p>
+      </ol></div>
     </div>`;
   }
   const WHY = { time: 'Время вышло', left: 'Ты ушёл со страницы — игра окончена', pool: 'Карточки кончились — ты угадал все до одной', error: 'Не получилось загрузить следующую карточку. Серия засчитана' };
@@ -127,8 +132,12 @@
     </div>`;
   }
   // how: start — обе карточки въезжают, next — въезжает новая вторая, иначе без анимации
+  // раскладка блока игры: hl-idle — перед игрой (доска во всю ширину, рекорды под ней), hl-done — итог (обложки ниже)
+  const mark = (idle) => { const c = board.parentElement.classList; c.toggle('hl-idle', idle); c.toggle('hl-done', !idle && S.phase === 'over'); };
   function renderBoard(how) {
-    if (S.phase === 'intro' || S.phase === 'loading' || !S.a || !S.b) { board.innerHTML = intro(); return; }
+    const idle = S.phase === 'intro' || S.phase === 'loading' || !S.a || !S.b;
+    mark(idle);
+    if (idle) { board.innerHTML = intro(); return; }
     const over = S.phase === 'over' ? S.over : null;
     const openB = S.phase === 'wait' ? S.reveal : over && over.b ? over.b.s : null;
     const res = S.phase === 'wait' ? 'good' : over && over.why === 'wrong' ? 'bad' : '';
@@ -140,12 +149,13 @@
   function renderSide() {
     const i = S.info;
     if (!i) { side.innerHTML = '<p class="hl-empty">Загружаю…</p>'; return; }
-    let h = '<h2>Рекорды</h2>';
+    // три части: свои рекорды, друзья, опыт и ссылка — в игре столбиком, перед игрой рядом
+    let h = '<div class="hl-part"><h2>Рекорды</h2>';
     if (i.signed && i.me) {
       // у лучшей серии — сложность, на которой она сыграна («Казуальный» в рекорды не идёт)
       const lvl = (d) => (CD ? `<small class="hl-dl">${esc(dname(Number.isInteger(d) ? d : 1))}</small>` : '');
       h += `<div class="hl-stats"><div class="hl-stat"><span>Сегодня</span><b>${+i.me.today || 0}</b></div><div class="hl-stat"><span>За всё время</span><b>${+i.me.best || 0}</b>${+i.me.best ? lvl(i.me.diff) : ''}</div><div class="hl-stat"><span>Сыграно</span><b>${+i.me.runs || 0}</b></div></div>`;
-      h += '<h3>Среди друзей</h3>';
+      h += '</div><div class="hl-part"><h3>Среди друзей</h3>';
       // ник — текст человека: переводчик его не трогает (translate="no")
       h += i.friends && i.friends.length
         ? `<table class="hl-table"><thead><tr><th></th><th></th><th>Лучшая</th><th>Сегодня</th></tr></thead><tbody>${i.friends.map((f, k) => `<tr${f.me ? ' class="me"' : ''}><td>${k + 1}</td><td><a href="${esc(profUrl(f))}" translate="no">${esc(f.username || f.handle)}</a>${lvl(f.diff)}</td><td>${+f.best || 0}</td><td>${+f.today || '—'}</td></tr>`).join('')}</tbody></table>`
@@ -154,8 +164,9 @@
       h += `<div class="hl-stats one"><div class="hl-stat"><span>Лучшая серия за этот заход</span><b>${S.best}</b></div></div>`;
       h += '<p class="hl-note">Войди, чтобы сохранять рекорды и получать опыт</p><a class="btn ghost" href="/opinion/#login">Войти</a>';
     }
+    h += '</div><div class="hl-part">';
     if (i.xp) h += `<p class="hl-note muted"><span>+${+i.xp.per} опыта за верный ответ — до ${+i.xp.day} в день.</span> <span>+${+i.xp.bonus} за серию от ${+i.xp.at} подряд — раз в день.</span></p>`;
-    h += '<a class="btn text hl-more" href="/games/">Все игры Казуала</a>';
+    h += '<a class="btn text hl-more" href="/games/">Все игры Казуала</a></div>';
     side.innerHTML = h;
   }
   const say = (t) => { const m = document.getElementById('hlMsg'); if (m) m.textContent = t || ''; };
@@ -201,6 +212,7 @@
   function showOver() {
     const o = S.over, c = board.querySelector('.hl-card[data-side="b"]');
     if (!c || (o.b && c.dataset.img !== (o.b.img || ''))) { renderBoard(); return; }
+    mark(false);
     if (o.b) openB(o.b.s, o.why === 'wrong' ? 'bad' : '');
     const had = !!board.querySelector('.hl-over');
     board.querySelectorAll('.hl-acts, .hl-keys, .hl-msg, .hl-over').forEach((el) => el.remove());

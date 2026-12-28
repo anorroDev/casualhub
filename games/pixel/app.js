@@ -31,6 +31,8 @@
     bad: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>',
     skip: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 8h8"/></svg>',
     good: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>',
+    // знак вопроса в 6 клеток шириной — как первая картинка
+    ask: '<svg class="px-mark" viewBox="0 0 6 9" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 0h4v1H1zM0 1h2v2H0zM4 1h2v3H4zM3 4h2v1H3zM2 5h2v2H2zM2 8h2v1H2z"/></svg>',
   };
 
   const cv = $('pxCv'), wait = $('pxWait'), cells = $('pxCells'), no = $('pxNo'), res = $('pxRes');
@@ -228,9 +230,9 @@
   }
   if (window.ResizeObserver) new ResizeObserver(() => fit()).observe(cv);
   else addEventListener('resize', fit);
-  function showWait(text, again) {
+  function showWait(text, again, art = '') {
     wait.hidden = false;
-    wait.innerHTML = `<span>${esc(text)}</span>${again ? '<button type="button" class="btn ghost small" data-px-again>Попробовать ещё раз</button>' : ''}`;
+    wait.innerHTML = `${art}<span>${esc(text)}</span>${again ? '<button type="button" class="btn ghost small" data-px-again>Попробовать ещё раз</button>' : ''}`;
   }
   wait.addEventListener('click', (e) => {
     if (!e.target.closest('[data-px-again]')) return;
@@ -281,18 +283,18 @@
     const s = Math.floor(left / 1000);
     el.textContent = `Новая картинка через ${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
   }
-  // выбор сложности — над полем ответа, пока игра идёт: до первой попытки открыт, потом закрыт (видно, на какой играешь).
-  // Перерисовывается, только когда что-то поменялось: фокус с клавиатуры остаётся на кнопке
+  // выбор сложности — перед стартом, до первой попытки; дальше сменить её нельзя, и на какой играешь — видно в строке над
+  // картинкой. Перерисовывается, только когда что-то поменялось: фокус с клавиатуры остаётся на кнопке
   let diffKey = '';
   function paintDiff() {
     if (!diffEl) return;
-    const k = lv(), lock = !!(S && S.lock), show = !!(S && S.ready && CD && !done());
-    const key = show ? [k, lock].join('|') : '';
+    const k = lv(), show = !!(S && S.ready && CD && !done() && !S.lock && !S.live);
+    const key = show ? String(k) : '';
     if (key === diffKey) return;
     diffKey = key;
     if (!show) { diffEl.hidden = true; diffEl.innerHTML = ''; return; }
     const had = diffEl.contains(document.activeElement);
-    diffEl.innerHTML = `<p class="label">Сложность</p>${CD.html(k, lock ? null : DESC, { noScore: true, lock })}${k === 0 ? `<p class="cd-note">${esc(CASUAL_NOTE)}</p>` : ''}`;
+    diffEl.innerHTML = `<p class="label">Сложность</p>${CD.html(k, DESC, { noScore: true })}${k === 0 ? `<p class="cd-note">${esc(CASUAL_NOTE)}</p>` : ''}`;
     diffEl.hidden = false;
     if (had) { const b = diffEl.querySelector(`[data-diff="${k}"]`); if (b) b.focus(); }
   }
@@ -301,6 +303,7 @@
     const over = done(), n = S.tries.length, L = level(), k = lv();
     no.textContent = `Картинка дня №${S.n}`;
     res.textContent = !over ? `Попытка ${n + 1} из ${L.max}` : S.solved ? 'Угадано' : 'Не угадано';
+    $('pxLv').textContent = diffName(k);
     cv.setAttribute('aria-label', over && S.answer ? `Обложка: ${titleOf(S.answer)}` : 'Обложка крупными пикселями');
     paintDiff();
     // клетки попыток: были — мимо, пропуск или верно; текущая — рамкой. Сколько клеток — у сложности
@@ -313,14 +316,15 @@
     // до «Начать попытку» поля ответа нет и картинки нет: время на попытку идёт с кнопки
     const live = !!(S.live && !over), waiting = !over && !live;
     beginEl.hidden = !waiting;
-    if (waiting && !pic) showWait('Картинка появится после старта');
+    $('view').classList.toggle('px-idle', waiting && !pic);
+    $('view').classList.toggle('px-live', live);
+    if (waiting && !pic) showWait('Картинка появится после старта', false, ICON.ask);
     beginText.textContent = T('На попытку — {} с. Картинка появится, когда нажмёшь «Начать попытку». Ушёл со страницы или сделал снимок экрана — проигрыш.').replace('{}', Math.round((S.limit || TIME[k] || 15e3) / 1000));
     startBtn.disabled = busy;
     game.hidden = over || waiting;
     go.disabled = busy;
     skipBtn.disabled = busy;
-    const tm = $('pxTime');
-    if (tm) tm.textContent = secs(S.ms);
+    paintTime(S.ms > 0 && S.end ? Math.max(0, S.end - Date.now()) : S.ms);
     // попытки: свежие первыми; верный ответ — в итогах
     const shown = S.tries.map((t, i) => ({ t, i })).filter((x) => !(S.solved && x.i === n - 1)).reverse();
     // свои ответы — текст человека: перевод их не трогает («Игра» в ответе — не подпись сайта)
@@ -329,10 +333,10 @@
     // итог: название — на языке сайта, второй строкой — другое; сложность дня
     if (over && S.answer) {
       const a = S.answer, other = otherOf(a);
-      endEl.innerHTML = `<p class="px-verdict ${S.solved ? 'ok' : 'bad'}">${S.solved ? `Угадал с ${n}-й попытки!` : 'Попытки кончились'}</p>
+      endEl.innerHTML = `<div class="px-score"><b class="px-big${S.solved ? '' : ' bad'}" aria-hidden="true">${S.solved ? n : 'X'}<small>/${L.max}</small></b><div><p class="px-verdict ${S.solved ? 'ok' : 'bad'}">${S.solved ? `Угадал с ${n}-й попытки!` : 'Попытки кончились'}</p>
+        ${diffName(k) ? `<p class="px-lvl"><span>Сложность</span> <b>${esc(diffName(k))}</b>${k === 0 ? ' · <span>тренировка, не в рекордах</span>' : ''}</p>` : ''}</div></div>
         <div class="px-ans"><span class="label">Ответ</span><p class="px-title" translate="no">${esc(titleOf(a))}</p>${other ? `<p class="px-en" translate="no">${esc(other)}</p>` : ''}<p class="px-meta">${esc(a.year)} · ${esc(TYPE[a.type] || '')}</p></div>
-        ${diffName(k) ? `<p class="px-lvl"><span>Сложность</span> <b>${esc(diffName(k))}</b>${k === 0 ? ' · <span>тренировка, не в рекордах</span>' : ''}</p>` : ''}
-        <p class="px-next" id="pxNext"></p>`;
+        <div class="px-acts"><a class="btn primary" href="/games/">Все игры Казуала</a><p class="px-next" id="pxNext"></p></div>`;
       endEl.hidden = false;
       clock();
     } else { endEl.hidden = true; endEl.innerHTML = ''; }
@@ -370,6 +374,13 @@
   // ---------- время на попытку: отсчёт ведёт сервер, здесь только показ ----------
   let tickT = null;
   const running = () => !!(S && S.live && !S.solved && !S.over && !S.lost && S.ms > 0);
+  function paintTime(left) {
+    const el = $('pxTime'), m = $('pxMeter'), low = left <= 3000;
+    el.textContent = secs(left);
+    el.classList.toggle('low', low);
+    m.style.setProperty('--p', Math.min(1, left / (S.limit || TIME[lv()] || 15e3)).toFixed(3));
+    m.parentNode.classList.toggle('low', low);
+  }
   function arm() {
     clearInterval(tickT); tickT = null;
     if (S && S.ms > 0) S.end = Date.now() + S.ms;
@@ -377,8 +388,7 @@
     tickT = setInterval(() => {
       if (!running()) { clearInterval(tickT); tickT = null; return; }
       const left = Math.max(0, S.end - Date.now());
-      const el = $('pxTime');
-      if (el) el.textContent = secs(left);
+      paintTime(left);
       if (left <= 0) { clearInterval(tickT); tickT = null; S.ms = 0; setMsg(T('Время вышло…'), 'err'); setTimeout(() => load('time'), 2800); } // сервер запишет пустую попытку после небольшого запаса на сеть
     }, 250);
   }
@@ -405,6 +415,9 @@
     busy = false;
     paint();
     loadPic();
+    // картинка видна не целиком — её верх к верху экрана
+    const st = cv.closest('.px-stage'), r = st.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) st.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
     if (!matchMedia('(pointer: coarse)').matches) inp.focus({ preventScroll: true });
   }
   // ушёл со страницы, свернул вкладку, потерял фокус (на компьютере), снял экран — игра проиграна

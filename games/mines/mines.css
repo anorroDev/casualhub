@@ -1,6 +1,31 @@
 /* «Васян-сапёр»: поле 9×9 из кнопок; цвета — только из переменных темы */
+/* сторона поля — от высоты окна; карточка — по полю, остальная ширина — рекордам и правилам */
+#view { --mn-w: calc(72 * var(--dvh, 1vh)); }
+@media (min-width: 900px) { #view.cg-layout { grid-template-columns: minmax(0, calc(var(--mn-w) + 34px)) minmax(300px, 1fr); gap: 24px; } }
+#view .cg-side { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.mn-frame { aspect-ratio: 1 / 1; max-width: min(100%, var(--mn-w)); }
+#view .cg-stage { --cf-w: var(--mn-w); }
+#view .cg-stage.cf-on { --mn-w: calc(100 * var(--dvh, 1vh) - 104px); }
+/* строка над полем: подпись над числом, по ширине поля */
+.cg-hud.mn-hud { flex-wrap: nowrap; justify-self: center; width: 100%; max-width: var(--mn-w); gap: 20px; }
+.mn-hud .cg-stat { display: grid; gap: 4px; min-width: 40px; font-size: 12.5px; line-height: 1; }
+.mn-hud .cg-stat b { font-size: 28px; }
+.mn-hud .cg-right { gap: 8px; }
+.mn-hud .cg-pause { width: 44px; height: 44px; }
+@media (max-width: 360px) { .cg-hud.mn-hud { gap: 12px; } .mn-hud .cg-stat b { font-size: 24px; } }
+/* поверх поля: панель, вокруг неё видно само поле */
+.mn-frame .cg-over { background: color-mix(in srgb, var(--panel) 45%, transparent); }
+.mn-frame .cg-card { width: min(100%, 300px); padding: clamp(12px, 5cqh, 24px); border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.mn-frame .cg-o-status:empty { display: none; }
+/* «Новый рекорд!» уже стоит заголовком в самом итоге */
+.mn-frame:has(> .cg-over:not([hidden])) .cg-new { display: none; }
+.mn-frame .cg-o-acts { width: 100%; }
+.mn-frame .cg-o-acts .btn { flex: 1; height: clamp(44px, 14cqh, 52px); font-size: 16px; }
+#view .label { letter-spacing: normal; text-transform: none; }
+.cg-legend li:not(.bad) b { color: var(--ink); }
+.cg-legend li.bad b { color: var(--bad-ink); }
 .mn-grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); grid-template-rows: repeat(9, minmax(0, 1fr)); gap: 2px; padding: 4px; container-type: size; touch-action: manipulation; }
-.mn-c { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 4px; background: var(--cell, var(--line)); color: var(--ink); font: inherit; font-weight: 800; font-size: clamp(11px, 6cqmin, 28px); line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.mn-c { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 4px; background: var(--cell, var(--line)); box-shadow: inset 0 -2px 0 rgb(0 0 0 / .14); color: var(--ink); font: inherit; font-weight: 800; font-size: clamp(11px, 6cqmin, 28px); line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .mn-c:hover { background: color-mix(in srgb, var(--cell, var(--line)) 80%, var(--accent)); }
 .mn-c.open { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
 .mn-c.n1 { color: light-dark(#1F5FBF, #7FB2FF); }

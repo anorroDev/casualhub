@@ -496,24 +496,31 @@
     over.hidden = false;
     if (focus) setTimeout(() => { const btn = over.querySelector('.btn.primary'); if (btn && g.state !== 'play' && !over.hidden && here(document.activeElement)) btn.focus({ preventScroll: true }); }, focus);
   }
-  // сложность: кнопки — CasualDiff (games/diff.js), под ними — что меняет выбранная; у «Казуального» — что это тренировка.
-  // Выбор меняет окно на месте (не перерисовывает: фокус остаётся на нажатой кнопке)
+  // сложность: кнопки — CasualDiff (games/diff.js), в каждой — что она меняет; у «Казуального» — что это тренировка.
+  // Меню перед ночью — рядом с полем (на телефоне и во весь экран — вместо него). Выбор меняет его на месте (не
+  // перерисовывает: фокус остаётся на нажатой кнопке)
+  const setup = $('nvSetup');
   const dname = (i) => (CD ? CD.name(i) : '');
-  const diffHTML = () => (CD ? `${CD.html(g.diff, null, { noScore: true })}<p class="cg-o-note nv-dnote">${esc(NM.DIFF[g.diff].desc)}</p><div class="nv-dcas"${g.diff ? ' hidden' : ''}>${CD.note(0)}</div>` : '');
+  const diffHTML = () => (CD ? `<span class="label" aria-hidden="true">Сложность</span>${CD.html(g.diff, NM.DIFF.map((d) => d.desc), { noScore: true })}<div class="nv-dcas"${g.diff ? ' hidden' : ''}>${CD.note(0)}</div>` : '');
   function syncDiff() {
-    over.querySelectorAll('[data-diff]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.diff === g.diff)));
-    const n = over.querySelector('.nv-dnote'), c = over.querySelector('.nv-dcas');
-    if (n) n.textContent = NM.DIFF[g.diff].desc;
+    setup.querySelectorAll('[data-diff]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.diff === g.diff)));
+    const c = setup.querySelector('.nv-dcas');
     if (c) c.hidden = g.diff !== 0;
   }
   function showReady() {
     g.state = 'ready';
-    overlay(`<p class="cg-o-title">Не-Васян</p>
+    newNight(); // на поле рядом — снова лежанка, а не место, где кончилась прошлая ночь
+    hudFood();
+    timeEl.textContent = X.mmss(0);
+    over.hidden = true;
+    setup.innerHTML = `<p class="cg-goal">Собери весь корм и вернись на лежанку. Кто-то ходит по квартире</p>
       <p class="nv-warn">Страшно: темнота, скримеры и резкие звуки. Сделай звук потише</p>
-      <p class="cg-o-text">Собери весь корм и вернись на лежанку. Кто-то ходит по квартире</p>
       ${diffHTML()}
       <label class="nv-soft"><input type="checkbox" id="nvSoft"${soft ? ' checked' : ''}> <span>Без скримеров и вспышек</span></label>
-      <button type="button" class="btn primary" data-act="start">Начать ночь</button>${X.token() ? '' : `<p class="cg-o-note">${GUEST}</p>`}`);
+      <button type="button" class="btn primary cg-go" data-act="start">Начать ночь</button>${X.token() ? '' : `<p class="cg-o-note">${GUEST}</p>`}`;
+    setup.hidden = false;
+    $('view').classList.add('cg-ready');
+    fit();
     const c = $('nvSoft');
     if (c) c.addEventListener('change', () => { soft = c.checked; try { localStorage.setItem(KEY, JSON.stringify({ soft })); } catch (e) {} });
   }
@@ -534,12 +541,12 @@
     const won = g.why === 'win';
     overlay(`<p class="cg-o-title${won ? ' rec' : ''}">${won ? 'Утро!' : 'Не-Васян тебя нашёл'}</p>
       ${won ? `<p class="cg-o-score">${X.mmss(g.t)}</p>` : `<p class="cg-o-text"><span>Собрано корма:</span> <b>${g.got}/${NM.FOOD}</b></p>`}
-      ${CD ? `<p class="cg-o-meta"><span><span>Сложность</span> <b>${esc(dname(g.runDiff))}</b></span>${rated() ? '' : '<span>тренировка, не в рекордах</span>'}</p>` : ''}
+      ${CD ? `<p class="cg-o-meta">${won && rated() && best ? `<span><span>${g.t * 1000 < best ? 'Прошлый рекорд' : 'Лучшее время'}</span> <b>${X.mmss(best / 1000)}</b></span>` : ''}<span><span>Сложность</span> <b>${esc(dname(g.runDiff))}</b></span>${rated() ? '' : '<span>тренировка, не в рекордах</span>'}</p>` : ''}
       <p class="cg-o-status${status && status[1] ? ' bad' : ''}" id="nvStatus" role="status">${status ? status[0] : X.token() ? '' : GUEST}</p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё ночь</button>${CD ? '<button type="button" class="btn ghost" data-act="ready">Сменить сложность</button>' : ''}</div>`, 600);
   }
-  over.addEventListener('click', (e) => {
-    const d = e.target.closest('[data-diff]');
+  const onPick = (e) => {
+    const d =e.target.closest('[data-diff]');
     if (d) { if (!d.disabled && g.state === 'ready') { g.diff = +d.dataset.diff; if (CD) CD.set('night', g.diff); syncDiff(); } return; }
     const a = e.target.closest('[data-act]');
     if (!a) return;
@@ -547,7 +554,9 @@
     if (a.dataset.act === 'start') { if (performance.now() > g.guard) start(); }
     else if (a.dataset.act === 'resume') resume();
     else if (a.dataset.act === 'ready' && g.state === 'over') showReady();
-  });
+  };
+  over.addEventListener('click', onPick);
+  setup.addEventListener('click', onPick);
 
   // ---------- игра ----------
   function pauseIcon(paused) { pauseBtn.innerHTML = paused ? PLAY_ICON : PAUSE_ICON; pauseBtn.setAttribute('aria-label', paused ? 'Продолжить' : 'Пауза'); pauseBtn.title = paused ? 'Продолжить' : 'Пауза'; }
@@ -558,7 +567,8 @@
     newNight();
     g.state = 'play';
     g.nightN++; status = null;
-    over.hidden = true;
+    over.hidden = setup.hidden = true;
+    $('view').classList.remove('cg-ready');
     frame.classList.add('playing');
     pauseBtn.disabled = false;
     touchEl.hidden = false;

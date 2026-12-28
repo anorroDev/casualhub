@@ -213,7 +213,7 @@ svg { flex: none; }
 .online-chip { cursor: default; }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: var(--pad); min-width: 0; box-shadow: 0 1px 0 color-mix(in srgb, #fff 5%, transparent) inset, 0 26px 52px -32px rgba(0, 0, 0, .55); }
-.label { display: block; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 44px; padding: 0 18px; border: 1px solid transparent; border-radius: 11px; font-size: 14.5px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; background: transparent; text-decoration: none; transition: transform .12s, background-color .15s, border-color .15s, color .15s; }
 .btn.small { height: 36px; padding: 0 12px; font-size: 13.5px; border-radius: 9px; }
 .btn.primary { background: var(--ink); color: var(--panel); }
@@ -226,14 +226,21 @@ svg { flex: none; }
   .btn.ghost:hover { border-color: color-mix(in srgb, var(--ink) 32%, var(--line)); }
 }
 
-/* ===== «Васян ловит еду»: слева поле, справа рекорды, лучшие среди друзей и что ловить; на узком экране — одно под другим ===== */
-.cg-layout { display: grid; gap: 20px; align-items: start; }
-@media (min-width: 980px) { .cg-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; } }
-.cg-stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
-/* строка над полем: счёт, рекорд, жизни и пауза */
-.cg-hud { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; min-width: 0; min-height: 40px; }
-.cg-stat { display: inline-flex; align-items: baseline; gap: 7px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
-.cg-stat b { font-family: var(--font-display); font-size: 30px; font-weight: 800; line-height: .9; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* ===== «Змейка с Васяном»: карточка игры — слева поле, справа меню (правила и «Играть»); под ней рекорды и лучшие среди друзей.
+   На узком экране и во весь экран — одно под другим, «Играть» — поверх поля ===== */
+.cg-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+/* --cf-w — ширина поля (квадрат, не выше 72% окна): по ней и строка счёта, на странице и во весь экран */
+.cg-stage { --cf-w: min(100%, calc(72 * var(--dvh, 1vh))); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
+@media (min-width: 900px) {
+  .cg-stage:not(.cf-on) { grid-template-columns: minmax(0, calc(72 * var(--dvh, 1vh))) 300px; grid-template-rows: auto auto 1fr; justify-content: center; column-gap: 32px; padding: 20px; }
+  .cg-stage:not(.cf-on) > * { grid-column: 1; }
+  .cg-stage:not(.cf-on) > .cg-hint { grid-row: 3; }
+  .cg-stage:not(.cf-on) > .sn-menu { grid-column: 2; grid-row: 1 / span 3; }
+}
+/* строка над полем: счёт, рекорд и пауза */
+.cg-hud { display: flex; align-items: center; justify-self: center; flex-wrap: wrap; gap: 8px 20px; width: 100%; max-width: var(--cf-w); min-width: 0; min-height: 44px; }
+.cg-stat { display: grid; gap: 4px; font-size: 12px; font-weight: 600; line-height: 1.2; color: var(--ink-2); }
+.cg-stat b { font-family: var(--font-display); font-size: 30px; font-weight: 800; line-height: .85; color: var(--ink); font-variant-numeric: tabular-nums; }
 .cg-stat.best b { color: var(--ink-2); }
 .cg-stat.best.up b { color: var(--accent); }
 /* побил рекорд посреди игры — плашка на пару секунд поверх поля, сверху: строка счёта от неё не сдвигается */
@@ -241,7 +248,7 @@ svg { flex: none; }
 .cg-right { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; }
 .cg-lives { display: inline-flex; gap: 4px; color: var(--ink-3); }
 .cg-lives svg { display: block; }
-.cg-pause { width: 40px; padding: 0; }
+.cg-right .btn.cg-pause { width: 44px; height: 44px; padding: 0; }
 /* поле: размер ставит app.js — целое число точек экрана на пиксель игры, поэтому пиксели ровные */
 .cg-box { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; min-width: 0; }
 /* z-index 41 — над снегом (snow.js, 40): снежинки не путаются с тем, что падает в игре; окна и меню всё равно выше */
@@ -266,24 +273,31 @@ svg { flex: none; }
 .cg-o-status.bad { color: var(--bad-ink); }
 .cg-o-status .xp { color: var(--good); }
 .cg-o-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.cg-card .btn { height: clamp(34px, 14cqh, 44px); }
+.cg-card .btn { height: 44px; }
+.cg-over.ready .btn.primary { height: 52px; min-width: 200px; font-size: 17px; }
 .cg-o-note { font-size: clamp(11.5px, 4.4cqh, 13.5px); color: var(--ink-3); }
 .cg-o-note a, .cg-o-status a { color: var(--accent); font-weight: 600; }
 .cg-hint { font-size: 12.5px; line-height: 1.4; color: var(--ink-3); text-align: center; text-wrap: pretty; }
 .cg-hint-touch { display: none; }
-/* под полем — сложность (кнопки и их стили — /games/diff.js): до игры выбирается, во время игры видна выбранная */
-.cg-diffbox { display: grid; gap: 2px; min-width: 0; }
-.cg-diffbox .cd-diff { margin: 2px 0 0; }
+/* меню: что делать, правила и «Играть»; во весь экран не нужно — место занимает поле */
+.sn-menu { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.cg-stage.cf-on > .sn-menu { display: none; }
+.cg-goal, .btn.cg-go { display: none; }
+@media (min-width: 900px) {
+  .cg-goal { display: block; font-size: 15px; line-height: 1.45; text-wrap: pretty; }
+  .btn.cg-go { display: flex; height: 56px; margin-top: 8px; font-size: 18px; }
+  /* «Играть» — в меню справа, а поле до игры открыто: на нём сама сцена */
+  .cg-stage:not(.cf-on) .cg-over.ready { display: none; }
+}
 @media (pointer: coarse) { .cg-hint-keys { display: none; } .cg-hint-touch { display: block; } }
 
-/* справа: рекорды, лучшие сегодня, что ловить */
-.cg-side { display: grid; gap: 20px; align-content: start; min-width: 0; }
-@media (min-width: 640px) and (max-width: 979px) { .cg-side { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* под карточкой игры: рекорды и лучшие сегодня */
+.cg-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; min-width: 0; }
+@media (min-width: 640px) { .cg-side { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .cg-panel { display: grid; gap: 12px; padding: 18px; align-content: start; }
 .cg-h { font-family: var(--font-display); font-weight: 800; font-size: 26px; line-height: 1; }
 .cg-recs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .cg-rec { display: grid; gap: 4px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
-.cg-rec .label { letter-spacing: .06em; }
 .cg-rec b { font-family: var(--font-display); font-size: 36px; font-weight: 800; line-height: .9; font-variant-numeric: tabular-nums; }
 .cg-rec small { font-size: 12px; color: var(--ink-3); }
 .cg-guest { display: grid; gap: 10px; justify-items: start; font-size: 14px; color: var(--ink-2); text-wrap: pretty; }
@@ -322,18 +336,6 @@ svg { flex: none; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
-/* ===== «Змейка с Васяном»: над полем — счёт, рекорд, волна, корм в миске и усиление ===== */
-.cu-hud { gap: 6px 14px; }
-.cu-food { display: inline-flex; gap: 2px; align-items: center; }
-.cu-food i { display: block; width: 9px; height: 9px; border-radius: 3px; background: #A8693A; box-shadow: inset 0 -2px 0 rgb(0 0 0 / .25); }
-.cu-food i.off { background: var(--cell); box-shadow: none; }
-.cu-pow { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; font-size: 13px; font-weight: 700; color: var(--accent); }
-.cu-pow:empty { display: none; }
-.cg-frame.playing canvas { cursor: crosshair; }
-/* на узком экране — в два ряда: счёт, рекорд и волна, под ними корм и пауза. Два класса — иначе общее .cg-hud { flex-wrap:
-   nowrap } ниже перебивало это правило, и на 320 px пауза уезжала за край */
-@media (max-width: 560px) { .cg-hud.cu-hud { flex-wrap: wrap; row-gap: 6px; } }
-
 @media (max-width: 560px) {
   :root { --pad: 16px; }
   .page { padding-block: 18px 40px; }
@@ -341,16 +343,12 @@ svg { flex: none; }
   .title { font-size: clamp(40px, 12vw, 56px); }
   .lede { font-size: 14px; }
   .cg-stage { padding: 12px 8px; gap: 10px; }
-  /* строка счёта не переносится посреди игры (поле не прыгает): мельче подписи, сердечки и пауза */
-  .cg-hud { padding: 0 6px; gap: 4px 10px; flex-wrap: nowrap; }
-  .cg-stat { gap: 5px; font-size: 12px; }
-  .cg-stat b { font-size: 24px; }
+  .sn-menu { padding: 4px 6px 0; }
   .cg-new { top: 5px; font-size: 12px; }
   .cg-right { gap: 8px; }
   .cg-lives { gap: 3px; }
   .cg-lives svg { width: 14px; height: auto; }
-  .cg-pause { width: 36px; height: 36px; }
-  .cg-hint, .cg-diffbox { padding: 0 6px; }
+  .cg-hint { padding: 0 6px; }
   .ml-text, .wn-text { display: none; }
   #opinionLink, #whatsNewBtn { width: 36px; padding: 0; }
   #githubLink { display: none; }
@@ -359,10 +357,6 @@ svg { flex: none; }
 }
 @media (max-width: 360px) {
   #backLink { width: 36px; padding: 0; font-size: 0; }
-  .cg-hud { gap: 4px 8px; }
-  .cg-stat { gap: 4px; }
-  .cg-stat b { font-size: 22px; }
-  .cg-right { gap: 6px; }
 }
 /* здесь в шапке на один раздел больше: на телефоне профиль только значком, чтобы ☰ не уезжал на вторую строку */
 @media (max-width: 480px) { .acct-btn .acct-name { display: none; } .acct-btn { padding: 0 10px !important; } }
@@ -371,7 +365,7 @@ svg { flex: none; }
 @supports (-webkit-touch-callout: none) { input, textarea, select { font-size: max(16px, 1em) !important; } }
 /* Большие экраны: шире страница — поле растёт само, по ширине карточки и высоте окна (/games/pix.js, /games/full.js) */
 @media (min-width: 1360px) { .page { max-width: 1640px; } }
-@media (min-width: 1600px) { .page { max-width: 1720px; } .cg-layout { grid-template-columns: minmax(0, 1fr) 340px; } }
+@media (min-width: 1600px) { .page { max-width: 1720px; } }
 @media (min-width: 2200px) { .page { max-width: 1900px; } .title { font-size: 104px; } }
 @media (min-width: 3000px) { .page { max-width: 2480px; } .title { font-size: 128px; } body { font-size: 17px; } }
 </style>
@@ -420,7 +414,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
 
   <main class="cg-layout" id="view">
     <section class="card cg-stage" aria-labelledby="cgTitle">
-      <div class="cg-hud cu-hud">
+      <div class="cg-hud">
         <span class="cg-stat"><span>Корм</span><b id="snScore">0</b></span>
         <span class="cg-stat best" id="snBestBox"><span>Рекорд</span><b id="snBest">0</b></span>
         <span class="cg-right">
@@ -436,8 +430,17 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
       </div>
       <p class="cg-hint cg-hint-keys">Стрелки или WASD — повернуть. P — пауза</p>
       <p class="cg-hint cg-hint-touch">Проведи пальцем по полю в нужную сторону</p>
+      <div class="sn-menu">
+        <p class="cg-goal">Съешь как можно больше корма и не врежься</p>
+        <h2 class="cg-h">Как играть</h2>
+        <ul class="cg-legend">
+          <li><span>Кусочек корма</span><b>+1</b></li>
+          <li class="bad"><span>Стена и свой хвост</span><b>конец</b></li>
+        </ul>
+        <p class="cg-note">Опыт — за игру от 5 кусочков корма</p>
+        <button type="button" class="btn primary cg-go" id="snGo">Играть</button>
+      </div>
     </section>
-
 
     <aside class="cg-side">
       <section class="card cg-panel" aria-labelledby="snRecT">
@@ -453,15 +456,6 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
         <ol class="cg-board" id="snBoard"></ol>
         <p class="cg-empty" id="snNoFriends" hidden><span>Добавь друзей — и здесь появятся их рекорды за сегодня</span> <a href="/opinion/#friends">Друзья</a></p>
         <p class="cg-empty" id="snNoGames" hidden>Сегодня из друзей ещё никто не ползал</p>
-      </section>
-      <section class="card cg-panel" aria-labelledby="snLgT">
-        <h2 class="cg-h" id="snLgT">Как играть</h2>
-        <ul class="cg-legend">
-          <li><span>Кусочек корма</span><b>+1</b></li>
-          <li><span>Стена и свой хвост</span><b>конец</b></li>
-          <li><span>Опыт</span><b>5 корма в игре</b></li>
-        </ul>
-        <p class="cg-note">Опыт — за игру от 5 кусочков корма</p>
       </section>
     </aside>
   </main>
