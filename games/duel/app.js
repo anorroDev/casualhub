@@ -29,7 +29,7 @@
     if (t && t.tagName === 'IMG' && t.dataset.art) { missing.add(t.dataset.art); t.remove(); }
   }, true);
   const HERO_MARK = { dealer: '⚄', ash: '♛', archon: '⛨', blade: '⚔' };
-  const mark = (c) => (c.hero ? HERO_MARK[c.hero] : c.type === 'spell' ? '✦' : '☗');
+  const mark = (c) => (c.hero ? HERO_MARK[c.hero] : c.coin ? '◎' : c.type === 'weapon' ? '⚔' : c.fx && c.fx.on === 'secret' ? '?' : c.type === 'spell' ? '✦' : '☗');
 
   // ---------- меню ----------
   function paintMenu() {
@@ -77,6 +77,7 @@
     resetFx();
     g.handN = -1;
     g.pvp = null;
+    mask = 0;
     const foe = E.botHero(hero, seed);
     g.s = E.init(seed, [hero, foe], [deck, E.botDeck(foe, seed)], diff);
     Object.assign(g, { view: g.s, run: run || null, v, moves: [], busy: false, sel: null, info: null });
@@ -104,15 +105,16 @@
   // ходы выбранного: карты из руки, силы героя или бойца
   function movesOf(sel, list = legal()) {
     if (!sel) return [];
-    return list.filter((m) => (sel.k === 'card' ? m.t === 'play' && g.s.sides[0].hand[m.i].id === sel.id
+    return list.filter((m) => (sel.k === 'card' ? m.t === 'play' && g.s.sides[0].hand[m.i].id === sel.id && (sel.o === undefined || m.o === sel.o)
       : sel.k === 'power' ? m.t === 'power' : m.t === 'attack' && m.from === sel.id));
   }
   // короткая строка для мелкой карты: полный текст тогда в подсказке под мышью и в полосе по нажатию
-  const short = (c) => (c.kw ? E.KW[c.kw].name : c.fx && c.fx.on ? { play: 'Выход', death: 'Напоследок', end: 'Конец хода', combo: 'Комбо' }[c.fx.on] : '');
+  const short = (c) => (c.kw ? E.KW[c.kw].name : c.choose ? 'Выбор' : c.fx && c.fx.on ? { play: 'Выход', death: 'Напоследок', end: 'Конец хода', combo: 'Комбо', aura: 'Аура', frenzy: 'Ярость', secret: '' }[c.fx.on] : c.over ? 'Перегрузка' : '');
   // рамка лежит поверх картинки: та видна в арке
   const cardInner = (c) => `${art(c.art, mark(c))}<span class="du-frame"></span><span class="du-cost">${c.cost}</span>
     <span class="du-name">${esc(c.name)}</span><span class="du-text">${esc(c.text)}</span><span class="du-short">${short(c)}</span>
-    ${c.type === 'minion' ? `<span class="du-atk">${c.atk}</span><span class="du-hp">${c.hp}</span>` : '<span class="du-atk du-gem" aria-hidden="true">✦</span><span class="du-hp du-gem" aria-hidden="true">✦</span><span class="du-kind">чары</span>'}`;
+    ${c.type === 'spell' ? `<span class="du-atk du-gem" aria-hidden="true">✦</span><span class="du-hp du-gem" aria-hidden="true">✦</span><span class="du-kind">${c.fx.on === 'secret' ? 'секрет' : 'чары'}</span>`
+    : `<span class="du-atk">${c.atk}</span><span class="du-hp">${c.hp}</span>${c.type === 'weapon' ? '<span class="du-kind">оружие</span>' : ''}`}`;
   const icon = (n) => `<img class="du-ic du-ic-${n}" src="/art/v2/duel/icons/${n}.webp" alt="" draggable="false">`;
   const statuses = (m) => [m.kw === 'guard' && 'defense', m.kw === 'poison' && 'poison', m.box && 'buff', m.frozen && 'freeze'].filter(Boolean).map(icon).join('');
   const minionInner = (m) => `${art(m.art, mark(m))}<span class="du-st">${statuses(m)}</span><span class="du-name">${esc(m.name)}</span>
@@ -140,7 +142,7 @@
   }
   function paintHero(el, p, extra) {
     const h = heroOf(p.hero);
-    const html = `${art('hero_' + h.id, HERO_MARK[h.id])}<span class="du-hname">${h.name}</span><span class="du-hhp">${p.hp}</span>${p.armor ? `<span class="du-armor">${p.armor}</span>` : ''}`;
+    const html = `${art('hero_' + h.id, HERO_MARK[h.id])}<span class="du-hname">${h.name}</span><span class="du-hhp">${p.hp}</span>${p.armor ? `<span class="du-armor">${p.armor}</span>` : ''}${p.weapon ? `<span class="du-wpn">⚔ ${p.weapon.atk}/${p.weapon.hp}</span>` : ''}${p.secrets.length ? `<span class="du-sec">${'<i>?</i>'.repeat(p.secrets.length)}</span>` : ''}`;
     if (el.__html !== html) { el.innerHTML = html; el.__html = html; }
     el.className = 'du-hero' + extra;
   }
@@ -162,7 +164,8 @@
     syncList($('duHand'), me.hand, (c) => 'du-card' + (canPlay.has(c.id) ? ' ready' : '') + (g.sel && g.sel.k === 'card' && g.sel.id === c.id ? ' sel' : ''), cardInner);
     $('duHand').style.setProperty('--n', Math.max(2, me.hand.length));
     paintHero($('duFoeHero'), foe, t('h1'));
-    paintHero($('duMyHero'), me, t('h0'));
+    const swing = list.some((m) => m.t === 'attack' && m.from === 'h0');
+    paintHero($('duMyHero'), me, t('h0') + (swing ? ' ready' : '') + (g.sel && g.sel.id === 'h0' ? ' sel' : ''));
     $('duFoeHand').innerHTML = '<i></i>'.repeat(foe.hand.length);
     $('duFoeHand').setAttribute('aria-label', 'Карт у противника: ' + foe.hand.length);
     $('duFoeInfo').textContent = `мана ${foe.mana}/${foe.max} · колода ${foe.deck.length}`;
@@ -174,12 +177,51 @@
     $('duFoePower').innerHTML = `<span class="du-cost">${heroOf(foe.hero).power.cost}</span><b>${heroOf(foe.hero).power.name}</b>`;
     $('duFoePower').className = 'du-power foe' + (foe.used ? ' used' : '');
     const end = $('duEnd'), mine = !g.busy && s.side === 0 && s.winner === null;
-    end.disabled = !mine;
+    end.disabled = !mine || me.mull || !!me.pending;
     end.textContent = mine ? 'Конец хода' : s.winner === null ? 'Ход врага' : 'Бой окончен';
-    end.classList.toggle('ready', mine && !list.some((m) => m.t !== 'end'));
+    end.classList.toggle('ready', mine && !end.disabled && !list.some((m) => m.t !== 'end'));
+    paintPick();
     if (g.handN !== me.hand.length) { g.handN = me.hand.length; fit(); }
     paintBar(chosen);
   }
+  const pickBox = $('duPick');
+  let mask = 0; // какие стартовые карты менять
+  const chooser = () => { const c = g.sel && g.sel.k === 'card' && g.sel.o === undefined && handCard(g.sel); return c && c.choose ? c : null; };
+  function paintPick() {
+    const me = g.view && g.view.sides[0];
+    const mine = me && !g.busy && g.s && g.s.side === 0 && g.s.winner === null;
+    const cardBtn = (c, act, i, off) => `<button type="button" class="du-opt${off ? ' off' : ''}" data-act="${act}" data-i="${i}"><span class="du-card du-big">${cardInner(c)}</span></button>`;
+    let html = '';
+    if (mine && me.mull) {
+      html = `<h3>Замена карт</h3><p>Отметь, что заменить.</p><div class="du-opts">${me.hand.map((c, i) => (c.coin ? '' : cardBtn(c, 'mark', i, mask & (1 << i)))).join('')}</div>
+        <button type="button" class="du-btn gold" data-act="mull">${mask ? 'Заменить' : 'Оставить все'}</button>`;
+    } else if (mine && me.pending) {
+      html = `<h3>Раскопка</h3><p>Возьми одну карту.</p><div class="du-opts">${me.pending.map((c, i) => cardBtn(c, 'take', i)).join('')}</div>`;
+    } else if (mine && chooser()) {
+      const list = legal();
+      html = `<h3 translate="yes">Выбор из двух</h3><div class="du-opts">${chooser().choose.map((fx, o) => `<button type="button" class="du-btn gold" data-act="opt" data-i="${o}"${movesOf({ ...g.sel, o }, list).length ? '' : ' disabled'}>${fx.t === 'damage' ? `${fx.n} урона врагу на выбор` : `+${fx.n}/+${fx.n} этому бойцу`}</button>`).join('')}</div>
+        <button type="button" class="du-btn" data-act="back">Отмена</button>`;
+    }
+    pickBox.hidden = !html;
+    if (pickBox.__html !== html) { pickBox.innerHTML = html; pickBox.__html = html; }
+  }
+  pickBox.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('button');
+    if (!b || g.busy) return;
+    const i = +b.dataset.i;
+    if (b.dataset.act === 'mark') { mask ^= 1 << i; snd('tap'); render(); }
+    else if (b.dataset.act === 'mull') { const m = { t: 'mulligan', i: mask }; mask = 0; act(m); }
+    else if (b.dataset.act === 'take') act({ t: 'pick', i });
+    else if (b.dataset.act === 'back') cancel();
+    else {
+      g.sel = { ...g.sel, o: i };
+      const own = movesOf(g.sel);
+      if (own.length === 1 && own[0].to === undefined) return act(own[0]); // цель не нужна
+      say('Выбери цель');
+      render();
+    }
+  });
   // весь стол с рукой — в окне (во весь экран — в экране): размеры бойцов и карт от высоты, что оставляет CasualFull.room
   function fit() {
     if (table.hidden) return;
@@ -206,8 +248,8 @@
   function paintBar(chosen) {
     const bar = $('duBar'), what = g.sel || g.info;
     const d = what && describe(what);
-    bar.hidden = !d || !!(drag && drag.on); // пока тащат, полоса не мешает бросить на поле
-    if (!d) return;
+    bar.hidden = !d || !!(drag && drag.on) || !!chooser(); // пока тащат, полоса не мешает бросить на поле
+    if (bar.hidden) return;
     const free = g.sel && chosen.find((m) => m.to === undefined);
     const aimed = chosen.some((m) => m.to !== undefined);
     const c = !aimed && handCard(what); // с целью карта не показывается, чтобы не закрыть поле
@@ -224,9 +266,11 @@
     }
     if (what.k === 'hero') {
       const h = heroOf((what.id === 'h0' ? me : foe).hero);
-      return `<b>${h.name}</b><span>${h.passive.name}: ${h.passive.text}</span> <span>${h.power.name}: ${h.power.text}</span>`;
+      const p = what.id === 'h0' ? me : foe;
+      const extra = [p.weapon && `<span>${p.weapon.name}: ${p.weapon.atk}/${p.weapon.hp}</span>`, ...(what.id === 'h0' ? p.secrets.map((c) => `<span>${c.name}: ${c.text}</span>`) : [])].filter(Boolean).join(' ');
+      return `<b>${h.name}</b><span>${h.passive.name}: ${h.passive.text}</span> <span>${h.power.name}: ${h.power.text}</span> ${extra}`;
     }
-    const c = me.hand.concat(me.board, foe.board).find((x) => x.id === what.id);
+    const c = me.hand.concat(me.board, foe.board, me.pending || []).find((x) => x.id === what.id);
     if (!c) return '';
     const state = [c.frozen && 'Заморожен: пропускает ход.', c.box && 'Щит цел.', c.stealth && 'Скрыт.'].filter(Boolean).map((x) => `<span>${x}</span>`).join(' ');
     return `<b>${esc(c.name)} · ${c.cost}${c.type === 'minion' ? ` · ${c.atk}/${c.hp}` : ''}</b><span>${esc(c.text) || (c.type === 'minion' ? 'Без свойств.' : '')}</span> ${state}`;
@@ -253,10 +297,10 @@
       const own = x.k === 'min' && (g.sel.id === x.id || movesOf({ k: 'min', id: x.id }).length);
       if (!own && list.some((mv) => mv.to !== undefined)) return refuse(x.el);
     }
-    const sel = { k: x.k, id: x.id };
+    const sel = x.k === 'hero' && x.id === 'h0' && movesOf({ k: 'min', id: 'h0' }).length ? { k: 'min', id: 'h0' } : { k: x.k, id: x.id };
     const same = g.sel && g.sel.k === sel.k && g.sel.id === sel.id;
     const own = movesOf(sel.k === 'card' || sel.k === 'power' || sel.k === 'min' ? sel : null);
-    if (same) {
+    if (same && !chooser()) {
       // второе нажатие по карте или силе без обязательной цели — сыграть
       const free = own.find((m) => m.to === undefined);
       if (free && own.length === 1) return act(free);
@@ -373,8 +417,8 @@
     if (drag) endDrag(); // отпускание прежнего потерялось
     dragged = false;
     const x = thing(e.target);
-    if (!x || e.button > 0 || !['card', 'min', 'power'].includes(x.k)) return;
-    const sel = { k: x.k, id: x.id };
+    if (!x || e.button > 0 || !['card', 'min', 'power', 'hero'].includes(x.k) || (x.k === 'hero' && x.id !== 'h0')) return;
+    const sel = { k: x.k === 'hero' ? 'min' : x.k, id: x.id };
     if (!movesOf(sel).length) return;
     drag = { sel, x: e.clientX, y: e.clientY, on: false, el: x.el, pid: e.pointerId };
   });
@@ -408,6 +452,9 @@
     dragged = true; // click после перетаскивания не считается
     if (cancelled) { flyBack(d); return cancel(); }
     const under = document.elementFromPoint(e.clientX, e.clientY);
+    const card = d.sel.k === 'card' && handCard(d.sel);
+    // «выбор из двух»: сначала спросить, что именно
+    if (card && card.choose && under && under.closest('.du-field')) { flyBack(d); g.sel = d.sel; return render(); }
     const x = thing(under), list = movesOf(d.sel);
     let m = x && (x.k === 'min' || x.k === 'hero') ? list.find((mv) => mv.to === x.id) : null;
     // брошена на бойца или героя, которого выбрать нельзя: не разыгрывать «без цели»
@@ -514,6 +561,7 @@
           c.src = card.id;
           after = () => { const n = nodeOf(card.id); if (n) { const b = box(n); fx.burst(b.cx, b.y + b.h * 0.9, 'dust'); } };
         } else after = () => { const a = pointOf(c.src); fx.burst(a.cx, a.cy, 'magic'); };
+        if (card.type === 'weapon') p.weapon = clone(card);
         snd('tap');
         break;
       }
@@ -576,6 +624,14 @@
         wait = 60;
         break;
       }
+      case 'mulligan': p.hand = clone(ev.hand); say(ev.side ? 'Враг заменил карты' : 'Карты заменены'); wait = 250; break;
+      case 'discover': say(ev.side ? 'Враг ищет карту' : 'Раскопка'); wait = 200; break;
+      case 'secret': p.mana -= ev.card.cost || 0; p.played++; if (ev.i !== undefined) p.hand.splice(ev.i, 1); p.secrets.push(clone(ev.card));
+        say(ev.side ? 'Враг поставил секрет' : 'Секрет поставлен'); burstAt('h' + ev.side, 'magic'); snd('tap'); wait = 500; break;
+      case 'reveal': p.secrets.shift(); say('Секрет раскрыт: ' + ev.card.name); cast(`<span class="du-card">${cardInner(ev.card)}</span>`); snd('coin', 0.5);
+        await sleep(1100); if (gen !== g.gen) return; cast(''); return;
+      case 'silence': for (const q of v.sides) { const i = q.board.findIndex((m) => m.id === ev.to); if (i >= 0) q.board[i] = clone(ev.card); } after = () => { float(ev.to, 'немота', 'ice'); burstAt(ev.to, 'magic'); }; break;
+      case 'weapon': p.weapon = clone(ev.weapon); wait = 100; break;
       case 'draw': if (c.turn === ev.side) { c.by = ev.side; c.src = 'h' + ev.side; } // начался ход: дальше бьёт уже этот герой
         if (!ev.back) p.deck.shift(); p.hand.push(clone(ev.card)); wait = 130; break;
       case 'burn': if (!ev.back) p.deck.shift(); say((ev.side ? 'У врага' : 'У тебя') + ' полная рука: карта сгорела'); { const b = box($('duLog')); fx.burst(b.cx, b.cy, 'ash'); } wait = 500; break;
@@ -632,6 +688,7 @@
     g.gen++;
     resetFx();
     g.handN = -1;
+    mask = 0;
     Object.assign(g, { s: d.state, view: d.state, run: null, moves: [], busy: false, sel: null, info: null, pvp: { id: d.id, ver: d.ver, net, chain: Promise.resolve() } });
     menu.hidden = true; over.hidden = true; table.hidden = false; $('duQuit').hidden = false;
     for (const id of ['duFoeBoard', 'duMyBoard', 'duHand']) $(id).textContent = '';

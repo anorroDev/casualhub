@@ -41,21 +41,24 @@ function seatEvent(ev, seat) {
     if (e.side === 0 || e.side === 1) e.side = 1 - e.side;
     for (const k of ['to', 'from']) if (e[k] !== undefined) e[k] = flip(e[k]);
   }
-  if ((e.e === 'draw' || e.e === 'burn') && e.side === 1 && e.card) e.card = back(e.card); // что взял соперник, не видно
+  // что взял, заменил и какой секрет поставил соперник, не видно
+  if ((e.e === 'draw' || e.e === 'burn' || e.e === 'secret') && e.side === 1 && e.card) e.card = back(e.card);
+  if (e.e === 'mulligan' && e.side === 1) e.hand = e.hand.map(back);
   return e;
 }
 export function seatState(s, seat, events) {
   const [me, foe] = seat ? [s.sides[1], s.sides[0]] : s.sides;
   return {
     diff: s.diff, turn: s.turn, side: seat ? 1 - s.side : s.side, winner: s.winner === null ? null : seat ? 1 - s.winner : s.winner,
-    sides: [{ ...me, deck: me.deck.map(() => ({})) }, { ...foe, deck: foe.deck.map(() => ({})), hand: foe.hand.map(back) }],
+    sides: [{ ...me, deck: me.deck.map(() => ({})) },
+      { ...foe, deck: foe.deck.map(() => ({})), hand: foe.hand.map(back), secrets: foe.secrets.map(back), pending: foe.pending && foe.pending.map(() => ({})) }],
     events: (events || []).map((ev) => seatEvent(ev, seat)),
   };
 }
 // ход со стороны игрока → ход движка: только известные поля
 export function seatMove(move, seat) {
   const m = {};
-  for (const k of ['t', 'i', 'from', 'to']) if (move && move[k] !== undefined) m[k] = seat && k === 'to' ? flip(move[k]) : move[k];
+  for (const k of ['t', 'i', 'o', 'from', 'to']) if (move && move[k] !== undefined) m[k] = seat && (k === 'to' || k === 'from') ? flip(move[k]) : move[k];
   return m;
 }
 

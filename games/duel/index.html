@@ -171,6 +171,19 @@ img{max-width:100%}
 .du-cast .du-card { filter: drop-shadow(0 0 16px #c79a45); }
 .du-float { white-space: nowrap; position: absolute; z-index: 22; transform: translate(-50%, -50%); font-weight: 900; font-size: 24px; text-shadow: 0 1px 2px #000, 0 0 6px #000; pointer-events: none; animation: du-rise .9s ease-out forwards; }
 .du-float.bad { color: #ff6a5e; } .du-float.good { color: #6ff09a; } .du-float.gold { color: #ffd76a; } .du-float.ice { color: #9fe8ff; }
+.du-choice { position: absolute; inset: 0; z-index: 24; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 10px; padding: 14px; overflow: auto; text-align: center; background: rgb(8 5 14 / .88); border-radius: 14px; }
+.du-choice[hidden] { display: none; }
+.du-choice h3 { margin: 0; font-size: 20px; color: #f0cd79; }
+.du-choice p { margin: 0; font-size: 13px; color: #b7accb; }
+.du-opts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 100%; }
+.du-opt { padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
+.du-opt .du-card.du-big { --hw: min(150px, 27vw); cursor: pointer; }
+.du-opt.off { opacity: .4; filter: grayscale(1); }
+.du-wpn, .du-sec { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
+.du-wpn { top: -8px; padding: 1px 7px; border: 1px solid #f0cd79; border-radius: 99px; background: #241a10; color: #f6d98e; font-size: max(10px, calc(var(--cw) * .15)); font-weight: 800; }
+.du-sec { bottom: 100%; margin-bottom: 8px; display: flex; gap: 3px; }
+.du-sec i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #7a3fb0; border: 1px solid #d9b8ff; font-style: normal; font-size: 12px; font-weight: 800; }
+.du-hero.ready { box-shadow: 0 0 0 2px #7dfc9b, 0 0 14px #7dfc9b; cursor: grab; }
 .du-over { position: absolute; inset: 0; z-index: 28; overflow: hidden; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 20px; text-align: center; background: rgb(8 5 14 / .9); animation: du-fade .25s; }
 /* портрет победителя, поверх него падает лента; кнопки — последними (нажатие пропускает выход) */
 .du-win { position: relative; width: min(160px, 40vw); aspect-ratio: 3 / 4; border: 3px solid #f0cd79; border-radius: 46% 46% 14px 14px; box-shadow: 0 0 36px rgb(240 205 121 / .6); animation: du-rise-in .45s cubic-bezier(.2, 1.5, .4, 1) backwards; }
@@ -628,6 +641,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
         <div class="du-hand" id="duHand" aria-label="Твоя рука"></div>
         <div class="du-bar" id="duBar" hidden></div>
         <div class="du-cast" id="duCast" hidden></div>
+        <div class="du-choice" id="duPick" role="dialog" hidden></div>
       </div>
 
       <div class="du-over" id="duOver" role="dialog" aria-labelledby="duOverTitle" hidden>

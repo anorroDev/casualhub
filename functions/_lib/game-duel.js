@@ -11,7 +11,7 @@ import { DIFF, diffOf } from './game-diff.js';
 const { HEROES, buildDeck, botDeck, botHero, init, apply, bot } = globalThis.CasualDuel;
 
 export const DUEL_TZ = 'Europe/Kiev';
-export const V = 1; // версия правил: поменялся движок — поднять, начатые раньше партии не засчитываются
+export const V = 2; // версия правил: поменялся движок — поднять, начатые раньше партии не засчитываются
 export const MAX_MOVES = 1000;
 const RUN_TTL = 6 * 3600e3, RUN_KEEP = 5;
 

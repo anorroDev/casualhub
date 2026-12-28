@@ -40,6 +40,7 @@ async function started() {
   await t.post('u2', 'join', { id, hero: 'blade' });
   const r = t.db.prepare('SELECT first FROM duel_pvp WHERE id = ?').get(id);
   const first = r.first, second = first === 'u1' ? 'u2' : 'u1';
+  await t.post(first, 'move', { id, ver: 1, move: { t: 'mulligan', i: 0 } });
   return { ...t, id, first, second };
 }
 
@@ -100,7 +101,7 @@ test('ходят по очереди, сервер проверяет ход; в
 
 test('партию можно доиграть: цель «h1» у второго игрока — герой первого; обоим только «сыграл»', async () => {
   const t = await started();
-  let ver = 1, hits = 0;
+  let ver = 2, hits = 0;
   for (let n = 0; n < 1500; n++) {
     const uid = (await t.state(t.first, t.id)).state.side === 0 ? t.first : t.second;
     const d = await t.state(uid, t.id);

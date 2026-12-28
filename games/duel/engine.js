@@ -11,7 +11,7 @@
      summon { side, card } · morph { to, card } · bounce { side, id, card } · death { side, id }
      draw { side, card } · burn { side, card } */
 (function (root) {
-  const DECK = 20, START = 3, BOARD = 5, HAND = 8, MANA = 10, TURNS = 60, COPIES = 2;
+  const DECK = 20, START = 3, BOARD = 5, HAND = 8, MANA = 10, TURNS = 60, COPIES = 2, SECRETS = 3;
   // mult — множитель здоровья героя бота, extra — лишние карты ему на старте, skill — как он играет (0 слабо, 1 попроще, 2 всерьёз)
   const DIFF = Object.freeze([
     { id: 'casual', name: 'Казуальный', mult: 0.6, extra: 0, skill: 0, rated: false },
@@ -75,8 +75,18 @@
     recall: (f) => 'верни на стол до ' + f.n + ' своих бойцов, погибших последними (кроме призванных свойствами)',
     aegis: (f) => 'твои бойцы получают Щит, герой — ' + f.n + ' брони',
     execute: (f) => 'уничтожь вражеского бойца с атакой ' + f.n + ' или больше',
+    silence: () => 'можешь лишить вражеского бойца всех свойств и усилений',
+    discover: () => 'раскопай: выбери 1 из 3 случайных карт',
+    spellpower: (f) => 'твои чары наносят на ' + f.n + ' урона больше',
+    aura: (f) => 'прочие твои бойцы получают +' + f.n + ' к атаке',
+    rage: (f) => '+' + f.n + ' к атаке',
+    grow: (f) => '+' + f.n + '/+' + f.n + ' этому бойцу',
+    snare: () => 'вражеский боец, напавший на твоего героя, гибнет',
+    ambush: (f) => 'боец, выставленный врагом, получает ' + f.n + ' урона',
+    counter: () => 'следующие вражеские чары не сработают',
+    coin: () => '+1 мана на этот ход',
   };
-  const ON = { play: 'Выход: ', death: 'Напоследок: ', end: 'В конце твоего хода: ', combo: 'Комбо: ' };
+  const ON = { play: 'Выход: ', death: 'Напоследок: ', end: 'В конце твоего хода: ', combo: 'Комбо: ', aura: 'Пока жив: ', frenzy: 'Исступление: ', secret: 'Секрет: ' };
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
   function describe(kw, fx) {
     const out = [];
@@ -91,6 +101,13 @@
     return { key, art: key, type: 'spell', hero: own || null, name, text: describe(null, fx), cost, fx };
   }
   const on = (when, t, n, more) => Object.assign({ on: when, t }, n === undefined ? {} : { n }, more);
+  // перегрузка: следующим своим ходом не хватит столько маны
+  const over = (card, n) => Object.assign(card, { over: n, text: (card.text ? card.text + ' ' : '') + 'Перегрузка: ' + n + '.' });
+  // выбор из двух: свойство берётся при розыгрыше
+  const choose = (card, a, b) => Object.assign(card, { choose: [a, b], text: 'Выбор: ' + cap(FX[a.t](a)) + ' или ' + FX[b.t](b) + '.' });
+  const weapon = (key, name, cost, atk, dur) => ({ key, art: key, type: 'weapon', hero: null, name, text: 'Оружие героя: бьёт сам, ' + dur + ' раза.', cost, atk, hp: dur, fx: null });
+  const secret = (key, name, cost, t, n) => spell(key, name, cost, on('secret', t, n));
+  const COIN = Object.freeze(Object.assign(spell('coin', 'Монетка', 0, { t: 'coin' }), { coin: true }));
   const BASE = Object.freeze([
     minion('imp', 'Мелкий бес', 1, 1, 1, null, on('death', 'ping', 2)),
     minion('hound', 'Гончая пустошей', 2, 3, 2, 'rush'),
@@ -124,6 +141,20 @@
     minion('blade_twins', 'Близнецы-клинки', 4, 4, 4, 'double', null, 'blade'),
     spell('blade_dash', 'Разрез', 2, { t: 'damage', n: 2, combo: 4 }, 'blade'),
     minion('blade_runner', 'Бегущая по крышам', 1, 2, 2, 'charge', null, 'blade'),
+    minion('monk', 'Монах молчания', 4, 2, 5, null, on('play', 'silence')),
+    weapon('hook', 'Крюк мытаря', 2, 2, 2),
+    weapon('axe', 'Топор палача', 4, 4, 2),
+    secret('snare', 'Капкан', 2, 'snare'),
+    secret('ambush', 'Засада', 2, 'ambush', 4),
+    secret('counter', 'Зеркало отмены', 2, 'counter'), // все секреты по 2: по мане не угадать какой
+    minion('digger', 'Гробокопатель', 3, 3, 3, null, on('play', 'discover')),
+    spell('map', 'Карта катакомб', 1, { t: 'discover' }),
+    minion('adept', 'Адепт бездны', 3, 1, 4, null, on('aura', 'spellpower', 1)),
+    over(spell('spark', 'Разряд', 1, { t: 'damage', n: 3 }), 2),
+    over(minion('brute', 'Громила в долг', 2, 4, 4), 2),
+    minion('banner', 'Знаменосец', 3, 1, 5, null, on('aura', 'aura', 1)),
+    choose(minion('oracle', 'Хранитель развилки', 3, 3, 4), { t: 'damage', n: 2 }, { t: 'grow', n: 2 }),
+    minion('ogre', 'Цепной громила', 4, 3, 6, null, on('frenzy', 'rage', 3)),
   ].map(Object.freeze));
 
   // случайность: mulberry32, число-состояние лежит в box.rng (у партии — в самом state)
@@ -221,13 +252,13 @@
   }
   const asMinion = (card) => Object.assign(clone(card), {
     base: [card.atk, card.hp], maxHp: card.hp, box: card.kw === 'box', stealth: card.kw === 'stealth',
-    frozen: false, spent: false, sick: true, attacks: 0,
+    frozen: false, spent: false, sick: true, attacks: 0, aura: 0, raged: false,
   });
   // боец обратно в карту: без ран и усилений
   function asCard(m) {
-    const c = clone(m);
+    const c = Object.assign(clone(m), m.orig); // немота снимается вместе с картой
     [c.atk, c.hp] = c.base;
-    for (const k of ['base', 'maxHp', 'box', 'stealth', 'frozen', 'spent', 'sick', 'attacks']) delete c[k];
+    for (const k of ['base', 'maxHp', 'box', 'stealth', 'frozen', 'spent', 'sick', 'attacks', 'aura', 'raged', 'orig']) delete c[k];
     return c;
   }
   function summon(s, side, card, more) {
@@ -245,25 +276,53 @@
   // живые цели: вражеские бойцы и герой
   const foes = (s, side) => s.sides[1 - side].board.filter((m) => m.hp > 0).map((m) => m.id).concat(face(1 - side));
 
-  // одно свойство: side — чей эффект, to — выбранная цель, src — боец, у которого оно есть
-  function effect(s, side, fx, to, src, combo) {
+  // немой боец: ни свойств, ни усилений; раны остаются
+  function silence(s, m) {
+    if (!m.orig) m.orig = { kw: m.kw, fx: m.fx, text: m.text };
+    const [atk, hp] = m.base;
+    Object.assign(m, { atk, maxHp: hp, hp: Math.min(m.hp, hp), kw: null, fx: null, text: '', box: false, stealth: false, frozen: false, aura: 0 });
+    s.events.push({ e: 'silence', to: m.id, card: clone(m) });
+  }
+  const spellPower = (p) => p.board.reduce((n, m) => n + (m.fx && m.fx.t === 'spellpower' ? m.fx.n : 0), 0);
+  // три разные нейтральные карты на выбор
+  function discover(s, side) {
+    const pool = BASE.filter((c) => !c.hero && !(c.fx && c.fx.t === 'discover'));
+    s.sides[side].pending = shuffle(pool, () => next(s)).slice(0, 3).map((c) => Object.assign(clone(c), { id: ++s.nextId }));
+    s.events.push({ e: 'discover', side });
+  }
+  // секрет side, срабатывающий на этот t: вскрывается и пропадает
+  function reveal(s, side, t) {
+    const p = s.sides[side], i = p.secrets.findIndex((c) => c.fx.t === t);
+    if (i < 0) return null;
+    const [card] = p.secrets.splice(i, 1);
+    s.events.push({ e: 'reveal', side, card });
+    return card;
+  }
+
+  // одно свойство: side — чей эффект, to — выбранная цель, src — боец, у которого оно есть, magic — это чары
+  function effect(s, side, fx, to, src, combo, magic) {
     const p = s.sides[side], foe = s.sides[1 - side];
     const t = typeof to === 'number' ? find(s, to) : null;
+    const plus = magic ? spellPower(p) : 0;
     switch (fx.t) {
       case 'draw': for (let i = 0; i < fx.n; i++) draw(s, side); break;
       case 'heal': heal(s, side, fx.n); break;
       case 'armor': armor(s, side, fx.n); break;
-      case 'damage': if (to !== undefined) hit(s, to, combo && fx.combo ? fx.combo : fx.n); break;
+      case 'damage': if (to !== undefined) hit(s, to, (combo && fx.combo ? fx.combo : fx.n) + plus); break;
       case 'ping': hit(s, face(1 - side), fx.n); break;
       case 'self': hit(s, face(side), fx.n); break;
-      case 'dice': hit(s, pick(s, foes(s, side)), 1 + Math.floor(next(s) * fx.n)); break;
+      case 'dice': hit(s, pick(s, foes(s, side)), 1 + Math.floor(next(s) * fx.n) + plus); break;
       case 'wheel':
-        for (let i = 0; i < fx.n; i++) hit(s, pick(s, p.board.filter((m) => m.hp > 0).map((m) => m.id).concat(foes(s, side))), 2);
+        for (let i = 0; i < fx.n; i++) hit(s, pick(s, p.board.filter((m) => m.hp > 0).map((m) => m.id).concat(foes(s, side))), 2 + plus);
         break;
       case 'buff': if (t) grow(s, t, fx.n, fx.n); break;
       case 'gamble': grow(s, src, Math.floor(next(s) * (fx.n + 1)), Math.floor(next(s) * (fx.n + 1))); break;
       case 'aoe': for (const m of foe.board) hit(s, m.id, fx.n); break;
-      case 'quake': for (const m of p.board.concat(foe.board)) hit(s, m.id, fx.n); break;
+      case 'quake': for (const m of p.board.concat(foe.board)) hit(s, m.id, fx.n + plus); break;
+      case 'silence': if (t) silence(s, t); break;
+      case 'discover': discover(s, side); break;
+      case 'grow': if (src) grow(s, src, fx.n, fx.n); break;
+      case 'coin': p.mana++; break;
       case 'execute': if (t) t.hp = 0; break;
       case 'sacrifice':
         if (!t) break;
@@ -318,6 +377,21 @@
       }
       for (const [side, m] of dead) if (m.fx && m.fx.on === 'death') effect(s, side, m.fx, undefined, m);
     }
+    for (const p of s.sides) {
+      for (const m of p.board) {
+        if (m.fx && m.fx.on === 'frenzy' && !m.raged && m.hp < m.maxHp) {
+          m.raged = true;
+          grow(s, m, m.fx.n, 0);
+        }
+      }
+      for (const m of p.board) {
+        const want = p.board.reduce((n, o) => n + (o !== m && o.fx && o.fx.t === 'aura' ? o.fx.n : 0), 0);
+        if (want !== m.aura) {
+          grow(s, m, want - m.aura, 0);
+          m.aura = want;
+        }
+      }
+    }
     s.sides.forEach((p, side) => {
       if (p.hp <= 0 && s.winner === null) s.winner = 1 - side;
     });
@@ -326,7 +400,9 @@
     const p = s.sides[side];
     s.side = side;
     p.max = Math.min(MANA, p.max + 1);
-    p.mana = p.max;
+    p.mana = Math.max(0, p.max - p.over);
+    p.over = 0;
+    p.swung = false;
     p.played = 0;
     p.used = false;
     for (const m of p.board) {
@@ -364,7 +440,7 @@
       sides: [0, 1].map((side) => {
         const h = heroOf(heroes[side]);
         const hp = side ? Math.round(h.hp * DIFF[d].mult) : h.hp;
-        return { hero: h.id, hp, maxHp: hp, armor: 0, mana: 0, max: 0, fatigue: 0, played: 0, used: false, deck: [], hand: [], board: [], grave: [] };
+        return { hero: h.id, hp, maxHp: hp, armor: 0, mana: 0, max: 0, fatigue: 0, played: 0, used: false, swung: false, over: 0, mull: true, pending: null, weapon: null, secrets: [], deck: [], hand: [], board: [], grave: [] };
       }),
     };
     s.sides.forEach((p, side) => {
@@ -372,7 +448,8 @@
     });
     for (let i = 0; i < START; i++) draw(s, 0);
     for (let i = 0; i < START + 1 + DIFF[d].extra; i++) draw(s, 1);
-    s.sides[1].armor = d ? 5 : 0;
+    s.sides[1].armor = d ? 2 : 0;
+    s.sides[1].hand.push(Object.assign(clone(COIN), { id: ++s.nextId })); // второму — монетка
     startTurn(s, 0);
     return s;
   }
@@ -388,6 +465,7 @@
     if (fx.t === 'buff' || fx.t === 'sacrifice') return mine;
     if (fx.t === 'morph' || fx.t === 'bounce') return theirs.concat(mine);
     if (fx.t === 'execute') return seen(s, side).filter((m) => m.atk >= fx.n).map((m) => m.id);
+    if (fx.t === 'silence') return theirs;
     return null;
   }
   const canAttack = (m) => m.atk > 0 && !m.frozen && m.attacks < (m.kw === 'double' ? 2 : 1) && (!m.sick || m.kw === 'rush' || m.kw === 'charge');
@@ -395,15 +473,22 @@
   function moves(s, side) {
     if (s.winner !== null || side !== s.side) return [];
     const me = s.sides[side], out = [];
+    // сначала замена стартовых карт: i — какие карты руки заменить (биты); потом раскопка: i — что взять
+    if (me.mull) return Array.from({ length: 1 << me.hand.length }, (_, i) => ({ t: 'mulligan', i })).filter((m) => me.hand.every((c, k) => !(c.coin && m.i & (1 << k))));
+    if (me.pending) return me.pending.map((_, i) => ({ t: 'pick', i }));
     const room = me.board.length < BOARD;
     me.hand.forEach((c, i) => {
       if (c.cost > me.mana || (c.type === 'minion' && !room)) return;
       if (c.type === 'spell' && c.fx.t === 'recall' && (!room || !me.grave.length)) return;
-      const to = targets(s, side, c.fx);
-      if (!to) return out.push({ t: 'play', i });
-      for (const t of to) out.push({ t: 'play', i, to: t });
-      // боец выходит и без цели: когда выбирать некого или свойство «можешь»; заклинание без цели не сыграть
-      if (c.type === 'minion' && (!to.length || ['morph', 'bounce', 'sacrifice'].includes(c.fx.t))) out.push({ t: 'play', i });
+      if (c.fx && c.fx.on === 'secret' && (me.secrets.length >= SECRETS || me.secrets.some((x) => x.key === c.key))) return;
+      (c.choose || [c.fx]).forEach((fx, o) => {
+        const head = c.choose ? { t: 'play', i, o } : { t: 'play', i };
+        const to = targets(s, side, fx);
+        if (!to) return out.push(head);
+        for (const t of to) out.push(Object.assign({ to: t }, head));
+        // боец выходит и без цели: когда выбирать некого или свойство «можешь»; заклинание без цели не сыграть
+        if (c.type === 'minion' && (!to.length || ['morph', 'bounce', 'sacrifice', 'silence'].includes(fx.t))) out.push(head);
+      });
     });
     const power = heroOf(me.hero).power;
     if (!me.used && me.mana >= power.cost && (power.fx.t !== 'summon' || room)) {
@@ -419,6 +504,9 @@
       if (!guards.length && !(m.sick && m.kw === 'rush')) aim.push(face(1 - side));
       for (const to of aim) out.push({ t: 'attack', from: m.id, to });
     }
+    if (me.weapon && !me.swung) {
+      for (const to of (guards.length ? guards.map((x) => x.id) : open.map((x) => x.id).concat(face(1 - side)))) out.push({ t: 'attack', from: face(side), to });
+    }
     out.push({ t: 'end' });
     return out;
   }
@@ -429,21 +517,51 @@
     const combo = p.played > 0;
     p.mana -= card.cost;
     p.played++;
+    p.over += card.over || 0;
+    if (card.fx && card.fx.on === 'secret') {
+      p.secrets.push(card);
+      s.events.push({ e: 'secret', side, i: move.i, card: clone(card) });
+      if (combo && p.hero === 'blade') hit(s, face(1 - side), 2);
+      return;
+    }
     const ev = { e: 'play', side, i: move.i, card: clone(card) };
     if (move.to !== undefined) ev.to = move.to;
     s.events.push(ev);
     let m = null;
     if (card.type === 'minion') p.board.push(m = asMinion(card));
+    if (card.type === 'weapon') p.weapon = card;
     if (combo && p.hero === 'blade') hit(s, face(1 - side), 2);
-    const fx = card.fx;
-    if (fx && (!fx.on || fx.on === 'play' || (fx.on === 'combo' && combo))) effect(s, side, fx, move.to, m, combo);
+    if (card.type === 'spell' && !card.coin && reveal(s, 1 - side, 'counter')) return;
+    const fx = card.choose ? card.choose[move.o] : card.fx;
+    if (fx && (!fx.on || fx.on === 'play' || (fx.on === 'combo' && combo))) effect(s, side, fx, move.to, m, combo, card.type === 'spell');
+    if (m && m.hp > 0 && p.board.includes(m)) {
+      const trap = reveal(s, 1 - side, 'ambush');
+      if (trap) hit(s, m.id, trap.fx.n);
+    }
+  }
+  // удар героя оружием: боец отвечает, прочность тратится
+  function swing(s, side, move) {
+    const p = s.sides[side];
+    const d = typeof move.to === 'string' ? null : find(s, move.to);
+    p.swung = true;
+    s.events.push({ e: 'attack', side, from: move.from, to: move.to });
+    const back = d ? d.atk : 0;
+    hit(s, move.to, p.weapon.atk);
+    if (back) strike(s, 1 - side, d, face(side), back);
+    if (--p.weapon.hp <= 0) p.weapon = null;
+    s.events.push({ e: 'weapon', side, weapon: clone(p.weapon) });
   }
   function attack(s, side, move) {
+    if (typeof move.from === 'string') return swing(s, side, move);
     const a = find(s, move.from);
     const d = typeof move.to === 'string' ? null : find(s, move.to);
     a.attacks++;
     a.stealth = false;
     s.events.push({ e: 'attack', side, from: move.from, to: move.to });
+    if (!d && reveal(s, 1 - side, 'snare')) {
+      a.hp = 0;
+      return;
+    }
     const back = d ? d.atk : 0;
     strike(s, side, a, move.to, a.atk);
     if (d && a.kw === 'freeze') {
@@ -460,10 +578,28 @@
   }
 
   function apply(state, side, move) {
-    if (!move || !moves(state, side).some((m) => m.t === move.t && m.i === move.i && m.from === move.from && m.to === move.to)) return null;
+    if (!move || !moves(state, side).some((m) => m.t === move.t && m.i === move.i && m.o === move.o && m.from === move.from && m.to === move.to)) return null;
     const s = clone(Object.assign({}, state, { events: [] }));
     if (move.t === 'end') {
       endTurn(s, side);
+      return s;
+    }
+    if (move.t === 'mulligan') {
+      const p = s.sides[side];
+      const old = p.hand.filter((_, i) => move.i & (1 << i));
+      p.hand = p.hand.filter((_, i) => !(move.i & (1 << i)));
+      const fresh = p.deck.splice(0, old.length);
+      p.hand.push(...fresh);
+      p.deck = shuffle(p.deck.concat(old), () => next(s));
+      p.mull = false;
+      s.events.push({ e: 'mulligan', side, n: old.length, hand: clone(p.hand) });
+      return s;
+    }
+    if (move.t === 'pick') {
+      const p = s.sides[side];
+      const card = p.pending[move.i];
+      p.pending = null;
+      give(s, side, card, true); // не из колоды
       return s;
     }
     if (move.t === 'play') play(s, side, move);
@@ -480,9 +616,18 @@
   }
 
   const worth = (m) => m.atk + m.hp + (m.kw || m.fx ? 1 : 0);
+  // свой ход оружием: лицо — всегда, бойца — если добивает и герой не на последнем издыхании
+  function rateSwing(s, side, move) {
+    const me = s.sides[side], foe = s.sides[1 - side];
+    if (typeof move.to === 'string') return me.weapon.atk >= foe.hp + foe.armor ? 1000 : 9;
+    const t = find(s, move.to);
+    if (t.box || me.weapon.atk < t.hp || me.hp + me.armor <= t.atk + 6) return t.kw === 'guard' && me.hp + me.armor > t.atk + 6 ? 1 : 0;
+    return 20 + worth(t) - t.atk;
+  }
   // насколько хорош ход для жадного бота; 0 и меньше — не делать
   function rate(s, side, move, skill) {
     const me = s.sides[side], foe = s.sides[1 - side];
+    if (move.t === 'attack' && typeof move.from === 'string') return rateSwing(s, side, move);
     const hero1 = typeof move.to === 'string';
     const t = move.to === undefined || hero1 ? null : find(s, move.to);
     const ours = !!t && me.board.some((m) => m.id === t.id);
@@ -505,7 +650,9 @@
     const c = isPower ? heroOf(me.hero).power : me.hand[move.i];
     if (skill === 0 && (isPower || me.played > 0)) return 0; // слабый — одна карта за ход и без силы героя
     let v = isPower ? 50 : 100 + c.cost * 2;
-    const fx = c.fx;
+    if (c.type === 'weapon') return me.weapon ? 0 : v;
+    if (c.coin) return skill > 0 && me.hand.some((x) => !x.coin && x.cost === me.mana + 1) ? 200 : 0; // слабый играет одну карту за ход
+    const fx = c.choose ? c.choose[move.o] : c.fx;
     if (!fx) return v;
     const isSpell = c.type === 'spell';
     const combo = me.played > 0;
@@ -535,6 +682,8 @@
       case 'wheel': return foe.board.length >= me.board.length ? v : 0;
       case 'aegis': return me.board.length ? v : 0;
       case 'summon': return v + 5;
+      case 'silence': return !t ? v : t.kw || t.fx || t.atk > t.base[0] ? v + worth(t) : 0;
+      case 'grow': return v + 3;
       default: return v;
     }
   }
@@ -542,6 +691,13 @@
   function bot(state, side) {
     const list = moves(state, side);
     if (!list.length) return null;
+    const me = state.sides[side];
+    // меняет дорогое, берёт из раскопки самое дорогое из посильного
+    if (me.mull) return { t: 'mulligan', i: me.hand.reduce((n, c, i) => n | (!c.coin && c.cost > 3 ? 1 << i : 0), 0) };
+    if (me.pending) {
+      const score = (c) => (c.cost <= me.max + 1 ? 100 + c.cost : -c.cost);
+      return { t: 'pick', i: me.pending.reduce((best, c, i) => (score(c) > score(me.pending[best]) ? i : best), 0) };
+    }
     const skill = side === 1 ? DIFF[state.diff].skill : 2;
     let best = list[list.length - 1], top = 0;
     for (const m of list) {
@@ -555,5 +711,5 @@
     return best;
   }
 
-  root.CasualDuel = { BASE, DIFF, HEROES, KW, TOKENS, buildDeck, botDeck, botHero, init, apply, moves, bot };
+  root.CasualDuel = { BASE, COIN, DIFF, HEROES, KW, TOKENS, buildDeck, botDeck, botHero, init, apply, moves, bot };
 })(typeof window !== 'undefined' ? window : globalThis);

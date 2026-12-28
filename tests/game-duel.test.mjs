@@ -15,14 +15,14 @@ const match = (seed, hero, diff) => {
 let uid = 1000;
 function table(h0 = 'archon', h1 = 'archon') {
   const s = E.init(1, [h0, h1], [E.botDeck(h0, 1), E.botDeck(h1, 1)], 1);
-  for (const p of s.sides) Object.assign(p, { hand: [], board: [], mana: 10, max: 10, used: false, played: 0, armor: 0 });
+  for (const p of s.sides) Object.assign(p, { hand: [], board: [], mana: 10, max: 10, used: false, played: 0, armor: 0, mull: false });
   return s;
 }
 function on(s, side, key, more) {
   const c = card(key);
   const m = {
     ...structuredClone(c), id: ++uid, base: [c.atk, c.hp], maxHp: c.hp, box: c.kw === 'box', stealth: c.kw === 'stealth',
-    frozen: false, spent: false, sick: false, attacks: 0, ...more,
+    frozen: false, spent: false, sick: false, attacks: 0, aura: 0, raged: false, ...more,
   };
   s.sides[side].board.push(m);
   return m;
@@ -41,19 +41,20 @@ const hit = (s, from, to) => go(s, { t: 'attack', from: from.id, to: to.id ?? to
 const at = (s, m) => s.sides[0].board.concat(s.sides[1].board).find((x) => x.id === m.id);
 const has = (s, e) => s.events.filter((x) => x.e === e);
 
-test('карты: 16 нейтральных и по 4 у героя, ни одна не повторяет другую и не пустышка', () => {
+test('карты: 30 нейтральных и по 4 у героя, ни одна не повторяет другую и не пустышка', () => {
   const ids = ('dealer_dice dealer_joker dealer_wheel dealer_debtor ash_knight ash_urn ash_weeper ash_return ' +
     'archon_sentry archon_colossus archon_shield archon_hammer blade_shadow blade_twins blade_dash blade_runner ' +
-    'imp hound mercenary witch golem raven leech frost bomber bard mimic wyvern titan storm potion dragon').split(' ');
+    'imp hound mercenary witch golem raven leech frost bomber bard mimic wyvern titan storm potion dragon ' +
+    'monk hook axe snare ambush counter digger map adept spark brute banner oracle ogre').split(' ');
   assert.deepEqual(E.BASE.map((c) => c.key).sort(), ids.sort());
-  assert.equal(E.BASE.filter((c) => !c.hero).length, 16);
+  assert.equal(E.BASE.filter((c) => !c.hero).length, 30);
   for (const h of HEROES) assert.equal(E.BASE.filter((c) => c.hero === h).length, 4, h);
   const uniq = (list, what) => assert.equal(new Set(list).size, list.length, what);
   uniq(E.BASE.map((c) => c.name), 'имена');
-  for (const c of E.BASE) assert.ok(c.art === c.key && c.text && (c.kw || c.fx), c.key);
+  for (const c of E.BASE) assert.ok(c.art === c.key && c.text && (c.kw || c.fx || c.choose || c.over || c.type === 'weapon'), c.key);
   const minions = E.BASE.filter((c) => c.type === 'minion');
   uniq(minions.map((c) => `${c.cost} ${c.atk}/${c.hp}`), 'стоимость и статы');
-  uniq(E.BASE.map((c) => `${c.type} ${c.kw || ''} ${c.fx?.on || ''} ${c.fx?.t || ''}`), 'механика');
+  uniq(E.BASE.map((c) => `${c.type} ${c.kw || ''} ${c.fx?.on || ''} ${c.fx?.t || ''} ${c.over || ''} ${c.choose ? 'choose' : ''} ${c.type === 'weapon' ? c.atk : ''}`), 'механика');
 });
 
 test('герои: четыре разных — здоровье, свойство и сила', () => {
@@ -76,9 +77,9 @@ test('старт: руки, здоровье по сложности, лишня
   for (let diff = 0; diff < 5; diff++) {
     const s = E.init(7, ['ash', 'archon'], [E.botDeck('ash', 7), E.botDeck('archon', 7)], diff);
     assert.equal(s.sides[0].hand.length, 4, '3 и добор первого хода');
-    assert.equal(s.sides[1].hand.length, diff >= 3 ? 5 : 4);
+    assert.equal(s.sides[1].hand.length, diff >= 3 ? 6 : 5, 'и монетка');
     assert.equal(s.sides[0].hp, 31);
-    assert.equal(s.sides[1].armor, diff ? 5 : 0, 'второму — броня за ход вторым');
+    assert.equal(s.sides[1].armor, diff ? 2 : 0, 'второму — броня за ход вторым');
     assert.equal(s.sides[1].hp, Math.round(27 * [0.6, 1, 1.2, 1.4, 1.6][diff]));
     assert.deepEqual([s.winner, s.turn, s.side, s.sides[0].mana], [null, 1, 0, 1]);
   }
@@ -420,4 +421,102 @@ test('сервер: колода с полки без примеров, парт
   assert.deepEqual(given, s.winner === 0 ? ['duel_play', 'duel_win'] : ['duel_play']);
   assert.equal((await call('finish', { run: g.run, v: V, moves })).status, 409);
   assert.equal(db.prepare('SELECT games FROM duel_days').get().games, 1);
+});
+
+// ---------- новые механики ----------
+const weapon = (s, side, atk, dur) => { s.sides[side].weapon = { key: 'hook', art: 'hook', name: 'Крюк', atk, hp: dur }; };
+
+test('замена карт: только до первого хода, монетка не меняется, колода та же длина', () => {
+  let s = E.init(3, ['ash', 'blade'], [E.botDeck('ash', 3), E.botDeck('blade', 3)], 1);
+  assert.equal(E.moves(s, 0).length, 16);
+  no(s, { t: 'end' });
+  const before = s.sides[0].hand.map((c) => c.id), deck = s.sides[0].deck.length;
+  s = go(s, { t: 'mulligan', i: 5 });
+  assert.equal(s.sides[0].hand.length, 4);
+  assert.equal(s.sides[0].deck.length, deck);
+  assert.deepEqual([before[1], before[3]], s.sides[0].hand.slice(0, 2).map((c) => c.id));
+  assert.ok(!E.moves(s, 0).some((m) => m.t === 'mulligan'));
+  s = go(s, { t: 'end' });
+  const coin = s.sides[1].hand.findIndex((c) => c.coin);
+  assert.ok(E.moves(s, 1).every((m) => !(m.i & (1 << coin))));
+  s = go(s, { t: 'mulligan', i: 0 });
+  s = go(s, { t: 'play', i: coin });
+  assert.equal(s.sides[1].mana, 2);
+});
+
+test('немота: свойства и усиления пропадают, в руку боец возвращается целым', () => {
+  let s = table();
+  const g = on(s, 1, 'golem', { atk: 5, hp: 9, maxHp: 9 });
+  s = play(s, 'monk', g.id);
+  assert.deepEqual([at(s, g).kw, at(s, g).atk, at(s, g).hp, at(s, g).fx], [null, 2, 6, null]);
+  s = play(s, 'wyvern', g.id);
+  assert.equal(s.sides[1].hand.at(-1).kw, 'guard');
+});
+
+test('оружие: герой бьёт раз в ход, получает ответ, прочность тратится; страж обязателен', () => {
+  let s = table();
+  s = play(s, 'axe');
+  const g = on(s, 1, 'golem');
+  no(s, { t: 'attack', from: 'h0', to: 'h1' });
+  s = go(s, { t: 'attack', from: 'h0', to: g.id });
+  assert.deepEqual([at(s, g).hp, s.sides[0].hp, s.sides[0].weapon.hp], [2, 25, 1]);
+  no(s, { t: 'attack', from: 'h0', to: g.id });
+  s.sides[0].swung = false;
+  s = go(s, { t: 'attack', from: 'h0', to: g.id });
+  assert.equal(s.sides[0].weapon, null);
+});
+
+test('секреты: капкан, засада и зеркало срабатывают один раз', () => {
+  let s = table();
+  weapon(s, 0, 2, 2);
+  const h = on(s, 0, 'hound');
+  s.sides[1].secrets.push({ ...structuredClone(card('snare')), id: ++uid });
+  s = go(s, { t: 'attack', from: h.id, to: 'h1' });
+  assert.equal(at(s, h), undefined);
+  assert.equal(s.sides[1].hp, 27);
+  assert.equal(s.sides[1].secrets.length, 0);
+  s.sides[1].secrets.push({ ...structuredClone(card('ambush')), id: ++uid }, { ...structuredClone(card('counter')), id: ++uid });
+  s = play(s, 'golem');
+  assert.equal(s.sides[0].board.at(-1).hp, 2);
+  s = play(s, 'spark', 'h1');
+  assert.equal(s.sides[1].hp, 27);
+  assert.equal(s.sides[0].over, 2);
+  s = play(s, 'snare');
+  assert.equal(s.sides[0].secrets.length, 1);
+  no(s, { t: 'play', i: hand(s, 0, 'snare') });
+});
+
+test('раскопка, урон от чар, перегрузка, аура, выбор из двух, исступление', () => {
+  let s = table();
+  s = play(s, 'map');
+  assert.equal(s.sides[0].pending.length, 3);
+  assert.deepEqual(E.moves(s, 0).map((m) => m.t), ['pick', 'pick', 'pick']);
+  const name = s.sides[0].pending[1].name;
+  s = go(s, { t: 'pick', i: 1 });
+  assert.equal(s.sides[0].hand.at(-1).name, name);
+
+  s = table();
+  on(s, 0, 'adept');
+  s = play(s, 'spark', 'h1');
+  assert.equal(s.sides[1].hp, 23);
+  s = go(s, { t: 'end' });
+  s = go(s, { t: 'end' });
+  assert.equal(s.sides[0].mana, s.sides[0].max - 2);
+
+  s = table();
+  const h = on(s, 0, 'hound');
+  s = play(s, 'banner');
+  assert.equal(at(s, h).atk, 4);
+  s = play(s, 'storm');
+  assert.equal(at(s, h), undefined);
+
+  s = table();
+  const i = hand(s, 0, 'oracle');
+  s = go(s, { t: 'play', i, o: 1 });
+  assert.deepEqual([s.sides[0].board[0].atk, s.sides[0].board[0].hp], [5, 6]);
+
+  s = table();
+  const o = on(s, 1, 'ogre');
+  s = play(s, 'blade_dash', o.id);
+  assert.deepEqual([at(s, o).atk, at(s, o).hp], [6, 4]);
 });
