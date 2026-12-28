@@ -3587,6 +3587,7 @@ window.CasualLangPack = {
 "монет":"coins",
 "Покорми, погладь и напои кота, переодень его и посмотри, с кем он дружит.":"Feed, pet and water the cat, dress him up and see who he is friends with.",
 "В гости":"Visit",
+"Карточный бой: 4 героя, 32 разные карты и противник-бот.":"Card battles: 4 heroes, 32 different cards and a bot opponent.",
 "Газета":"Newspaper",
 "Лобби":"Lobby",
 "Арена":"Arena",

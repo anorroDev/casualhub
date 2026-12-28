@@ -343,7 +343,7 @@ html.unslop .hero-art i { animation: none; filter: none; }
    и в четырёх колонках по 257 px названия в превью Мнения резались до одной-двух букв. Эти же условия — у подвала
    и названия карточек ниже */
 .page { container: page / inline-size; }
-@media (min-width: 1400px) { @container page (min-width: 1400px) { .apps { grid-template-columns: repeat(4, minmax(0, 1fr)); } .apps > .app:last-child:nth-child(odd) { grid-column: auto; } } }
+@media (min-width: 1400px) { @container page (min-width: 1400px) { .apps { grid-template-columns: repeat(4, minmax(0, 1fr)); } .apps > .app:last-child:nth-child(odd) { grid-column: span 2; } } }
 .app {
   --lift: 0px;
   position: relative; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr auto; gap: 14px 16px;
@@ -361,6 +361,15 @@ html.unslop .hero-art i { animation: none; filter: none; }
 .pv-domik { display: grid; place-items: center; }
 .pv-domik img { width: 120px; height: 120px; }
 html.art-old .pv-domik img { image-rendering: pixelated; }
+.pv-duel { display: flex; justify-content: center; align-items: center; }
+.pv-duel img { width: 92px; height: 128px; object-fit: cover; border-radius: 10px; border: 2px solid color-mix(in srgb, var(--ink) 22%, transparent); box-shadow: 0 8px 18px rgba(0, 0, 0, .35); transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+.pv-duel img:nth-child(1) { transform: translate(14px, 8px) rotate(-10deg); }
+.pv-duel img:nth-child(2) { position: relative; z-index: 1; }
+.pv-duel img:nth-child(3) { transform: translate(-14px, 8px) rotate(10deg); }
+.app:hover .pv-duel img:nth-child(1) { transform: translate(2px, 6px) rotate(-14deg); }
+.app:hover .pv-duel img:nth-child(2) { transform: translateY(-6px); }
+.app:hover .pv-duel img:nth-child(3) { transform: translate(-2px, 6px) rotate(14deg); }
+@media (prefers-reduced-motion: reduce) { .pv-duel img { transition: none; } }
 .pv-games { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 10px; max-width: 290px; margin: 0 auto; }
 .pv-games .gm-l { width: 38px; height: 38px; image-rendering: pixelated; }
 @media (prefers-reduced-motion: no-preference) { .app:hover .pv-games .gm-l { transform: translateY(-3px); transition: transform .2s; } .app:hover .pv-games .gm-l2 { transition-delay: .04s; } .app:hover .pv-games .gm-l3 { transition-delay: .08s; } .app:hover .pv-games .gm-l4 { transition-delay: .12s; } .app:hover .pv-games .gm-l5 { transition-delay: .16s; } .app:hover .pv-games .gm-l6 { transition-delay: .06s; } .app:hover .pv-games .gm-l7 { transition-delay: .1s; } .app:hover .pv-games .gm-l8 { transition-delay: .14s; } .app:hover .pv-games .gm-l9 { transition-delay: .18s; } .app:hover .pv-games .gm-l10 { transition-delay: .05s; } .app:hover .pv-games .gm-l11 { transition-delay: .09s; } }
@@ -376,7 +385,7 @@ html.art-old .pv-domik img { image-rendering: pixelated; }
 .app:hover .pv-king .kh-a { transform: translateY(-3px); transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
 @media (prefers-reduced-motion: reduce) { .pv-king .kh-b, .pv-king .kh-crown { animation: none; } }
 html.unslop:not([data-ui]) .pv-king :is(.kh-b, .kh-crown) { animation: none; }
-@media (min-width: 760px) and (max-width: 1099px) { .app:nth-child(3) { grid-column: 1 / -1; } }
+@media (min-width: 760px) and (max-width: 1099px) { .app:nth-child(3) { grid-column: 1 / -1; } .apps > .app:last-child:nth-child(odd) { grid-column: auto; } }
 @keyframes app-in { from { transform: translateY(40px) rotateX(10deg); } }
 @property --rx { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 @property --ry { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
@@ -768,6 +777,16 @@ html.unslop .chip.alert { animation: nudge 2.4s ease-in-out 1.6s 2; }
         <span class="app-desc">Покорми, погладь и напои кота, переодень его и посмотри, с кем он дружит.</span>
       </span>
       <span class="app-foot"><span class="app-meta"></span><span class="app-go">В гости <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
+    </a>
+    <a class="app" href="/games/duel/">
+      <span class="glow" aria-hidden="true"><i></i></span>
+      <span class="pv pv-duel" aria-hidden="true"><img src="/art/v2/duel/dealer_joker.webp" alt="" loading="lazy" decoding="async"><img src="/art/v2/duel/dragon.webp" alt="" loading="lazy" decoding="async"><img src="/art/v2/duel/ash_knight.webp" alt="" loading="lazy" decoding="async"></span>
+      <span class="app-icon" aria-hidden="true"><img src="/art/v2/games/duel.svg" width="52" height="52" alt=""></span>
+      <span class="app-text">
+        <span class="app-name">Казуалстоун</span>
+        <span class="app-desc">Карточный бой: 4 героя, 32 разные карты и противник-бот.</span>
+      </span>
+      <span class="app-foot"><span class="app-meta"></span><span class="app-go">Играть <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
     </a>
   </section>
 
