@@ -24,6 +24,15 @@
     return d;
   }
 
+  // вызов на бой в «Казуалстоуне» с любой страницы: герой и своя колода — те, что выбраны в самой игре
+  async function callDuel(friend) {
+    const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    const hero = read('casualhub.duel.hero') || 'dealer';
+    let cards;
+    try { cards = JSON.parse(read('casualhub.duel.decks.v1'))[hero]; } catch (e) {}
+    return (await api('/games/duel/pvp/new', 'POST', { friend, hero, cards })).id;
+  }
+
   const css = document.createElement('style');
   css.textContent = `
 .fp-ava { --s: 44px; position: relative; flex: none; width: var(--s); height: var(--s); padding: 2px; border-radius: 50%; background: conic-gradient(from 210deg, var(--good, #2EAD60), var(--mid, #EAA92C), var(--bad, #E4553F), var(--accent, #3550E8), var(--good, #2EAD60)); }
@@ -303,7 +312,8 @@ a.fr-who:hover b { text-decoration: underline; }
         ${S.incoming.length ? `<div class="fr-sec"><span class="label">Заявки тебе</span><div class="fr-list">${S.incoming.map((u) => row(u, btn('accept', u.id, 'Принять', 'primary') + btn('remove', u.id, 'Отклонить'))).join('')}</div></div>` : ''}
         <div class="fr-sec"><span class="label">Друзья${S.friends.length ? ' · ' + S.friends.length : ''}</span>
           ${S.friends.length ? `<div class="fr-list">${S.friends.map((u) => row(u,
-            (hasCat() ? (S.gift === u.id ? btn('give', u.id, 'Точно отдать насовсем?', 'danger-solid') : btn('gift', u.id, '🐈 Подарить Васяна')) : '')
+            (S.called && S.called.to === u.id ? `<a class="fp-btn primary" href="/games/duel/?c=${encodeURIComponent(S.called.id)}">Открыть бой</a>` : btn('duel', u.id, 'Позвать на бой'))
+            + (hasCat() ? (S.gift === u.id ? btn('give', u.id, 'Точно отдать насовсем?', 'danger-solid') : btn('gift', u.id, '🐈 Подарить Васяна')) : '')
             + (S.armed === u.id ? btn('remove', u.id, 'Точно удалить?', 'danger-solid') : btn('arm', u.id, 'Удалить', 'danger')),
             seenOf(u) + when(u.updatedAt), profUrl(u.id, u.handle))).join('')}</div>`
             : '<p class="fr-muted">Пока никого. Нажми «Добавить друга» и введи его @юзернейм, друг увидит заявку у себя.</p>'}
@@ -359,6 +369,7 @@ a.fr-who:hover b { text-decoration: underline; }
     if (act === 'gift') { S.gift = id; S.armed = ''; return draw(); }
     b.disabled = true;
     try {
+      if (act === 'duel') { S.called = { to: id, id: await callDuel(id) }; S.msg = 'Вызов на бой отправлен. Ждём ответа.'; S.err = false; }
       if (act === 'accept') { await api('/friends/accept', 'POST', { userId: id }); S.msg = 'Заявка принята.'; S.err = false; }
       if (act === 'give') {
         const r = await api('/shop/vasyan/give', 'POST', { to: id });

@@ -5153,6 +5153,8 @@ window.CasualLangPack = {
 "бьёт дважды за ход":"attacks twice per turn",
 "кого атакует, тот пропускает ход":"whoever it attacks skips a turn",
 "Прах":"Ash",
+"Открыть бой":"Open the match",
+"Вызов на бой отправлен. Ждём ответа.":"Challenge sent. Waiting for a reply.",
 "3–4 урона случайному врагу.":"3–4 damage to a random enemy.",
 "Выход: наугад от +1 до +2 к атаке и отдельно от +1 до +2 к здоровью.":"Entrance: a random +1 to +2 attack and, separately, +1 to +2 health.",
 "6 выстрелов по 2 урона по кругу: по вражеским бойцам и герою.":"6 shots of 2 damage in turn: across enemy minions and the hero.",
