@@ -144,6 +144,9 @@ export const RULES = {
   // волной и победа над финальным боссом
   arena_play: { xp: 10, day: 1, kyiv: 1 },
   arena_win: { xp: 30, day: 1, kyiv: 1 },
+  // «Казуалстоун» (games/duel/, functions/_lib/game-duel.js): доиграл партию и победил не на «Казуальном», раз в день
+  duel_play: { xp: 10, day: 1, kyiv: 1 },
+  duel_win: { xp: 20, day: 1, kyiv: 1 },
   // «Тыгыдык» (games/tygydyk/, functions/_lib/game-tygydyk.js), ref — день по Киеву: забег от PLAY_MIN метров и от HIGH метров
   tygydyk_play: { xp: 10, day: 1, kyiv: 1 },
   tygydyk_high: { xp: 15, day: 1, kyiv: 1 },

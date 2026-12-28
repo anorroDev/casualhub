@@ -65,6 +65,10 @@ export const WEEK_GAMES = [
   { id: 'mines', title: 'Васян-сапёр', table: 'mines_days',
     points: 'SELECT user_id, MIN(40, MAX(rated_best) / 7) AS pts FROM mines_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM mines_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
+  // «Казуалстоун»: 10 очков за каждый день с победой, не больше 40
+  { id: 'duel', title: 'Казуалстоун', table: 'duel_days',
+    points: 'SELECT user_id, MIN(40, SUM(CASE WHEN rated_best > 0 THEN 10 ELSE 0 END)) AS pts FROM duel_days WHERE day >= ?1 AND day < ?2 GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM duel_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
 ];
 
 // колонки «Недели игр» в таблицах, созданных раньше: перенесённые попытки «Пикселей» (pixel_tries.guest) и лучшая серия
