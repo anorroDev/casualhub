@@ -17,7 +17,6 @@ async function setup() {
       : { meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
   });
   const env = { DB: { prepare: (sql) => stmt(sql), batch: async (list) => { const out = []; for (const s of list) out.push(await s.run()); return out; } } };
-  db.exec('CREATE TABLE shelves (user_id TEXT, data TEXT)');
   db.exec('CREATE TABLE users (id TEXT, username TEXT, uname TEXT)');
   db.exec('CREATE TABLE friendships (a TEXT, b TEXT, status TEXT)');
   for (const [id, name] of [['u1', 'Аня'], ['u2', 'Боря'], ['u3', 'Чужой']]) db.prepare('INSERT INTO users VALUES (?, ?, ?)').run(id, name, id);
@@ -50,8 +49,6 @@ test('вызвать можно только друга; вызов виден �
   assert.equal((await t.post('u1', 'new', { friend: 'u1' })).status, 403);
   const { id } = await t.post('u1', 'new', { friend: 'u2', hero: 'ash' });
   assert.deepEqual(t.poked, ['u2']);
-  const rec = (name, extra) => ({ id: name, name, total: 9, scores: [{ v: 9 }], catLabel: 'Фильмы', ...extra });
-  t.db.prepare('INSERT INTO shelves VALUES (?, ?)').run('u1', JSON.stringify({ ratings: [rec('Видно'), rec('Секрет', { vis: 'private' })] }));
   assert.equal((await t.list('u1')).list[0].mine, true);
   assert.equal((await t.list('u2')).list[0].mine, false);
   assert.equal((await t.post('u1', 'join', { id })).status, 409);
@@ -61,9 +58,6 @@ test('вызвать можно только друга; вызов виден �
   assert.equal(d.status, 'play');
   assert.equal(d.state.sides[0].hero, 'blade'); // свой герой — всегда первым
   assert.equal(d.state.sides[1].hero, 'ash');
-  const all = t.db.prepare('SELECT state FROM duel_pvp WHERE id = ?').get(id).state;
-  assert.ok(all.includes('Видно'));
-  assert.ok(!all.includes('Секрет'), 'оценка «только я» не должна попасть в колоду');
   assert.deepEqual(t.poked, ['u2', 'u1']);
   assert.equal((await t.post('u2', 'join', { id })).status, 409);
 });

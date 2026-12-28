@@ -25,8 +25,8 @@ const shuffle = (a, rnd) => { for (let i = a.length - 1; i > 0; i--) { const j =
 const stamp = (r) => +new Date(r.updatedAt || r.createdAt || 0) || 0;
 // ключ категории — как в профиле (profile/app.js → keyOf): скрытые из профиля категории хранятся так.
 // В r.cat лежит id категории ('games', 't1abc…'), а профиль скрывает по названию — берём его так же, как профиль (norm)
-export const catKey = (s) => String(s || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-export const catOf = (r) => catKey(r.catName || r.catLabel || r.cat || 'Без категории');
+const catKey = (s) => String(s || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const catOf = (r) => catKey(r.catName || r.catLabel || r.cat || 'Без категории');
 const fits = (r) => !!r && !r.example && r.vis !== 'private' && !r.albumOf && typeof r.id === 'string' && !!String(r.name || '').trim() && isScored(r);
 // обложка по ссылке (из поиска, Steam и т. п.): страница ставит её прямо в <img>. Своё загруженное фото (photo.remote)
 // лежит в аккаунте друга, ссылки на него нет — тогда буква названия

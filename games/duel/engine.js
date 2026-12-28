@@ -11,7 +11,7 @@
      summon { side, card } · morph { to, card } · bounce { side, id, card } · death { side, id }
      draw { side, card } · burn { side, card } */
 (function (root) {
-  const DECK = 20, START = 3, BOARD = 5, HAND = 8, MANA = 10, RATED = 8, TURNS = 60, COPIES = 2;
+  const DECK = 20, START = 3, BOARD = 5, HAND = 8, MANA = 10, TURNS = 60, COPIES = 2;
   // mult — множитель здоровья героя бота, extra — лишние карты ему на старте, skill — как он играет (0 слабо, 1 попроще, 2 всерьёз)
   const DIFF = Object.freeze([
     { id: 'casual', name: 'Казуальный', mult: 0.6, extra: 0, skill: 0, rated: false },
@@ -152,31 +152,15 @@
   }
   const clone = (x) => JSON.parse(JSON.stringify(x));
 
-  // карта из оценки игрока { title, score 1..10, kind }; name — чужой текст: экранировать и не переводить (rated: true)
-  function ratedCard(r, n) {
-    const cost = Math.min(7, Math.max(1, Math.round(r.score) - 3));
-    const k = String(r.kind || '');
-    const art = ['movie', 'film', 'series', 'anime'].includes(k) ? 'film' : k === 'game' || k === 'book' ? k : k === 'food' || k === 'place' ? 'food' : 'other';
-    const kw = { film: 'box', game: 'rush', other: 'guard' }[art] || null;
-    const fx = art === 'book' ? on('play', 'draw', 1) : art === 'food' ? on('play', 'heal', 3) : null;
-    const budget = cost * 2 + 1 - (fx ? 1 : 0);
-    const atk = art === 'game' ? Math.ceil(budget / 2) : Math.floor(budget / 2);
-    const card = minion('rated' + n, String(r.title).slice(0, 60), cost, atk, budget - atk, kw, fx);
-    return Object.assign(card, { art, rated: true });
-  }
-  // 8 карт своего героя (по две) и 12 нейтральных из seed, часть нейтральных заменяют карты оценок
-  function build(own, heroId, rand) {
+  // 8 карт своего героя (по две) и 12 нейтральных из seed
+  function build(heroId, rand) {
     const id = heroOf(heroId).id;
     const mine = BASE.filter((c) => c.hero === id);
-    const neutral = shuffle(BASE.filter((c) => !c.hero), rand).slice(0, DECK - mine.length * COPIES - own.length);
-    return clone(mine.concat(mine, own, neutral));
+    const neutral = shuffle(BASE.filter((c) => !c.hero), rand).slice(0, DECK - mine.length * COPIES);
+    return clone(mine.concat(mine, neutral));
   }
-  function buildDeck(ratings, heroId, seed) {
-    const rand = rng(seed + ':deck');
-    const good = (ratings || []).filter((r) => r && String(r.title || '').trim() && r.score >= 1 && r.score <= 10);
-    return build(shuffle(good, rand).slice(0, RATED).map(ratedCard), heroId, rand);
-  }
-  const botDeck = (heroId, seed) => build([], heroId, rng(seed + ':bot'));
+  const buildDeck = (heroId, seed) => build(heroId, rng(seed + ':deck'));
+  const botDeck = (heroId, seed) => build(heroId, rng(seed + ':bot'));
   // бот берёт случайного из трёх других героев
   function botHero(heroId, seed) {
     const rest = HEROES.filter((h) => h.id !== heroOf(heroId).id);

@@ -5052,7 +5052,7 @@ window.CasualLangPack = {
 "Казуалстоун · Казуал Хаб":"Casualstone · Casual Hub",
 "Победа в «Казуалстоуне»":"Win in “Casualstone”",
 "Доиграл партию в «Казуалстоуне»":"Finished a game of “Casualstone”",
-"Карточный бой с ботом или с другом: четыре героя, свои силы и колоды, бойцы и чары. Пять уровней сложности, твои оценки становятся картами.":"A card battle against a bot or a friend: four heroes with their own powers and decks, minions and spells. Five difficulty levels, and your ratings become cards.",
+"Карточный бой с ботом или с другом: четыре героя, свои силы и колоды, бойцы и чары. Пять уровней сложности.":"A card battle against a bot or a friend: four heroes with their own powers and decks, minions and spells. Five difficulty levels.",
 "Выбери героя":"Choose a hero",
 "Тренировка без зачёта":"Unranked practice",
 "Конец хода":"End turn",

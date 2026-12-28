@@ -7,9 +7,7 @@
 import '../../games/duel/engine.js';
 import { dayKey } from './levels.js';
 import { allPlayedItem } from './games-week.js';
-import { readShelf } from './shelf.js';
-import { cardsOf, DUEL_TZ, ensure as ensureDuel } from './game-duel.js';
-import { catKey, catOf } from './guess.js';
+import { DUEL_TZ, ensure as ensureDuel } from './game-duel.js';
 
 const { HEROES, buildDeck, init, apply } = globalThis.CasualDuel;
 
@@ -73,12 +71,6 @@ export function makeDuelPvpRoutes(h) {
   const friends = async (env, a, b) => {
     const l = await h.link(env, a, b);
     return !!l && l.status === 'accepted';
-  };
-  const deckOf = async (env, uid, hero, seed) => {
-    const shelf = readShelf(await env.DB.prepare('SELECT data FROM shelves WHERE user_id = ?').bind(uid).first());
-    // карты увидит соперник: «только я» и категории, скрытые из профиля, в колоду не идут
-    const hid = new Set(((shelf.profile && shelf.profile.hide) || []).map(catKey));
-    return buildDeck(cardsOf((shelf.ratings || []).filter((r) => r && r.vis !== 'private' && !hid.has(catOf(r)))), hero, seed);
   };
   const row = (env, id, me) => env.DB.prepare('SELECT * FROM duel_pvp WHERE id = ?1 AND (a = ?2 OR b = ?2)').bind(id, me.id).first();
   const seatOf = (r, me) => (r.first === me.id ? 0 : 1);
@@ -170,7 +162,7 @@ export function makeDuelPvpRoutes(h) {
       const seed = hex(), bHero = heroId(b.hero);
       const first = crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? r.a : r.b;
       const seats = first === r.a ? [[r.a, r.a_hero], [r.b, bHero]] : [[r.b, bHero], [r.a, r.a_hero]];
-      const decks = [await deckOf(env, seats[0][0], seats[0][1], seed + ':0'), await deckOf(env, seats[1][0], seats[1][1], seed + ':1')];
+      const decks = [buildDeck(seats[0][1], seed + ':0'), buildDeck(seats[1][1], seed + ':1')];
       const state = init(seed, [seats[0][1], seats[1][1]], decks, 1);
       const now = Date.now();
       const res = await env.DB.prepare("UPDATE duel_pvp SET b_hero = ?, first = ?, state = ?, log = '[]', status = 'play', ver = 1, at = ? WHERE id = ? AND status = 'wait'")

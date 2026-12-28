@@ -5,12 +5,10 @@ import '../games/duel/engine.js';
 
 const E = globalThis.CasualDuel;
 const HEROES = E.HEROES.map((h) => h.id);
-const KINDS = ['movie', 'series', 'game', 'anime', 'book', 'food', 'place', 'x'];
-const ratings = (seed, n = seed % 12) => Array.from({ length: n }, (_, i) => ({ title: 't' + i, score: 1 + ((seed * 7 + i * 3) % 10), kind: KINDS[(seed + i) % KINDS.length] }));
 const card = (key) => E.BASE.find((c) => c.key === key);
 const match = (seed, hero, diff) => {
   const bh = E.botHero(hero, seed);
-  return E.init(seed, [hero, bh], [E.buildDeck(ratings(seed), hero, seed), E.botDeck(bh, seed)], diff);
+  return E.init(seed, [hero, bh], [E.buildDeck(hero, seed), E.botDeck(bh, seed)], diff);
 };
 
 // пустой стол с полной маной: всё, что нужно проверке, кладётся явно
@@ -66,26 +64,12 @@ test('герои: четыре разных — здоровье, свойств
   for (const h of HEROES) for (let seed = 0; seed < 30; seed++) assert.notEqual(E.botHero(h, seed), h);
 });
 
-test('колода: 20 карт, свои по две, нейтральные без повторов, карты оценок вместо нейтральных', () => {
-  const deck = E.buildDeck([], 'ash', 5);
+test('колода: 20 карт, свои по две, нейтральные без повторов', () => {
+  const deck = E.buildDeck('ash', 5);
   assert.equal(deck.length, 20);
   assert.equal(deck.filter((c) => c.hero === 'ash').length, 8);
   assert.equal(new Set(deck.filter((c) => !c.hero).map((c) => c.key)).size, 12);
-  assert.deepEqual(E.buildDeck([], 'ash', 5), deck);
-  const rated = E.buildDeck([
-    { title: 'Фильм', score: 10, kind: 'movie' }, { title: 'Игра', score: 8, kind: 'game' }, { title: 'Книга', score: 7, kind: 'book' },
-    { title: 'Еда', score: 2, kind: 'food' }, { title: 'x'.repeat(90), score: 5, kind: 'что-то' }, { title: '', score: 5 }, { title: 'вне шкалы', score: 11 },
-  ], 'ash', 5).filter((c) => c.rated);
-  assert.equal(rated.length, 5);
-  const by = (art) => rated.find((c) => c.art === art);
-  const stats = (c) => [c.cost, c.atk + c.hp, c.kw, c.fx?.t];
-  assert.deepEqual(stats(by('film')), [7, 15, 'box', undefined]);
-  assert.deepEqual(stats(by('game')), [5, 11, 'rush', undefined]);
-  assert.deepEqual(stats(by('book')), [4, 8, null, 'draw']);
-  assert.deepEqual(stats(by('food')), [1, 2, null, 'heal']);
-  assert.deepEqual(stats(by('other')), [2, 5, 'guard', undefined]);
-  assert.equal(by('other').name.length, 60);
-  assert.equal(E.buildDeck(ratings(3, 30), 'ash', 5).filter((c) => c.rated).length, 8);
+  assert.deepEqual(E.buildDeck('ash', 5), deck);
 });
 
 test('старт: руки, здоровье по сложности, лишняя карта на трудных, один seed — одна партия', () => {
@@ -399,7 +383,7 @@ test('боты: партии всегда кончаются, силы геро�
 // ---------- сервер ----------
 test('сервер: колода с полки без примеров, партия переигрывается по ходам игрока и засчитывается один раз', async () => {
   const { DatabaseSync } = await import('node:sqlite');
-  const { makeDuelRoutes, cardsOf, replay, V } = await import('../functions/_lib/game-duel.js');
+  const { makeDuelRoutes, replay, V } = await import('../functions/_lib/game-duel.js');
   const db = new DatabaseSync(':memory:');
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
@@ -408,11 +392,6 @@ test('сервер: колода с полки без примеров, парт
     run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
   });
   const env = { DB: { prepare: (sql) => stmt(sql), batch: async (list) => { const out = []; for (const s of list) out.push(await s.run()); return out; } } }; // как D1: у каждого запроса пачки есть meta.changes
-  const rec = (name, extra) => ({ id: name, name, total: 9, scores: [{ v: 9 }], catLabel: 'Фильмы', ...extra });
-  const ratings = [rec('Моя'), rec('Пример', { example: true }), rec('План', { status: 'В планах' })];
-  assert.deepEqual(cardsOf(ratings), [{ title: 'Моя', score: 9, kind: 'film' }]);
-  db.exec('CREATE TABLE shelves (user_id TEXT, data TEXT)');
-  db.prepare('INSERT INTO shelves VALUES (?, ?)').run('u1', JSON.stringify({ ratings }));
   const given = [];
   const routes = makeDuelRoutes({ json: (o) => o, fail: (status, error) => ({ status, error }), readBody: async (r) => r,
     lvGive: async (e, r, me, id, items) => { given.push(...items.map((x) => x.kind)); return { gained: 30 }; } });
@@ -421,7 +400,7 @@ test('сервер: колода с полки без примеров, парт
   const g = await call('start', { diff: 1, hero: 'ash' });
   assert.equal(g.hero, 'ash');
   assert.equal(g.v, V);
-  assert.deepEqual(g.deck.filter((c) => c.rated).map((c) => c.name), ['Моя']);
+  assert.equal(g.deck.length, 20);
   // игрок играет как жадный бот: собираем только его ходы
   const D = globalThis.CasualDuel, foe = D.botHero(g.hero, g.seed), moves = [];
   let s = D.init(g.seed, [g.hero, foe], [g.deck, D.botDeck(foe, g.seed)], g.diff);

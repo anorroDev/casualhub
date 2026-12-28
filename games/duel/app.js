@@ -29,7 +29,7 @@
     if (t && t.tagName === 'IMG' && t.dataset.art) { missing.add(t.dataset.art); t.remove(); }
   }, true);
   const HERO_MARK = { dealer: '⚄', ash: '♛', archon: '⛨', blade: '⚔' };
-  const mark = (c) => (c.rated ? '★' : c.hero ? HERO_MARK[c.hero] : c.type === 'spell' ? '✦' : '☗');
+  const mark = (c) => (c.hero ? HERO_MARK[c.hero] : c.type === 'spell' ? '✦' : '☗');
 
   // ---------- меню ----------
   function paintMenu() {
@@ -70,7 +70,7 @@
   }
   function local() {
     const seed = 'local-' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
-    begin(seed, g.hero, E.buildDeck([], g.hero, seed), g.diff, null, 0);
+    begin(seed, g.hero, E.buildDeck(g.hero, seed), g.diff, null, 0);
   }
   function begin(seed, hero, deck, diff, run, v) {
     g.gen++;
@@ -111,11 +111,11 @@
   const short = (c) => (c.kw ? E.KW[c.kw].name : c.fx && c.fx.on ? { play: 'Выход', death: 'Напоследок', end: 'Конец хода', combo: 'Комбо' }[c.fx.on] : '');
   // рамка лежит поверх картинки: та видна в арке
   const cardInner = (c) => `${art(c.art, mark(c))}<span class="du-frame"></span><span class="du-cost">${c.cost}</span>
-    <span class="du-name"${c.rated ? ' translate="no"' : ''}>${esc(c.name)}</span><span class="du-text">${esc(c.text)}</span><span class="du-short">${short(c)}</span>
+    <span class="du-name">${esc(c.name)}</span><span class="du-text">${esc(c.text)}</span><span class="du-short">${short(c)}</span>
     ${c.type === 'minion' ? `<span class="du-atk">${c.atk}</span><span class="du-hp">${c.hp}</span>` : '<span class="du-atk du-gem" aria-hidden="true">✦</span><span class="du-hp du-gem" aria-hidden="true">✦</span><span class="du-kind">чары</span>'}`;
   const icon = (n) => `<img class="du-ic du-ic-${n}" src="/art/v2/duel/icons/${n}.webp" alt="" draggable="false">`;
   const statuses = (m) => [m.kw === 'guard' && 'defense', m.kw === 'poison' && 'poison', m.box && 'buff', m.frozen && 'freeze'].filter(Boolean).map(icon).join('');
-  const minionInner = (m) => `${art(m.art, mark(m))}<span class="du-st">${statuses(m)}</span><span class="du-name"${m.rated ? ' translate="no"' : ''}>${esc(m.name)}</span>
+  const minionInner = (m) => `${art(m.art, mark(m))}<span class="du-st">${statuses(m)}</span><span class="du-name">${esc(m.name)}</span>
     <span class="du-atk">${m.atk}</span><span class="du-hp${m.hp < m.maxHp ? ' hurt' : ''}">${m.hp}</span>`;
   const handCard = (what) => (what && what.k === 'card' && g.view ? g.view.sides[0].hand.find((c) => c.id === what.id) : null);
   const bigCard = (c) => `<span class="du-card du-big">${cardInner(c)}</span>`;
@@ -229,7 +229,7 @@
     const c = me.hand.concat(me.board, foe.board).find((x) => x.id === what.id);
     if (!c) return '';
     const state = [c.frozen && 'Заморожен: пропускает ход.', c.box && 'Щит цел.', c.stealth && 'Скрыт.'].filter(Boolean).map((x) => `<span>${x}</span>`).join(' ');
-    return `<b${c.rated ? ' translate="no"' : ''}>${esc(c.name)} · ${c.cost}${c.type === 'minion' ? ` · ${c.atk}/${c.hp}` : ''}</b><span>${esc(c.text) || (c.type === 'minion' ? 'Без свойств.' : '')}</span> ${state}`;
+    return `<b>${esc(c.name)} · ${c.cost}${c.type === 'minion' ? ` · ${c.atk}/${c.hp}` : ''}</b><span>${esc(c.text) || (c.type === 'minion' ? 'Без свойств.' : '')}</span> ${state}`;
   }
 
   // кто под указателем: { k: card|min|hero|power|foepower, id }
