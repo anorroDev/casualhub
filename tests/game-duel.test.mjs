@@ -16,6 +16,8 @@ let uid = 1000;
 function table(h0 = 'archon', h1 = 'archon') {
   const s = E.init(1, [h0, h1], [E.botDeck(h0, 1), E.botDeck(h1, 1)], 1);
   for (const p of s.sides) Object.assign(p, { hand: [], board: [], mana: 10, max: 10, used: false, played: 0, armor: 0, mull: false });
+  // сценарии считают здоровье от своих чисел: баланс героев их не двигает
+  for (const p of s.sides) p.hp = p.maxHp = { dealer: 26, ash: 31, archon: 27, blade: 24 }[p.hero];
   return s;
 }
 function on(s, side, key, more) {
@@ -59,7 +61,8 @@ test('карты: 30 нейтральных и по 4 у героя, ни одн
 
 test('герои: четыре разных — здоровье, свойство и сила', () => {
   assert.deepEqual(HEROES, ['dealer', 'ash', 'archon', 'blade']);
-  for (const f of [(h) => h.hp, (h) => h.name, (h) => h.passive.text, (h) => h.power.text, (h) => h.power.fx.t]) {
+  assert.ok(E.HEROES.every((h) => h.hp === 30), 'здоровье у всех поровну, как в ХС');
+  for (const f of [(h) => h.name, (h) => h.passive.text, (h) => h.power.text, (h) => h.power.fx.t]) {
     assert.equal(new Set(E.HEROES.map(f)).size, 4);
   }
   for (const h of HEROES) for (let seed = 0; seed < 30; seed++) assert.notEqual(E.botHero(h, seed), h);
@@ -78,9 +81,9 @@ test('старт: руки, здоровье по сложности, лишня
     const s = E.init(7, ['ash', 'archon'], [E.botDeck('ash', 7), E.botDeck('archon', 7)], diff);
     assert.equal(s.sides[0].hand.length, 4, '3 и добор первого хода');
     assert.equal(s.sides[1].hand.length, diff >= 3 ? 6 : 5, 'и монетка');
-    assert.equal(s.sides[0].hp, 31);
-    assert.equal(s.sides[1].armor, diff ? 2 : 0, 'второму — броня за ход вторым');
-    assert.equal(s.sides[1].hp, Math.round(27 * [0.6, 1, 1.2, 1.4, 1.6][diff]));
+    assert.equal(s.sides[0].hp, 30);
+    assert.equal(s.sides[1].armor, diff ? 5 : 0, 'второму — броня за ход вторым');
+    assert.equal(s.sides[1].hp, Math.round(30 * [0.6, 1, 1.2, 1.4, 1.6][diff]));
     assert.deepEqual([s.winner, s.turn, s.side, s.sides[0].mana], [null, 1, 0, 1]);
   }
   assert.deepEqual(match(11, 'blade', 2), match(11, 'blade', 2));
@@ -269,11 +272,11 @@ test('комбо, случайность и свойства героев', () =
   on(s, 1, 'golem');
   const a = play(s, 'dealer_dice'), b = play(s, 'dealer_dice');
   assert.deepEqual(a.sides[1], b.sides[1], 'кости из seed');
-  assert.ok(has(a, 'damage')[0].n >= 1 && has(a, 'damage')[0].n <= 6);
+  assert.ok(has(a, 'damage')[0].n >= 3 && has(a, 'damage')[0].n <= 4);
   assert.notEqual(a.rng, s.rng);
-  assert.equal(has(play(s, 'dealer_wheel'), 'damage').filter((e) => e.to !== 'h0').length, 8);
+  assert.equal(has(play(s, 'dealer_wheel'), 'damage').length, 6);
   const j = play(table(), 'dealer_joker').sides[0].board[0];
-  assert.ok(j.atk >= 2 && j.atk <= 6 && j.hp >= 2 && j.hp <= 6);
+  assert.ok(j.atk >= 3 && j.atk <= 4 && j.hp >= 3 && j.hp <= 4);
   const d = go(go(table('dealer'), { t: 'end' }), { t: 'end' });
   assert.equal(d.events.filter((e) => e.e === 'damage' && e.to === 'h1').length, 1, 'счастливая кость');
 
@@ -287,12 +290,14 @@ test('комбо, случайность и свойства героев', () =
   assert.equal(s.sides[1].hp, 26, 'прах к праху');
   s = table('archon');
   s = go(s, { t: 'power' });
-  assert.deepEqual([s.sides[0].armor, s.sides[0].mana, has(s, 'power').length], [2, 8, 1]);
+  assert.deepEqual([s.sides[0].armor, s.sides[0].mana, has(s, 'power').length], [3, 8, 1]);
   s = table('blade');
   s = go(s, { t: 'power', to: 'h1' });
   assert.equal(s.sides[1].hp, 26);
   s = table('dealer');
-  assert.ok(has(go(s, { t: 'power' }), 'damage')[0].n <= 3);
+  const weak = on(s, 1, 'imp');
+  on(s, 1, 'golem');
+  assert.equal(has(go(s, { t: 'power' }), 'damage')[0].to, weak.id ?? weak, 'бросок бьёт самого слабого');
 });
 
 test('броня, сгорание, усталость, предел ходов', () => {
@@ -371,12 +376,12 @@ test('боты: партии всегда кончаются, силы геро�
         if (s.winner === 0) wins++;
       }
       total += wins;
-      if (diff === 1) assert.ok(wins / N > 0.4 && wins / N < 0.85, `${hero}: ${wins / N}`);
+      if (diff === 1) assert.ok(wins / N > 0.33 && wins / N < 0.85, `${hero}: ${wins / N}`);
       if (diff === 4) assert.ok(wins / N > 0.1, `${hero} на последней: ${wins / N}`);
     }
     rate.push(total / (N * HEROES.length));
   }
-  assert.ok(rate[0] > 0.85 && rate[1] > 0.55 && rate[2] > 0.45, rate.join(' '));
+  assert.ok(rate[0] > 0.85 && rate[1] > 0.42 && rate[2] > 0.3, rate.join(' '));
   assert.ok(rate[4] > 0.15 && rate[4] < 0.55, rate.join(' '));
   for (let d = 1; d < 5; d++) assert.ok(rate[d] < rate[d - 1], rate.join(' '));
 });
@@ -480,7 +485,7 @@ test('секреты: капкан, засада и зеркало срабат�
   assert.equal(s.sides[0].board.at(-1).hp, 2);
   s = play(s, 'spark', 'h1');
   assert.equal(s.sides[1].hp, 27);
-  assert.equal(s.sides[0].over, 2);
+  assert.equal(s.sides[0].over, 1);
   s = play(s, 'snare');
   assert.equal(s.sides[0].secrets.length, 1);
   no(s, { t: 'play', i: hand(s, 0, 'snare') });
@@ -501,7 +506,7 @@ test('раскопка, урон от чар, перегрузка, аура, в
   assert.equal(s.sides[1].hp, 23);
   s = go(s, { t: 'end' });
   s = go(s, { t: 'end' });
-  assert.equal(s.sides[0].mana, s.sides[0].max - 2);
+  assert.equal(s.sides[0].mana, s.sides[0].max - 1);
 
   s = table();
   const h = on(s, 0, 'hound');
@@ -513,7 +518,7 @@ test('раскопка, урон от чар, перегрузка, аура, в
   s = table();
   const i = hand(s, 0, 'oracle');
   s = go(s, { t: 'play', i, o: 1 });
-  assert.deepEqual([s.sides[0].board[0].atk, s.sides[0].board[0].hp], [5, 6]);
+  assert.deepEqual([s.sides[0].board[0].atk, s.sides[0].board[0].hp], [4, 4]);
 
   s = table();
   const o = on(s, 1, 'ogre');

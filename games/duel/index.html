@@ -175,6 +175,25 @@ img{max-width:100%}
 .du-choice[hidden] { display: none; }
 .du-choice h3 { margin: 0; font-size: 20px; color: #f0cd79; }
 .du-choice p { margin: 0; font-size: 13px; color: #b7accb; }
+.du-book { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-height: calc(100 * var(--dvh, 1vh) - 120px); overflow: hidden auto; overscroll-behavior: contain; }
+.du-book > * { flex: none; }
+.du-book-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.du-book-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; background: #171127; }
+.du-curve { display: flex; align-items: flex-end; gap: 4px; height: 56px; }
+.du-curve span { display: grid; grid-template-rows: 36px auto; align-items: end; justify-items: center; width: 24px; font-size: 11px; }
+.du-curve i { width: 100%; height: calc(var(--n) * 36px); border-radius: 3px 3px 0 0; background: #7b5fd0; }
+.du-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 8px; }
+.du-grid .du-opt { display: grid; justify-items: center; gap: 4px; }
+.du-grid .du-opt > .du-art, .du-page > .du-art { display: block; position: relative; inset: auto; width: 150px; height: 200px; overflow: hidden; border-radius: 12px; }
+.du-tile { display: grid; justify-items: center; gap: 4px; }
+.du-tile:not(.on) .du-card { filter: saturate(.55) brightness(.75); }
+.du-opt[aria-disabled="true"] { cursor: default; }
+.du-grid .du-kind { display: none; }
+.du-qty { display: flex; align-items: center; gap: 8px; }
+.du-page { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 20px; }
+.du-page > div { flex: 1 1 240px; max-width: 420px; }
+.du-page h3 { margin: 0 0 8px; font-family: var(--font-display); font-size: 24px; color: #f0cd79; }
+.du-page p { margin: 0 0 12px; line-height: 1.55; }
 .du-opts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 100%; }
 .du-opt { padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
 .du-opt .du-card.du-big { --hw: min(150px, 27vw); cursor: pointer; }
@@ -609,6 +628,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
       <div id="duMenu">
         <h2 class="du-h">Выбери героя</h2>
         <div class="du-heroes" id="duHeroes"></div>
+        <div class="du-go" id="duDeckBar"></div>
         <h2 class="du-h">Сложность</h2>
         <div class="du-diffs" id="duDiffs"></div>
         <p class="du-note" id="duDiffNote"></p>
@@ -620,6 +640,8 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
         <h2 class="du-h du-h-pvp">Бой с другом 1×1</h2>
         <div id="duFriends"></div>
       </div>
+
+      <div class="du-book" id="duBook" hidden></div>
 
       <div class="du-table" id="duTable" hidden>
         <div class="du-field">
@@ -671,5 +693,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
 <script src="/games/duel/fx.js"></script>
 <script src="/games/duel/app.js"></script>
 <script src="/games/duel/pvp.js"></script>
+<script src="/games/duel/lore.js"></script>
+<script src="/games/duel/book.js"></script>
 </body>
 </html>

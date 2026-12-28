@@ -139,3 +139,15 @@ test('сдача, отмена вызова и вышедшее время', asy
   assert.equal((await v.post('u2', 'join', { id })).status, 409);
   assert.equal((await v.list('u1')).list.length, 0);
 });
+
+test('бой с другом своими колодами: негодную не берут, годная идёт в партию', async () => {
+  const t = await setup(), E = globalThis.CasualDuel;
+  const cards = E.pool('ash').flatMap((c) => [c.key, c.key]).slice(0, E.DECK);
+  assert.equal((await t.post('u1', 'new', { friend: 'u2', hero: 'ash', cards: cards.slice(1) })).status, 400);
+  const { id } = await t.post('u1', 'new', { friend: 'u2', hero: 'ash', cards });
+  assert.equal((await t.post('u2', 'join', { id, hero: 'blade', cards: ['imp'] })).status, 400);
+  await t.post('u2', 'join', { id, hero: 'blade' });
+  const r = t.db.prepare('SELECT first, state FROM duel_pvp WHERE id = ?').get(id);
+  const side = JSON.parse(r.state).sides[r.first === 'u1' ? 0 : 1];
+  assert.ok(side.deck.concat(side.hand.filter((c) => !c.coin)).every((c) => cards.includes(c.key)));
+});

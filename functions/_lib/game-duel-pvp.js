@@ -7,9 +7,9 @@
 import '../../games/duel/engine.js';
 import { dayKey } from './levels.js';
 import { allPlayedItem } from './games-week.js';
-import { DUEL_TZ, ensure as ensureDuel } from './game-duel.js';
+import { BAD_DECK, DUEL_TZ, ensure as ensureDuel } from './game-duel.js';
 
-const { HEROES, buildDeck, init, apply } = globalThis.CasualDuel;
+const { HEROES, buildDeck, customDeck, init, apply } = globalThis.CasualDuel;
 
 export const WAIT_TTL = 15 * 60e3; // вызов ждёт ответа
 export const TURN_TTL = 5 * 60e3; // столько молчит тот, чей ход, — и он проиграл
@@ -21,7 +21,7 @@ async function ensure(env) {
   await ensureDuel(env); // duel_days: «сыграл сегодня» пишется туда же
   await env.DB.batch([
     // a — кто вызвал, b — кого; first — кто ходит первым (сторона 0 движка); status: wait, play, done, off; at — последняя перемена
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS duel_pvp (id TEXT PRIMARY KEY, a TEXT NOT NULL, b TEXT NOT NULL, a_hero TEXT NOT NULL, b_hero TEXT, first TEXT, winner TEXT, '
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS duel_pvp (id TEXT PRIMARY KEY, a TEXT NOT NULL, b TEXT NOT NULL, a_hero TEXT NOT NULL, b_hero TEXT, a_deck TEXT, first TEXT, winner TEXT, '
       + 'state TEXT, log TEXT, status TEXT NOT NULL, ver INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS duel_pvp_a ON duel_pvp(a, status)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS duel_pvp_b ON duel_pvp(b, status)'),
@@ -147,11 +147,12 @@ export function makeDuelPvpRoutes(h) {
       await ensure(env);
       const friend = String(b.friend || '');
       if (!friend || friend === me.id || !(await friends(env, me.id, friend))) return fail(403, 'Позвать на бой можно только друга.');
+      if (b.cards !== undefined && !customDeck(heroId(b.hero), b.cards)) return fail(400, BAD_DECK);
       const now = Date.now(), id = hex();
       await env.DB.batch([
         env.DB.prepare('DELETE FROM duel_pvp WHERE (a = ?1 OR b = ?1) AND at < ?2').bind(me.id, now - KEEP),
         env.DB.prepare("UPDATE duel_pvp SET status = 'off', at = ?2 WHERE a = ?1 AND status = 'wait'").bind(me.id, now), // открытый вызов — один
-        env.DB.prepare("INSERT INTO duel_pvp (id, a, b, a_hero, status, at) VALUES (?, ?, ?, ?, 'wait', ?)").bind(id, me.id, friend, heroId(b.hero), now),
+        env.DB.prepare("INSERT INTO duel_pvp (id, a, b, a_hero, a_deck, status, at) VALUES (?, ?, ?, ?, ?, 'wait', ?)").bind(id, me.id, friend, heroId(b.hero), b.cards === undefined ? null : JSON.stringify(b.cards), now),
       ]);
       if (h.poke) await h.poke(env, friend, me, id);
       return json({ id });
@@ -162,10 +163,13 @@ export function makeDuelPvpRoutes(h) {
       await ensure(env);
       const r = isId(b.id) && (await row(env, b.id, me));
       if (!r || r.b !== me.id || r.status !== 'wait' || Date.now() - r.at > WAIT_TTL || !(await friends(env, r.a, r.b))) return fail(409, GONE);
+      if (b.cards !== undefined && !customDeck(heroId(b.hero), b.cards)) return fail(400, BAD_DECK);
       const seed = hex(), bHero = heroId(b.hero);
       const first = crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? r.a : r.b;
       const seats = first === r.a ? [[r.a, r.a_hero], [r.b, bHero]] : [[r.b, bHero], [r.a, r.a_hero]];
-      const decks = [buildDeck(seats[0][1], seed + ':0'), buildDeck(seats[1][1], seed + ':1')];
+      // своя колода — та, что прислана с вызовом или с согласием; без неё — авто из зерна
+      const own = { [r.a]: r.a_deck ? customDeck(r.a_hero, JSON.parse(r.a_deck)) : null, [r.b]: b.cards === undefined ? null : customDeck(bHero, b.cards) };
+      const decks = seats.map(([uid, hero], i) => own[uid] || buildDeck(hero, seed + ':' + i));
       const state = init(seed, [seats[0][1], seats[1][1]], decks, 1);
       const now = Date.now();
       const res = await env.DB.prepare("UPDATE duel_pvp SET b_hero = ?, first = ?, state = ?, log = '[]', status = 'play', ver = 1, at = ? WHERE id = ? AND status = 'wait'")

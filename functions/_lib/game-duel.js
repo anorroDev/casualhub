@@ -8,12 +8,14 @@ import { dayKey } from './levels.js';
 import { allPlayedItem } from './games-week.js';
 import { DIFF, diffOf } from './game-diff.js';
 
-const { HEROES, buildDeck, botDeck, botHero, init, apply, bot } = globalThis.CasualDuel;
+const { HEROES, buildDeck, customDeck, botDeck, botHero, init, apply, bot } = globalThis.CasualDuel;
 
 export const DUEL_TZ = 'Europe/Kiev';
 export const V = 2; // версия правил: поменялся движок — поднять, начатые раньше партии не засчитываются
 export const MAX_MOVES = 1000;
 const RUN_TTL = 6 * 3600e3, RUN_KEEP = 5;
+
+export const BAD_DECK = 'Колода не по правилам: 20 карт, не больше двух одинаковых.';
 
 // партия по ходам игрока → победитель (0 или 1); null — ходы не по правилам, партия не доиграна или есть лишние
 export function replay({ seed, hero, deck, diff }, moves) {
@@ -52,7 +54,8 @@ export function makeDuelRoutes(h) {
       await ensure(env);
       const now = Date.now(), id = runId(), seed = runId(), diff = diffOf(b.diff);
       const hero = (HEROES.find((x) => x.id === b.hero) || HEROES[0]).id;
-      const deck = buildDeck(hero, seed);
+      const deck = b.cards === undefined ? buildDeck(hero, seed) : customDeck(hero, b.cards);
+      if (!deck) return fail(400, BAD_DECK);
       await env.DB.batch([
         env.DB.prepare('DELETE FROM duel_runs WHERE user_id = ? AND started < ?').bind(me.id, now - RUN_TTL),
         env.DB.prepare('INSERT INTO duel_runs (id, user_id, seed, hero, deck, diff, started) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, me.id, seed, hero, JSON.stringify(deck), diff, now),

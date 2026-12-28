@@ -25,13 +25,13 @@
     return Object.freeze({ id, name, art: id, hp, passive: { name: passive, text: pText }, power: { name: power, text, cost: 2, fx } });
   }
   const HEROES = Object.freeze([
-    hero('dealer', 'Крупье Бездны', 26, 'Счастливая кость', 'В начале твоего хода случайный враг получает 1 урона.',
-      'Бросок', '1–3 урона случайному врагу.', { t: 'dice', n: 3 }),
-    hero('ash', 'Пепельная Королева', 31, 'Прах к праху', 'Гибнет твой боец — вражеский герой получает 1 урона.',
+    hero('dealer', 'Крупье Бездны', 30, 'Счастливая кость', 'В начале твоего хода самый крепкий враг получает 1 урона.',
+      'Бросок', '1 урон самому слабому врагу.', { t: 'snipe', n: 1 }),
+    hero('ash', 'Пепельная Королева', 30, 'Прах к праху', 'Гибнет твой боец — вражеский герой получает 1 урона.',
       'Поднять прах', 'Призови Прах 1/1.', { t: 'summon', token: 'husk' }),
-    hero('archon', 'Железный Архонт', 27, 'Стальной строй', 'В конце твоего хода, если у тебя 2 бойца или больше, +1 брони.',
-      'Ковка', 'Твой герой получает 2 брони.', { t: 'armor', n: 2 }),
-    hero('blade', 'Неоновый Клинок', 24, 'Разгон', 'Каждая карта после первой за ход: 2 урона вражескому герою.',
+    hero('archon', 'Железный Архонт', 30, 'Стальной строй', 'В конце твоего хода, если у тебя 2 бойца или больше, +1 брони.',
+      'Ковка', 'Твой герой получает 3 брони.', { t: 'armor', n: 3 }),
+    hero('blade', 'Неоновый Клинок', 30, 'Разгон', 'Каждая карта после первой за ход: 2 урона вражескому герою.',
       'Метнуть лезвие', '1 урона врагу на выбор.', { t: 'damage', n: 1 }),
   ]);
   const heroOf = (id) => HEROES.find((h) => h.id === id) || HEROES[0];
@@ -63,15 +63,15 @@
     morph: () => 'можешь превратить бойца в Жабу 1/1 без свойств',
     bounce: () => 'можешь вернуть бойца в руку хозяина',
     sacrifice: (f) => 'можешь принести в жертву своего бойца — тогда возьми ' + cards(f.n),
-    gamble: (f) => 'наугад от +0 до +' + f.n + ' к атаке и отдельно от +0 до +' + f.n + ' к здоровью',
+    gamble: (f) => 'наугад от +1 до +' + f.n + ' к атаке и отдельно от +1 до +' + f.n + ' к здоровью',
     self: (f) => 'твой герой получает ' + f.n + ' урона',
     reborn: () => 'восстаёт с 1 здоровьем (один раз)',
     summon: (f) => 'призови: ' + TOKENS[f.token][0] + ' ' + TOKENS[f.token][2] + '/' + TOKENS[f.token][3],
     armor: (f) => 'твой герой получает ' + f.n + ' брони',
     aoe: (f) => f.n + ' урона всем вражеским бойцам',
     quake: (f) => f.n + ' урона всем бойцам, и твоим тоже',
-    dice: (f) => '1–' + f.n + ' урона случайному врагу',
-    wheel: (f) => f.n + ' выстрелов по 2 урона наугад: в любых бойцов и вражеского героя',
+    dice: (f) => f.min + '–' + f.n + ' урона случайному врагу',
+    wheel: (f) => f.n + ' выстрелов по 2 урона по кругу: по вражеским бойцам и герою',
     recall: (f) => 'верни на стол до ' + f.n + ' своих бойцов, погибших последними (кроме призванных свойствами)',
     aegis: (f) => 'твои бойцы получают Щит, герой — ' + f.n + ' брони',
     execute: (f) => 'уничтожь вражеского бойца с атакой ' + f.n + ' или больше',
@@ -120,29 +120,29 @@
     minion('bomber', 'Пороховой гоблин', 3, 3, 2, null, on('play', 'damage', 2)),
     minion('bard', 'Слепой бард', 2, 1, 4, null, on('end', 'heal', 2)),
     minion('mimic', 'Сундук-мимик', 2, 1, 3, 'guard', on('death', 'draw', 1)),
-    minion('wyvern', 'Ржавая виверна', 5, 4, 4, null, on('play', 'bounce')),
+    minion('wyvern', 'Ржавая виверна', 5, 4, 3, null, on('play', 'bounce')),
     minion('titan', 'Спящий титан', 6, 6, 7, 'box'),
     minion('dragon', 'Дракон последней ставки', 8, 7, 6, null, on('play', 'ping', 5)),
-    spell('storm', 'Чёрная гроза', 3, { t: 'quake', n: 3 }),
+    spell('storm', 'Чёрная гроза', 2, { t: 'quake', n: 3 }),
     spell('potion', 'Зелье из подвала', 2, { t: 'buff', n: 2 }),
-    spell('dealer_dice', 'Кости судьбы', 2, { t: 'dice', n: 6 }, 'dealer'),
-    minion('dealer_joker', 'Безликий джокер', 3, 2, 2, null, on('play', 'gamble', 4), 'dealer'),
-    spell('dealer_wheel', 'Колесо бездны', 4, { t: 'wheel', n: 8 }, 'dealer'),
+    spell('dealer_dice', 'Кости судьбы', 2, { t: 'dice', n: 4, min: 3 }, 'dealer'),
+    minion('dealer_joker', 'Безликий джокер', 3, 2, 1, null, on('play', 'gamble', 2), 'dealer'),
+    spell('dealer_wheel', 'Колесо бездны', 4, { t: 'wheel', n: 6 }, 'dealer'),
     minion('dealer_debtor', 'Вечный должник', 3, 5, 5, null, on('end', 'self', 1), 'dealer'),
     minion('ash_knight', 'Пепельный рыцарь', 3, 4, 2, null, on('death', 'reborn'), 'ash'),
     minion('ash_urn', 'Урна королей', 3, 0, 4, 'guard', on('death', 'summon', undefined, { token: 'king' }), 'ash'),
     minion('ash_weeper', 'Плакальщица', 4, 3, 4, null, on('play', 'sacrifice', 2), 'ash'),
-    spell('ash_return', 'Второе пришествие', 4, { t: 'recall', n: 2 }, 'ash'),
+    spell('ash_return', 'Второе пришествие', 3, { t: 'recall', n: 2 }, 'ash'),
     minion('archon_sentry', 'Часовой кузни', 2, 2, 3, 'guard', on('end', 'armor', 1), 'archon'),
-    minion('archon_colossus', 'Колосс', 7, 6, 7, null, on('play', 'aoe', 2), 'archon'),
-    spell('archon_shield', 'Эгида', 3, { t: 'aegis', n: 2 }, 'archon'),
+    minion('archon_colossus', 'Колосс', 7, 6, 6, null, on('play', 'aoe', 2), 'archon'),
+    spell('archon_shield', 'Эгида', 2, { t: 'aegis', n: 2 }, 'archon'),
     spell('archon_hammer', 'Молот приговора', 3, { t: 'execute', n: 4 }, 'archon'),
     minion('blade_shadow', 'Теневой курьер', 2, 2, 2, 'stealth', on('combo', 'draw', 1), 'blade'),
     minion('blade_twins', 'Близнецы-клинки', 4, 4, 4, 'double', null, 'blade'),
     spell('blade_dash', 'Разрез', 2, { t: 'damage', n: 2, combo: 4 }, 'blade'),
     minion('blade_runner', 'Бегущая по крышам', 1, 2, 2, 'charge', null, 'blade'),
     minion('monk', 'Монах молчания', 4, 2, 5, null, on('play', 'silence')),
-    weapon('hook', 'Крюк мытаря', 2, 2, 2),
+    weapon('hook', 'Крюк мытаря', 2, 2, 3),
     weapon('axe', 'Топор палача', 4, 4, 2),
     secret('snare', 'Капкан', 2, 'snare'),
     secret('ambush', 'Засада', 2, 'ambush', 4),
@@ -150,10 +150,10 @@
     minion('digger', 'Гробокопатель', 3, 3, 3, null, on('play', 'discover')),
     spell('map', 'Карта катакомб', 1, { t: 'discover' }),
     minion('adept', 'Адепт бездны', 3, 1, 4, null, on('aura', 'spellpower', 1)),
-    over(spell('spark', 'Разряд', 1, { t: 'damage', n: 3 }), 2),
+    over(spell('spark', 'Разряд', 1, { t: 'damage', n: 3 }), 1),
     over(minion('brute', 'Громила в долг', 2, 4, 4), 2),
     minion('banner', 'Знаменосец', 3, 1, 5, null, on('aura', 'aura', 1)),
-    choose(minion('oracle', 'Хранитель развилки', 3, 3, 4), { t: 'damage', n: 2 }, { t: 'grow', n: 2 }),
+    choose(minion('oracle', 'Хранитель развилки', 3, 2, 2), { t: 'damage', n: 2 }, { t: 'grow', n: 2 }),
     minion('ogre', 'Цепной громила', 4, 3, 6, null, on('frenzy', 'rage', 3)),
   ].map(Object.freeze));
 
@@ -192,6 +192,19 @@
   }
   const buildDeck = (heroId, seed) => build(heroId, rng(seed + ':deck'));
   const botDeck = (heroId, seed) => build(heroId, rng(seed + ':bot'));
+  // своя колода, как в ХС: 20 ключей из нейтральных и карт своего героя, не больше двух одинаковых; не по правилам — null
+  const pool = (heroId) => BASE.filter((c) => !c.hero || c.hero === heroOf(heroId).id);
+  function customDeck(heroId, keys) {
+    if (!Array.isArray(keys) || keys.length !== DECK) return null;
+    const own = pool(heroId), used = {}, out = [];
+    for (const k of keys) {
+      const card = own.find((c) => c.key === k);
+      used[k] = (used[k] || 0) + 1;
+      if (!card || used[k] > COPIES) return null;
+      out.push(card);
+    }
+    return clone(out);
+  }
   // бот берёт случайного из трёх других героев
   function botHero(heroId, seed) {
     const rest = HEROES.filter((h) => h.id !== heroOf(heroId).id);
@@ -275,6 +288,10 @@
   const pick = (s, list) => list[Math.floor(next(s) * list.length)];
   // живые цели: вражеские бойцы и герой
   const foes = (s, side) => s.sides[1 - side].board.filter((m) => m.hp > 0).map((m) => m.id).concat(face(1 - side));
+  // пассивка крупье — по самому крепкому: добить слабого даром она не должна
+  const toughest = (s, side) => { const b = s.sides[1 - side].board.filter((m) => m.hp > 0); return b.length ? b.reduce((a, m) => (m.hp > a.hp ? m : a)).id : face(1 - side); };
+  // без кубика: боец с наименьшим здоровьем (из равных — левый), нет бойцов — герой
+  const weakest = (s, side) => { const b = s.sides[1 - side].board.filter((m) => m.hp > 0); return b.length ? b.reduce((a, m) => (m.hp < a.hp ? m : a)).id : face(1 - side); };
 
   // немой боец: ни свойств, ни усилений; раны остаются
   function silence(s, m) {
@@ -311,12 +328,17 @@
       case 'damage': if (to !== undefined) hit(s, to, (combo && fx.combo ? fx.combo : fx.n) + plus); break;
       case 'ping': hit(s, face(1 - side), fx.n); break;
       case 'self': hit(s, face(side), fx.n); break;
-      case 'dice': hit(s, pick(s, foes(s, side)), 1 + Math.floor(next(s) * fx.n) + plus); break;
+      case 'dice': hit(s, pick(s, foes(s, side)), fx.min + Math.floor(next(s) * (fx.n - fx.min + 1)) + plus); break;
+      case 'snipe': hit(s, weakest(s, side), fx.n + plus); break;
       case 'wheel':
-        for (let i = 0; i < fx.n; i++) hit(s, pick(s, p.board.filter((m) => m.hp > 0).map((m) => m.id).concat(foes(s, side))), 2 + plus);
+        for (let i = 0, at = 0; i < fx.n; i++) { // по кругу: бойцы слева направо, потом герой; погибший не сбивает очередь
+          const all = foes(s, side), to = all[at %= all.length];
+          hit(s, to, 2 + plus);
+          if (foes(s, side).includes(to)) at++;
+        }
         break;
       case 'buff': if (t) grow(s, t, fx.n, fx.n); break;
-      case 'gamble': grow(s, src, Math.floor(next(s) * (fx.n + 1)), Math.floor(next(s) * (fx.n + 1))); break;
+      case 'gamble': grow(s, src, 1 + Math.floor(next(s) * fx.n), 1 + Math.floor(next(s) * fx.n)); break;
       case 'aoe': for (const m of foe.board) hit(s, m.id, fx.n); break;
       case 'quake': for (const m of p.board.concat(foe.board)) hit(s, m.id, fx.n + plus); break;
       case 'silence': if (t) silence(s, t); break;
@@ -410,7 +432,7 @@
       m.attacks = 0;
     }
     draw(s, side);
-    if (p.hero === 'dealer') hit(s, pick(s, foes(s, side)), 1);
+    if (p.hero === 'dealer') hit(s, toughest(s, side), 1);
     sweep(s);
   }
   function endTurn(s, side) {
@@ -448,7 +470,7 @@
     });
     for (let i = 0; i < START; i++) draw(s, 0);
     for (let i = 0; i < START + 1 + DIFF[d].extra; i++) draw(s, 1);
-    s.sides[1].armor = d ? 2 : 0;
+    s.sides[1].armor = d ? 5 : 0;
     s.sides[1].hand.push(Object.assign(clone(COIN), { id: ++s.nextId })); // второму — монетка
     startTurn(s, 0);
     return s;
@@ -711,5 +733,5 @@
     return best;
   }
 
-  root.CasualDuel = { BASE, COIN, DIFF, HEROES, KW, TOKENS, buildDeck, botDeck, botHero, init, apply, moves, bot };
+  root.CasualDuel = { BASE, COIN, DIFF, HEROES, KW, TOKENS, DECK, COPIES, pool, customDeck, buildDeck, botDeck, botHero, init, apply, moves, bot };
 })(typeof window !== 'undefined' ? window : globalThis);

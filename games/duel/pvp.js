@@ -5,6 +5,7 @@
   const box = document.getElementById('duFriends');
   if (!box || !UI) return;
   const esc = window.CasualUtil.esc;
+  const deckOf = () => (window.CasualDuelDecks ? window.CasualDuelDecks.get(UI.hero()) : undefined);
   const who = (f) => `<b translate="no">${esc(f.username || (f.handle ? '@' + f.handle : '—'))}</b>`;
   const state = { data: null, html: '', friend: '', err: '', sent: '', joining: false };
   const wanted = new URLSearchParams(location.search).get('c');
@@ -64,9 +65,9 @@
     try {
       if (act === 'new') {
         const friend = document.getElementById('duFriend').value;
-        state.sent = (await X.api('POST', '/games/duel/pvp/new', { friend, hero: UI.hero() })).id;
+        state.sent = (await X.api('POST', '/games/duel/pvp/new', { friend, hero: UI.hero(), cards: deckOf() })).id;
       } else if (act === 'join') {
-        const d = await X.api('POST', '/games/duel/pvp/join', { id, hero: UI.hero() });
+        const d = await X.api('POST', '/games/duel/pvp/join', { id, hero: UI.hero(), cards: deckOf() });
         if (d && d.state && UI.inMenu()) UI.open(d, net);
       } else await X.api('POST', '/games/duel/pvp/leave', { id });
     } catch (x) { state.err = x.message; state.html = ''; }

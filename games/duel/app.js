@@ -47,6 +47,7 @@
     else if (b.id === 'duStart') start();
     else if (b.id === 'duLocal') local();
   });
+  const decks = (hero) => (window.CasualDuelDecks ? window.CasualDuelDecks.get(hero) : undefined);
   const BAD_START = 'Не получилось начать бой. Попробуй ещё раз.';
   async function start() {
     if (g.starting) return;
@@ -56,9 +57,9 @@
     $('duErr').textContent = '';
     $('duLocal').hidden = true;
     try {
-      const d = await X.api('POST', '/games/duel/start', { diff: g.diff, hero: g.hero });
+      const d = await X.api('POST', '/games/duel/start', { diff: g.diff, hero: g.hero, cards: decks(g.hero) });
       // чужой или обрезанный ответ (старый сервер, прокси) не должен показать игроку TypeError
-      const ok = d && d.seed && Array.isArray(d.deck) && d.deck.length && d.deck.every((c) => c && Number.isFinite(c.cost) && (c.type === 'minion' || (c.type === 'spell' && c.fx)));
+      const ok = d && d.seed && Array.isArray(d.deck) && d.deck.length && d.deck.every((c) => c && Number.isFinite(c.cost) && (c.type === 'minion' || c.type === 'weapon' || (c.type === 'spell' && c.fx)));
       if (!ok) throw new Error(BAD_START);
       if (gen === g.gen) begin(d.seed, d.hero || g.hero, d.deck, d.diff, d.run, d.v);
     } catch (e) {
@@ -81,7 +82,7 @@
     const foe = E.botHero(hero, seed);
     g.s = E.init(seed, [hero, foe], [deck, E.botDeck(foe, seed)], diff);
     Object.assign(g, { view: g.s, run: run || null, v, moves: [], busy: false, sel: null, info: null });
-    menu.hidden = true; over.hidden = true; table.hidden = false; $('duQuit').hidden = false;
+    if (window.CasualDuelDecks) window.CasualDuelDecks.close(); menu.hidden = true; over.hidden = true; table.hidden = false; $('duQuit').hidden = false;
     $('duLog').textContent = run ? 'Твой ход' : 'Тренировка без зачёта. Твой ход';
     for (const id of ['duFoeBoard', 'duMyBoard', 'duHand']) $(id).textContent = '';
     render();
@@ -690,7 +691,7 @@
     g.handN = -1;
     mask = 0;
     Object.assign(g, { s: d.state, view: d.state, run: null, moves: [], busy: false, sel: null, info: null, pvp: { id: d.id, ver: d.ver, net, chain: Promise.resolve() } });
-    menu.hidden = true; over.hidden = true; table.hidden = false; $('duQuit').hidden = false;
+    if (window.CasualDuelDecks) window.CasualDuelDecks.close(); menu.hidden = true; over.hidden = true; table.hidden = false; $('duQuit').hidden = false;
     for (const id of ['duFoeBoard', 'duMyBoard', 'duHand']) $(id).textContent = '';
     say(d.state.side === 0 ? 'Твой ход' : 'Ход врага');
     render();
@@ -751,7 +752,10 @@
   }
   window.CasualDuelUI = {
     hero: () => g.hero,
-    inMenu: () => !menu.hidden,
+    card: (c) => bigCard(c),
+    inner: (c) => cardInner(c),
+    portrait: (h) => art('hero_' + h.id, HERO_MARK[h.id]),
+    inMenu: () => !menu.hidden || !$('duBook').hidden,
     current: () => (g.pvp && g.s && g.s.winner === null ? { id: g.pvp.id, ver: g.pvp.ver, busy: g.busy, mine: g.s.side === 0 } : null),
     open: openPvp,
     feed,
