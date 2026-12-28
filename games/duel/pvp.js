@@ -19,14 +19,14 @@
       const line = x.status === 'play' ? `<span>Бой идёт: ${who(x.foe)}</span>${btn('open', 'Вернуться в бой', true)}`
         : x.mine ? `<span>Ждём ответа: ${who(x.foe)}</span>${btn('leave', 'Отменить')}`
           : `<span>Зовёт на бой: ${who(x.foe)}</span>${btn('join', 'Принять', true)}${btn('leave', 'Отказаться')}`;
-      return `<li>${line}</li>`;
+      return `<li${x.status === 'play' || !x.mine ? ' class="call"' : ''}>${line}</li>`;
     }).join('');
     const pick = d.friends.length
       ? `<div class="du-call"><select id="duFriend" aria-label="Кого позвать">${d.friends.map((f) => `<option value="${esc(f.id)}" translate="no">${esc(f.username || '@' + f.handle)}</option>`).join('')}</select>
-        <button type="button" class="du-btn gold" data-act="new">Позвать на бой</button></div>`
+        <button type="button" class="du-btn" data-act="new">Позвать на бой</button></div>`
       : '<p class="du-note">Добавь друзей через кнопку «Друзья» — и зови на бой.</p>';
     const html = `${rows ? `<ul class="du-invites">${rows}</ul>` : ''}${pick}
-      <p class="du-note">Играешь героем, выбранным выше. На ход — 5 минут. В «Неделю игр» такие бои не идут.</p>
+      <p class="du-note">Играешь выбранным героем. На ход — 5 минут. В «Неделю игр» такие бои не идут.</p>
       ${state.err ? `<p class="du-err" role="alert">${esc(state.err)}</p>` : ''}`;
     if (html === state.html) return;
     state.html = html;

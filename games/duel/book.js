@@ -21,27 +21,39 @@
 
   function paintTools() {
     const own = saved(UI.hero());
-    tools.innerHTML = `<button type="button" class="du-btn" data-open="deck">Собрать колоду</button>
-      <button type="button" class="du-btn" data-open="book">Бестиарий</button>
-      <span class="du-note">${own ? 'Своя колода' : 'Авто-колода'}</span>`;
+    tools.innerHTML = `<span class="du-deckback" aria-hidden="true"></span>
+      <div class="du-deckt"><b>${own ? 'Своя колода' : 'Авто-колода'}</b><span class="du-note">${own ? 'Твои 20 карт для любого боя' : 'Новые 20 карт на каждый бой'}</span></div>
+      <button type="button" class="du-btn" data-open="deck">${own ? 'Изменить колоду' : 'Собрать колоду'}</button>
+      <button type="button" class="du-btn" data-open="book">Бестиарий</button>`;
   }
 
-  const tile = (c) => `<div class="du-tile${count(c.key) ? ' on' : ''}">
+  const tile = (c) => `<div class="du-tile${count(c.key) ? ' on' : ''}${count(c.key) >= E.COPIES ? ' max' : ''}">
     <button type="button" class="du-opt" data-add="${c.key}"${count(c.key) >= E.COPIES || picks.length >= E.DECK ? ' aria-disabled="true"' : ''}>${UI.card(c)}</button>
-    <span class="du-qty"><button type="button" class="du-btn" data-sub="${c.key}"${count(c.key) ? '' : ' disabled'} aria-label="Убрать">−</button><b translate="no">${count(c.key)}/${E.COPIES}</b><button type="button" class="du-btn" data-add="${c.key}"${count(c.key) >= E.COPIES || picks.length >= E.DECK ? ' disabled' : ''} aria-label="Добавить">+</button></span></div>`;
+    <span class="du-qty"><button type="button" class="du-btn" data-sub="${c.key}"${count(c.key) ? '' : ' disabled'} aria-label="Убрать">−</button><b translate="no">${count(c.key)}/${E.COPIES}</b><button type="button" class="du-btn" data-add="${c.key}"${count(c.key) >= E.COPIES || picks.length >= E.DECK ? ' disabled' : ''} aria-label="Добавить">+</button></span><p class="du-cap">${esc(c.text)}</p></div>`;
+
+  // строка списка колоды: нажатие убирает одну копию
+  const line = (c) => `<button type="button" class="du-line" data-sub="${c.key}" title="Убрать"><img src="/art/v2/duel/${c.art}.webp" data-art="${c.art}" alt="" draggable="false">
+    <span class="du-gemc">${c.cost}</span><span class="du-line-n">${esc(c.name)}</span>${count(c.key) > 1 ? `<span class="du-line-x" translate="no">×${count(c.key)}</span>` : ''}</button>`;
+  const shelf = (title, list, one) => `<h3 class="du-h3"><span>${title}</span><small>${list.length}</small></h3><div class="du-grid">${list.map(one).join('')}</div>`;
 
   function deckHtml() {
-    const curve = Array.from({ length: 7 }, (_, i) => picks.filter((k) => Math.min(6, E.pool(hero).find((c) => c.key === k).cost) === i).length);
-    const top = Math.max(1, ...curve);
+    const pool = sorted(E.pool(hero)), full = picks.length === E.DECK;
+    const curve = Array.from({ length: 7 }, (_, i) => picks.filter((k) => Math.min(6, pool.find((c) => c.key === k).cost) === i).length);
+    const top = Math.max(1, ...curve), taken = pool.filter((c) => count(c.key));
     return `<div class="du-book-head"><h2 class="du-h">Колода героя: ${heroOf(hero).name}</h2><button type="button" class="du-btn" data-close>Закрыть</button></div>
-      <p class="du-note">Нажми на карту, чтобы взять её. Не больше двух одинаковых.</p>
-      <div class="du-curve" role="img" aria-label="Цена в мане" translate="no">${curve.map((n, i) => `<span><i style="--n:${n / top}"></i><b>${i === 6 ? '6+' : i}</b></span>`).join('')}</div>
-      <div class="du-book-bar"><strong>Выбрано ${picks.length} из 20</strong>
-        <button type="button" class="du-btn gold" data-save${picks.length === E.DECK ? '' : ' disabled'}>Сохранить колоду</button>
-        <button type="button" class="du-btn" data-fill>Добрать случайными</button>
-        <button type="button" class="du-btn" data-clear>Очистить</button>
-        <button type="button" class="du-btn" data-auto>Играть авто-колодой</button></div>
-      <div class="du-grid">${sorted(E.pool(hero)).map(tile).join('')}</div>`;
+      <div class="du-build">
+        <div class="du-pool"><p class="du-note">Нажми на карту, чтобы взять её. Не больше двух одинаковых.</p>
+          ${shelf('Карты героя', pool.filter((c) => c.hero), tile)}${shelf('Нейтральные', pool.filter((c) => !c.hero), tile)}</div>
+        <div class="du-aside">
+          <div class="du-curve" role="img" aria-label="Цена в мане" translate="no">${curve.map((n, i) => `<span><i${n ? '' : ' class="nil"'} style="--n:${n / top}">${n || ''}</i><b>${i === 6 ? '6+' : i}</b></span>`).join('')}</div>
+          <div class="du-list">${taken.length ? taken.map(line).join('') : '<p class="du-note">Здесь появятся выбранные карты</p>'}</div>
+          <div class="du-acts"><button type="button" class="du-btn" data-fill${full ? ' disabled' : ''}>Добрать случайными</button>
+            <button type="button" class="du-btn" data-clear${picks.length ? '' : ' disabled'}>Очистить</button>
+            <button type="button" class="du-btn" data-auto>Играть авто-колодой</button></div>
+          <div class="du-foot"><strong>Выбрано ${picks.length} из 20</strong><div class="du-bar20" aria-hidden="true"><i style="--p:${picks.length / E.DECK}"></i></div>
+            <button type="button" class="du-btn gold" data-save${full ? '' : ' disabled'}>Сохранить колоду</button></div>
+        </div>
+      </div>`;
   }
 
   const token = (key) => { const [name, cost, atk, hp] = E.TOKENS[key]; return { key, art: key, name, cost, atk, hp, type: 'minion', text: '' }; };
@@ -54,16 +66,19 @@
   }
   const entry = (c) => `<button type="button" class="du-opt" data-lore="${c.key}">${UI.card(c)}</button>`;
   function bookHtml() {
-    const head = '<div class="du-book-head"><h2 class="du-h">Бестиарий</h2><button type="button" class="du-btn" data-close>Закрыть</button></div>';
+    const head = `<div class="du-book-head">${shown ? '<button type="button" class="du-btn" data-back>Назад</button>' : ''}<h2 class="du-h">Бестиарий</h2><button type="button" class="du-btn" data-close>Закрыть</button></div>`;
+    const all = groups();
     if (shown) {
-      const h = heroOf(shown), c = h ? null : groups().flatMap((g) => g[1]).find((x) => x.key === shown);
-      return `${head}<div class="du-page">${h ? UI.portrait(h) : `<span class="du-card du-big">${UI.inner(c)}</span>`}
-        <div><h3>${esc(h ? h.name : c.name)}</h3><p>${esc(LORE[shown] || '')}</p>
-        ${h ? `<p class="du-note"><strong>${h.passive.name}.</strong> <span>${h.passive.text}</span></p>` : c.text ? `<p class="du-note">${esc(c.text)}</p>` : ''}
-        <button type="button" class="du-btn" data-back>Назад</button></div></div>`;
+      const h = heroOf(shown), c = h ? null : all.flatMap((g) => g[1]).find((x) => x.key === shown);
+      return `${head}<div class="du-page">${h ? `<div class="du-port">${UI.portrait(h)}</div>` : `<span class="du-card du-big">${UI.inner(c)}</span>`}
+        <div><h3 class="du-h">${esc(h ? h.name : c.name)}</h3><p class="du-lore">${esc(LORE[shown] || '')}</p>
+        ${h ? UI.skills(h) : c.text ? `<p class="du-rule">${esc(c.text)}</p>` : ''}</div></div>`;
     }
-    return `${head}<h3 class="du-h">Герои</h3><div class="du-grid">${E.HEROES.map((h) => `<button type="button" class="du-opt" data-lore="${h.id}">${UI.portrait(h)}<b>${h.name}</b></button>`).join('')}</div>
-      ${groups().map(([title, list]) => `<h3 class="du-h">${title}</h3><div class="du-grid">${list.map(entry).join('')}</div>`).join('')}`;
+    // главы героев со своими картами, потом общие полки
+    const chapter = (h, i) => `<section class="du-chap"><button type="button" class="du-opt du-port" data-lore="${h.id}" aria-label="${h.name}">${UI.portrait(h)}</button>
+      <div class="du-chap-t"><h3 class="du-h">${h.name}</h3>${UI.skills(h)}<button type="button" class="du-btn" data-lore="${h.id}">Читать историю</button></div>
+      <div class="du-grid">${all[i + 1][1].map(entry).join('')}</div></section>`;
+    return `${head}${E.HEROES.map(chapter).join('')}${[all[0], all[all.length - 1]].map(([title, list]) => `<div class="du-shelf">${shelf(title, list, entry)}</div>`).join('')}`;
   }
 
   let back = 0;
@@ -74,6 +89,7 @@
     mode = next; shown = ''; hero = UI.hero(); picks = (saved(hero) || []).slice();
     paint();
     menu.hidden = true; box.hidden = false;
+    box.scrollTop = 0;
     box.scrollIntoView({ block: 'nearest' });
   }
   function close() {
@@ -99,9 +115,9 @@
       const free = E.pool(hero).flatMap((c) => Array(E.COPIES - count(c.key)).fill(c.key));
       while (picks.length < E.DECK && free.length) picks.push(free.splice(Math.floor(Math.random() * free.length), 1)[0]);
     } else return;
-    const at = box.scrollTop;
+    const at = box.scrollTop, listAt = box.querySelector('.du-list').scrollTop;
     paint();
-    box.scrollTop = at;
+    box.scrollTop = at; box.querySelector('.du-list').scrollTop = listAt;
   });
   menu.addEventListener('click', (e) => { if (e.target.closest('[data-hero]')) paintTools(); });
   window.CasualDuelDecks = { get: (id) => saved(id) || undefined, close };

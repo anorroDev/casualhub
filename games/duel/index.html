@@ -24,50 +24,87 @@ img{max-width:100%}
 [hidden]{display:none!important}
 
 .du-layout { display: block; min-width: 0; }
-.du-stage { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px; overflow: hidden; scroll-margin-top: 6px; border: 1px solid #4a3a63; border-radius: 16px; color: #efe9f7;
-  background: radial-gradient(120% 90% at 50% 0, #2c1f45 0, #150f22 55%, #0b0812 100%); }
+.du-stage { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px; overflow: hidden; scroll-margin-top: 6px; border: 1px solid #3f352c; border-radius: 16px; color: var(--d-ink); background: #151113;
+  /* уголь и бронза — от стола board.webp и рамки карты frame.webp; лента — с той же рамки. Золото — только выбор и главное действие */
+  --d-panel: #1e191a; --d-raise: #2a2322; --d-line: #40362f; --d-edge: #6d5a45; --d-ink: #f1eade; --d-ink2: #b9ad9d; --d-gold: #f0cd79; --d-ribbon: #4a1024; }
 .du-stage [hidden] { display: none !important; }
-.du-top { display: flex; align-items: center; gap: 8px; }
+.du-top { display: flex; align-items: center; gap: 8px; padding: 0 10px; }
 .du-fx { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 25; }
 .du-top b { margin-right: auto; font-family: var(--font-display); font-size: 20px; color: #f0cd79; letter-spacing: .04em; }
 .du-stage button { font: inherit; }
-.du-btn { min-height: 36px; min-width: 36px; padding: 0 14px; border: 1px solid #6b578c; border-radius: 10px; background: #221a35; color: #efe9f7; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-.du-btn.gold { border-color: #f0cd79; background: linear-gradient(#f6d98e, #b9862c); color: #241703; }
+.du-btn { min-height: 36px; min-width: 36px; padding: 0 14px; border: 1px solid var(--d-edge); border-radius: 10px; background: var(--d-raise); color: var(--d-ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background-color .15s, border-color .15s, filter .15s; }
+.du-btn.gold { border-color: #f6dc9a; background: linear-gradient(#f0cd79, #cf9f45); color: #241703; font-weight: 600; }
 .du-btn:disabled { opacity: .5; cursor: default; }
-.du-stage button:focus-visible { outline: 2px solid #9fe8ff; outline-offset: 2px; }
-.du-h { margin: 6px 0 8px; font-size: 15px; font-weight: 700; color: #f0cd79; }
-.du-heroes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.du-pick { display: flex; flex-direction: column; gap: 8px; padding: 8px; text-align: left; border: 2px solid #3d3057; border-radius: 14px; background: #191228; color: inherit; cursor: pointer; }
-.du-pick[aria-pressed="true"] { border-color: #f0cd79; box-shadow: 0 0 18px rgb(240 205 121 / .35); }
-.du-pick .du-art { position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; border-radius: 9px; }
-.du-pick-t { display: grid; gap: 4px; font-size: 13px; line-height: 1.35; color: #c9bfda; }
-.du-pick-t b { font-size: 16px; color: #fff; }
-.du-hpv { font-style: normal; color: #ff8f8f; font-weight: 700; }
-.du-diffs { display: flex; flex-wrap: wrap; gap: 6px; }
-.du-diff { min-height: 36px; padding: 0 12px; border: 1px solid #4a3a63; border-radius: 999px; background: #191228; color: inherit; cursor: pointer; }
-.du-diff[aria-pressed="true"] { border-color: #f0cd79; background: #3a2a12; }
-.du-note { margin: 6px 0 0; font-size: 13px; color: #b7accb; }
-.du-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
-.du-h-pvp { margin-top: 22px; }
-.du-invites { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
-.du-invites li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #6b578c; border-radius: 12px; background: #191228; }
-.du-invites li span { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
-.du-call { display: flex; flex-wrap: wrap; gap: 8px; }
-.du-call select { flex: 1 1 180px; max-width: 320px; min-width: 0; min-height: 46px; padding: 0 12px; border: 1px solid #4a3a63; border-radius: 10px; background: #191228; color: #efe9f7; font: inherit; }
-.du-go .gold { min-height: 46px; padding: 0 34px; font-weight: 800; font-size: 17px; }
+.du-btn.gold:disabled { border-color: var(--d-edge); background: var(--d-raise); color: var(--d-ink2); opacity: 1; }
+.du-stage button:focus-visible, .du-call select:focus-visible { outline: 2px solid #9fe8ff; outline-offset: 2px; }
+.du-h { margin: 0; font-family: var(--font-display); font-size: 24px; line-height: 1.15; font-weight: 600; color: var(--d-gold); }
+.du-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--d-ink2); }
 .du-err { margin: 0; color: #ff9a9a; font-size: 14px; }
+.du-err:empty { display: none; }
+
+/* меню: слева герой и его колода, справа — с кем драться */
+.du-menu { display: grid; grid-template-columns: minmax(0, 1fr) 344px; gap: 20px; align-items: start; padding: 6px 10px 10px; }
+.du-main, .du-rail, .du-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.du-rail { gap: 16px; }
+.du-box { padding: 16px; border: 1px solid var(--d-line); border-radius: 14px; background: var(--d-panel); }
+.du-box:has(> #duFriends:empty) { display: none; }
+.du-heroes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.du-pick { display: flex; flex-direction: column; padding: 0; overflow: hidden; border: 2px solid var(--d-line); border-radius: 14px; background: var(--d-panel); color: var(--d-ink2); cursor: pointer; transition: border-color .15s; }
+.du-pick .du-art { position: relative; inset: auto; display: block; width: 100%; aspect-ratio: 3 / 4; border-radius: 0; filter: brightness(.62) saturate(.8); transition: filter .15s; }
+.du-pick b { flex: 1; display: grid; place-items: center; min-height: 44px; padding: 4px 6px; font-size: 14px; line-height: 1.2; font-weight: 600; text-align: center; }
+.du-pick[aria-pressed="true"] { border-color: var(--d-gold); }
+.du-pick[aria-pressed="true"] .du-art { filter: none; }
+.du-pick[aria-pressed="true"] b { background: var(--d-ribbon); color: #f6dc9a; }
+.du-about { padding: 16px; border: 1px solid var(--d-line); border-radius: 14px; background: var(--d-panel); }
+.du-about-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.du-about-h h3 { margin: 0; font-size: 18px; line-height: 1.25; font-weight: 600; }
+.du-skills { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 24px; margin: 0; }
+.du-skills small { display: block; margin-bottom: 4px; font-size: 12px; color: var(--d-ink2); }
+.du-skills b { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 15px; font-weight: 600; color: #f6dc9a; }
+.du-skills p { margin: 0; font-size: 14px; line-height: 1.45; }
+.du-gemc { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: #2257c9; color: #fff; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.du-hpv { display: inline-flex; align-items: center; gap: 4px; font-style: normal; font-weight: 600; color: #ff9f9a; font-variant-numeric: tabular-nums; }
+.du-deckbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border: 1px solid var(--d-line); border-radius: 14px; background: var(--d-panel); }
+.du-deckback { position: relative; flex: none; width: 36px; height: 48px; margin-right: 10px; border-radius: 4px; background: #241539 url(/art/v2/duel/card_back.webp) center / cover; box-shadow: 3px -2px 0 -1px var(--d-panel), 3px -2px 0 0 var(--d-edge), 6px -4px 0 -1px var(--d-panel), 6px -4px 0 0 var(--d-edge); }
+.du-deckt { flex: 1 1 180px; min-width: 0; display: grid; gap: 2px; }
+.du-deckt b { font-size: 15px; font-weight: 600; }
+.du-diffs { display: grid; gap: 4px; }
+.du-diff { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--d-ink2); cursor: pointer; text-align: left; transition: background-color .15s; }
+.du-diff[aria-pressed="true"] { border-color: var(--d-gold); background: var(--d-raise); color: var(--d-ink); font-weight: 600; }
+.du-diff:not([aria-pressed="true"]) .du-hpv { color: inherit; font-weight: 400; }
+#duStart { min-height: 56px; font-size: 20px; font-weight: 700; }
+#duLocal { min-height: 44px; }
+#duFriends { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.du-invites { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.du-invites li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--d-line); border-radius: 10px; background: var(--d-raise); font-size: 13px; color: var(--d-ink2); }
+.du-invites li span { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+.du-invites li b { display: block; font-size: 15px; font-weight: 600; color: var(--d-ink); }
+/* зовут меня или бой уже идёт — строка заметнее, кнопки во всю ширину */
+.du-invites li.call { border-color: var(--d-gold); }
+.du-invites li.call span { flex-basis: 100%; }
+.du-invites li.call .du-btn { flex: 1 1 auto; font-size: 14px; }
+.du-call { display: flex; flex-wrap: wrap; gap: 8px; }
+.du-call #duFriend { flex: 1 1 130px; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid var(--d-edge); border-radius: 10px; background: var(--d-raise); color: var(--d-ink); font: inherit; cursor: pointer; }
+.du-call .du-btn { flex: 1 0 auto; min-height: 44px; border-color: var(--d-gold); color: var(--d-gold); }
+@media (hover: hover) {
+  .du-btn:not(.gold, :disabled):hover { background: #372e2b; }
+  .du-btn.gold:not(:disabled):hover { filter: brightness(1.08); }
+  .du-pick:not([aria-pressed="true"]):hover { border-color: var(--d-edge); }
+  .du-pick:not([aria-pressed="true"]):hover .du-art { filter: brightness(.9); }
+  .du-diff:not([aria-pressed="true"]):hover { background: var(--d-raise); }
+}
 
 .du-table { position: relative; container-type: inline-size; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .du-field { --cw: var(--cwf, 17cqw); display: grid; gap: 8px; padding: 8px 4px; border: 1px solid #5c4a2e; border-radius: 14px;
   background: url(/art/v2/duel/board.webp) center / cover, radial-gradient(100% 60% at 50% 50%, #3b2b22 0, #1e1620 60%, #120d1a 100%); }
 .du-row { display: flex; align-items: center; justify-content: center; gap: 2cqw; min-width: 0; }
-.du-side { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; font-size: 12px; color: #c9bfda; text-align: center; }
+.du-side { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; font-size: 12px; color: var(--d-ink2); text-align: center; }
 .du-art { position: absolute; inset: 0; overflow: hidden; display: grid; place-items: center; border-radius: inherit;
   background: radial-gradient(80% 60% at 50% 35%, #5a3f86 0, #2a1d46 55%, #160f26 100%); }
 .du-a-hero { background: radial-gradient(80% 60% at 50% 35%, #8a5a2a 0, #46231f 55%, #190d18 100%); }
 .du-art i { font-style: normal; font-size: calc(var(--cw, 90px) * .42); line-height: 1; color: rgb(240 205 121 / .6); }
 .du-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; pointer-events: none; }
-.du-hero, .du-min, .du-card { position: relative; flex: none; padding: 0; color: #fff; cursor: pointer; border: 2px solid #6b578c; background: #191228; }
+.du-hero, .du-min, .du-card { position: relative; flex: none; padding: 0; color: #fff; cursor: pointer; border: 2px solid var(--d-edge); background: var(--d-panel); }
 .du-hero { width: calc(var(--cw) * 1.2); height: calc(var(--cw) * 1.3); border-radius: 46% 46% 14px 14px; border-color: #c79a45; }
 .du-hname { position: absolute; left: 2px; right: 2px; bottom: 2px; font-size: calc(var(--cw) * .12); line-height: 1.1; text-shadow: 0 1px 3px #000, 0 0 3px #000; }
 .du-hhp, .du-armor, .du-atk, .du-hp, .du-card .du-cost { position: absolute; display: grid; place-items: center; min-width: calc(var(--cw) * .28); height: calc(var(--cw) * .28); padding: 0 2px; border-radius: 99px; font-weight: 800; font-size: max(11px, calc(var(--cw) * .17)); line-height: 1; box-shadow: 0 0 0 1px #000; }
@@ -90,7 +127,7 @@ img{max-width:100%}
 .du-log { flex: 1; min-width: 0; margin: 0; font-size: 13px; color: #e6d9bb; }
 .du-end { white-space: nowrap; font-weight: 800; }
 .du-end.ready { box-shadow: 0 0 14px #63e58c; }
-.du-power { display: grid; justify-items: center; gap: 2px; width: min(100%, 110px); padding: 5px 3px; border: 2px solid #6b578c; border-radius: 14px; background: #221a35; color: #efe9f7; cursor: pointer; }
+.du-power { display: grid; justify-items: center; gap: 2px; width: min(100%, 110px); padding: 5px 3px; border: 2px solid var(--d-edge); border-radius: 14px; background: var(--d-raise); color: var(--d-ink); cursor: pointer; }
 .du-power b { font-size: max(10px, calc(var(--cw) * .11)); line-height: 1.15; }
 .du-power .du-cost { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #2257c9; font-weight: 800; font-size: 12px; }
 .du-power.used { opacity: .45; }
@@ -159,11 +196,11 @@ img{max-width:100%}
 .du-hpv .du-ic { width: 18px; height: 18px; vertical-align: -4px; }
 .du-min, .du-power { touch-action: none; }
 /* поверх своего героя, а не под рукой: выбор не меняет высоту стола */
-.du-bar { position: absolute; z-index: 10; top: 8px; left: 8px; width: min(280px, 100% - 16px); display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid #6b578c; border-radius: 12px; background: #1d1630; font-size: 13px; box-shadow: 0 8px 24px rgb(0 0 0 / .6); }
+.du-bar { position: absolute; z-index: 10; top: 8px; left: 8px; width: min(280px, 100% - 16px); display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--d-edge); border-radius: 12px; background: var(--d-panel); font-size: 13px; box-shadow: 0 8px 24px rgb(0 0 0 / .6); }
 .du-bar-t { min-width: 0; }
 .du-bar b, .du-tip b { display: block; color: #f6dc9a; }
 .du-bar em { display: block; font-style: normal; color: #ff9a8f; }
-.du-tip { position: absolute; z-index: 30; width: 220px; padding: 8px 10px; border: 1px solid #c79a45; border-radius: 10px; background: #140e22; font-size: 13px; line-height: 1.35; pointer-events: none; }
+.du-tip { position: absolute; z-index: 30; width: 220px; padding: 8px 10px; border: 1px solid #c79a45; border-radius: 10px; background: var(--d-panel); font-size: 13px; line-height: 1.35; pointer-events: none; }
 .du-arrow { position: absolute; top: 0; left: 0; display: none; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .du-arrow line { stroke: #ff5a4d; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 10 8; }
 .du-arrow circle { fill: none; stroke: #ff5a4d; stroke-width: 4; }
@@ -174,29 +211,75 @@ img{max-width:100%}
 .du-choice { position: absolute; inset: 0; z-index: 24; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 10px; padding: 14px; overflow: auto; text-align: center; background: rgb(8 5 14 / .88); border-radius: 14px; }
 .du-choice[hidden] { display: none; }
 .du-choice h3 { margin: 0; font-size: 20px; color: #f0cd79; }
-.du-choice p { margin: 0; font-size: 13px; color: #b7accb; }
-.du-book { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-height: calc(100 * var(--dvh, 1vh) - 120px); overflow: hidden auto; overscroll-behavior: contain; }
+.du-choice p { margin: 0; font-size: 13px; color: var(--d-ink2); }
+/* сбор колоды и бестиарий: своя прокрутка, шапка остаётся на виду */
+.du-book { --bookh: calc(100 * var(--dvh, 1vh) - 120px); display: flex; flex-direction: column; gap: 12px; min-width: 0; max-height: var(--bookh); padding: 0 10px; overflow: hidden auto; overscroll-behavior: contain; }
 .du-book > * { flex: none; }
-.du-book-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.du-book-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; background: #171127; }
-.du-curve { display: flex; align-items: flex-end; gap: 4px; height: 56px; }
-.du-curve span { display: grid; grid-template-rows: 36px auto; align-items: end; justify-items: center; width: 24px; font-size: 11px; }
-.du-curve i { width: 100%; height: calc(var(--n) * 36px); border-radius: 3px 3px 0 0; background: #7b5fd0; }
-.du-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 8px; }
-.du-grid .du-opt { display: grid; justify-items: center; gap: 4px; }
-.du-grid .du-opt > .du-art, .du-page > .du-art { display: block; position: relative; inset: auto; width: 150px; height: 200px; overflow: hidden; border-radius: 12px; }
-.du-tile { display: grid; justify-items: center; gap: 4px; }
-.du-tile:not(.on) .du-card { filter: saturate(.55) brightness(.75); }
-.du-opt[aria-disabled="true"] { cursor: default; }
-.du-grid .du-kind { display: none; }
-.du-qty { display: flex; align-items: center; gap: 8px; }
-.du-page { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 20px; }
-.du-page > div { flex: 1 1 240px; max-width: 420px; }
-.du-page h3 { margin: 0 0 8px; font-family: var(--font-display); font-size: 24px; color: #f0cd79; }
-.du-page p { margin: 0 0 12px; line-height: 1.55; }
+.du-book-head { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 12px; min-height: 40px; padding-bottom: 8px; border-bottom: 1px solid var(--d-line); background: #151113; }
+.du-book-head .du-h { flex: 1; min-width: 0; }
+.du-h3 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; font-size: 16px; line-height: 1.3; font-weight: 600; color: var(--d-ink); }
+.du-h3 small { font-size: 13px; font-weight: 400; color: var(--d-ink2); font-variant-numeric: tabular-nums; }
+.du-build { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; }
+.du-pool { min-width: 0; padding-bottom: 12px; }
+.du-pool > .du-note { margin-bottom: 16px; }
+.du-grid { --tw: min(176px, calc(27 * var(--vw, 1vw))); display: grid; grid-template-columns: repeat(auto-fill, var(--tw)); justify-content: space-between; gap: 16px 8px; }
+.du-grid .du-opt .du-card.du-big { --hw: var(--tw); }
+.du-pool .du-grid + .du-h3 { margin-top: 28px; }
+.du-tile { display: grid; grid-template-rows: auto auto 1fr; justify-items: center; gap: 6px; }
+/* на узкой карте текст не помещается — он подписан под ней */
+.du-cap { display: none; }
+.du-tile.max .du-card { filter: brightness(.55) saturate(.7); }
+.du-opt[aria-disabled="true"], .du-opt[aria-disabled="true"] .du-card { cursor: default; }
+.du-grid .du-short:not(:empty) ~ .du-kind { display: none; }
+.du-qty { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 120px; border: 1px solid var(--d-line); border-radius: 10px; background: var(--d-panel); font-variant-numeric: tabular-nums; }
+.du-qty b { font-size: 13px; font-weight: 600; color: var(--d-ink2); }
+.du-qty .du-btn { min-width: 36px; padding: 0; border-color: transparent; background: none; font-size: 18px; }
+.du-qty .du-btn:disabled { opacity: .3; }
+.du-tile.on .du-qty { border-color: var(--d-gold); }
+.du-tile.on .du-qty b { color: var(--d-gold); }
+.du-aside { position: sticky; top: 60px; align-self: start; display: flex; flex-direction: column; gap: 12px; height: calc(var(--bookh) - 60px); box-sizing: border-box; padding: 16px; border: 1px solid var(--d-line); border-radius: 14px; background: var(--d-panel); }
+.du-aside > * { flex: none; }
+.du-curve { display: flex; gap: 4px; }
+.du-curve span { flex: 1; display: grid; grid-template-rows: 60px auto; align-items: end; justify-items: center; gap: 4px; font-size: 12px; color: var(--d-ink2); font-variant-numeric: tabular-nums; }
+.du-curve i { display: flex; justify-content: center; box-sizing: border-box; width: 100%; height: calc(18px + var(--n) * 42px); padding-top: 2px; border-radius: 4px 4px 0 0; background: #2f5fae; color: #fff; font-style: normal; line-height: 1.2; }
+.du-curve i.nil { height: 2px; padding: 0; border-radius: 0; background: var(--d-line); }
+.du-curve b { font-weight: 400; }
+.du-aside > .du-list { flex: 1 1 0; min-height: 72px; overflow: hidden auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; }
+.du-line { position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 8px; overflow: hidden; border: 1px solid var(--d-line); border-radius: 8px; background: #151113; color: var(--d-ink); text-align: left; cursor: pointer; }
+.du-line img { position: absolute; right: 0; top: 0; width: 45%; height: 100%; object-fit: cover; object-position: 50% 28%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%); mask-image: linear-gradient(90deg, transparent, #000 60%); }
+.du-line > span { position: relative; }
+.du-line-n { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; text-shadow: 0 1px 2px #000; }
+.du-line-x { min-width: 24px; padding: 2px 0; border-radius: 6px; background: #151113; color: var(--d-gold); font-size: 13px; font-weight: 600; text-align: center; }
+.du-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.du-acts .du-btn { flex: 1 1 auto; font-size: 13px; }
+.du-foot { display: grid; gap: 10px; }
+.du-foot strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.du-foot .gold { min-height: 48px; font-size: 16px; }
+.du-bar20 { height: 6px; border-radius: 3px; overflow: hidden; background: var(--d-raise); }
+.du-bar20 i { display: block; width: calc(var(--p) * 100%); height: 100%; background: var(--d-gold); }
+/* глава героя: портрет, силы, его карты */
+.du-chap { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; gap: 20px; align-items: center; padding: 16px; border: 1px solid var(--d-line); border-radius: 14px; background: var(--d-panel); }
+.du-chap .du-skills { grid-template-columns: minmax(0, 1fr); }
+.du-chap .du-grid { --tw: 150px; grid-template-columns: repeat(4, var(--tw)); }
+.du-chap .du-h { margin-bottom: 12px; }
+.du-chap-t .du-btn { margin-top: 16px; }
+.du-port { display: block; width: 100%; }
+.du-port .du-art { display: block; position: relative; inset: auto; box-sizing: border-box; aspect-ratio: 3 / 4; border: 2px solid var(--d-edge); border-radius: 12px; }
+.du-shelf { padding: 12px 0; }
+.du-page { display: grid; grid-template-columns: 300px minmax(0, 60ch); justify-content: center; align-items: center; gap: 40px; padding: 24px 0; }
+.du-page .du-big { --hw: min(300px, calc(72 * var(--vw, 1vw))); }
+.du-page .du-h { margin-bottom: 16px; font-size: 36px; }
+.du-page p.du-lore { margin: 0 0 20px; font-size: 17px; line-height: 1.6; }
+.du-page .du-rule { margin: 0; padding-top: 16px; border-top: 1px solid var(--d-line); font-size: 14px; line-height: 1.5; color: var(--d-ink2); }
+.du-page .du-skills { padding-top: 16px; border-top: 1px solid var(--d-line); }
+@media (hover: hover) {
+  .du-line:hover { border-color: var(--d-edge); }
+  .du-port:hover .du-art { border-color: var(--d-gold); }
+  .du-book .du-opt:not([aria-disabled="true"]):hover .du-card { filter: brightness(1.12); }
+}
 .du-opts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 100%; }
 .du-opt { padding: 0; border: 0; background: none; color: #fff; cursor: pointer; }
-.du-opt .du-card.du-big { --hw: min(150px, 27vw); cursor: pointer; }
+.du-opt .du-card.du-big { --hw: min(150px, calc(27 * var(--vw, 1vw))); cursor: pointer; }
 .du-opt.off { opacity: .4; filter: grayscale(1); }
 .du-wpn, .du-sec { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
 .du-wpn { top: -8px; padding: 1px 7px; border: 1px solid #f0cd79; border-radius: 99px; background: #241a10; color: #f6d98e; font-size: max(10px, calc(var(--cw) * .15)); font-weight: 800; }
@@ -234,8 +317,36 @@ img{max-width:100%}
 .du-table .shake { animation: du-shake .3s 2; }
 .du-min.dying { transition: transform .3s, opacity .3s; transform: scale(.4) rotate(14deg); opacity: 0; }
 @container (max-width: 560px) { .du-side { font-size: 11px; } }
-@media (max-width: 900px) { .du-heroes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 480px) { .du-stage { padding: 6px; } .du-pick-t { font-size: 12px; } .du-mid .du-btn { padding: 0 8px; } }
+@media (max-width: 1180px) {
+  .du-chap { grid-template-columns: 150px minmax(0, 1fr); }
+  .du-chap > .du-grid { grid-column: 1 / -1; justify-content: center; }
+}
+@media (max-width: 980px) {
+  .du-menu { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  /* сбор колоды: кривая и кнопки сверху, счёт и «Сохранить» прилипают к низу; список карт заменяют счётчики под картами */
+  .du-build { display: flex; flex-direction: column; gap: 16px; }
+  .du-aside { display: contents; }
+  .du-pool { order: 1; }
+  .du-aside > .du-list { display: none; }
+  .du-foot { order: 2; position: sticky; bottom: 0; z-index: 5; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--d-line); background: #151113; }
+  .du-foot .du-bar20 { grid-area: 2 / 1; }
+  .du-foot .gold { grid-area: 1 / 2 / 3; }
+}
+@media (max-width: 720px) { .du-chap > .du-grid { grid-template-columns: repeat(2, var(--tw)); justify-content: space-evenly; } }
+@media (max-width: 560px) { .du-cap { display: block; width: 100%; margin: 0; font-size: 11px; line-height: 1.3; text-align: center; color: var(--d-ink2); overflow-wrap: anywhere; } }
+@media (max-width: 700px) { .du-page { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 12px 0; } .du-page .du-port { width: min(240px, 100%); margin: 0 auto; } }
+@media (max-width: 480px) {
+  .du-stage { padding: 6px; } .du-top { padding: 0 4px; } .du-mid .du-btn { padding: 0 8px; }
+  .du-menu { padding: 4px 4px 6px; } .du-book { padding: 0 4px; }
+  .du-heroes { gap: 6px; }
+  .du-pick { border-radius: 10px; }
+  .du-pick b { min-height: 36px; padding: 4px 1px; font-size: 11px; }
+  .du-about, .du-box, .du-chap { padding: 12px; }
+  .du-deckbar { padding: 12px; } .du-deckbar .du-btn { flex: 1 1 auto; } .du-deckt { flex-basis: calc(100% - 60px); }
+  .du-grid { gap: 16px 6px; }
+  .du-chap { grid-template-columns: 104px minmax(0, 1fr); gap: 12px; align-items: start; }
+  .du-chap .du-grid { --tw: min(150px, calc(38 * var(--vw, 1vw))); }
+}
 @media (prefers-reduced-motion: reduce) { .du-stage *, .du-float { animation: none !important; transition: none !important; } }
 </style>
 <title>Казуалстоун · Казуал Хаб</title>
@@ -625,20 +736,27 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
     <section class="du-stage" id="duStage" aria-labelledby="cgTitle">
       <div class="du-top"><b>Казуалстоун</b><button type="button" class="du-btn" id="duQuit" hidden>Сдаться</button></div>
 
-      <div id="duMenu">
-        <h2 class="du-h">Выбери героя</h2>
-        <div class="du-heroes" id="duHeroes"></div>
-        <div class="du-go" id="duDeckBar"></div>
-        <h2 class="du-h">Сложность</h2>
-        <div class="du-diffs" id="duDiffs"></div>
-        <p class="du-note" id="duDiffNote"></p>
-        <div class="du-go">
-          <button type="button" class="du-btn gold" id="duStart">В бой</button>
-          <button type="button" class="du-btn" id="duLocal" hidden>Тренировка без зачёта</button>
-          <p class="du-err" id="duErr" role="alert"></p>
+      <div class="du-menu" id="duMenu">
+        <div class="du-main">
+          <h2 class="du-h">Выбери героя</h2>
+          <div class="du-heroes" id="duHeroes"></div>
+          <div class="du-about" id="duAbout"></div>
+          <div class="du-deckbar" id="duDeckBar"></div>
         </div>
-        <h2 class="du-h du-h-pvp">Бой с другом 1×1</h2>
-        <div id="duFriends"></div>
+        <div class="du-rail">
+          <section class="du-box">
+            <h2 class="du-h">Бой с ботом</h2>
+            <div class="du-diffs" id="duDiffs" role="group" aria-label="Сложность"></div>
+            <p class="du-note" id="duDiffNote"></p>
+            <button type="button" class="du-btn gold" id="duStart">В бой</button>
+            <p class="du-err" id="duErr" role="alert"></p>
+            <button type="button" class="du-btn" id="duLocal" hidden>Тренировка без зачёта</button>
+          </section>
+          <section class="du-box">
+            <h2 class="du-h">Бой с другом 1×1</h2>
+            <div id="duFriends"></div>
+          </section>
+        </div>
       </div>
 
       <div class="du-book" id="duBook" hidden></div>

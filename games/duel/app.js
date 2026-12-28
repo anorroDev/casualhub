@@ -32,11 +32,14 @@
   const mark = (c) => (c.hero ? HERO_MARK[c.hero] : c.coin ? '◎' : c.type === 'weapon' ? '⚔' : c.fx && c.fx.on === 'secret' ? '?' : c.type === 'spell' ? '✦' : '☗');
 
   // ---------- меню ----------
+  const skills = (h) => `<div class="du-skills"><div><small>Действует всегда</small><b>${h.passive.name}</b><p>${h.passive.text}</p></div>
+    <div><small>Сила героя</small><b><span class="du-gemc" title="Цена в мане">${h.power.cost}</span><span>${h.power.name}</span></b><p>${h.power.text}</p></div></div>`;
   function paintMenu() {
-    $('duHeroes').innerHTML = E.HEROES.map((h) => `<button type="button" class="du-pick" data-hero="${h.id}" aria-pressed="${h.id === g.hero}">
-      ${art('hero_' + h.id, HERO_MARK[h.id])}<span class="du-pick-t"><b>${h.name}</b><em class="du-hpv">${icon('hp')} ${h.hp}</em>
-      <span><strong>${h.passive.name}.</strong> ${h.passive.text}</span><span><strong>${h.power.name} (${h.power.cost}).</strong> ${h.power.text}</span></span></button>`).join('');
-    $('duDiffs').innerHTML = E.DIFF.map((d, i) => `<button type="button" class="du-diff" data-diff="${i}" aria-pressed="${i === g.diff}">${d.name}</button>`).join('');
+    const own = heroOf(g.hero);
+    $('duHeroes').innerHTML = E.HEROES.map((h) => `<button type="button" class="du-pick" data-hero="${h.id}" aria-pressed="${h.id === own.id}">${art('hero_' + h.id, HERO_MARK[h.id])}<b>${h.name}</b></button>`).join('');
+    $('duAbout').innerHTML = `<div class="du-about-h"><h3>${own.name}</h3><span class="du-hpv" title="Здоровье">${icon('hp')}<span>${own.hp}</span></span></div>${skills(own)}`;
+    // здоровье бота, как в init движка; у всех героев оно одинаковое, поэтому известно до боя
+    $('duDiffs').innerHTML = E.DIFF.map((d, i) => `<button type="button" class="du-diff" data-diff="${i}" aria-pressed="${i === g.diff}"><span>${d.name}</span><span class="du-hpv" title="Здоровье бота">${icon('hp')}<span>${Math.round(E.HEROES[0].hp * d.mult)}</span></span></button>`).join('');
     $('duDiffNote').textContent = E.DIFF[g.diff].rated ? 'Партия идёт в зачёт.' : 'Без зачёта: бот играет вполсилы.';
   }
   menu.addEventListener('click', (e) => {
@@ -46,6 +49,9 @@
     else if (b.dataset.diff) { g.diff = +b.dataset.diff; keep('casualhub.duel.diff', g.diff); snd('tap'); paintMenu(); }
     else if (b.id === 'duStart') start();
     else if (b.id === 'duLocal') local();
+    // кнопки перерисованы — фокус клавиатуры остаётся на выбранной
+    const again = b.dataset.hero ? `[data-hero="${g.hero}"]` : b.dataset.diff ? `[data-diff="${g.diff}"]` : '';
+    if (again) menu.querySelector(again).focus({ preventScroll: true });
   });
   const decks = (hero) => (window.CasualDuelDecks ? window.CasualDuelDecks.get(hero) : undefined);
   const BAD_START = 'Не получилось начать бой. Попробуй ещё раз.';
@@ -755,6 +761,7 @@
     card: (c) => bigCard(c),
     inner: (c) => cardInner(c),
     portrait: (h) => art('hero_' + h.id, HERO_MARK[h.id]),
+    skills,
     inMenu: () => !menu.hidden || !$('duBook').hidden,
     current: () => (g.pvp && g.s && g.s.winner === null ? { id: g.pvp.id, ver: g.pvp.ver, busy: g.busy, mine: g.s.side === 0 } : null),
     open: openPvp,
