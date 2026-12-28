@@ -261,6 +261,15 @@ test('напоследок, в конце хода, выход и заклина
   assert.deepEqual([s.sides[0].hand.length, at(s, lamb), s.sides[1].hp], [n + 2, undefined, 25]);
 });
 
+test('в конце хода: герой без здоровья не отлечивается следующим свойством', () => {
+  let s = table();
+  s.sides[0].hp = 1;
+  on(s, 0, 'dealer_debtor');
+  on(s, 0, 'bard');
+  s = go(s, { t: 'end' });
+  assert.deepEqual([s.winner, has(s, 'heal').length], [1, 0]);
+});
+
 test('комбо, случайность и свойства героев', () => {
   let s = table('blade');
   s = play(s, 'blade_dash', 'h1');

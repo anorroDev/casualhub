@@ -355,7 +355,10 @@
   }
   function endTurn(s, side) {
     const p = s.sides[side];
-    for (const m of p.board.slice()) if (m.fx && m.fx.on === 'end') effect(s, side, m.fx, undefined, m);
+    for (const m of p.board.slice()) {
+      if (s.sides.some((q) => q.hp <= 0)) break; // бой решён: дальше не лечат и не бьют
+      if (m.fx && m.fx.on === 'end') effect(s, side, m.fx, undefined, m);
+    }
     if (p.hero === 'archon' && p.board.length >= 2) armor(s, side, 1);
     sweep(s);
     for (const m of p.board) m.frozen = false;

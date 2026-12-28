@@ -115,10 +115,13 @@ img{max-width:100%}
 .du-card .du-text, .du-card .du-short { position: absolute; display: flex; flex-direction: column; justify-content: center; overflow: hidden; line-height: 1.1; color: #2a190e; }
 .du-card .du-text { left: 19%; right: 19%; top: 67%; height: 20%; font-size: calc(var(--hw) * .054); font-weight: 600; }
 .du-card .du-short { display: none; }
-.du-kind { position: absolute; left: 30%; right: 30%; top: 86%; font-size: max(8px, calc(var(--hw) * .07)); color: #f2e6ff; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.du-kind { display: none; position: absolute; left: 16%; right: 16%; top: 72%; font-size: max(9px, calc(var(--hw) * .095)); font-weight: 700; color: #4a1f66; }
+/* у чар нет атаки и здоровья: пустые камни рамки закрывает знак чар */
+.du-card .du-gem { font-size: calc(var(--hw) * .12); color: #f0d6ff; background: radial-gradient(circle closest-side, #5a3490 0, #2a1647 78%, transparent 82%); }
 /* мелкая карта: название переезжает на пергамент, на ленте — свойство; весь текст — в подсказке и полосе */
 @container (max-width: 149px) {
   .du-card .du-text { display: none; }
+  .du-kind { display: block; }
   .du-card .du-name { left: 13%; right: 13%; top: 60.5%; height: auto; transform: translateY(-50%); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; border-radius: 3px; background: #4a1024; font-size: max(8px, calc(var(--hw) * .082)); line-height: 1; letter-spacing: -.02em; }
   .du-card .du-short { display: flex; left: 16%; right: 16%; top: 68%; height: 17%; white-space: nowrap; font-size: max(8px, calc(var(--hw) * .085)); font-weight: 700; }
 }

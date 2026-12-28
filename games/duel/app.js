@@ -110,7 +110,7 @@
   // рамка лежит поверх картинки: та видна в арке
   const cardInner = (c) => `${art(c.art, mark(c))}<span class="du-frame"></span><span class="du-cost">${c.cost}</span>
     <span class="du-name"${c.rated ? ' translate="no"' : ''}>${esc(c.name)}</span><span class="du-text">${esc(c.text)}</span><span class="du-short">${short(c)}</span>
-    ${c.type === 'minion' ? `<span class="du-atk">${c.atk}</span><span class="du-hp">${c.hp}</span>` : '<span class="du-kind">чары</span>'}`;
+    ${c.type === 'minion' ? `<span class="du-atk">${c.atk}</span><span class="du-hp">${c.hp}</span>` : '<span class="du-atk du-gem" aria-hidden="true">✦</span><span class="du-hp du-gem" aria-hidden="true">✦</span><span class="du-kind">чары</span>'}`;
   const icon = (n) => `<img class="du-ic du-ic-${n}" src="/art/v2/duel/icons/${n}.webp" alt="" draggable="false">`;
   const statuses = (m) => [m.kw === 'guard' && 'defense', m.kw === 'poison' && 'poison', m.box && 'buff', m.frozen && 'freeze'].filter(Boolean).map(icon).join('');
   const minionInner = (m) => `${art(m.art, mark(m))}<span class="du-st">${statuses(m)}</span><span class="du-name"${m.rated ? ' translate="no"' : ''}>${esc(m.name)}</span>
@@ -402,6 +402,9 @@
     const under = document.elementFromPoint(e.clientX, e.clientY);
     const x = thing(under), list = movesOf(d.sel);
     let m = x && (x.k === 'min' || x.k === 'hero') ? list.find((mv) => mv.to === x.id) : null;
+    // брошена на бойца или героя, которого выбрать нельзя: не разыгрывать «без цели»
+    const wrong = !m && x && (x.k === 'min' || x.k === 'hero') && list.some((mv) => mv.to !== undefined) && !(d.sel.k === 'min' && d.sel.id === x.id);
+    if (wrong) { flyBack(d); render(); return refuse(x.el); }
     // карту без обязательной цели достаточно бросить на поле
     if (!m && d.sel.k !== 'min' && under && under.closest('.du-field')) m = list.find((mv) => mv.to === undefined);
     if (m) {
@@ -412,7 +415,6 @@
     // карта с целью, брошенная на поле, остаётся выбранной — цель нажатием
     if (!(under && under.closest('.du-field'))) return cancel();
     render();
-    if (x && (x.k === 'min' || x.k === 'hero') && list.some((mv) => mv.to !== undefined) && !(d.sel.k === 'min' && d.sel.id === x.id)) refuse(x.el);
   }
   addEventListener('pointerup', (e) => drop(e, false));
   addEventListener('pointercancel', (e) => drop(e, true));
@@ -421,7 +423,11 @@
     if (dragged && e.detail) { dragged = false; return; }
     tap(thing(e.target));
   });
-  addEventListener('keydown', (e) => { if (e.key === 'Escape' && g.sel) cancel(); });
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !g.sel) return;
+    if (drag) { if (drag.on) dragged = true; endDrag(); } // отпущенная потом кнопка уже ничего не играет
+    cancel();
+  });
 
   // ---------- подсказка под мышью ----------
   function hideTip() { tip.hidden = true; }
@@ -562,7 +568,8 @@
         wait = 60;
         break;
       }
-      case 'draw': if (!ev.back) p.deck.shift(); p.hand.push(clone(ev.card)); wait = 130; break;
+      case 'draw': if (c.turn === ev.side) { c.by = ev.side; c.src = 'h' + ev.side; } // начался ход: дальше бьёт уже этот герой
+        if (!ev.back) p.deck.shift(); p.hand.push(clone(ev.card)); wait = 130; break;
       case 'burn': if (!ev.back) p.deck.shift(); say((ev.side ? 'У врага' : 'У тебя') + ' полная рука: карта сгорела'); { const b = box($('duLog')); fx.burst(b.cx, b.cy, 'ash'); } wait = 500; break;
     }
     render();
@@ -573,7 +580,7 @@
     const v = clone(before);
     g.view = v;
     render();
-    const c = { events: after.events, i: 0, by: before.side, src: 'h' + before.side, att: null, shots: new Map() };
+    const c = { events: after.events, i: 0, turn: after.side !== before.side ? after.side : null, by: before.side, src: 'h' + before.side, att: null, shots: new Map() };
     for (; c.i < c.events.length; c.i++) {
       await step(v, c.events[c.i], gen, c);
       if (gen !== g.gen) return false;

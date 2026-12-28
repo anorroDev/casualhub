@@ -129,6 +129,8 @@
       // подсказки и выбор сложности под полем на странице могут уйти за край окна (во время игры они не нужны); во весь экран
       // подсказок нет, а выбор сложности помещается вместе с полем; спрятанное и пустое места не занимает
       if (el.hidden || el.matches(full ? 'script, style' : '.cg-hint, .cg-diffbox, script, style') || !el.getClientRects().length || !el.offsetHeight) continue;
+      // слои поверх поля (холст эффектов, окна) места в высоте не занимают
+      if (/absolute|fixed/.test(getComputedStyle(el).position)) continue;
       // открытый выбор сложности («Логика») — на время: поле по нему не мельчает, считается одна строка-заголовок
       const sum = el.matches('details[open]') && el.querySelector('summary');
       used += sum ? sum.offsetHeight + edges(getComputedStyle(el)) : el.offsetHeight;
