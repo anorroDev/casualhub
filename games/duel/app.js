@@ -19,6 +19,8 @@
   const savedDiff = Number(keep('casualhub.duel.diff') ?? 1);
   if (E.DIFF[savedDiff]) g.diff = savedDiff;
 
+  const fx = window.CasualFx(stage, calm);
+
   // ---------- картинки ----------
   const missing = new Set();
   const art = (name, mark) => `<span class="du-art du-a-${esc(name.split('_')[0])}"><i aria-hidden="true">${mark}</i>${missing.has(name) ? '' : `<img src="/art/v2/duel/${esc(name)}.webp" data-art="${esc(name)}" alt="" draggable="false">`}</span>`;
@@ -32,7 +34,7 @@
   // ---------- меню ----------
   function paintMenu() {
     $('duHeroes').innerHTML = E.HEROES.map((h) => `<button type="button" class="du-pick" data-hero="${h.id}" aria-pressed="${h.id === g.hero}">
-      ${art('hero_' + h.id, HERO_MARK[h.id])}<span class="du-pick-t"><b>${h.name}</b><em class="du-hpv">♥ ${h.hp}</em>
+      ${art('hero_' + h.id, HERO_MARK[h.id])}<span class="du-pick-t"><b>${h.name}</b><em class="du-hpv">${icon('hp')} ${h.hp}</em>
       <span><strong>${h.passive.name}.</strong> ${h.passive.text}</span><span><strong>${h.power.name} (${h.power.cost}).</strong> ${h.power.text}</span></span></button>`).join('');
     $('duDiffs').innerHTML = E.DIFF.map((d, i) => `<button type="button" class="du-diff" data-diff="${i}" aria-pressed="${i === g.diff}">${d.name}</button>`).join('');
     $('duDiffNote').textContent = E.DIFF[g.diff].rated ? 'Партия идёт в зачёт.' : 'Без зачёта: бот играет вполсилы.';
@@ -72,6 +74,7 @@
   }
   function begin(seed, hero, deck, diff, run, v) {
     g.gen++;
+    resetFx();
     g.handN = -1;
     const foe = E.botHero(hero, seed);
     g.s = E.init(seed, [hero, foe], [deck, E.botDeck(foe, seed)], diff);
@@ -87,6 +90,7 @@
   }
   function toMenu() {
     g.gen++;
+    resetFx();
     g.s = g.view = null; g.sel = g.info = null; g.busy = false;
     table.hidden = true; over.hidden = true; menu.hidden = false; $('duQuit').hidden = true;
     hideTip(); arrow.hidden = true;
@@ -103,11 +107,16 @@
   }
   // короткая строка для мелкой карты: полный текст тогда в подсказке под мышью и в полосе по нажатию
   const short = (c) => (c.kw ? E.KW[c.kw].name : c.fx && c.fx.on ? { play: 'Выход', death: 'Напоследок', end: 'Конец хода', combo: 'Комбо' }[c.fx.on] : '');
-  const cardInner = (c) => `${art(c.art, mark(c))}<span class="du-cost">${c.cost}</span>
+  // рамка лежит поверх картинки: та видна в арке
+  const cardInner = (c) => `${art(c.art, mark(c))}<span class="du-frame"></span><span class="du-cost">${c.cost}</span>
     <span class="du-name"${c.rated ? ' translate="no"' : ''}>${esc(c.name)}</span><span class="du-text">${esc(c.text)}</span><span class="du-short">${short(c)}</span>
     ${c.type === 'minion' ? `<span class="du-atk">${c.atk}</span><span class="du-hp">${c.hp}</span>` : '<span class="du-kind">чары</span>'}`;
-  const minionInner = (m) => `${art(m.art, mark(m))}<span class="du-name"${m.rated ? ' translate="no"' : ''}>${esc(m.name)}</span>
+  const icon = (n) => `<img class="du-ic du-ic-${n}" src="/art/v2/duel/icons/${n}.webp" alt="" draggable="false">`;
+  const statuses = (m) => [m.kw === 'guard' && 'defense', m.kw === 'poison' && 'poison', m.box && 'buff', m.frozen && 'freeze'].filter(Boolean).map(icon).join('');
+  const minionInner = (m) => `${art(m.art, mark(m))}<span class="du-st">${statuses(m)}</span><span class="du-name"${m.rated ? ' translate="no"' : ''}>${esc(m.name)}</span>
     <span class="du-atk">${m.atk}</span><span class="du-hp${m.hp < m.maxHp ? ' hurt' : ''}">${m.hp}</span>`;
+  const handCard = (what) => (what && what.k === 'card' && g.view ? g.view.sides[0].hand.find((c) => c.id === what.id) : null);
+  const bigCard = (c) => `<span class="du-card du-big">${cardInner(c)}</span>`;
   // узлы живут по id: не пересоздаются, пока карта на месте, — анимации и картинки не дёргаются
   function syncList(box, list, cls, inner) {
     const old = new Map([...box.children].map((n) => [n.dataset.id, n]));
@@ -177,13 +186,16 @@
     // на телефоне больше четырёх карт — в два ряда: внахлёст названий не прочесть
     const rows = w < 520 && g.view.sides[0].hand.length > 4 ? 2 : 1;
     $('duHand').classList.toggle('two', rows > 1);
-    let cw = Math.max(36, Math.min(0.174 * w, 118, (room - 120) / 7.3));
+    // меньше 56px бойца не разобрать: пусть лучше страница прокручивается
+    const low = Math.min(56, (w - 36) / 5.3);
+    let cw = Math.max(low, Math.min(0.174 * w, 118, (room - 120) / 7.3));
     for (let i = 0; i < 6; i++) {
-      const hw = Math.max(52, Math.min(rows > 1 ? (w - 24) / 4 : 0.23 * w, 132, (room - 120 - 5.55 * cw) / (1.45 * rows)));
+      const hw = Math.max(Math.min(96, (w - 24) / 4), Math.min(rows > 1 ? (w - 24) / 4 : 0.23 * w, 132, (room - 120 - 5.55 * cw) / (1.334 * rows)));
       table.style.setProperty('--cwf', cw + 'px');
       table.style.setProperty('--hwf', hw + 'px');
       if (table.offsetHeight <= room) break;
-      cw *= 0.94;
+      if (cw <= low) break;
+      cw = Math.max(low, cw * 0.94);
     }
   }
   addEventListener('resize', fit);
@@ -196,11 +208,10 @@
     if (!d) return;
     const free = g.sel && chosen.find((m) => m.to === undefined);
     const aimed = chosen.some((m) => m.to !== undefined);
-    bar.innerHTML = `<span class="du-bar-t">${d}${aimed ? '<em>Выбери цель.</em>' : ''}</span>
+    const c = !aimed && handCard(what); // с целью карта не показывается, чтобы не закрыть поле
+    bar.innerHTML = `${c ? bigCard(c) : ''}<span class="du-bar-t">${d}${aimed ? '<em>Выбери цель.</em>' : ''}</span>
       ${free ? `<button type="button" class="du-btn gold" data-act="free">${g.sel.k === 'power' ? 'Применить' : aimed ? 'Без цели' : 'Сыграть'}</button>` : ''}
-      <button type="button" class="du-btn" data-act="cancel">${g.sel ? 'Отмена' : 'Закрыть'}</button>`;
-    bar.style.bottom = $('duHand').offsetHeight + 6 + 'px';
-  }
+      <button type="button" class="du-btn" data-act="cancel">${g.sel ? 'Отмена' : 'Закрыть'}</button>`;  }
   function describe(what) {
     if (!g.view) return '';
     const [me, foe] = g.view.sides;
@@ -232,8 +243,12 @@
     hideTip();
     if (!x) return cancel();
     if (g.sel && (x.k === 'min' || x.k === 'hero')) {
-      const m = movesOf(g.sel).find((mv) => mv.to === x.id);
+      const list = movesOf(g.sel);
+      const m = list.find((mv) => mv.to === x.id);
       if (m) return act(m);
+      // цель не подходит — выбор остаётся; сам выбранный и другой свой готовый боец выбираются как обычно
+      const own = x.k === 'min' && (g.sel.id === x.id || movesOf({ k: 'min', id: x.id }).length);
+      if (!own && list.some((mv) => mv.to !== undefined)) return refuse(x.el);
     }
     const sel = { k: x.k, id: x.id };
     const same = g.sel && g.sel.k === sel.k && g.sel.id === sel.id;
@@ -266,25 +281,106 @@
   let drag = null, dragged = false;
   const local2 = (x, y) => {
     const r = stage.getBoundingClientRect(), k = r.width / stage.offsetWidth || 1; // внутри zoom пиксели окна и блока разные
-    return [(x - r.left) / k, (y - r.top) / k];
+    return [(x - r.left) / k + stage.scrollLeft, (y - r.top) / k + stage.scrollTop];
   };
+  // место узла в пикселях stage по раскладке: идущие анимации (transform) его не сдвигают
+  function box(n) {
+    const w = n.offsetWidth, h = n.offsetHeight;
+    let x = 0, y = 0;
+    for (let e = n; e && e !== stage; e = e.offsetParent) {
+      x += e.offsetLeft + (e === n ? 0 : e.clientLeft);
+      y += e.offsetTop + (e === n ? 0 : e.clientTop);
+    }
+    return { x, y, w, h, cx: x + w / 2, cy: y + h / 2 };
+  }
+  function refuse(el) {
+    say('Эту цель выбрать нельзя');
+    el.classList.remove('shake');
+    void el.offsetWidth; // чтобы тряска началась заново
+    el.classList.add('shake');
+  }
+  // копия карты из руки летает за пальцем; точка захвата (ox, oy) остаётся под ним и при уменьшении
+  const pose = (x, y, tilt, s) => `translate(${x}px, ${y}px) perspective(700px) rotateY(${tilt}deg) rotate(${tilt * 0.4}deg) scale(${s})`;
+  function lift(d) {
+    const home = box(d.el), [x, y] = local2(d.x, d.y), node = d.el.cloneNode(true);
+    delete node.dataset.id;
+    delete node.dataset.drag;
+    node.className = 'du-card du-drag';
+    node.style.setProperty('--hw', home.w + 'px');
+    Object.assign(d, { home, ox: x - home.x, oy: y - home.y, lx: x, ghost: node });
+    node.style.transformOrigin = `${d.ox}px ${d.oy}px`;
+    node.style.transform = pose(home.x, home.y, 0, 1);
+    $('duFx').appendChild(node);
+    d.el.dataset.drag = '1';
+  }
+  function carry(e) {
+    const d = drag, [x, y] = local2(e.clientX, e.clientY);
+    const tilt = calm() ? 0 : Math.max(-22, Math.min(22, (x - d.lx) * 1.6));
+    const t = thing(document.elementFromPoint(e.clientX, e.clientY));
+    const aim = !!t && movesOf(d.sel).some((mv) => mv.to === t.id);
+    const put = (lean) => { d.ghost.style.transform = pose(x - d.ox, y - d.oy, lean, aim ? 0.55 : 1.08); };
+    d.lx = x;
+    d.ghost.classList.toggle('aim', aim);
+    put(tilt);
+    clearTimeout(d.still);
+    d.still = setTimeout(() => { if (drag === d) put(0); }, 90);
+  }
+  // долететь и исчезнуть
+  function fly(node, to, ms, opacity) {
+    if (calm() || !node.animate) { node.remove(); return Promise.resolve(); }
+    const from = node.style.transform;
+    node.style.transition = 'none';
+    node.animate([{ transform: from, opacity: 1 }, { transform: to, opacity }], { duration: ms, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' });
+    return new Promise((r) => setTimeout(() => { node.remove(); r(); }, ms));
+  }
+  // обратно в руку
+  function flyBack(d) {
+    if (!d.ghost) return;
+    fly(d.ghost, pose(d.home.x, d.home.y, 0, 1), 220, 1).then(() => { if (!drag || drag.el !== d.el) delete d.el.dataset.drag; });
+  }
+  // в цель, на поле или (чары без цели) вспыхнуть на месте
+  function flyIn(d, m, e) {
+    const card = handCard(d.sel), t = m.to !== undefined && nodeOf(m.to);
+    let [px, py] = local2(e.clientX, e.clientY), s = 1.4;
+    if (t) {
+      ({ cx: px, cy: py } = box(t));
+      s = 0.3;
+    } else if (card && card.type === 'minion') {
+      const last = $('duMyBoard').lastElementChild, b = box(last || $('duMyBoard'));
+      px = last ? b.x + b.w * 1.5 : b.cx;
+      py = b.cy;
+      s = 0.55;
+    }
+    const x = px - d.ox - s * (d.home.w / 2 - d.ox), y = py - d.oy - s * (d.home.h / 2 - d.oy);
+    return fly(d.ghost, pose(x, y, 0, s), 240, t || s < 1 ? 0.4 : 0);
+  }
+  function endDrag() {
+    if (drag) { delete drag.el.dataset.drag; drag = null; }
+    for (const n of $('duFx').querySelectorAll('.du-drag')) n.remove();
+    arrow.hidden = true;
+    arrow.style.display = '';
+  }
   table.addEventListener('pointerdown', (e) => {
+    if (e.isPrimary === false) return;
+    if (drag) endDrag(); // отпускание прежнего потерялось
     dragged = false;
     const x = thing(e.target);
     if (!x || e.button > 0 || !['card', 'min', 'power'].includes(x.k)) return;
     const sel = { k: x.k, id: x.id };
     if (!movesOf(sel).length) return;
-    drag = { sel, x: e.clientX, y: e.clientY, on: false, el: x.el };
+    drag = { sel, x: e.clientX, y: e.clientY, on: false, el: x.el, pid: e.pointerId };
   });
   addEventListener('pointermove', (e) => {
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.pid) return;
     if (!drag.on) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 10) return;
       drag.on = true;
       g.sel = drag.sel; g.info = null;
       hideTip();
       render();
+      if (drag.sel.k === 'card') lift(drag);
     }
+    if (drag.ghost) return carry(e);
     const r = drag.el.getBoundingClientRect();
     const [x1, y1] = local2(r.left + r.width / 2, r.top + r.height / 2), [x2, y2] = local2(e.clientX, e.clientY);
     const line = arrow.querySelector('line'), dot = arrow.querySelector('circle');
@@ -294,22 +390,29 @@
     arrow.style.display = 'block';
   });
   function drop(e, cancelled) {
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.pid) return;
     const d = drag;
     drag = null;
+    clearTimeout(d.still);
     arrow.hidden = true;
     arrow.style.display = '';
     if (!d.on) return;
     dragged = true; // click после перетаскивания не считается
-    if (cancelled) return cancel();
+    if (cancelled) { flyBack(d); return cancel(); }
     const under = document.elementFromPoint(e.clientX, e.clientY);
     const x = thing(under), list = movesOf(d.sel);
     let m = x && (x.k === 'min' || x.k === 'hero') ? list.find((mv) => mv.to === x.id) : null;
     // карту без обязательной цели достаточно бросить на поле
     if (!m && d.sel.k !== 'min' && under && under.closest('.du-field')) m = list.find((mv) => mv.to === undefined);
-    if (m) return act(m);
+    if (m) {
+      if (d.ghost) g.fly = flyIn(d, m, e); // step() дождётся полёта и уберёт карту из руки
+      return act(m);
+    }
+    flyBack(d);
     // карта с целью, брошенная на поле, остаётся выбранной — цель нажатием
-    if (!(under && under.closest('.du-field'))) cancel();
+    if (!(under && under.closest('.du-field'))) return cancel();
+    render();
+    if (x && (x.k === 'min' || x.k === 'hero') && list.some((mv) => mv.to !== undefined) && !(d.sel.k === 'min' && d.sel.id === x.id)) refuse(x.el);
   }
   addEventListener('pointerup', (e) => drop(e, false));
   addEventListener('pointercancel', (e) => drop(e, true));
@@ -323,11 +426,13 @@
   // ---------- подсказка под мышью ----------
   function hideTip() { tip.hidden = true; }
   table.addEventListener('pointerover', (e) => {
-    if (e.pointerType !== 'mouse' || (drag && drag.on)) return;
+    if (e.pointerType !== 'mouse' || (drag && drag.on) || (g.s && g.s.winner !== null)) return; // в финале подсказка не лезет на портрет
     const x = thing(e.target);
     const d = x && describe(x);
     if (!d) return hideTip();
-    tip.innerHTML = d;
+    const c = handCard(x);
+    tip.className = 'du-tip' + (c ? ' card' : '');
+    tip.innerHTML = c ? bigCard(c) : d;
     tip.hidden = false;
     const r = x.el.getBoundingClientRect();
     const [cx, top] = local2(r.left + r.width / 2, r.top), [, bottom] = local2(r.left, r.bottom);
@@ -342,22 +447,25 @@
   function float(id, text, cls) {
     const n = nodeOf(id);
     if (!n) return;
-    const r = n.getBoundingClientRect(), [x, y] = local2(r.left + r.width / 2, r.top + r.height / 2);
+    const { cx, cy } = box(n);
     const f = document.createElement('span');
     f.className = 'du-float ' + cls;
     f.textContent = text;
-    f.style.left = x + 'px';
-    f.style.top = y + 'px';
+    f.style.left = cx + 'px';
+    f.style.top = cy + 'px';
     $('duFx').appendChild(f);
     setTimeout(() => f.remove(), 900);
   }
-  function lunge(from, to) {
-    const a = nodeOf(from), b = nodeOf(to);
-    if (!a || !b || calm() || !a.animate) return;
-    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
-    const [x1, y1] = local2(ra.left, ra.top), [x2, y2] = local2(rb.left, rb.top);
-    a.animate([{ transform: 'none' }, { transform: `translate(${(x2 - x1) * 0.75}px, ${(y2 - y1) * 0.75}px) scale(1.08)`, zIndex: 9, offset: 0.6 }, { transform: 'none' }], { duration: 420, easing: 'ease-in' });
+  function burstAt(id, kind, opts) {
+    const n = nodeOf(id);
+    if (!n) return;
+    const b = box(n);
+    fx.burst(b.cx, b.cy, kind, opts);
   }
+  // откуда летит снаряд: узел по id или готовая точка {cx, cy}
+  const pointOf = (src) => (typeof src === 'object' ? src : box(nodeOf(src) || $('duLog')));
+  const SHOT = { dealer: '#ffd76a', ash: '#ff6a2a', archon: '#7fb8ff', blade: '#c77dff' };
+  const isHit = (e) => !!e && e.e === 'damage';
   function cast(html) {
     const c = $('duCast');
     c.innerHTML = html || '';
@@ -365,49 +473,97 @@
   }
   const say = (t) => { $('duLog').textContent = t; };
   // одно событие: поправить view, показать и подождать
-  async function step(v, ev, gen) {
+  // c — что уже известно о ходе: events и i, src (откуда снаряды), att (идущая атака), shots (вылетевшие)
+  async function step(v, ev, gen, c) {
     const p = v.sides[ev.side];
     const who = typeof ev.to === 'string' ? v.sides[+ev.to[1]] : null;
     const find = (id) => v.sides[0].board.find((m) => m.id === id) || v.sides[1].board.find((m) => m.id === id);
     let wait = 260, after = null;
     switch (ev.e) {
       case 'play': {
-        const c = ev.card;
+        const card = ev.card;
+        if (!ev.side && g.fly) { await g.fly; g.fly = null; if (gen !== g.gen) return; }
         p.hand.splice(ev.i, 1);
-        p.mana -= c.cost;
+        p.mana -= card.cost;
+        c.src = 'h' + ev.side;
         if (ev.side) {
           say('Враг разыгрывает карту');
-          cast(`<span class="du-card">${cardInner(c)}</span>`);
+          cast(`<span class="du-card">${cardInner(card)}</span>`);
           snd('tap', 0.7);
           await sleep(1100);
           if (gen !== g.gen) return;
           cast('');
+          c.src = { cx: stage.offsetWidth / 2, cy: stage.offsetHeight * 0.45 };
         }
-        if (c.type === 'minion') p.board.push(Object.assign(clone(c), { maxHp: c.hp, box: c.kw === 'box', stealth: c.kw === 'stealth', frozen: false }));
+        if (card.type === 'minion') {
+          p.board.push(Object.assign(clone(card), { maxHp: card.hp, box: card.kw === 'box', stealth: card.kw === 'stealth', frozen: false }));
+          c.src = card.id;
+          after = () => { const n = nodeOf(card.id); if (n) { const b = box(n); fx.burst(b.cx, b.y + b.h * 0.9, 'dust'); } };
+        } else after = () => { const a = pointOf(c.src); fx.burst(a.cx, a.cy, 'magic'); };
         snd('tap');
         break;
       }
-      case 'power': p.mana -= heroOf(ev.hero).power.cost; p.used = true; say((ev.side ? 'Враг: ' : 'Ты: ') + heroOf(ev.hero).power.name); snd('coin', 0.7); wait = 450; break;
-      case 'attack': { const a = find(ev.from); lunge(ev.from, ev.to); if (a) a.stealth = false; snd('tap', 0.6); await sleep(calm() ? 250 : 260); return; }
+      case 'power': p.mana -= heroOf(ev.hero).power.cost; p.used = true; c.src = 'h' + ev.side; say((ev.side ? 'Враг: ' : 'Ты: ') + heroOf(ev.hero).power.name); snd('coin', 0.7); wait = 450; break;
+      case 'attack': {
+        const a = find(ev.from), from = nodeOf(ev.from), to = nodeOf(ev.to);
+        if (a) a.stealth = false;
+        c.att = ev;
+        snd('tap', 0.6);
+        if (!from || !to) return;
+        const b = box(from), t = box(to);
+        await fx.dash(from, t.cx - b.cx, t.cy - b.cy); // до мига удара
+        return;
+      }
       case 'damage': {
+        const melee = !!c.att && (ev.to === c.att.to || ev.to === c.att.from);
+        // весь залп вылетает сразу, с малым отставанием; урон ложится, когда долетел свой снаряд
+        if (!melee && !ev.fatigue && !c.shots.has(ev)) {
+          const color = SHOT[v.sides[c.by].hero] || '#c77dff';
+          for (let i = c.i, k = 0; isHit(c.events[i]); i++, k++) {
+            const n = nodeOf(c.events[i].to);
+            if (n) c.shots.set(c.events[i], fx.shot(pointOf(c.src), box(n), color, k * 80));
+          }
+        }
+        await c.shots.get(ev);
+        if (gen !== g.gen) return;
         const m = who || find(ev.to);
         if (m) { m.hp = ev.hp; if (who) m.armor = ev.armor; if (ev.box) m.box = false; }
-        after = () => { float(ev.to, ev.box ? 'щит' : '−' + ev.n, ev.box ? 'gold' : 'bad'); const n = nodeOf(ev.to); if (n) n.classList.add('shake'); };
+        const from = melee ? (ev.to === c.att.to ? c.att.from : c.att.to) : c.src;
+        after = () => {
+          float(ev.to, ev.box ? 'щит' : '−' + ev.n, ev.box ? 'gold' : 'bad');
+          const n = nodeOf(ev.to);
+          if (!n) return;
+          if (ev.box) return burstAt(ev.to, 'shield');
+          const b = box(n), a = pointOf(from);
+          burstAt(ev.to, 'hit', { power: Math.min(1.8, 0.8 + ev.n * 0.12) });
+          fx.recoil(n, b.cx - a.cx, b.cy - a.cy, ev.n);
+          fx.shake(table.querySelector('.du-field'), ev.n - 1);
+        };
         if (ev.fatigue) say('Колода пуста: усталость бьёт на ' + ev.n);
+        else if (!melee && isHit(c.events[c.i + 1])) wait = 40;
         snd('tap', 0.5);
         break;
       }
-      case 'heal': if (who) who.hp = ev.hp; if (ev.n) after = () => float(ev.to, '+' + ev.n, 'good'); else wait = 0; break;
-      case 'armor': if (who) who.armor = ev.armor; after = () => float(ev.to, '+' + ev.n + ' брони', 'gold'); break;
-      case 'buff': { const m = find(ev.to); if (m) { m.atk = ev.atk; m.hp = ev.hp; m.maxHp = Math.max(m.maxHp, ev.hp); } after = () => float(ev.to, 'усилен', 'good'); break; }
-      case 'shield': { const m = find(ev.to); if (m) m.box = true; wait = 100; break; }
-      case 'freeze': { const m = find(ev.to); if (m) m.frozen = true; after = () => float(ev.to, 'лёд', 'ice'); break; }
-      case 'summon': p.board.push(clone(ev.card)); break;
-      case 'morph': for (const q of v.sides) { const i = q.board.findIndex((m) => m.id === ev.to); if (i >= 0) q.board[i] = clone(ev.card); } wait = 420; break;
-      case 'bounce': p.board = p.board.filter((m) => m.id !== ev.id); break;
-      case 'death': { const n = nodeOf(ev.id); if (n) n.classList.add('dying'); await sleep(320); if (gen !== g.gen) return; p.board = p.board.filter((m) => m.id !== ev.id); wait = 60; break; }
+      case 'heal': if (who) who.hp = ev.hp; if (ev.n) after = () => { float(ev.to, '+' + ev.n, 'good'); burstAt(ev.to, 'heal'); }; else wait = 0; break;
+      case 'armor': if (who) who.armor = ev.armor; after = () => { float(ev.to, '+' + ev.n + ' брони', 'gold'); burstAt(ev.to, 'armor'); }; break;
+      case 'buff': { const m = find(ev.to); if (m) { m.atk = ev.atk; m.hp = ev.hp; m.maxHp = Math.max(m.maxHp, ev.hp); } after = () => { float(ev.to, 'усилен', 'good'); burstAt(ev.to, 'buff'); }; break; }
+      case 'shield': { const m = find(ev.to); if (m) m.box = true; after = () => burstAt(ev.to, 'shield'); wait = 100; break; }
+      case 'freeze': { const m = find(ev.to); if (m) m.frozen = true; after = () => { float(ev.to, 'лёд', 'ice'); burstAt(ev.to, 'freeze'); }; break; }
+      case 'summon': p.board.push(clone(ev.card)); after = () => { const n = nodeOf(ev.card.id); if (n) { const b = box(n); fx.burst(b.cx, b.y + b.h * 0.9, 'dust'); } }; break;
+      case 'morph': for (const q of v.sides) { const i = q.board.findIndex((m) => m.id === ev.to); if (i >= 0) q.board[i] = clone(ev.card); } after = () => burstAt(ev.card.id, 'magic'); wait = 420; break;
+      case 'bounce': burstAt(ev.id, 'magic'); p.board = p.board.filter((m) => m.id !== ev.id); break;
+      case 'death': {
+        const n = nodeOf(ev.id);
+        c.att = null;
+        if (n) { c.src = box(n); n.classList.add('dying'); burstAt(ev.id, 'ash'); }
+        await sleep(320);
+        if (gen !== g.gen) return;
+        p.board = p.board.filter((m) => m.id !== ev.id);
+        wait = 60;
+        break;
+      }
       case 'draw': if (!ev.back) p.deck.shift(); p.hand.push(clone(ev.card)); wait = 130; break;
-      case 'burn': if (!ev.back) p.deck.shift(); say((ev.side ? 'У врага' : 'У тебя') + ' полная рука: карта сгорела'); wait = 500; break;
+      case 'burn': if (!ev.back) p.deck.shift(); say((ev.side ? 'У врага' : 'У тебя') + ' полная рука: карта сгорела'); { const b = box($('duLog')); fx.burst(b.cx, b.cy, 'ash'); } wait = 500; break;
     }
     render();
     if (after) after();
@@ -417,8 +573,9 @@
     const v = clone(before);
     g.view = v;
     render();
-    for (const ev of after.events) {
-      await step(v, ev, gen);
+    const c = { events: after.events, i: 0, by: before.side, src: 'h' + before.side, att: null, shots: new Map() };
+    for (; c.i < c.events.length; c.i++) {
+      await step(v, c.events[c.i], gen, c);
       if (gen !== g.gen) return false;
     }
     g.view = after;
@@ -433,6 +590,7 @@
     g.moves.push(move);
     g.busy = true;
     g.sel = g.info = null;
+    if (move.t !== 'end') say('Твой ход'); // убрать прежнее «эту цель выбрать нельзя»
     let prev = g.s;
     g.s = next;
     if (!(await play(prev, next, gen))) return;
@@ -454,27 +612,79 @@
   }
 
   // ---------- конец боя ----------
+  let skip = null; // пока рушится портрет, нажатие сразу показывает итог
+  stage.addEventListener('pointerdown', () => { if (skip) skip(); }, true);
+  over.addEventListener('pointerdown', () => over.classList.add('skip'));
+  const CRACKS = `<svg class="du-crack" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${[
+    '52,44 38,30 42,18 28,2', '52,44 66,34 70,20 88,8', '52,44 70,54 86,52 100,66', '52,44 46,62 56,76 46,100', '52,44 32,52 20,68 0,72', '38,30 16,32', '70,54 68,78',
+  ].map((pts) => `<polyline points="${pts}"/>`).join('')}</svg>`;
+  // портрет проигравшего дрожит, трескается и разлетается
+  async function explode(id, gen) {
+    const node = nodeOf(id);
+    let done = false;
+    const skipped = new Promise((r) => { skip = () => { done = true; skip = null; r(); }; });
+    const wait = (ms) => Promise.race([new Promise((r) => setTimeout(r, ms)), skipped]);
+    if (node.animate) {
+      node.animate(Array.from({ length: 17 }, (_, i) => ({ translate: i === 16 ? '0 0' : `${(i % 2 ? 1 : -1) * (1 + i / 2)}px ${(i % 3 - 1) * i / 4}px` })), { duration: 900 });
+    }
+    node.insertAdjacentHTML('beforeend', CRACKS);
+    snd('tap', 0.5);
+    await wait(900);
+    if (gen !== g.gen) return;
+    if (!done) {
+      fx.shatter(box(node), node.querySelector('img'));
+      node.style.visibility = 'hidden';
+      fx.shake(table.querySelector('.du-field'), 8);
+      await wait(1000);
+    }
+    skip = null;
+  }
+  function resetFx() {
+    if (skip) skip();
+    g.fly = null;
+    fx.clear();
+    endDrag();
+    cast('');
+    over.classList.remove('skip');
+    for (const node of [$('duMyHero'), $('duFoeHero')]) {
+      node.style.visibility = '';
+      const crack = node.querySelector('.du-crack');
+      if (crack) crack.remove();
+    }
+  }
+  const post = () => X.api('POST', '/games/duel/finish', { run: g.run, v: g.v, moves: g.moves });
+  let shownAt = 0;
   async function finish(gen) {
+    const req = g.run ? post() : null; // сразу: пока идёт финал, вкладку могут закрыть
+    if (req) req.catch(() => {});
     await sleep(700);
     if (gen !== g.gen) return;
     const won = g.s.winner === 0;
     hideTip();
+    if (!calm()) await explode(won ? 'h1' : 'h0', gen);
+    if (gen !== g.gen) return;
+    const champ = heroOf(g.s.sides[g.s.winner].hero).id;
+    $('duWinArt').innerHTML = art('hero_' + champ, HERO_MARK[champ]);
+    over.classList.remove('skip');
     over.hidden = false;
+    shownAt = Date.now();
+    fx.clear(); // осколки не должны сыпаться поверх итога
+    fx.rain(won);
     $('duOverTitle').textContent = won ? 'Победа' : 'Поражение';
     over.classList.toggle('lost', !won);
     $('duOverText').textContent = `${heroOf(g.s.sides[0].hero).name} против: ${heroOf(g.s.sides[1].hero).name}. Ходов: ${g.s.turn}.`;
     $('duQuit').hidden = true;
     snd(won ? 'win' : 'lose');
     $('duAgain').focus();
-    send(gen);
+    send(gen, req);
   }
-  async function send(gen) {
+  async function send(gen, req) {
     const note = $('duOverNote'), retry = $('duRetry');
     retry.hidden = true;
     if (!g.run) { note.textContent = 'Тренировка: результат не сохраняется.'; return; }
     note.textContent = 'Сохраняю результат…';
     try {
-      const d = await X.api('POST', '/games/duel/finish', { run: g.run, v: g.v, moves: g.moves });
+      const d = await (req || post());
       if (gen !== g.gen) return;
       g.run = null;
       note.textContent = E.DIFF[g.s.diff].rated ? 'Результат сохранён.' + (d && d.xp ? ' Опыт: +' + d.xp : '') : 'Уровень без зачёта.';
@@ -485,7 +695,8 @@
     }
   }
   $('duRetry').addEventListener('click', () => send(g.gen));
-  $('duAgain').addEventListener('click', toMenu);
+  // нажатие, пропустившее финал, не должно тут же нажать «Новый бой»
+  $('duAgain').addEventListener('click', () => { if (Date.now() - shownAt > 400) toMenu(); });
 
   if (window.CasualFull) window.CasualFull.mount({ stage, into: stage.querySelector('.du-top'), cls: 'du-btn' });
   paintMenu();

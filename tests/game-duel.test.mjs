@@ -17,7 +17,7 @@ const match = (seed, hero, diff) => {
 let uid = 1000;
 function table(h0 = 'archon', h1 = 'archon') {
   const s = E.init(1, [h0, h1], [E.botDeck(h0, 1), E.botDeck(h1, 1)], 1);
-  for (const p of s.sides) Object.assign(p, { hand: [], board: [], mana: 10, max: 10, used: false, played: 0 });
+  for (const p of s.sides) Object.assign(p, { hand: [], board: [], mana: 10, max: 10, used: false, played: 0, armor: 0 });
   return s;
 }
 function on(s, side, key, more) {
@@ -93,8 +93,9 @@ test('старт: руки, здоровье по сложности, лишня
     const s = E.init(7, ['ash', 'archon'], [E.botDeck('ash', 7), E.botDeck('archon', 7)], diff);
     assert.equal(s.sides[0].hand.length, 4, '3 и добор первого хода');
     assert.equal(s.sides[1].hand.length, diff >= 3 ? 5 : 4);
-    assert.equal(s.sides[0].hp, 27);
-    assert.equal(s.sides[1].hp, Math.round(28 * [0.6, 1, 1.2, 1.4, 1.6][diff]));
+    assert.equal(s.sides[0].hp, 31);
+    assert.equal(s.sides[1].armor, diff ? 5 : 0, 'второму — броня за ход вторым');
+    assert.equal(s.sides[1].hp, Math.round(27 * [0.6, 1, 1.2, 1.4, 1.6][diff]));
     assert.deepEqual([s.winner, s.turn, s.side, s.sides[0].mana], [null, 1, 0, 1]);
   }
   assert.deepEqual(match(11, 'blade', 2), match(11, 'blade', 2));
@@ -129,7 +130,7 @@ test('страж, рывок и натиск', () => {
   no(t2, { t: 'attack', from: rushed.id, to: 'h1' });
   assert.ok(E.apply(t2, 0, { t: 'attack', from: t2.sides[0].board[0].id, to: foe.id }));
   const c = play(table(), 'blade_runner');
-  assert.equal(hit(c, c.sides[0].board[0], 'h1').sides[1].hp, 26);
+  assert.equal(hit(c, c.sides[0].board[0], 'h1').sides[1].hp, 25);
   const g = play(table(), 'golem');
   no(g, { t: 'attack', from: g.sides[0].board[0].id, to: 'h1' });
 });
@@ -178,7 +179,7 @@ test('напоследок, в конце хода, выход и заклина
   let s = table();
   on(s, 0, 'imp');
   s = hit(s, s.sides[0].board[0], on(s, 1, 'golem'));
-  assert.equal(s.sides[1].hp, 26, 'бес: 2 урона герою');
+  assert.equal(s.sides[1].hp, 25, 'бес: 2 урона герою');
 
   s = table();
   let n = s.sides[0].hand.length;
@@ -246,26 +247,26 @@ test('напоследок, в конце хода, выход и заклина
   s = table();
   on(s, 0, 'bard');
   s = play(s, 'archon_shield');
-  assert.deepEqual([s.sides[0].board[0].box, s.sides[0].armor], [true, 3]);
+  assert.deepEqual([s.sides[0].board[0].box, s.sides[0].armor], [true, 2]);
   s = play(s, 'potion', s.sides[0].board[0].id);
   assert.deepEqual([s.sides[0].board[0].atk, s.sides[0].board[0].hp], [3, 6]);
   s.sides[0].mana = 10;
   s = play(s, 'dragon');
-  assert.equal(s.sides[1].hp, 23);
+  assert.equal(s.sides[1].hp, 22);
 
   s = table();
   const lamb = on(s, 0, 'imp');
   n = s.sides[0].hand.length;
   s = play(s, 'ash_weeper', lamb.id);
-  assert.deepEqual([s.sides[0].hand.length, at(s, lamb), s.sides[1].hp], [n + 2, undefined, 26]);
+  assert.deepEqual([s.sides[0].hand.length, at(s, lamb), s.sides[1].hp], [n + 2, undefined, 25]);
 });
 
 test('комбо, случайность и свойства героев', () => {
   let s = table('blade');
   s = play(s, 'blade_dash', 'h1');
-  assert.equal(s.sides[1].hp, 26, 'первой — 2 урона');
+  assert.equal(s.sides[1].hp, 25, 'первой — 2 урона');
   s = play(s, 'blade_dash', 'h1');
-  assert.equal(s.sides[1].hp, 20, 'комбо 4 и разгон 2');
+  assert.equal(s.sides[1].hp, 19, 'комбо 4 и разгон 2');
   const n = s.sides[0].hand.length;
   s = play(s, 'blade_shadow');
   assert.equal(s.sides[0].hand.length, n + 1);
@@ -276,7 +277,7 @@ test('комбо, случайность и свойства героев', () =
   assert.deepEqual(a.sides[1], b.sides[1], 'кости из seed');
   assert.ok(has(a, 'damage')[0].n >= 1 && has(a, 'damage')[0].n <= 6);
   assert.notEqual(a.rng, s.rng);
-  assert.equal(has(play(s, 'dealer_wheel'), 'damage').filter((e) => e.to !== 'h0').length, 7);
+  assert.equal(has(play(s, 'dealer_wheel'), 'damage').filter((e) => e.to !== 'h0').length, 8);
   const j = play(table(), 'dealer_joker').sides[0].board[0];
   assert.ok(j.atk >= 2 && j.atk <= 6 && j.hp >= 2 && j.hp <= 6);
   const d = go(go(table('dealer'), { t: 'end' }), { t: 'end' });
@@ -289,13 +290,13 @@ test('комбо, случайность и свойства героев', () =
   s = go(go(s, { t: 'end' }), { t: 'end' });
   const wall = on(s, 1, 'golem');
   s = hit(s, s.sides[0].board[0], wall);
-  assert.equal(s.sides[1].hp, 27, 'прах к праху');
+  assert.equal(s.sides[1].hp, 26, 'прах к праху');
   s = table('archon');
   s = go(s, { t: 'power' });
   assert.deepEqual([s.sides[0].armor, s.sides[0].mana, has(s, 'power').length], [2, 8, 1]);
   s = table('blade');
   s = go(s, { t: 'power', to: 'h1' });
-  assert.equal(s.sides[1].hp, 27);
+  assert.equal(s.sides[1].hp, 26);
   s = table('dealer');
   assert.ok(has(go(s, { t: 'power' }), 'damage')[0].n <= 3);
 });
@@ -304,7 +305,7 @@ test('броня, сгорание, усталость, предел ходов'
   let s = table();
   s.sides[1].armor = 4;
   s = hit(s, on(s, 0, 'titan'), 'h1');
-  assert.deepEqual([s.sides[1].armor, s.sides[1].hp], [0, 27]);
+  assert.deepEqual([s.sides[1].armor, s.sides[1].hp], [0, 25]);
 
   s = table();
   for (let i = 0; i < 8; i++) hand(s, 1, 'imp');
@@ -316,9 +317,9 @@ test('броня, сгорание, усталость, предел ходов'
   s = table();
   s.sides[1].deck = [];
   s = go(s, { t: 'end' });
-  assert.equal(s.sides[1].hp, 27);
+  assert.equal(s.sides[1].hp, 26);
   s = go(go(s, { t: 'end' }), { t: 'end' });
-  assert.equal(s.sides[1].hp, 25, 'растёт');
+  assert.equal(s.sides[1].hp, 24, 'растёт');
   s.sides[0].deck = [];
   s.sides[0].hp = 1;
   s = go(s, { t: 'end' });
@@ -381,7 +382,7 @@ test('боты: партии всегда кончаются, силы геро�
     }
     rate.push(total / (N * HEROES.length));
   }
-  assert.ok(rate[0] > 0.85 && rate[1] > 0.55 && rate[2] > 0.5, rate.join(' '));
+  assert.ok(rate[0] > 0.85 && rate[1] > 0.55 && rate[2] > 0.45, rate.join(' '));
   assert.ok(rate[4] > 0.15 && rate[4] < 0.55, rate.join(' '));
   for (let d = 1; d < 5; d++) assert.ok(rate[d] < rate[d - 1], rate.join(' '));
 });

@@ -125,10 +125,12 @@
       { w: 'p12', v: 0.04, gate: 0.7, sus: 0.5, dec: 0.08, s: ['A4 A4 D5 . A4 A4 F5 .', 'G4 G4 C5 . G4 G4 E5 .', 'F4 F4 Bb4 . D5 . F5 .', 'E5 . A4 . C#5 . E5 .'] },
       { w: 'triangle', v: 0.07, gate: 0.5, sus: 0.75, dec: 0.12, s: ['D3 . D3 D3 A2 . D3 .', 'C3 . C3 C3 G2 . C3 .', 'Bb2 . Bb2 Bb2 F2 . Bb2 .', 'A2 . A2 A2 E2 . C#3 .'] },
     ] },
-    // «Казуалстоун» — тёмный зал таверны: ре минор, неторопливо
-    duel: { bpm: 96, div: 2, drums: 'k...h...', voices: [
-      { w: 'p25', v: 0.032, gate: 0.8, sus: 0.6, dec: 0.12, s: ['D5 . . A4 F5 . E5 .', 'D5 . . Bb4 D5 . F5 .', 'C5 . . G4 E5 . D5 .', 'C#5 . . A4 E5 . . .'] },
-      { w: 'triangle', v: 0.07, gate: 0.7, sus: 0.7, dec: 0.15, s: ['D3 . A2 . D3 . A2 .', 'Bb2 . F2 . Bb2 . F2 .', 'C3 . G2 . C3 . G2 .', 'A2 . E2 . A2 . C#3 .'] },
+    // «Казуалстоун» — зловещая, не пиксельная: гул на ре, низкие струнные и хор (ми-бемоль и соль-диез против ре минора),
+    // дальний колокол и удары большого барабана, как сердце
+    duel: { bpm: 60, div: 2, drone: [73.42, 73.9], drums: 'b..b............', voices: [
+      { w: 'strings', v: 0.026, gate: 1, s: ['D3 - - - - - - -', 'Bb2 - - - - - - -', 'G2 - - - - - - -', 'A2 - - - - - - -', 'D3 - - - - - - -', 'F3 - - - - - - -', 'Eb3 - - - - - - -', 'A2 - - - C#3 - - -'] },
+      { w: 'choir', v: 0.017, gate: 1, s: ['. . . . A3 - - -', 'F4 - - - - - - -', 'D4 - - - - - - -', 'C#4 - - - - - - -', '. . . . F4 - - -', 'G#3 - - - - - - -', 'G4 - - - - - - -', 'E4 - - - - - - -'] },
+      { w: 'bell', v: 0.03, gate: 1, s: ['D4 . . . . . . .', '. . . . . . . .', '. . . . . . . .', '. . . . . . . .', 'G#4 . . . . . . .', '. . . . . . . .', '. . . . . . . .', '. . . . . . . .'] },
     ] },
     // «Змейка с Васяном» — вкрадчивая: ми минор, ровный пульс
     snake: { bpm: 132, div: 2, drums: 'k.h.k.hh', voices: [
@@ -195,34 +197,64 @@
   const track = () => TR || (TR = TRACKS[ID] && TRACKS[ID].amb ? TRACKS[ID] : compile(TRACKS[ID] || TRACKS.hub));
 
   // ---------- музыка: голоса ----------
-  // пиксельный «пульс»: прямоугольник с долей 1/4 или 1/8 (ряд Фурье), без него — обычный квадрат
-  const pulse = {};
-  function shape(o, w) {
-    if (w !== 'p25' && w !== 'p12') { o.type = w; return; }
-    if (!(w in pulse)) {
-      try {
-        const d = w === 'p25' ? 0.25 : 0.125, N = 32, re = new Float32Array(N), im = new Float32Array(N);
-        for (let k = 1; k < N; k++) re[k] = Math.sin(k * Math.PI * d) / k;
-        pulse[w] = ctx.createPeriodicWave(re, im);
-      } catch (e) { pulse[w] = null; }
-    }
-    if (pulse[w]) o.setPeriodicWave(pulse[w]); else o.type = 'square';
+  // струнные и хор: две расстроенные пилы через фильтр, медленно входят и долго гаснут
+  function swell(dst, t, f, dur, V) {
+    const lp = ctx.createBiquadFilter(), g = ctx.createGain(), choir = V.w === 'choir';
+    g.gain.value = 0; // см. play()
+    lp.type = choir ? 'bandpass' : 'lowpass';
+    lp.frequency.value = choir ? 850 : 520;
+    lp.Q.value = choir ? 1.4 : 0.8;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(V.v, t + Math.min(1.4, dur / 2));
+    g.gain.setTargetAtTime(0, t + dur, 0.5);
+    lp.connect(g);
+    g.connect(dst);
+    [-9, 9].forEach((cents, i) => {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f, t);
+      o.detune.setValueAtTime(cents, t);
+      o.connect(lp);
+      o.onended = i ? drop(o, lp, g) : drop(o);
+      o.start(t);
+      o.stop(t + dur + 2);
+    });
+  }
+  // колокол: несколько негармоничных синусов, верхние гаснут быстрее
+  function bell(dst, t, f, V) {
+    [[1, 1, 4.5], [2.01, 0.5, 3], [2.76, 0.35, 2], [5.4, 0.15, 1]].forEach(([mul, amp, len]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      g.gain.value = 0; // см. play()
+      o.frequency.setValueAtTime(f * mul, t);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(V.v * amp, t + 0.01);
+      g.gain.setTargetAtTime(0, t + 0.01, len / 4);
+      o.connect(g);
+      g.connect(dst);
+      o.onended = drop(o, g);
+      o.start(t);
+      o.stop(t + len);
+    });
   }
   function tone(dst, t, f, dur, V, acc) {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    g.gain.value = 0; // см. play(): без этого — щелчок
-    shape(o, V.w);
-    o.frequency.setValueAtTime(f, t);
-    const pk = V.v * acc, off = t + Math.max(0.03, dur * V.gate);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(pk, t + 0.006);
-    g.gain.setTargetAtTime(pk * V.sus, t + 0.006, V.dec);
-    g.gain.setTargetAtTime(0, off, 0.03);
-    o.connect(g);
-    g.connect(dst);
-    o.onended = drop(o, g);
-    o.start(t);
-    o.stop(off + 0.25);
+    if (V.w === 'strings' || V.w === 'choir') return swell(dst, t, f, dur, V);
+    if (V.w === 'bell') return bell(dst, t, f, V);
+    // не чиптюн: бас — мягкий щипок, мелодия — как электропиано (основной тон и тихие обертоны)
+    const low = f < 200, len = Math.max(0.25, dur * V.gate), tau = Math.max(low ? 0.18 : 0.14, len * 0.55);
+    (low ? [['triangle', 1, 1]] : [['sine', 1, 1], ['sine', 2, 0.3], ['sine', 3, 0.1]]).forEach(([type, mul, amp]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      g.gain.value = 0; // см. play(): без этого — щелчок
+      o.type = type;
+      o.frequency.setValueAtTime(f * mul, t);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(V.v * acc * amp * (low ? 1.1 : 1.35), t + (low ? 0.02 : 0.012));
+      g.gain.setTargetAtTime(0, t + 0.02, tau / mul);
+      o.connect(g);
+      g.connect(dst);
+      o.onended = drop(o, g);
+      o.start(t);
+      o.stop(t + len + 0.6);
+    });
   }
   let noiseBuf = null;
   function noise() {
@@ -238,17 +270,18 @@
     const g = ctx.createGain();
     g.gain.value = 0; // см. play(): у шума через фильтр иначе щёлкал первый отсчёт (пик ×6 к хэту)
     let src, f = null, pk, dec;
-    if (k === 'k' || k === 't') {
+    if (k === 'k' || k === 't' || k === 'b') {
       src = ctx.createOscillator();
       src.type = 'sine';
-      if (k === 'k') { src.frequency.setValueAtTime(150, t); src.frequency.exponentialRampToValueAtTime(45, t + 0.1); pk = 0.08; dec = 0.12; }
+      if (k === 'b') { src.frequency.setValueAtTime(95, t); src.frequency.exponentialRampToValueAtTime(34, t + 0.4); pk = 0.11; dec = 0.7; } else
+      if (k === 'k') { src.frequency.setValueAtTime(150, t); src.frequency.exponentialRampToValueAtTime(45, t + 0.1); pk = 0.06; dec = 0.16; }
       else { src.frequency.setValueAtTime(1900, t); pk = 0.022; dec = 0.03; }
     } else {
       src = ctx.createBufferSource();
       src.buffer = noise();
       f = ctx.createBiquadFilter();
-      if (k === 's') { f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 0.8; pk = 0.05; dec = 0.1; }
-      else { f.type = 'highpass'; f.frequency.value = 7000; pk = 0.018; dec = 0.035; }
+      if (k === 's') { f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = 0.8; pk = 0.03; dec = 0.1; }
+      else { f.type = 'highpass'; f.frequency.value = 7000; pk = 0.008; dec = 0.035; }
     }
     pk *= acc;
     g.gain.setValueAtTime(0, t);
@@ -265,14 +298,14 @@
   // два чуть расстроенных гула (A2: медленные биения), фильтр и громкость медленно колышутся; изредка — тихая нота не в лад
   // (малая секунда, тритон, большая септима к гулу), иногда с соседом на полутон выше
   const AMB = ['Bb4', 'Eb5', 'F5', 'B4', 'G#4'].map(midi);
-  function ambStart(r, now) {
+  function ambStart(r, now, freqs) {
     const lp = ctx.createBiquadFilter(), sw = ctx.createGain();
     lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 3;
     sw.gain.value = 1;
     lp.connect(sw);
     sw.connect(r.fade);
     r.nodes.push(lp, sw);
-    for (const f of [110, 110.45]) {
+    for (const f of freqs || [110, 110.45]) {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.type = 'sawtooth'; o.frequency.value = f; g.gain.value = 0.018;
       o.connect(g); g.connect(lp); o.start(now);
@@ -337,6 +370,21 @@
       if (++pos >= TR.n) { pos = 0; pass++; }
     }
   }
+  let room = null;
+  function hall() {
+    if (room) return room;
+    const n = Math.floor(ctx.sampleRate * 1.8), buf = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+    }
+    const conv = ctx.createConvolver(), wet = ctx.createGain();
+    conv.buffer = buf;
+    wet.gain.value = 0.3;
+    conv.connect(wet);
+    wet.connect(musBus);
+    return (room = conv);
+  }
   function startMusic() {
     if (run && !run.stopT) return;
     if (!ensure()) return;
@@ -356,8 +404,9 @@
         fade.gain.setValueAtTime(0, now);
         fade.gain.setTargetAtTime(1, now, FADE);
         fade.connect(musBus);
+        try { fade.connect(hall()); } catch (e) {} // эхо зала
         run = { fade, nodes: [], timer: 0, stopT: 0, next: now + 0.05, amb: 0 };
-        if (TR.amb) ambStart(run, now);
+        if (TR.amb || TR.drone) ambStart(run, now, TR.drone);
       }
       clearInterval(run.timer);
       run.timer = setInterval(tick, TICK);

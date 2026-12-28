@@ -39,7 +39,7 @@ img{max-width:100%}
 .du-heroes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .du-pick { display: flex; flex-direction: column; gap: 8px; padding: 8px; text-align: left; border: 2px solid #3d3057; border-radius: 14px; background: #191228; color: inherit; cursor: pointer; }
 .du-pick[aria-pressed="true"] { border-color: #f0cd79; box-shadow: 0 0 18px rgb(240 205 121 / .35); }
-.du-pick .du-art { position: relative; display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 9px; }
+.du-pick .du-art { position: relative; display: block; width: 100%; aspect-ratio: 3 / 4; border-radius: 9px; }
 .du-pick-t { display: grid; gap: 4px; font-size: 13px; line-height: 1.35; color: #c9bfda; }
 .du-pick-t b { font-size: 16px; color: #fff; }
 .du-hpv { font-style: normal; color: #ff8f8f; font-weight: 700; }
@@ -60,7 +60,7 @@ img{max-width:100%}
   background: radial-gradient(80% 60% at 50% 35%, #5a3f86 0, #2a1d46 55%, #160f26 100%); }
 .du-a-hero { background: radial-gradient(80% 60% at 50% 35%, #8a5a2a 0, #46231f 55%, #190d18 100%); }
 .du-art i { font-style: normal; font-size: calc(var(--cw, 90px) * .42); line-height: 1; color: rgb(240 205 121 / .6); }
-.du-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.du-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; pointer-events: none; }
 .du-hero, .du-min, .du-card { position: relative; flex: none; padding: 0; color: #fff; cursor: pointer; border: 2px solid #6b578c; background: #191228; }
 .du-hero { width: calc(var(--cw) * 1.2); height: calc(var(--cw) * 1.3); border-radius: 46% 46% 14px 14px; border-color: #c79a45; }
 .du-hname { position: absolute; left: 2px; right: 2px; bottom: 2px; font-size: calc(var(--cw) * .12); line-height: 1.1; text-shadow: 0 1px 3px #000, 0 0 3px #000; }
@@ -92,50 +92,104 @@ img{max-width:100%}
 .du-backs i { width: calc(var(--cw, 60px) * .32); margin-left: -6px; border: 1px solid #c79a45; border-radius: 4px; background: url(/art/v2/duel/card_back.webp) center / cover, repeating-linear-gradient(45deg, #3a2458 0 4px, #241539 4px 8px); }
 .du-mana { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
 .du-mana b { color: #8fc4ff; font-size: 16px; }
-.du-mana span { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: 70px; }
-.du-mana i { width: 10px; height: 10px; transform: rotate(45deg) scale(.8); background: #2a3150; }
-.du-mana i.on { background: #4f9dff; box-shadow: 0 0 6px #4f9dff; }
-.du-hand { --hw: var(--hwf, 22cqw); display: flex; justify-content: center; min-height: calc(var(--hw) * 1.45 + 16px); padding: 12px 3px 4px; }
-.du-card { display: flex; flex-direction: column; container-type: inline-size; width: var(--hw); height: calc(var(--hw) * 1.45); border-radius: 9px; text-align: center; --cw: var(--hw); }
+.du-mana span { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; max-width: 80px; }
+/* значок фиолетовый: пустой кристалл — серебряный, полный — перекрашен в ярко-голубой со свечением */
+.du-mana i { width: 15px; height: 15px; background: url(/art/v2/duel/icons/mana.webp) center / contain no-repeat; filter: grayscale(1) brightness(1.5) contrast(.75); }
+.du-mana i.on { filter: grayscale(1) sepia(1) hue-rotate(160deg) saturate(6) brightness(1.2) drop-shadow(0 0 3px #7fdcff) drop-shadow(0 0 2px #7fdcff); }
+.du-hand { --hw: var(--hwf, 22cqw); display: flex; justify-content: center; min-height: calc(var(--hw) * 1.334 + 16px); padding: 12px 3px 4px; }
+.du-card { display: block; container-type: inline-size; width: var(--hw); height: calc(var(--hw) * 4 / 3); border: 0; background: none; text-align: center; --cw: var(--hw); }
 .du-hand .du-card { touch-action: none; transition: transform .12s; }
 .du-hand .du-card + .du-card { margin-left: min(6px, calc((100% - var(--n) * var(--hw)) / (var(--n) - 1))); }
 .du-hand.two { flex-wrap: wrap; gap: 8px 6px; }
 .du-hand.two .du-card + .du-card { margin-left: 0; }
 .du-hand .du-card.sel { transform: translateY(-10px); z-index: 3; }
 @media (hover: hover) { .du-hand .du-card:hover { transform: translateY(-10px); z-index: 4; } }
-/* столбиком: картинка берёт то, что осталось от названия и текста; снизу — полоса под кружки атаки и здоровья */
-.du-card { padding-bottom: calc(var(--hw) * .26); }
-.du-card .du-art { position: relative; flex: 1 1 0; min-height: 0; width: 100%; border-radius: 7px 7px 0 0; }
-.du-card .du-cost { left: -3px; top: -5px; background: #2257c9; }
-.du-card .du-name, .du-card .du-text, .du-card .du-short { flex: none; display: block; padding: 0 2px; overflow: hidden; line-height: 1.12; overflow-wrap: anywhere; }
-.du-card .du-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; padding-top: 1px; font-size: max(9px, calc(var(--hw) * .1)); font-weight: 700; color: #f6dc9a; }
-.du-card .du-text { font-size: max(8px, calc(var(--hw) * .072)); color: #cfc6de; }
-.du-card .du-short { display: none; font-size: 9px; color: #cfc6de; white-space: nowrap; }
-@container (max-width: 99px) { .du-card .du-text { display: none; } .du-card .du-short { display: block; } }
-.du-kind { position: absolute; left: 0; right: 0; bottom: 2px; font-size: max(9px, calc(var(--hw) * .09)); color: #b79cff; }
+/* всё по долям рамки frame.webp: арка под картинку, самоцветы, лента названия, пергамент */
+.du-card .du-art { inset: 7% 16% 41%; border-radius: 50% 50% 0 0 / 36% 36% 0 0; }
+.du-frame { position: absolute; inset: 0; background: url(/art/v2/duel/frame.webp) center / 100% 100% no-repeat; pointer-events: none; }
+.du-card .du-cost, .du-card .du-atk, .du-card .du-hp { inset: auto; transform: translate(-50%, -50%); width: 22%; min-width: 0; height: 16.5%; padding: 0; background: none; box-shadow: none; color: #fff; font-size: max(11px, calc(var(--hw) * .15)); text-shadow: 0 1px 2px #000, 0 0 3px #000, 0 0 3px #000; }
+.du-card .du-cost { left: 15%; top: 12%; }
+.du-card .du-atk { left: 18%; top: 89.6%; }
+.du-card .du-hp { left: 83%; top: 89.6%; }
+.du-card .du-name { position: absolute; left: 14%; right: 14%; top: 57%; height: 7%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: max(8px, calc(var(--hw) * .064)); line-height: calc(var(--hw) * .0933); font-weight: 700; color: #f6dc9a; }
+.du-card .du-text, .du-card .du-short { position: absolute; display: flex; flex-direction: column; justify-content: center; overflow: hidden; line-height: 1.1; color: #2a190e; }
+.du-card .du-text { left: 19%; right: 19%; top: 67%; height: 20%; font-size: calc(var(--hw) * .054); font-weight: 600; }
+.du-card .du-short { display: none; }
+.du-kind { position: absolute; left: 30%; right: 30%; top: 86%; font-size: max(8px, calc(var(--hw) * .07)); color: #f2e6ff; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+/* мелкая карта: название переезжает на пергамент, на ленте — свойство; весь текст — в подсказке и полосе */
+@container (max-width: 149px) {
+  .du-card .du-text { display: none; }
+  .du-card .du-name { left: 13%; right: 13%; top: 60.5%; height: auto; transform: translateY(-50%); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; border-radius: 3px; background: #4a1024; font-size: max(8px, calc(var(--hw) * .082)); line-height: 1; letter-spacing: -.02em; }
+  .du-card .du-short { display: flex; left: 16%; right: 16%; top: 68%; height: 17%; white-space: nowrap; font-size: max(8px, calc(var(--hw) * .085)); font-weight: 700; }
+}
+.du-table .du-card.ready, .du-table .du-card.sel { box-shadow: none; }
+.du-table .du-card.ready { filter: drop-shadow(0 0 5px #63e58c) drop-shadow(0 0 2px #63e58c); }
+.du-table .du-card.sel { filter: drop-shadow(0 0 7px #fff) drop-shadow(0 0 2px #fff); }
+.du-card.du-big { --hw: 220px; flex: none; margin: 0 auto; cursor: default; }
+.du-bar .du-card.du-big { --hw: 170px; }
+/* телефон: не панель сбоку, а лист снизу экрана */
+@media (max-width: 700px) {
+  .du-table .du-bar { position: fixed; z-index: 40; top: auto; left: 0; right: 0; bottom: 0; width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border-radius: 14px 14px 0 0; }
+  .du-table .du-bar-t { flex: 1 1 150px; }
+  .du-bar .du-btn { flex: 1 1 40%; }
+  .du-bar .du-card.du-big { --hw: 110px; margin: 0; }
+}
+.du-tip.card { width: auto; padding: 4px; }
+/* значки: числа поверх них */
+.du-min, .du-hero { --ic: max(22px, calc(var(--cw) * .4)); }
+@media (min-width: 700px) { .du-min, .du-hero { --ic: max(30px, calc(var(--cw) * .4)); } }
+.du-min .du-atk, .du-min .du-hp, .du-hhp, .du-armor { width: var(--ic); min-width: var(--ic); height: var(--ic); padding: 0; box-shadow: none; border-radius: 0; background: center / contain no-repeat; color: #fff; font-size: calc(var(--ic) * .58); font-weight: 900; text-shadow: -1px -1px 0 #12070a, 1px -1px 0 #12070a, -1px 1px 0 #12070a, 1px 1px 0 #12070a, 0 0 4px #000, 0 0 4px #000; }
+.du-min .du-name { bottom: calc(var(--ic) - 4px); }
+.du-min .du-atk { background-image: url(/art/v2/duel/icons/damage.webp); }
+.du-min .du-hp, .du-hhp { background-image: url(/art/v2/duel/icons/hp.webp); }
+.du-min .du-hp.hurt { color: #ffb0b0; }
+.du-armor { background-image: url(/art/v2/duel/icons/defense.webp); }
+.du-st { position: absolute; top: -4px; left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
+.du-st img { width: max(15px, calc(var(--cw) * .28)); height: max(15px, calc(var(--cw) * .28)); }
+.du-hpv .du-ic { width: 18px; height: 18px; vertical-align: -4px; }
 .du-min, .du-power { touch-action: none; }
 /* поверх своего героя, а не под рукой: выбор не меняет высоту стола */
-.du-bar { position: absolute; z-index: 10; left: 0; right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid #6b578c; border-radius: 12px; background: #1d1630; font-size: 13px; }
-.du-bar-t { flex: 1 1 200px; min-width: 0; }
+.du-bar { position: absolute; z-index: 10; top: 8px; left: 8px; width: min(280px, 100% - 16px); display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid #6b578c; border-radius: 12px; background: #1d1630; font-size: 13px; box-shadow: 0 8px 24px rgb(0 0 0 / .6); }
+.du-bar-t { min-width: 0; }
 .du-bar b, .du-tip b { display: block; color: #f6dc9a; }
 .du-bar em { display: block; font-style: normal; color: #ff9a8f; }
 .du-tip { position: absolute; z-index: 30; width: 220px; padding: 8px 10px; border: 1px solid #c79a45; border-radius: 10px; background: #140e22; font-size: 13px; line-height: 1.35; pointer-events: none; }
 .du-arrow { position: absolute; top: 0; left: 0; display: none; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .du-arrow line { stroke: #ff5a4d; stroke-width: 5; stroke-linecap: round; stroke-dasharray: 10 8; }
 .du-arrow circle { fill: none; stroke: #ff5a4d; stroke-width: 4; }
-.du-cast { position: absolute; z-index: 20; left: 50%; top: 45%; transform: translate(-50%, -50%); --hw: 150px; pointer-events: none; }
-.du-cast .du-card { box-shadow: 0 0 30px #c79a45; }
+.du-cast { position: absolute; z-index: 20; left: 50%; top: 45%; transform: translate(-50%, -50%); --hw: 200px; pointer-events: none; }
+.du-cast .du-card { filter: drop-shadow(0 0 16px #c79a45); }
 .du-float { white-space: nowrap; position: absolute; z-index: 22; transform: translate(-50%, -50%); font-weight: 900; font-size: 24px; text-shadow: 0 1px 2px #000, 0 0 6px #000; pointer-events: none; animation: du-rise .9s ease-out forwards; }
 .du-float.bad { color: #ff6a5e; } .du-float.good { color: #6ff09a; } .du-float.gold { color: #ffd76a; } .du-float.ice { color: #9fe8ff; }
-.du-over { position: absolute; inset: 0; z-index: 28; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 20px; text-align: center; background: rgb(8 5 14 / .9); }
-.du-over h2 { margin: 0; font-family: var(--font-display); font-size: 54px; color: #f6d98e; text-shadow: 0 0 24px rgb(240 205 121 / .6); }
-.du-over.lost h2 { color: #c9707a; text-shadow: none; }
-.du-over p { margin: 0; }
+.du-over { position: absolute; inset: 0; z-index: 28; overflow: hidden; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 20px; text-align: center; background: rgb(8 5 14 / .9); animation: du-fade .25s; }
+/* портрет победителя, поверх него падает лента; кнопки — последними (нажатие пропускает выход) */
+.du-win { position: relative; width: min(160px, 40vw); aspect-ratio: 3 / 4; border: 3px solid #f0cd79; border-radius: 46% 46% 14px 14px; box-shadow: 0 0 36px rgb(240 205 121 / .6); animation: du-rise-in .45s cubic-bezier(.2, 1.5, .4, 1) backwards; }
+.du-over h2 { position: relative; margin: -28px 0 0; padding: 0 40px; font-family: var(--font-display); font-size: 54px; line-height: 1.2; color: #3a2206; background: linear-gradient(#ffe6a3, #c68f2c); clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 50%, 100% 100%, 0 100%, 18px 50%); animation: du-slam .35s .3s cubic-bezier(.5, 0, .8, .5) backwards; }
+.du-over.lost h2 { color: #f0d5da; background: linear-gradient(#7a3a45, #3d1a22); }
+.du-over.lost .du-win { border-color: #77707f; box-shadow: none; filter: saturate(.2) brightness(.8); }
+.du-rays { position: absolute; z-index: -1; left: 50%; top: 50%; width: 900px; height: 900px; margin: -450px 0 0 -450px; pointer-events: none; border-radius: 50%;
+  background: repeating-conic-gradient(rgb(255 215 106 / .22) 0 9deg, transparent 9deg 22deg); -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent); mask-image: radial-gradient(closest-side, #000 20%, transparent); animation: du-spin 24s linear infinite; }
+.du-over.lost .du-rays { display: none; }
+.du-over p { margin: 0; animation: du-fade .3s .6s backwards; }
+.du-over .du-btn { animation: du-fade .3s .9s backwards; }
+.du-over.skip, .du-over.skip > :not(.du-rays) { animation: none; }
+@keyframes du-fade { from { opacity: 0; } }
+@keyframes du-rise-in { from { transform: translateY(40px) scale(.6); opacity: 0; } }
+@keyframes du-slam { from { transform: scale(2.8); opacity: 0; } }
+@keyframes du-spin { to { rotate: 360deg; } }
+/* холст эффектов поверх всего, нажатия проходят насквозь */
+.du-canvas { position: absolute; top: 0; left: 0; z-index: 29; pointer-events: none; }
+.du-card.du-drag { position: absolute; top: 0; left: 0; margin: 0; pointer-events: none; transition: transform .07s linear; filter: drop-shadow(0 14px 12px rgb(0 0 0 / .65)); }
+.du-card.du-drag.aim { opacity: .85; }
+.du-hand .du-card[data-drag] { opacity: .25; }
+.du-crack { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: none; stroke: #fff4cf; stroke-width: 2; filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 4px #ffb03a); }
+.du-crack polyline { stroke-dasharray: 140; animation: du-crack .7s ease-in backwards; }
+@keyframes du-crack { from { stroke-dashoffset: 140; } }
 @keyframes du-rise { from { margin-top: 0; opacity: 1; } 70% { opacity: 1; } to { margin-top: -38px; opacity: 0; } }
 @keyframes du-in { from { transform: scale(.5); opacity: 0; } }
 @keyframes du-shake { 25% { translate: -5px 0; } 75% { translate: 5px 0; } }
 .du-min.in { animation: du-in .28s ease-out; }
-.shake { animation: du-shake .22s; }
+.du-table .shake { animation: du-shake .3s 2; }
 .du-min.dying { transition: transform .3s, opacity .3s; transform: scale(.4) rotate(14deg); opacity: 0; }
 @container (max-width: 560px) { .du-side { font-size: 11px; } }
 @media (max-width: 900px) { .du-heroes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -565,6 +619,8 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
       </div>
 
       <div class="du-over" id="duOver" role="dialog" aria-labelledby="duOverTitle" hidden>
+        <div class="du-rays" aria-hidden="true"></div>
+        <div class="du-win" id="duWinArt" aria-hidden="true"></div>
         <h2 id="duOverTitle"></h2>
         <p id="duOverText"></p>
         <p class="du-note" id="duOverNote" aria-live="polite"></p>
@@ -586,6 +642,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
 <script src="/games/title.js"></script>
 <script src="/games/full.js"></script>
 <script src="/games/sound.js"></script>
+<script src="/games/duel/fx.js"></script>
 <script src="/games/duel/app.js"></script>
 </body>
 </html>

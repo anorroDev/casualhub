@@ -25,13 +25,13 @@
     return Object.freeze({ id, name, art: id, hp, passive: { name: passive, text: pText }, power: { name: power, text, cost: 2, fx } });
   }
   const HEROES = Object.freeze([
-    hero('dealer', 'Крупье Бездны', 25, 'Счастливая кость', 'В начале твоего хода случайный враг получает 1 урона.',
+    hero('dealer', 'Крупье Бездны', 26, 'Счастливая кость', 'В начале твоего хода случайный враг получает 1 урона.',
       'Бросок', '1–3 урона случайному врагу.', { t: 'dice', n: 3 }),
-    hero('ash', 'Пепельная Королева', 27, 'Прах к праху', 'Гибнет твой боец — вражеский герой получает 1 урона.',
+    hero('ash', 'Пепельная Королева', 31, 'Прах к праху', 'Гибнет твой боец — вражеский герой получает 1 урона.',
       'Поднять прах', 'Призови Прах 1/1.', { t: 'summon', token: 'husk' }),
-    hero('archon', 'Железный Архонт', 28, 'Стальной строй', 'В конце твоего хода, если у тебя 2 бойца или больше, +1 брони.',
+    hero('archon', 'Железный Архонт', 27, 'Стальной строй', 'В конце твоего хода, если у тебя 2 бойца или больше, +1 брони.',
       'Ковка', 'Твой герой получает 2 брони.', { t: 'armor', n: 2 }),
-    hero('blade', 'Неоновый Клинок', 26, 'Разгон', 'Каждая карта после первой за ход: 2 урона вражескому герою.',
+    hero('blade', 'Неоновый Клинок', 24, 'Разгон', 'Каждая карта после первой за ход: 2 урона вражескому герою.',
       'Метнуть лезвие', '1 урона врагу на выбор.', { t: 'damage', n: 1 }),
   ]);
   const heroOf = (id) => HEROES.find((h) => h.id === id) || HEROES[0];
@@ -104,24 +104,24 @@
     minion('bard', 'Слепой бард', 2, 1, 4, null, on('end', 'heal', 2)),
     minion('mimic', 'Сундук-мимик', 2, 1, 3, 'guard', on('death', 'draw', 1)),
     minion('wyvern', 'Ржавая виверна', 5, 4, 4, null, on('play', 'bounce')),
-    minion('titan', 'Спящий титан', 6, 5, 7, 'box'),
-    minion('dragon', 'Дракон последней ставки', 8, 7, 7, null, on('play', 'ping', 5)),
-    spell('storm', 'Чёрная гроза', 5, { t: 'quake', n: 3 }),
+    minion('titan', 'Спящий титан', 6, 6, 7, 'box'),
+    minion('dragon', 'Дракон последней ставки', 8, 7, 6, null, on('play', 'ping', 5)),
+    spell('storm', 'Чёрная гроза', 3, { t: 'quake', n: 3 }),
     spell('potion', 'Зелье из подвала', 2, { t: 'buff', n: 2 }),
     spell('dealer_dice', 'Кости судьбы', 2, { t: 'dice', n: 6 }, 'dealer'),
     minion('dealer_joker', 'Безликий джокер', 3, 2, 2, null, on('play', 'gamble', 4), 'dealer'),
-    spell('dealer_wheel', 'Колесо бездны', 5, { t: 'wheel', n: 7 }, 'dealer'),
-    minion('dealer_debtor', 'Вечный должник', 3, 5, 5, null, on('end', 'self', 2), 'dealer'),
+    spell('dealer_wheel', 'Колесо бездны', 4, { t: 'wheel', n: 8 }, 'dealer'),
+    minion('dealer_debtor', 'Вечный должник', 3, 5, 5, null, on('end', 'self', 1), 'dealer'),
     minion('ash_knight', 'Пепельный рыцарь', 3, 4, 2, null, on('death', 'reborn'), 'ash'),
     minion('ash_urn', 'Урна королей', 3, 0, 4, 'guard', on('death', 'summon', undefined, { token: 'king' }), 'ash'),
     minion('ash_weeper', 'Плакальщица', 4, 3, 4, null, on('play', 'sacrifice', 2), 'ash'),
-    spell('ash_return', 'Второе пришествие', 5, { t: 'recall', n: 2 }, 'ash'),
+    spell('ash_return', 'Второе пришествие', 4, { t: 'recall', n: 2 }, 'ash'),
     minion('archon_sentry', 'Часовой кузни', 2, 2, 3, 'guard', on('end', 'armor', 1), 'archon'),
     minion('archon_colossus', 'Колосс', 7, 6, 7, null, on('play', 'aoe', 2), 'archon'),
-    spell('archon_shield', 'Эгида', 3, { t: 'aegis', n: 3 }, 'archon'),
+    spell('archon_shield', 'Эгида', 3, { t: 'aegis', n: 2 }, 'archon'),
     spell('archon_hammer', 'Молот приговора', 3, { t: 'execute', n: 4 }, 'archon'),
     minion('blade_shadow', 'Теневой курьер', 2, 2, 2, 'stealth', on('combo', 'draw', 1), 'blade'),
-    minion('blade_twins', 'Близнецы-клинки', 4, 4, 3, 'double', null, 'blade'),
+    minion('blade_twins', 'Близнецы-клинки', 4, 4, 4, 'double', null, 'blade'),
     spell('blade_dash', 'Разрез', 2, { t: 'damage', n: 2, combo: 4 }, 'blade'),
     minion('blade_runner', 'Бегущая по крышам', 1, 2, 2, 'charge', null, 'blade'),
   ].map(Object.freeze));
@@ -385,6 +385,7 @@
     });
     for (let i = 0; i < START; i++) draw(s, 0);
     for (let i = 0; i < START + 1 + DIFF[d].extra; i++) draw(s, 1);
+    s.sides[1].armor = d ? 5 : 0;
     startTurn(s, 0);
     return s;
   }
