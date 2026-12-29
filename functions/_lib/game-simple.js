@@ -10,7 +10,10 @@ const MAX_MS = 2 * 3600e3, RUN_TTL = 6 * 3600e3, RUN_KEEP = 5, SLACK_MS = 2e3, B
 const n0 = (v) => +v || 0;
 const runId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-// cfg: { id, check(score, ms) → текст ошибки или '', kind, playMin }
+const BAD_RUN = 'Эта игра уже сохранена или не начиналась. Сыграй ещё раз.';
+const runOf = (b) => (/^[0-9a-f]{32}$/.test(String(b.run || '')) ? String(b.run) : '');
+
+// cfg: { id, check(score, ms) → текст ошибки или '', kind, playMin, schema?: [SQL], routes?(h, kit) → свои маршруты поверх общих }
 export function makeSimpleGame(cfg) {
   const T = cfg.id + '_days', R = cfg.id + '_runs';
   const ready = new WeakSet();
@@ -21,6 +24,7 @@ export function makeSimpleGame(cfg) {
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS ${T}_day ON ${T}(day, best)`),
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS ${R} (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at INTEGER NOT NULL)`),
       env.DB.prepare(`CREATE INDEX IF NOT EXISTS ${R}_user ON ${R}(user_id, at)`),
+      ...(cfg.schema || []).map((sql) => env.DB.prepare(sql)),
     ]);
     ready.add(env.DB);
   }
@@ -42,9 +46,27 @@ export function makeSimpleGame(cfg) {
       friends: n0(((fr.results || [])[0] || {}).n),
     };
   }
+  // результат игры: лучший за день и опыт. Вызывать один раз — после удаления строки игры
+  async function record(h, { env, request, me }, score, now) {
+    const day = dayKey(now, SIMPLE_TZ);
+    await env.DB.prepare(`INSERT INTO ${T} (user_id, day, best, best_at, games, at, rated_best) VALUES (?1, ?2, ?3, ?4, 1, ?4, ?3)
+      ON CONFLICT(user_id, day) DO UPDATE SET games = games + 1, at = excluded.at,
+        best_at = CASE WHEN excluded.best > best THEN excluded.best_at ELSE best_at END,
+        best = MAX(best, excluded.best), rated_best = MAX(rated_best, excluded.rated_best)`).bind(me.id, day, score, now).run();
+    const items = [];
+    if (score >= cfg.playMin) items.push({ kind: cfg.kind, ref: day });
+    let xp = 0;
+    if (h.lvGive) {
+      try {
+        items.push(...(await allPlayedItem(env, me.id, now)));
+        if (items.length) { const res = await h.lvGive(env, request, me, me.id, items); xp = n0(res && res.gained); }
+      } catch (e) { console.error(cfg.id + ' xp', e && e.message); }
+    }
+    return { ...(await stateOf(env, me.id, now)), saved: true, score, xp };
+  }
   return function routesOf(h) {
     const { json, fail } = h;
-    const BAD_RUN = 'Эта игра уже сохранена или не начиналась. Сыграй ещё раз.';
+    const kit = { ensure, record: (ctx, score, now) => record(h, ctx, score, now), runOf, BAD_RUN, RUN_TTL };
     return {
       async [`GET /games/${cfg.id}/top`]({ env, me }) { return json(await stateOf(env, me.id, Date.now())); },
       async [`POST /games/${cfg.id}/start`]({ env, me }) {
@@ -63,7 +85,7 @@ export function makeSimpleGame(cfg) {
       async [`POST /games/${cfg.id}/score`]({ env, request, me }) {
         if (h.burst && h.burst(cfg.id + ':' + me.id, 40, 60e3)) return fail(429, 'Слишком часто. Подожди немного.');
         const b = await h.readBody(request);
-        const run = /^[0-9a-f]{32}$/.test(String(b.run || '')) ? String(b.run) : '';
+        const run = runOf(b);
         const { score, ms } = b;
         if (!Number.isInteger(score) || !Number.isInteger(ms) || score < 0 || ms < 0) return fail(400, 'Счёт и время игры — целые числа.');
         if (!run) return fail(409, BAD_RUN);
@@ -77,22 +99,9 @@ export function makeSimpleGame(cfg) {
         // медленный /start: у игрока прошло чуть больше, чем у сервера, — срезаем до серверного времени, а очки проверяем по нему
         const bad = cfg.check(score, Math.min(ms, now - r.at + SLACK_MS));
         if (bad) return fail(400, bad);
-        const day = dayKey(now, SIMPLE_TZ);
-        await env.DB.prepare(`INSERT INTO ${T} (user_id, day, best, best_at, games, at, rated_best) VALUES (?1, ?2, ?3, ?4, 1, ?4, ?3)
-          ON CONFLICT(user_id, day) DO UPDATE SET games = games + 1, at = excluded.at,
-            best_at = CASE WHEN excluded.best > best THEN excluded.best_at ELSE best_at END,
-            best = MAX(best, excluded.best), rated_best = MAX(rated_best, excluded.rated_best)`).bind(me.id, day, score, now).run();
-        const items = [];
-        if (score >= cfg.playMin) items.push({ kind: cfg.kind, ref: day });
-        let xp = 0;
-        if (h.lvGive) {
-          try {
-            items.push(...(await allPlayedItem(env, me.id, now)));
-            if (items.length) { const res = await h.lvGive(env, request, me, me.id, items); xp = n0(res && res.gained); }
-          } catch (e) { console.error(cfg.id + ' xp', e && e.message); }
-        }
-        return json({ ...(await stateOf(env, me.id, now)), saved: true, score, xp });
+        return json(await record(h, { env, request, me }, score, now));
       },
+      ...(cfg.routes ? cfg.routes(h, kit) : {}),
     };
   };
 }

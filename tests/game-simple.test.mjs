@@ -59,18 +59,95 @@ test('змейка: потолок по времени, один счёт на �
   assert.equal(short.r.saved, true);
 });
 
-test('сапёр: победа не быстрее 3 с, очки от времени, проигрыш — 0', async () => {
-  const { R, given, game } = setup(makeMinesRoutes, 'mines');
+// сапёр: поле у сервера. Тест подглядывает расклад в таблице — странице он недоступен
+function mines() {
+  const { env, R, given } = setup(makeMinesRoutes, 'mines');
+  const call = (route, t, uid, body) => at(t, () => R[`POST /games/mines/${route}`]({ env, request: { body }, me: { id: uid } }));
+  const start = async (uid, t) => (await call('start', t, uid, {})).run;
+  const layout = (run) => env.DB.raw.prepare('SELECT mines FROM mines_boards WHERE run = ?').get(run).mines;
+  const days = () => env.DB.raw.prepare('SELECT user_id, best, games FROM mines_days ORDER BY user_id').all().map((x) => ({ ...x }));
+  // открыть все клетки без огурцов, по одной закрытой; вернуть последний ответ
+  const clear = async (uid, run, t, seen) => {
+    const m = layout(run);
+    let r;
+    for (let i = 0; i < 81; i++) {
+      if (m[i] === '1' || seen.has(i)) continue;
+      r = await call('open', t, uid, { run, cells: [i] });
+      assert.ok(r.cells, r.error);
+      for (const [k] of r.cells) seen.add(k);
+    }
+    return r;
+  };
+  return { env, given, call, start, layout, days, clear };
+}
+const around = (m, i) => [...m].filter((v, j) => v === '1' && j !== i && Math.abs((j % 9) - (i % 9)) < 2 && Math.abs(((j / 9) | 0) - ((i / 9) | 0)) < 2).length;
+
+test('сапёр: присланный счёт не принимается, чужую и прошлую игру не открыть', async () => {
+  const { call, start, days, env } = mines();
   assert.equal(winScore(MIN_WIN_MS), WIN_BASE - 3);
   assert.equal(winScore(10 * 60e3), WIN_MIN);
-  const win = await game('u1', NOW, 70e3, { score: winScore(40e3), ms: 40e3 });
-  assert.deepEqual([win.r.saved, win.r.score], [true, WIN_BASE - 40]);
+  const run = await start('u1', NOW);
+  const forged = await call('score', NOW + 70e3, 'u1', { run, score: 290, ms: 9e3 });
+  assert.deepEqual([forged.status, forged.error], [409, 'Обнови страницу — игра обновилась']);
+  assert.equal((await call('open', NOW + 71e3, 'f1', { run, cells: [0] })).status, 409, 'чужая игра');
+  assert.equal((await call('open', NOW + 7 * 3600e3, 'u1', { run, cells: [0] })).status, 409, 'игра протухла');
+  for (const cells of [[], [81], [-1], [1.5], ['1'], [0, 1, 2, 3, 4, 5, 6, 7, 8], 5]) assert.equal((await call('open', NOW, 'u1', { run, cells })).status, 400, JSON.stringify(cells));
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM mines_boards').get().n, 0);
+  assert.deepEqual(days(), []);
+});
+
+test('сапёр: первый ход безопасен, числа соседей, проигрыш — 0 и только раз', async () => {
+  const { given, call, start, layout, days } = mines();
+  for (let k = 0; k < 30; k++) {
+    const run = await start('f1', NOW + k * 2e3), safe = k % 2 ? 80 : 0;
+    const r = await call('open', NOW + k * 2e3, 'f1', { run, cells: [safe] });
+    assert.ok(r.cells.some(([i]) => i === safe) && r.boom === undefined, 'первый ход не взрывается');
+    if (r.won) continue;
+    const m = layout(run);
+    assert.equal([...m].filter((v) => v === '1').length, 10);
+    assert.equal(m[safe], '0');
+    for (const [i, n] of r.cells) assert.equal(n, around(m, i));
+  }
+  const before = days()[0] || { games: 0 };
+  given.length = 0;
+  let run, first;
+  do { run = await start('f1', NOW + 100e3); first = await call('open', NOW + 100e3, 'f1', { run, cells: [40] }); } while (first.won);
+  const m = layout(run), bomb = m.indexOf('1');
+  // повторный запрос открытой клетки (ответ не дошёл) — сервер отдаёт всё открытое
+  const again = await call('open', NOW + 101e3, 'f1', { run, cells: [40] });
+  assert.deepEqual(again.cells.map(([i]) => i).sort((a, b) => a - b), first.cells.map(([i]) => i).sort((a, b) => a - b));
+  const lose = await call('open', NOW + 109e3, 'f1', { run, cells: [bomb] });
+  assert.deepEqual([lose.boom, lose.score, lose.saved, lose.ms, lose.mines.length, lose.won], [bomb, 0, true, 9e3, 10, undefined]);
+  assert.equal(lose.today.games, before.games + 1);
+  assert.equal((await call('open', NOW + 110e3, 'f1', { run, cells: [bomb] })).status, 409, 'игра уже записана');
+  assert.equal(days()[0].games, before.games + 1);
+  assert.equal(given.flat().filter((x) => x.kind === 'mines_win').length, 0, 'за проигрыш опыта нет');
+});
+
+test('сапёр: победа — все клетки открыты, время по часам сервера без пауз, один раз', async () => {
+  const { given, call, start, clear, days } = mines();
+  let run, first;
+  do { run = await start('u1', NOW); first = await call('open', NOW, 'u1', { run, cells: [40] }); } while (first.won);
+  const seen = new Set(first.cells.map(([i]) => i));
+  given.length = 0;
+  const before = days()[0] || { games: 0 };
+  // пауза 100 с: клетки не открываются и время не идёт; повторные pause / resume ничего не портят
+  assert.equal((await call('pause', NOW + 10e3, 'u1', { run, on: true })).ok, true);
+  await call('pause', NOW + 50e3, 'u1', { run, on: true });
+  await call('pause', NOW + 60e3, 'f1', { run, on: false }); // чужой игрок часы не трогает
+  assert.equal((await call('open', NOW + 60e3, 'u1', { run, cells: [40] })).status, 409, 'на паузе не открыть');
+  await call('pause', NOW + 110e3, 'u1', { run, on: false });
+  await call('pause', NOW + 120e3, 'u1', { run, on: false });
+  const win = await clear('u1', run, NOW + 140e3, seen);
+  assert.deepEqual([win.won, win.ms, win.score, win.saved, win.mines.length, seen.size], [true, 40e3, WIN_BASE - 40, true, 10, 71]);
+  assert.equal(win.today.best, Math.max(before.best || 0, WIN_BASE - 40));
   assert.deepEqual(given.pop(), [{ kind: 'mines_win', ref: '2026-12-02' }]);
-  assert.equal((await game('u1', NOW + 100e3, 70e3, { score: WIN_BASE - 39, ms: 40e3 })).r.status, 400, 'больше, чем за это время');
-  assert.equal((await game('u1', NOW + 200e3, 70e3, { score: 290, ms: 1500 })).r.status, 400, 'быстрее 3 с победы нет');
-  const lose = await game('f1', NOW, 70e3, { score: 0, ms: 9e3 });
-  assert.equal(lose.r.saved, true);
-  assert.equal(given.length, 0, 'за проигрыш опыта нет');
+  assert.equal((await call('open', NOW + 141e3, 'u1', { run, cells: [40] })).status, 409, 'один результат на игру');
+  assert.equal(days()[0].games, before.games + 1);
+  // быстрее 3 с: время настоящее, очки — как за 3 с
+  do { run = await start('u1', NOW + 200e3); first = await call('open', NOW + 200e3, 'u1', { run, cells: [40] }); } while (first.won);
+  const fast = await clear('u1', run, NOW + 200e3, new Set(first.cells.map(([i]) => i)));
+  assert.deepEqual([fast.won, fast.ms, fast.score], [true, 0, winScore(MIN_WIN_MS)]);
 });
 
 test('числа страниц сходятся с сервером, игры зарегистрированы', () => {

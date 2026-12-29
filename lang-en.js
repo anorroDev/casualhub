@@ -1968,6 +1968,7 @@ window.CasualLangPack = {
 "Эта игра началась без входа — счёт не сохранился":"This game started while you were logged out — the score wasn’t saved",
 "Не загрузился котик. Обнови страницу":"The cat didn’t load. Reload the page",
 "Эта игра уже сохранена или не начиналась. Сыграй ещё раз":"This game is already saved or never started. Play again",
+"Обнови страницу — игра обновилась":"Refresh the page — the game was updated",
 "Счёт и время игры — целые числа":"Score and game time must be whole numbers",
 "Время игры не сходится с часами сервера":"The game time doesn’t match the server clock",
 "Такой счёт за это время не набрать":"That score can’t be reached in that time",
