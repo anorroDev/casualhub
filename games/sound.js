@@ -403,8 +403,16 @@
   const LOOK = 0.25, TICK = 50, FADE = 0.12, FRESH = 15000;
   let want = false, unlocked = false, hear = 0, hearT = 0, run = null, pos = 0, pass = 0, offAt = 0;
   const should = () => (want || hear > Date.now()) && on && vol.music > 0 && unlocked && !document.hidden;
-  // у этих тем музыка не синтезом, а записью (слот «Гром Васяна» и его бесплатные спины)
-  const FILES = { thunder: '/games/music/aegean-night.mp3', bonus: '/games/music/bonus.mp3' };
+  // у этих тем музыка не синтезом, а записью: казино, «Колесо» и его бонусные игры, слот «Гром Васяна» и оба бонуса
+  const FILES = {
+    casino: '/games/music/midnight-spins.mp3',
+    wheel: '/games/music/the-reveal.mp3',
+    wheelbonus: '/games/music/final-question.mp3',
+    thunder: '/games/music/aegean-night.mp3',
+    bonus: '/games/music/bonus.mp3',
+    super: '/games/music/lyres-gambit.mp3',
+  };
+  const NEXT = { thunder: ['bonus', 'super'], wheel: ['wheelbonus'] }; // грузим заранее, чтобы бонус не запоздал
   const DROP = 70; // в записи бонуса дроп на 70-й секунде — бонус начинается прямо с него
   const players = {};
   const player = (id) => players[id] || (players[id] = Object.assign(new Audio(FILES[id]), { loop: true, preload: 'auto' }));
@@ -412,11 +420,13 @@
   function fileStop() { if (sounding) { sounding.pause(); sounding = null; } }
   function filePlay(id) {
     const a = player(id);
-    if (id === 'thunder') player('bonus'); // грузим заранее, чтобы дроп не запоздал
+    NEXT[id]?.forEach(player);
     if (sounding !== a) {
       fileStop();
       sounding = a;
-      if (id === 'bonus') a.currentTime = DROP; // тема слота продолжается с того же места
+      // бонусы — каждый раз заново, остальные темы продолжаются с того же места
+      if (id === 'bonus') a.currentTime = DROP;
+      if (id === 'super' || id === 'wheelbonus') a.currentTime = 0;
     }
     a.volume = Math.min(1, (vol.music / 100) ** 2 * 0.7);
     if (a.paused) a.play()?.catch(() => {});
@@ -507,8 +517,9 @@
   function bgm(v) { want = !!v; sync(); }
   // другой трек на той же странице (в «Казино» — своя музыка у вкладки «Гром» и у бесплатных спинов)
   function theme(id) {
-    if (id === ID || !TRACKS[id] || TRACKS[id].amb) return;
-    ID = id; TR = compile(TRACKS[id]); pos = 0; pass = 0;
+    if (id === ID || !(FILES[id] || TRACKS[id]) || TRACKS[id]?.amb) return;
+    ID = id; pos = 0; pass = 0;
+    if (TRACKS[id]) TR = compile(TRACKS[id]);
     sync();
   }
 

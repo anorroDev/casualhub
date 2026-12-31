@@ -422,11 +422,11 @@
     return true;
   }
 
-  function night(on) {
+  function night(on, big) {
     game.classList.toggle('th-night', on);
     if (!on) game.classList.remove('th-super');
     freeBox.parentNode.hidden = !on;
-    S()?.theme(on ? 'bonus' : 'thunder');
+    S()?.theme(on ? (big ? 'super' : 'bonus') : 'thunder');
   }
 
   // один спин (обычный или бесплатный); total — выиграно до него, в десятых ставки
@@ -472,10 +472,10 @@
     total += first.win;
     if (script.bonus) {
       pose('win');
-      S()?.theme('bonus'); // дроп — прямо на заставке
+      S()?.theme(script.bonus === 2 ? 'super' : 'bonus'); // дроп — прямо на заставке
       if (script.bonus === 2) await splash('Гнев Олимпа', FREE, 'god', '', ['orb-red', 'orb-orange', 'temple', 'gem-red']);
       else await splash('Бесплатные спины', FREE, 'sky-storm', 'temple', ['temple', 'orb-blue', 'orb-orange']);
-      night(true);
+      night(true, script.bonus === 2);
       game.classList.toggle('th-super', script.bonus === 2);
       freeBox.textContent = FREE;
       let left = FREE;

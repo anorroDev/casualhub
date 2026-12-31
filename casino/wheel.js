@@ -220,12 +220,14 @@
     const boosted = script.top.t === k;
     if (boosted) { tag.classList.add('hit'); snd('coin'); await wait(700); }
     if (script.bonus) {
+      window.CasualSound?.theme('wheelbonus');
       const out = await GAMES[script.bonus.kind](script.bonus);
       const line = [el('span', '', 'Множитель'), ' ', times(script.mult)];
       if (boosted) line.push(' ', el('span', '', 'вместе с верхним'));
       out.replaceChildren(...line);
       snd(hit ? 'win' : 'skip');
       await wait(1800);
+      window.CasualSound?.theme('wheel');
     }
   }
 

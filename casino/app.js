@@ -401,7 +401,7 @@
     $('kzThunder').hidden = b.dataset.tab !== 'thunder';
     for (const [tab, id] of [['upgrade', 'kzUpgrade'], ['market', 'kzMarket'], ['rich', 'kzRich'], ['bank', 'kzBank'], ['wheel', 'kzWheelTab']]) $(id).hidden = b.dataset.tab !== tab;
     $('kzLimit').hidden = !['roulette', 'rocket', 'wheel'].includes(b.dataset.tab);
-    window.CasualSound?.theme(b.dataset.tab === 'thunder' ? 'thunder' : 'casino');
+    window.CasualSound?.theme(['thunder', 'wheel'].includes(b.dataset.tab) ? b.dataset.tab : 'casino');
     say('');
     document.dispatchEvent(new CustomEvent('casino:tab', { detail: b.dataset.tab }));
     paintDemo();
