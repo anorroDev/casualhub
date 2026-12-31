@@ -1,7 +1,8 @@
 // Казуал Хаб: «Казино» на рофланы (страница /casino/, /api/casino…). Рофланы за деньги не покупаются.
-// Шансы как в настоящем казино: европейская рулетка (один ноль, казино оставляет себе 2,7 %) и слоты с возвратом ~94 %.
+// Шансы как в настоящем казино: европейская рулетка (один ноль, казино оставляет себе 2,7 %), «Ракетка» и слот «Гром Васяна» (thunder.js).
 // Выпавшее решает сервер. Раунд — одна строка shop_log (reason 'casino', delta = выигрыш − ставка), по rid не задвоится.
 import { ensureShop, shopState } from './shop.js';
+import * as thunder from './thunder.js';
 
 export const MAX_BET = 100; // стол: не больше за один раунд, всеми фишками вместе
 export const HISTORY = 12;
@@ -21,28 +22,12 @@ export const BETS = {
   c: [3, (v) => v === 1 || v === 2 || v === 3, (x, v) => x > 0 && (x - 1) % 3 === v - 1], // колонка
 };
 
-// барабаны одинаковые, символ выпадает по весу; выплаты — за три в ряд, ещё за два кота и два огурца
-export const REEL = { cuke: 10, ball: 8, fish: 6, bowl: 4, cat: 3, crown: 1 };
-export const TRIPLE = { cuke: 4, ball: 8, fish: 12, bowl: 25, cat: 50, crown: 200 };
-export const PAIR = { cat: 5, cuke: 2 };
-export function slotPay(r) {
-  if (r[0] === r[1] && r[1] === r[2]) return TRIPLE[r[0]];
-  for (const s of Object.keys(PAIR)) if (r.filter((x) => x === s).length === 2) return PAIR[s];
-  return 0;
-}
-
 // равномерное число от 0 до n − 1 без перекоса
 export function rand(n) {
   const buf = new Uint32Array(1), top = Math.floor(2 ** 32 / n) * n;
   do crypto.getRandomValues(buf); while (buf[0] >= top);
   return buf[0] % n;
 }
-const reel = () => {
-  let at = rand(Object.values(REEL).reduce((s, w) => s + w, 0));
-  for (const [s, w] of Object.entries(REEL)) if ((at -= w) < 0) return s;
-  return 'cuke';
-};
-
 // «Ракетка»: множитель растёт, пока ракета не взорвётся; забрать надо раньше. Дожить до ×m шанс 0,97 / m — казино берёт 3 %.
 export const ROCKET_K = 0.00012; // множитель через t мс — e^(K·t): ×2 примерно на 6-й секунде
 export const ROCKET_MAX = 100;
@@ -52,11 +37,19 @@ export const crashFrom = (u) => Math.min(ROCKET_MAX, Math.max(1, Math.floor(97 /
 
 const isStake = (a) => Number.isInteger(a) && a >= 1 && a <= MAX_BET;
 
-// ставки из запроса → { stake, play() → { win, show } } или null
+// ставки из запроса → { stake, play() → { win, show, script? } } или null. script — что проиграть на странице, в журнал не идёт
 export function readRound(b) {
-  if (b.game === 'slots') {
-    if (!isStake(b.amount)) return null;
-    return { stake: b.amount, play: () => { const r = [reel(), reel(), reel()]; return { win: b.amount * slotPay(r), show: { reels: r } }; } };
+  if (b.game === 'thunder') {
+    const bet = b.amount, mode = b.mode || 'spin';
+    if (!thunder.BETS.includes(bet) || !['spin', 'ante', 'buy'].includes(mode)) return null;
+    return {
+      stake: thunder.stakeOf(bet, mode),
+      play: () => {
+        const { tenths, ...script } = thunder.play(rand, mode);
+        const win = tenths * bet / 10;
+        return { win, show: { bet, mode, bonus: script.bonus ? 1 : 0 }, script };
+      },
+    };
   }
   if (b.game !== 'roulette' || !Array.isArray(b.bets) || !b.bets.length || b.bets.length > 50) return null;
   const bets = [];
@@ -101,17 +94,23 @@ export function makeCasinoRoutes(h) {
     'GET /casino': async ({ env, me }) => json(await state(env, me.id, Date.now())),
 
     'POST /casino/play': async ({ env, me, request }) => {
-      if (burst('casino:' + me.id, 40, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
       const b = (await readBody(request)) || {};
+      // у «Грома» свой счётчик: автоспин в турбо идёт чаще обычных ставок
+      if (b.game === 'thunder' ? burst('thunder:' + me.id, 90, 60e3) : burst('casino:' + me.id, 40, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
       const round = RID.test(String(b.rid || '')) ? readRound(b) : null;
       if (!round) return fail(400, 'Неверная ставка.');
       const now = Date.now(), uid = me.id, id = `cas:${uid}:${b.rid}`;
-      const { win, show } = round.play();
+      const { win, show, script } = round.play();
       const rec = { game: b.game, stake: round.stake, win, ...show };
       const done = await debit(env, uid, id, win - round.stake, rec, now, round.stake);
-      if (done.meta.changes) return json({ ...(await state(env, uid, now)), round: rec });
+      if (done.meta.changes) return json({ ...(await state(env, uid, now)), round: rec, script });
       const old = await env.DB.prepare('SELECT note FROM shop_log WHERE id = ?').bind(id).first();
-      if (old) return json({ ...(await state(env, uid, now)), round: note(old), repeat: true });
+      // чужой rid не показываем: в записи летящей «Ракетки» лежит, где она взорвётся
+      if (old) {
+        const was = note(old);
+        if (was.live || was.game !== b.game) return fail(409, 'Неверная ставка.');
+        return json({ ...(await state(env, uid, now)), round: was, repeat: true });
+      }
       return fail(409, 'Не хватает рофланов.');
     },
 

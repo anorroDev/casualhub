@@ -40,6 +40,11 @@
     tick: [[1400, 0.025, 'square', 0.02]],
     lose: [[392, 0.13, 'triangle', 0.08], [330, 0.13, 'triangle', 0.08], [247, 0.32, 'triangle', 0.08]],
     win: [[523, 0.09, 'square', 0.035], [659, 0.09, 'square', 0.035], [784, 0.09, 'square', 0.035], [1047, 0.26, 'square', 0.04]],
+    // казино: символ упал, взорвался, ударила молния, большой выигрыш
+    fall: [[220, 0.05, 'triangle', 0.09]],
+    pop: [[523, 0.05, 'triangle', 0.09], [784, 0.05, 'triangle', 0.09], [1175, 0.1, 'sine', 0.06]],
+    zap: [[1760, 0.03, 'sawtooth', 0.04], [330, 0.05, 'square', 0.04], [1319, 0.04, 'sawtooth', 0.035], [110, 0.2, 'sawtooth', 0.05]],
+    fanfare: [[523, 0.11, 'square', 0.035], [523, 0.07, 'square', 0.035], [659, 0.11, 'square', 0.035], [784, 0.18, 'square', 0.04], [659, 0.09, 'square', 0.035], [1047, 0.45, 'square', 0.045]],
   };
 
   // ---------- контекст и общие узлы громкости: звуки и музыка ----------
@@ -165,6 +170,23 @@
     ] },
     // «Не-Васян» — не мелодия: гул и редкие тихие ноты не в лад (amb, ниже)
     night: { amb: true },
+    // «Казино»: вальяжный свинг в фа мажоре — электропиано, шагающий бас, щётки
+    casino: { bpm: 104, div: 2, drums: 'k.hsh.hs', alt: -12, rest: 4, voices: [
+      { w: 'p25', v: 0.034, gate: 0.6, sus: 0.45, dec: 0.12, s: ['A4 . C5 . E5 - D5 C5', 'D5 . . A4 . . F4 .', 'G4 . Bb4 . D5 - F5 E5', 'D5 . C5 . . . G4 .', 'A4 . C5 . E5 - G5 F5', 'F#5 . . D5 . . A4 .', 'Bb4 . D5 . F5 . E5 D5', 'C5 . . . . . . .'] },
+      { w: 'triangle', v: 0.075, gate: 0.7, sus: 0.7, dec: 0.14, s: ['F2 . A2 . C3 . D3 .', 'D3 . C3 . A2 . F#2 .', 'G2 . Bb2 . D3 . E3 .', 'C3 . Bb2 . G2 . E2 .', 'F2 . A2 . C3 . Eb3 .', 'D3 . C3 . A2 . A2 .', 'Bb2 . D3 . F2 . G2 .', 'C3 . G2 . C3 . E2 .'] },
+      { w: 'p12', v: 0.016, gate: 0.3, sus: 0.4, dec: 0.08, s: ['. . E4 . . . E4 .', '. . C4 . . . C4 .', '. . F4 . . . F4 .', '. . E4 . . . Bb3 .', '. . E4 . . . E4 .', '. . C4 . . . C4 .', '. . D4 . . . D4 .', '. . E4 . . . Bb3 .'] },
+    ] },
+    // «Гром Васяна»: величавый ре минор — струнные, арфа по аккордам, дальний колокол и большой барабан
+    thunder: { bpm: 92, div: 2, drums: 'b...s...b.b.s...', voices: [
+      { w: 'strings', v: 0.022, gate: 1, s: ['D3 - - - - - - -', 'Bb2 - - - - - - -', 'F3 - - - - - - -', 'C3 - - - - - - -', 'G2 - - - - - - -', 'Bb2 - - - - - - -', 'A2 - - - - - - -', 'A2 - - - C#3 - - -'] },
+      { w: 'triangle', v: 0.045, gate: 0.8, sus: 0.5, dec: 0.16, s: ['D4 F4 A4 D5 A4 F4 D4 A3', 'Bb3 D4 F4 Bb4 F4 D4 Bb3 F3', 'F4 A4 C5 F5 C5 A4 F4 C4', 'C4 E4 G4 C5 G4 E4 C4 G3', 'G3 Bb3 D4 G4 D4 Bb3 G3 D3', 'Bb3 D4 F4 Bb4 F4 D4 Bb3 F3', 'A3 C#4 E4 A4 E4 C#4 A3 E3', 'A3 C#4 E4 G4 A4 G4 E4 C#4'] },
+      { w: 'bell', v: 0.022, gate: 1, s: ['D5 . . . . . . .', '. . . . . . . .', 'A5 . . . . . . .', '. . . . . . . .', 'D5 . . . . . . .', '. . . . . . . .', 'E5 . . . . . . .', '. . . . . . . .'] },
+    ] },
+    // бесплатные спины «Грома»: быстрее и победнее
+    bonus: { bpm: 148, div: 2, drums: 'khshkksh', voices: [
+      { w: 'square', v: 0.03, gate: 0.8, sus: 0.6, dec: 0.09, s: ['D5 . A4 D5 F5 . E5 D5', 'Bb4 . F4 Bb4 D5 . C5 Bb4', 'C5 . G4 C5 E5 . F5 G5', 'A5 - G5 F5 E5 . C#5 E5', 'F5 . D5 F5 A5 . G5 F5', 'D5 . Bb4 D5 F5 . G5 A5', 'Bb5 - A5 G5 F5 . E5 D5', 'E5 - F5 E5 C#5 . A4 .'] },
+      { w: 'p25', v: 0.032, gate: 0.55, sus: 0.6, dec: 0.08, s: ['D2 D2 D3 D2 D2 D2 D3 D2', 'Bb1 Bb1 Bb2 Bb1 Bb1 Bb1 Bb2 Bb1', 'C2 C2 C3 C2 C2 C2 C3 C2', 'A1 A1 A2 A1 A1 A1 C#2 E2', 'D2 D2 D3 D2 D2 D2 D3 D2', 'Bb1 Bb1 Bb2 Bb1 Bb1 Bb1 Bb2 Bb1', 'G1 G1 G2 G1 G1 G1 G2 G1', 'A1 A1 A2 A1 A1 A1 C#2 E2'] },
+    ] },
     // другие страницы — общий трек
     hub: { bpm: 120, div: 2, drums: 'khshkhsh', voices: [
       { w: 'p25', v: 0.04, gate: 0.75, sus: 0.55, dec: 0.08, s: ['E5 . G5 . C6 . G5 .', 'D5 . G5 . B5 . G5 .', 'C5 . E5 . A5 . E5 .', 'C5 . F5 . A5 . G5 .'] },
@@ -192,7 +214,7 @@
     const drums = T.drums ? Array.from({ length: n }, (_, i) => T.drums[i % T.drums.length]) : null;
     return { ...T, voices, n, at, per: T.div * 4, drums };
   }
-  const ID = (/\/games\/([a-z]+)\//.exec(location.pathname) || [])[1];
+  let ID = (/\/games\/([a-z]+)\//.exec(location.pathname) || /^\/(casino)\//.exec(location.pathname) || [])[1];
   let TR = null;
   const track = () => TR || (TR = TRACKS[ID] && TRACKS[ID].amb ? TRACKS[ID] : compile(TRACKS[ID] || TRACKS.hub));
 
@@ -428,6 +450,11 @@
     }, 700);
   }
   function bgm(v) { want = !!v; sync(); }
+  // другой трек на той же странице (в «Казино» — своя музыка у вкладки «Гром» и у бесплатных спинов)
+  function theme(id) {
+    if (id === ID || !TRACKS[id] || TRACKS[id].amb) return;
+    ID = id; TR = compile(TRACKS[id]); pos = 0; pass = 0;
+  }
 
   // первый жест на странице открывает звук (и будит его, если браузер его усыпил); до него музыка только ждёт
   function unlock() {
@@ -532,5 +559,5 @@
     sync();
   });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
-  window.CasualSound = Object.freeze({ play, on: () => on, set, bgm, vol: () => ({ music: vol.music, sfx: vol.sfx }), setVol });
+  window.CasualSound = Object.freeze({ play, on: () => on, set, bgm, theme, vol: () => ({ music: vol.music, sfx: vol.sfx }), setVol });
 })();

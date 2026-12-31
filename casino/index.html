@@ -286,6 +286,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
 /* виды со своим файлом: в «Пикселе» поле без скругления (углы и так прямые), рамка — как у карточек вида */
 </style>
 <link rel="stylesheet" href="/casino/casino.css">
+<link rel="stylesheet" href="/casino/thunder.css">
 </head>
 <body>
 <div class="page">
@@ -313,7 +314,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
       <section class="mk-card kz-sum">
         <span class="kz-cell"><small>Рофланы</small><b id="kzBalance" translate="no">—</b></span>
         <span class="kz-cell"><small>Лимит стола</small><b id="kzMax" translate="no">—</b></span>
-        <span class="kz-tabs" role="tablist"><button type="button" class="btn ghost" role="tab" aria-selected="true" data-tab="roulette">Рулетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="slots">Слоты</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rocket">Ракетка</button></span>
+        <span class="kz-tabs" role="tablist"><button type="button" class="btn ghost" role="tab" aria-selected="true" data-tab="roulette">Рулетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="thunder">Слоты</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rocket">Ракетка</button></span>
       </section>
       <p class="kz-msg" id="kzMsg" role="status"></p>
       <section class="mk-card kz-stage" id="kzRoulette" aria-label="Рулетка">
@@ -321,15 +322,6 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
         <div class="kz-chips" role="group" aria-label="Фишка"><button type="button" class="kz-pick" data-v="1" aria-pressed="true">1</button><button type="button" class="kz-pick" data-v="5" aria-pressed="false">5</button><button type="button" class="kz-pick" data-v="10" aria-pressed="false">10</button><button type="button" class="kz-pick" data-v="25" aria-pressed="false">25</button></div>
         <div class="kz-table" id="kzTable"></div>
         <div class="kz-acts"><button type="button" class="btn primary" id="kzSpin" disabled><span>Крутить</span> <b id="kzStake" translate="no">0</b></button><button type="button" class="btn ghost" id="kzAgain" disabled>Повторить</button><button type="button" class="btn ghost" id="kzClear" disabled>Убрать ставки</button></div>
-      </section>
-      <section class="mk-card kz-stage" id="kzSlots" aria-label="Слоты" hidden>
-        <div class="kz-machine" id="kzMachine">
-          <div class="kz-lamps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="kz-reels" id="kzReels" translate="no"></div>
-          <button type="button" class="kz-lever" id="kzLever" aria-label="Дёрнуть рычаг" title="Дёрнуть рычаг"><i></i></button>
-        </div>
-        <div class="kz-acts"><label><span>Ставка</span> <select id="kzBet"><option>1</option><option selected>5</option><option>10</option><option>25</option><option>50</option><option>100</option></select></label><button type="button" class="btn primary" id="kzPull">Крутить</button></div>
-        <ul class="kz-pays" id="kzPays" aria-label="Выплаты"></ul>
       </section>
       <section class="mk-card kz-stage" id="kzRocket" aria-label="Ракетка" hidden>
         <div class="kz-sky" id="kzSky" translate="no">
@@ -339,13 +331,47 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
         </div>
         <div class="kz-acts"><label><span>Ставка</span> <select id="kzRocketBet"><option>1</option><option selected>5</option><option>10</option><option>25</option><option>50</option><option>100</option></select></label><button type="button" class="btn primary" id="kzGo">Запустить</button><button type="button" class="btn primary" id="kzCash" hidden><span>Забрать</span> <b id="kzCashSum" translate="no"></b></button></div>
       </section>
+      <section class="mk-card kz-stage" id="kzThunder" aria-labelledby="thTitle" hidden>
+        <h2 class="mk-h" id="thTitle">Гром Васяна</h2>
+        <div class="th-stage" id="thStage">
+          <div class="th-side">
+            <img class="th-cat" id="thCat" src="/art/v3/casino/vasyan-calm.webp" alt="" loading="lazy">
+            <span class="th-pill"><small>Выиграно</small><b id="thWin" translate="no">0</b></span>
+            <span class="th-pill" hidden><small>Множитель</small><b id="thMult" translate="no"></b></span>
+            <span class="th-pill" hidden><small>Бесплатно</small><b id="thFree" translate="no"></b></span>
+          </div>
+          <div class="th-board" id="thBoard" translate="no" aria-hidden="true"></div>
+          <div class="th-banner" id="thBanner" role="status" hidden><div><strong id="thBannerT"></strong><b id="thBannerV" translate="no"></b></div></div>
+        </div>
+        <div class="th-acts">
+          <label><span>Ставка</span> <select id="thBet"><option selected>20</option><option>40</option><option>80</option><option>100</option></select></label>
+          <button type="button" class="btn primary" id="thSpin"><span>Крутить</span> <b id="thLeft" translate="no"></b></button>
+          <label><span>Автоспин</span> <select id="thAuto"><option value="0">Нет</option><option>10</option><option>25</option><option>50</option></select></label>
+        </div>
+        <div class="th-acts">
+          <button type="button" class="btn ghost" id="thAnte" aria-pressed="false">Анте +25 %</button>
+          <button type="button" class="btn ghost" id="thTurbo" aria-pressed="false">Турбо</button>
+          <button type="button" class="btn ghost" id="thBuy"><span>Купить бонус</span> <b id="thBuySum" translate="no"></b></button>
+        </div>
+        <p class="th-note"><span>Спин стоит</span> <b id="thStake" translate="no">20</b>. <span>Анте: ставка выше на четверть, бонус выпадает вдвое чаще.</span></p>
+        <details><summary>Выплаты и правила</summary>
+          <p>Поле 6 на 5, линий нет: платят 8 и больше одинаковых в любых местах. Выигравшие взрываются, сверху падают новые.</p>
+          <p>Шаровые молнии с числом складываются и умножают выигрыш спина.</p>
+          <p>4 и больше храмов дают 15 бесплатных спинов, молнии в них копятся. 3 храма в бонусе добавляют ещё 5 спинов.</p>
+          <p>Ниже выплаты за 8–9, 10–11 и 12 и больше при выбранной ставке.</p>
+          <ul class="th-pays" id="thPays" translate="no"></ul>
+          <p>Храмы платят 3, 5 или 100 ставок за 4, 5 или 6. Больше 5000 ставок за спин не выиграть. Возврат около 96 %.</p>
+        </details>
+      </section>
       <section class="mk-card" aria-labelledby="kzHistT"><h2 class="mk-h" id="kzHistT">История</h2><div class="kz-hist" id="kzHist" translate="no"></div></section>
-      <section class="mk-card"><details><summary>Правила</summary><p>Европейская рулетка с одним нулём. Число платит 35 к 1, дюжина и колонка 2 к 1, цвет, чёт и половина 1 к 1. На нуле все внешние ставки проигрывают.</p><p>Слоты возвращают в среднем около 94 % ставок. Выпавшее решает сервер.</p><p>Ракетка: шанс дожить до множителя равен 97 %, делённым на этот множитель. Не успел забрать до взрыва, ставка сгорает, и закрытая вкладка тоже.</p></details></section>
+      <section class="mk-card"><details><summary>Правила</summary><p>Европейская рулетка с одним нулём. Число платит 35 к 1, дюжина и колонка 2 к 1, цвет, чёт и половина 1 к 1. На нуле все внешние ставки проигрывают.</p><p>Выпавшее решает сервер.</p><p>Ракетка: шанс дожить до множителя равен 97 %, делённым на этот множитель. Не успел забрать до взрыва, ставка сгорает, и закрытая вкладка тоже.</p></details></section>
     </div>
   </main>
 </div>
 
 <script src="/themes.js"></script>
+<script src="/games/sound.js"></script>
 <script src="/casino/app.js"></script>
+<script src="/casino/thunder.js"></script>
 </body>
 </html>

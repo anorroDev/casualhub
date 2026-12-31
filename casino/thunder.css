@@ -1,0 +1,52 @@
+/* «Гром Васяна»: поле на фоне Олимпа, в бонусе — гроза. Картинки одни во всех видах интерфейса */
+.th-stage { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: 12px; align-items: end; padding: 14px; overflow: hidden; border-radius: var(--r-sm); background: #2b6fd6 url(/art/v3/casino/sky-day.webp) center bottom / cover; transition: background-color .4s; }
+.th-stage.th-night { background-color: #0d1440; background-image: url(/art/v3/casino/sky-storm.webp); }
+.th-side { display: grid; justify-items: center; gap: 8px; align-self: stretch; align-content: end; min-width: 0; }
+.th-cat { width: 100%; max-width: 250px; aspect-ratio: 1; object-fit: contain; object-position: bottom; filter: drop-shadow(0 6px 8px rgb(0 0 0 / .45)); }
+.th-pill { display: grid; justify-items: center; min-width: 110px; padding: 5px 12px; border: 2px solid #f2ba44; border-radius: 12px; background: rgb(12 18 52 / .86); color: #fff; line-height: 1.2; }
+.th-pill[hidden] { display: none; }
+.th-pill small { font-size: 12px; color: #c9d2ff; }
+.th-pill b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.th-pill.on b { color: #ffe28a; }
+.th-board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; padding: 8px; overflow: hidden; border: 3px solid #f2ba44; border-radius: 16px; background: rgb(10 14 44 / .82); box-shadow: 0 10px 30px -10px rgb(0 0 0 / .6); }
+.th-col { display: grid; gap: 4px; align-content: start; min-width: 0; }
+.th-cell { position: relative; display: grid; place-items: center; aspect-ratio: 1; min-width: 0; }
+.th-cell img { width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; user-select: none; }
+.th-cell b { position: absolute; left: 50%; bottom: -2px; translate: -50% 0; padding: 0 5px; border-radius: 7px; background: rgb(8 10 30 / .85); color: #fff; font-size: clamp(10px, 2.4vw, 15px); font-variant-numeric: tabular-nums; }
+.th-hit { z-index: 1; }
+.th-hit img { filter: drop-shadow(0 0 7px #fff2b0) brightness(1.2); }
+.th-bolt { position: absolute; z-index: 3; height: 14px; margin-top: -7px; transform-origin: 0 50%; pointer-events: none; background: #fff6c2; filter: drop-shadow(0 0 6px #6fb4ff); clip-path: polygon(0 45%, 18% 10%, 24% 55%, 45% 20%, 52% 65%, 74% 25%, 78% 60%, 100% 50%, 80% 75%, 72% 52%, 53% 92%, 45% 48%, 26% 82%, 17% 40%, 0 55%); }
+.th-banner { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgb(6 10 34 / .72); color: #fff; text-align: center; cursor: pointer; }
+.th-banner[hidden] { display: none; }
+.th-banner > div { display: grid; gap: 8px; padding: 22px 30px; max-width: 90%; border: 3px solid #f2ba44; border-radius: 20px; background: #1a2367; }
+.th-banner.th-bonus > div { background: #2a1668; }
+.th-banner strong { font-size: clamp(22px, 5vw, 36px); line-height: 1.1; }
+.th-banner b { font-size: clamp(36px, 9vw, 64px); line-height: 1; color: #ffe28a; font-variant-numeric: tabular-nums; }
+
+.th-acts { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.th-acts label { display: flex; align-items: center; gap: 8px; }
+.th-acts select { min-width: 74px; min-height: 40px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink); font: inherit; }
+.th-acts [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+#thSpin { min-width: 160px; height: 52px; font-size: 17px; }
+.th-note { margin: 0; text-align: center; color: var(--ink-3); font-size: 13px; }
+.th-pays { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 10px 0; padding: 0; list-style: none; }
+.th-pays li { display: flex; align-items: center; gap: 8px; }
+.th-pays img { width: 34px; height: 34px; object-fit: contain; }
+.th-pays b { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 700px) {
+  .th-stage { grid-template-columns: minmax(0, 1fr); padding: 8px; background-image: url(/art/v3/casino/sky-day-tall.webp); }
+  .th-stage.th-night { background-image: url(/art/v3/casino/sky-storm-tall.webp); }
+  .th-side { grid-template-columns: 96px repeat(auto-fit, minmax(80px, 1fr)); align-items: center; justify-items: stretch; order: -1; }
+  .th-cat { width: 96px; }
+  .th-pill { min-width: 0; padding: 4px 6px; }
+  .th-board { padding: 5px; gap: 2px; border-width: 2px; }
+  .th-col { gap: 2px; }
+}
+
+/* новый дизайн: картинки и в остальном казино */
+html[data-ui="v3"] .kz-table { background: #0f4a23 url(/art/v3/casino/felt.webp) center / cover; padding: clamp(14px, 4vw, 42px); }
+html[data-ui="v3"] .kz-sky { background: #070a1c url(/art/v3/casino/space.webp) center / cover; }
+html[data-ui="v3"] .kz-ship { width: 74px; height: 74px; rotate: 45deg; }
+html[data-ui="v3"] .kz-ship svg { display: none; }
+html[data-ui="v3"] .kz-ship { background: url(/art/v3/casino/rocket.webp) center / contain no-repeat; }

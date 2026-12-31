@@ -1,4 +1,4 @@
-// «Казино»: рулетка и слоты на рофланы. Что выпало и сколько выиграно, решает сервер (functions/_lib/casino.js),
+// «Казино»: рулетка и «Ракетка» на рофланы (слоты — casino/thunder.js). Что выпало и сколько выиграно, решает сервер (functions/_lib/casino.js),
 // здесь — только ставки и показ. Баланс меняется, когда колесо или барабаны остановились.
 (() => {
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
@@ -103,7 +103,6 @@
     $('kzSpin').disabled = busy || !bets.size;
     $('kzClear').disabled = busy || !bets.size;
     $('kzAgain').disabled = busy || bets.size > 0 || !last.length;
-    $('kzPull').disabled = busy;
   }
 
   function place(key, t, v) {
@@ -115,42 +114,6 @@
     bets.set(key, bet);
     say('');
     paintBets();
-  }
-
-  // ---------- слоты ----------
-  const ICON = {
-    cuke: '<path d="M14 50C6 42 30 14 46 10c8-2 10 6 6 12C42 38 22 58 14 50z" fill="#3f9b45"/><g fill="#bfe39a"><circle cx="24" cy="42" r="2"/><circle cx="33" cy="31" r="2"/><circle cx="43" cy="20" r="2"/></g>',
-    ball: '<circle cx="32" cy="32" r="22" fill="#d8558c"/><g stroke="#8f2a58" stroke-width="2.5" fill="none"><path d="M14 24c14 0 28 10 32 26M24 12c10 8 24 16 30 20M11 36c10 0 18 8 22 18"/></g>',
-    fish: '<path d="M8 32c10-18 28-18 40 0-12 18-30 18-40 0z" fill="#f2a62c"/><path d="M44 32l14-13v26z" fill="#d9861a"/><circle cx="19" cy="28" r="3" fill="#231a00"/>',
-    bowl: '<path d="M8 32h48c0 14-12 22-24 22S8 46 8 32z" fill="#3451d1"/><g fill="#a8682f"><circle cx="22" cy="28" r="6"/><circle cx="34" cy="24" r="7"/><circle cx="44" cy="29" r="6"/></g>',
-    cat: '<path d="M12 10l12 10h16l12-10v28c0 12-9 18-20 18s-20-6-20-18z" fill="#f4f4f0" stroke="#1b1b1f" stroke-width="2.5"/><path d="M12 10l12 10-10 12z" fill="#e2903b"/><g fill="#1b1b1f"><circle cx="23" cy="34" r="3"/><circle cx="41" cy="34" r="3"/><path d="M28 43h8l-4 5z"/></g>',
-    crown: '<path d="M8 20l13 11 11-19 11 19 13-11-5 30H13z" fill="#f2ba44" stroke="#a46f00" stroke-width="2.5" stroke-linejoin="round"/>',
-  };
-  const SYMS = Object.keys(ICON);
-  const icon = (s) => { const n = svg('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' }); n.innerHTML = ICON[s]; return n; };
-  const reels = [0, 1, 2].map((i) => { const strip = el('div', 'kz-strip'); strip.append(icon(['cat', 'cat', 'cat'][i])); const win = el('div', 'kz-reel'); win.append(strip); $('kzReels').append(win); return strip; });
-  let shown = ['cat', 'cat', 'cat'];
-  [['crown', 3, 200], ['cat', 3, 50], ['bowl', 3, 25], ['fish', 3, 12], ['ball', 3, 8], ['cat', 2, 5], ['cuke', 3, 4], ['cuke', 2, 2]].forEach(([s, n, x]) => {
-    const li = el('li');
-    for (let i = 0; i < n; i++) li.append(icon(s));
-    li.append(el('b', '', '×' + x));
-    $('kzPays').append(li);
-  });
-
-  // барабаны встают по очереди слева направо
-  function spinReels(res) {
-    const runs = reels.map((strip, i) => {
-      const list = [shown[i]];
-      for (let k = 0; k < 14 + i * 7; k++) list.push(SYMS[Math.floor(Math.random() * SYMS.length)]);
-      list.push(res[i]);
-      strip.replaceChildren(...list.map(icon));
-      const end = `translateY(-${((list.length - 1) / list.length) * 100}%)`;
-      strip.style.transform = end;
-      if (still()) return Promise.resolve();
-      return strip.animate([{ transform: 'translateY(0)' }, { transform: end }], { duration: 1500 + i * 650, easing: 'cubic-bezier(.15,.75,.25,1.04)' }).finished;
-    });
-    shown = res;
-    return Promise.all(runs);
   }
 
   // ---------- общее ----------
@@ -283,7 +246,7 @@
       if (h.game === 'roulette') return el('span', 'kz-past ' + color(h.n), String(h.n));
       if (h.game === 'rocket') return el('span', 'kz-past ' + (h.win ? 'kz-green' : 'kz-red'), '×' + (h.win ? h.out : h.x).toFixed(2));
       const net = h.win - h.stake;
-      return el('span', 'kz-past', (net > 0 ? '+' : '') + net);
+      return el('span', 'kz-past ' + (net > 0 ? 'kz-green' : ''), (net > 0 ? '+' : '') + net);
     }) : [el('span', 'muted', 'Пока пусто')]));
   }
   function render() {
@@ -342,21 +305,6 @@
     for (const b of last) bets.set(b.t + (b.v === undefined ? '' : b.v), { ...b });
     paintBets();
   });
-  // кнопка и рычаг делают одно и то же; пока барабаны крутятся, по автомату бегут огни
-  async function pull() {
-    const amount = +$('kzBet').value;
-    if (!data || busy) return;
-    if (amount > data.balance) return say('Не хватает рофланов', 'bad');
-    const box = $('kzMachine');
-    box.classList.remove('won');
-    box.classList.add('run', 'pulled');
-    setTimeout(() => box.classList.remove('pulled'), 350);
-    const round = await play({ game: 'slots', amount }, (r) => spinReels(r.reels), $('kzReels'));
-    box.classList.remove('run');
-    box.classList.toggle('won', !!round && round.win > round.stake);
-  }
-  $('kzPull').addEventListener('click', pull);
-  $('kzLever').addEventListener('click', pull);
   document.querySelectorAll('.kz-pick').forEach((b) => b.addEventListener('click', () => {
     chip = +b.dataset.v;
     document.querySelectorAll('.kz-pick').forEach((x) => x.setAttribute('aria-pressed', x === b));
@@ -365,10 +313,22 @@
     if (busy) return;
     document.querySelectorAll('.kz-tabs button').forEach((x) => x.setAttribute('aria-selected', x === b));
     $('kzRoulette').hidden = b.dataset.tab !== 'roulette';
-    $('kzSlots').hidden = b.dataset.tab !== 'slots';
     $('kzRocket').hidden = b.dataset.tab !== 'rocket';
+    $('kzThunder').hidden = b.dataset.tab !== 'thunder';
+    window.CasualSound?.theme(b.dataset.tab === 'thunder' ? 'thunder' : 'casino');
     say('');
   }));
+  window.CasualSound?.bgm(true);
+
+  // общее для «Грома» (casino/thunder.js): запросы, баланс и замок, чтобы два режима не играли разом
+  window.CasualCasino = Object.freeze({
+    api, say, coins, load,
+    data: () => data,
+    busy: () => busy,
+    lock: (v) => { busy = v; paintBets(); },
+    balance: (n) => { $('kzBalance').textContent = n; },
+    apply: (d) => { data = d; render(); },
+  });
 
   async function load() {
     const guest = !token();

@@ -95,3 +95,33 @@ html[data-ui="v3"] .hf-card.kick small { color: #fff; background: #B93A27; }
   html[data-ui="v3"] .v3-rail > :is(a, button) span { transition: translate .18s cubic-bezier(.22, 1, .36, 1); }
   html[data-ui="v3"] .v3-rail > :is(a, button):hover span { translate: 4px 0; }
 }
+
+/* обложки мини-игр в списке (/games/): картинка над названием вместо значка */
+html[data-ui="v3"] .gm-it[href="/games/pixel/"]::before { background-image: url(/art/v3/games/pixel.webp); }
+html[data-ui="v3"] .gm-it[href="/games/chrono/"]::before { background-image: url(/art/v3/games/chrono.webp); }
+html[data-ui="v3"] .gm-it[href="/games/logic/"]::before { background-image: url(/art/v3/games/logic.webp); }
+html[data-ui="v3"] .gm-it[href="/games/duel/"]::before { background-image: url(/art/v3/games/duel.webp); }
+html[data-ui="v3"] .gm-it[href="/games/arena/"]::before { background-image: url(/art/v3/games/arena.webp); }
+html[data-ui="v3"] .gm-it[href="/games/catch/"]::before { background-image: url(/art/v3/games/catch.webp); }
+html[data-ui="v3"] .gm-it[href="/games/night/"]::before { background-image: url(/art/v3/games/night.webp); }
+html[data-ui="v3"] .gm-it[href="/games/tygydyk/"]::before { background-image: url(/art/v3/games/tygydyk.webp); }
+html[data-ui="v3"] .gm-it[href="/games/cukes/"]::before { background-image: url(/art/v3/games/cukes.webp); }
+html[data-ui="v3"] .gm-it[href="/games/hilo/"]::before { background-image: url(/art/v3/games/hilo.webp); }
+html[data-ui="v3"] .gm-it[href="/games/snake/"]::before { background-image: url(/art/v3/games/snake.webp); }
+html[data-ui="v3"] .gm-it[href="/games/mines/"]::before { background-image: url(/art/v3/games/mines.webp); }
+html[data-ui="v3"] .gm .gm-it { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px; height: 100%; box-sizing: border-box; padding: 10px; }
+html[data-ui="v3"] .gm-it::before { content: ''; display: block; width: 100%; aspect-ratio: 3 / 2; flex: none; border-radius: 12px; background-position: center; background-size: cover; }
+html[data-ui="v3"] .gm-it > img { display: none; }
+html[data-ui="v3"] .gm-it > span { padding: 0 4px 4px; }
+@media (max-width: 560px) {
+  html[data-ui="v3"] .gm .gm-it { flex-direction: row; align-items: center; }
+  html[data-ui="v3"] .gm-it::before { width: 104px; aspect-ratio: 1; }
+  html[data-ui="v3"] .gm-it > span { padding: 0; }
+}
+/* фон страницы игры: приглушённый, чтобы поле и подписи читались */
+html[data-ui="v3"] body[data-game]::before { content: ''; position: fixed; inset: 0; z-index: -1; background: center / cover no-repeat; opacity: .28; pointer-events: none; }
+html[data-ui="v3"] body[data-game="arena"]::before { background-image: url(/art/v3/games/bg-arena.webp); }
+html[data-ui="v3"] body[data-game="catch"]::before { background-image: url(/art/v3/games/bg-catch.webp); }
+html[data-ui="v3"] body[data-game="duel"]::before { background-image: url(/art/v3/games/bg-duel.webp); }
+html[data-ui="v3"] body[data-game="tygydyk"]::before { background-image: url(/art/v3/games/bg-tygydyk.webp); }
+html[data-ui="v3"] body[data-game="snake"]::before { background-image: url(/art/v3/games/bg-snake.webp); }

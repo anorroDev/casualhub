@@ -1,8 +1,8 @@
-// «Казино»: выплаты рулетки и слотов, ставки и баланс
+// «Казино»: выплаты рулетки и ракетки, ставки и баланс
 // node --test tests/casino.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BETS, REEL, slotPay, readRound, rand, MAX_BET, crashFrom, rocketAt, ROCKET_MAX } from '../functions/_lib/casino.js';
+import { BETS, readRound, rand, MAX_BET, crashFrom, rocketAt, ROCKET_MAX } from '../functions/_lib/casino.js';
 
 test('рулетка: у каждого вида ставки возврат ровно 36/37, как с одним нулём', () => {
   for (const [t, [pay, check, won]] of Object.entries(BETS)) {
@@ -14,18 +14,11 @@ test('рулетка: у каждого вида ставки возврат р�
   }
 });
 
-test('слоты: возврат около 94 %, меньше ставки', () => {
-  const all = Object.entries(REEL), total = all.reduce((s, [, w]) => s + w, 0);
-  let rtp = 0;
-  for (const [a, x] of all) for (const [b, y] of all) for (const [c, z] of all) rtp += (x * y * z / total ** 3) * slotPay([a, b, c]);
-  assert.ok(rtp > 0.93 && rtp < 0.96, String(rtp));
-});
-
 test('ставки: лишнее и кривое не принимается', () => {
   const ok = { game: 'roulette', bets: [{ t: 'red', amount: 5 }, { t: 'n', v: 0, amount: 1 }] };
   assert.equal(readRound(ok).stake, 6);
-  assert.equal(readRound({ game: 'slots', amount: MAX_BET }).stake, MAX_BET);
-  for (const bad of [{ game: 'slots', amount: 0 }, { game: 'slots', amount: 1.5 }, { game: 'slots', amount: MAX_BET + 1 }, { game: 'roulette', bets: [] },
+  assert.equal(readRound({ game: 'roulette', bets: [{ t: 'red', amount: MAX_BET }] }).stake, MAX_BET);
+  for (const bad of [{ game: 'slots', amount: 5 }, { game: 'roulette', bets: [{ t: 'red', amount: 0 }] }, { game: 'roulette', bets: [{ t: 'red', amount: 1.5 }] }, { game: 'roulette', bets: [{ t: 'red', amount: MAX_BET + 1 }] }, { game: 'roulette', bets: [] },
     { game: 'roulette', bets: [{ t: 'n', v: 37, amount: 1 }] }, { game: 'roulette', bets: [{ t: '__proto__', amount: 1 }] },
     { game: 'roulette', bets: [{ t: 'red', amount: -5 }] }, { game: 'roulette', bets: [{ t: 'red', amount: 60 }, { t: 'black', amount: 60 }] }, { game: 'poker' }]) {
     assert.equal(readRound(bad), null, JSON.stringify(bad));

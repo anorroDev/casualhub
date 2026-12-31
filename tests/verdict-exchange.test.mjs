@@ -275,6 +275,11 @@ test('ракетка: где взорвётся, не видно; забрать
   // летит 10 секунд (×3.32), взрыв на ×5
   w.env.DB.raw.prepare("UPDATE shop_log SET at = ?, note = ? WHERE id LIKE '%fly-00001'").run(Date.now() - 10000, JSON.stringify({ game: 'rocket', stake: 10, win: 0, x: 5, live: 1 }));
   assert.equal((await w.post(w.a, '/casino/rocket/check', { rid: 'fly-00001' })).data.flying, true);
+  // тем же rid через обычную ставку запись летящей ракеты не подсмотреть
+  for (const body of [{ game: 'roulette', bets: [{ t: 'red', amount: 1 }] }, { game: 'thunder', amount: 20 }]) {
+    const peek = await w.post(w.a, '/casino/play', { ...body, rid: 'fly-00001' });
+    assert.ok(peek.status === 409 && !JSON.stringify(peek.data).includes('"x"'), JSON.stringify(peek.data));
+  }
   const out = (await w.post(w.a, '/casino/rocket/cash', { rid: 'fly-00001', at: 3 })).data;
   assert.deepEqual([out.round.out, out.round.win, out.balance], [3, 30, before + 20]);
   assert.equal((await w.post(w.a, '/casino/rocket/cash', { rid: 'fly-00001', at: 3.2 })).data.balance, before + 20, 'второй раз не платит');
