@@ -82,7 +82,21 @@
       || form.extra.some(x => !rows.some(s => s.id === x.id))
       || pic(form.photo) !== pic(r.photo);
   }
+  // спрашиваем, только если человек сам что-то трогал: форма меняется и без него (подгрузки, приведение старых
+  // оценок к нынешнему виду), и тогда окно «изменения пропадут» выскакивало на ровном месте. Отметка живёт
+  // в localStorage вместе с черновиком — после перезагрузки страницы правки не теряются молча
+  const TOUCH = 'casualhub.opinion.touched.v1';
+  const who = () => form.editingId || 'new';
+  const touched = () => { try { return localStorage.getItem(TOUCH) === who(); } catch (_) { return true; } };
+  const touch = e => {
+    if (!e.isTrusted || (e.type === 'click' && !e.target.closest('button, label, [role="radio"], [role="button"]'))) return;
+    if (e.target.closest && e.target.closest('.pop-x, .pop-png, .pop-look, #rateOpen, summary')) return;
+    try { localStorage.setItem(TOUCH, who()); } catch (_) {}
+  };
+  ['input', 'change', 'click', 'drop'].forEach(t => card.addEventListener(t, touch, true));
+  document.addEventListener('paste', e => { if (e.isTrusted && document.body.classList.contains('pop-open')) { try { localStorage.setItem(TOUCH, who()); } catch (_) {} } }, true);
   function dirty() {
+    if (!touched()) return false;
     if (form.editingId) return base === null ? differs() : snap() !== base;
     return filled() && snap() !== base;
   }
@@ -240,7 +254,7 @@
   const place = () => { if (phone.matches) document.body.append(rate); else home.after(rate); };
   phone.addEventListener('change', place); place();
 
-  window.CasualPop = { open, close, toAlbum, frame,edit, dirty, mayDrop, mark: () => { base = snap(); } };
+  window.CasualPop = { open, close, toAlbum, frame,edit, dirty, mayDrop, mark: () => { base = snap(); try { localStorage.removeItem(TOUCH); } catch (_) {} } };
 
   if (embed) {
     document.documentElement.classList.add('pop-embed');
