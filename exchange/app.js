@@ -83,12 +83,32 @@
     try { render(await api(path, body)); $('exMsg').textContent = done; }
     catch (e) { await load(); $('exMsg').textContent = e.status ? e.message : 'Не получилось. Попробуй ещё раз.'; }
   }
-  $('exIssueGo').addEventListener('click', () => issue('/exchange/issue', { id: $('exIssue').value }, 'Акция выпущена.'));
+  let chosen = ''; // выбранная плитка своей оценки
+  $('exIssueGo').addEventListener('click', () => issue('/exchange/issue', { id: chosen }, 'Акция выпущена.'));
+  const pick = (id) => {
+    chosen = id;
+    for (const b of $('exIssue').children) { const on = b.dataset.id === id; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
+  };
+  $('exIssue').addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    const list = [...$('exIssue').children], i = list.indexOf(document.activeElement);
+    if (!step || i < 0) return;
+    e.preventDefault();
+    const next = list[(i + step + list.length) % list.length];
+    pick(next.dataset.id);
+    next.focus();
+  });
 
   function renderIssue(d) {
-    const list = d.canIssue || [], n = d.issues || { mine: 0, max: 3 }, was = $('exIssue').value;
-    $('exIssue').replaceChildren(...list.map((r) => { const o = el('option', '', `${r.name} · ${r.total}`); o.value = r.id; return o; }));
-    if (list.some((r) => r.id === was)) $('exIssue').value = was;
+    const list = d.canIssue || [], n = d.issues || { mine: 0, max: 3 };
+    $('exIssue').replaceChildren(...list.map((r) => {
+      const b = window.CasualRateTile(r, { tag: 'button', uid: d.me, api });
+      b.setAttribute('role', 'radio');
+      b.dataset.id = r.id;
+      b.addEventListener('click', () => pick(r.id));
+      return b;
+    }));
+    pick(list.some((r) => r.id === chosen) ? chosen : list.length ? list[0].id : '');
     $('exIssue').hidden = !list.length;
     $('exIssueGo').disabled = !list.length || n.mine >= n.max;
     $('exIssueN').textContent = !list.length ? 'Нет оценок, из которых можно выпустить акцию. Открой оценку для всех в Мнении.' : `Выпущено: ${n.mine} из ${n.max}`;

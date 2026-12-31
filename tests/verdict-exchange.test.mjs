@@ -192,6 +192,8 @@ test('биржа: своя акция из открытой оценки — б�
   await w.put(w.b, [rating('b1', 'Прочее', 5, { vis: 'public' }), ...w.extra('b')]);
   w.env.DB.raw.prepare('DELETE FROM seals').run();
   assert.equal((await w.post(w.a, '/exchange/issue', { id: 'a2' })).status, 400, 'закрытую выпустить нельзя');
+  const can = (await w.get(w.a, '/exchange')).data.canIssue;
+  assert.deepEqual(Object.keys(can[0]).sort(), ['adult', 'cat', 'id', 'mine', 'name', 'photo', 'total'], 'всё для плитки');
   const st = (await w.post(w.a, '/exchange/issue', { id: 'a1' })).data;
   const m = st.market.find((x) => x.name === 'Соло');
   assert.equal(m.price, 60);

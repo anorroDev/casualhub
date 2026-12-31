@@ -11,6 +11,7 @@
 // уже проиграли (SURPLUS), — сговор с друзьями ничего не создаёт, сколько бы цену ни накручивали.
 import { isScored, nameKey, dayKey } from './levels.js';
 import { readShelf } from './shelf.js';
+import { coverOf } from './guess.js';
 import { ensureSeals, titleOf, SEAL_MS } from './seals.js';
 import { ensureShop, shopState } from './shop.js';
 
@@ -164,6 +165,12 @@ export async function exchangeSnapshot(env, now = Date.now()) {
   return { day, at: (prev && prev.d) || day };
 }
 
+// что рисовать на плитке оценки: категория, обложка по ссылке, загруженное фото (mine) и 18+
+export const tileOf = (r) => {
+  const cat = String(r.catName || r.catLabel || '').slice(0, 60), photo = coverOf(r.photo);
+  return { cat, photo, mine: !photo && !!r.photo, adult: r.adult === true || /хентай|hentai|18\s*\+|nsfw/i.test(cat) };
+};
+
 const myRatings = async (env, uid) => readShelf(await env.DB.prepare('SELECT data FROM shelves WHERE user_id = ?').bind(uid).first()).ratings.filter(scored);
 const myTitles = async (env, uid) => new Set((await myRatings(env, uid)).map(titleOf));
 // выпускать и двигать цену могут те же, чьи голоса идут в цену
@@ -203,7 +210,8 @@ export function makeExchangeRoutes({ json, fail, readBody, burst }) {
       limits: { day: DAY_TRADES, per: MAX_PER, total: MAX_TOTAL },
       market: top.results.map((x) => ({ ...x, hist: hist.get(x.k) || [], rated: mine.has(x.k), by: by.has(x.k) ? by.get(x.k).uname || '' : null, issuer: by.has(x.k) && by.get(x.k).user_id === uid })),
       // из чего ещё можно выпустить акцию: свои открытые оценки, которых на бирже нет
-      canIssue: rated.filter((r) => r.vis === 'public' && !by.has(titleOf(r)) && !have.has(titleOf(r))).slice(0, 300).map((r) => ({ id: String(r.id), name: String(r.name).trim().slice(0, 120), total: +r.total })),
+      canIssue: rated.filter((r) => r.vis === 'public' && !by.has(titleOf(r)) && !have.has(titleOf(r))).slice(0, 300).map((r) => ({ id: String(r.id), name: String(r.name).trim().slice(0, 120), total: +r.total, ...tileOf(r) })),
+      me: uid,
       issues: { mine: issues.filter((x) => x.user_id === uid).length, max: MAX_ISSUES },
       portfolio: pos.results.map((p) => ({ k: p.k, name: p.name, qty: p.qty, cost: p.cost, price: p.price, today: p.day === day, hist: hist.get(p.k) || [] })),
     };

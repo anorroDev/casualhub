@@ -31,7 +31,7 @@ const catOf = (r) => catKey(r.catName || r.catLabel || r.cat || 'Без кате
 const fits = (r) => !!r && !r.example && r.vis !== 'private' && !r.albumOf && typeof r.id === 'string' && !!String(r.name || '').trim() && isScored(r);
 // обложка по ссылке (из поиска, Steam и т. п.): страница ставит её прямо в <img>. Своё загруженное фото (photo.remote)
 // лежит в аккаунте друга, ссылки на него нет — тогда буква названия
-const coverOf = (p) => (p && typeof p.url === 'string' && /^https:\/\//.test(p.url) && SAFE_URL.test(p.url) ? p.url : '');
+export const coverOf = (p) => (p && typeof p.url === 'string' && /^https:\/\//.test(p.url) && SAFE_URL.test(p.url) ? p.url : '');
 
 // shelves: [{ owner, ratings, hide }] → до GUESS_N вопросов { owner, rid, name, cat, photo, adult, total }:
 // сначала свежие, по кругу по друзьям (первые — от разных), не хватило — старше 60 дней
