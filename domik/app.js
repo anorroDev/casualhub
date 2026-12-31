@@ -45,7 +45,7 @@
   function art() {
     const look = { coat: tryOn.skin || V.skin(), outfit: tryOn.outfit || V.outfit() };
     const bowl = tryOn.bowl || V.bowl(), food = tryOn.food || V.food(), box = tryOn.box || V.box();
-    swap($('dkCat'), `${look.coat},${look.outfit}`, () => V.svg('sit', look, 8));
+    swap($('dkCat'), `${look.coat},${look.outfit},${!!window.HubVasyan && document.documentElement.dataset.ui === 'v3'}`, () => V.svg('sit', look, 8));
     const h = V.home.state(), demo = !!(tryOn.bowl || tryOn.food);
     swap($('dkBowl'), `${bowl},${food},${h.bowl},${demo}`, () => V.bowlPic(bowl, food, 3, demo));
     swap($('dkBox'), `${box},${h.box}`, () => V.boxPic(box));

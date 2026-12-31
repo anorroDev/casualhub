@@ -3028,6 +3028,79 @@
     if (st.wetUntil && Date.now() > st.wetUntil) { st.wetUntil = 0; cat.classList.remove('wet'); save(); }
     if (t - saveT > 15000) { saveT = t; save(); }
   }
+  // ---------- «Новый дизайн»: кот нарисован живой моделью на холсте (/ui/vasyan-rig.js) ----------
+  // Физика и поведение прежние: кадры и размеры берутся у пиксельного спрайта, меняется только картинка.
+  const newLook = () => (document.documentElement.dataset || {}).ui === 'v3';
+  const rigOn = () => newLook() && !!window.HubVasyan;
+  const RIG_W = 26; // ширина холста в «пикселях» котика
+  const RIG_FEET = 0.88; // где в кадре стоят лапы
+  let rigNames = null, rigNow = null, rigRaf = 0;
+  function rigPose(rows) {
+    if (!rigNames) rigNames = new Map([[SIT, 'sit'], [BLINK, 'sit'], [WALK_A, 'walk'], [WALK_B, 'walk'], [JUMP, 'jump'], [PURR, 'purr'], [PURR_B, 'purr'], [EAT_A, 'eat'], [EAT_B, 'eat'],
+      [SCARED, 'scared'], [HANG, 'hang'], [HANG_B, 'hang'], [YAWN, 'yawn'], [SNEEZE, 'sneeze'], [HISS, 'hiss'], [POTTY, 'dig'], [STALK_A, 'stalk'], [STALK_B, 'stalk'], [WIGGLE, 'wiggle'],
+      [PLAY_A, 'play'], [PLAY_B, 'play'], [STRETCH, 'stretch'], [SCRATCH, 'scratch'], [EDGE, 'edge'], [EDGE_B, 'edge'], [EDGE_BLINK, 'edge'], [LOAF, 'loaf'], [LOAF_BLINK, 'loaf'],
+      [SLEEP, 'sleep'], [SLEEP_B, 'sleep'], [LICK_A, 'wash'], [LICK_B, 'wash'], [WIPE_A, 'wash'], [WIPE_B, 'wash'], [WASH_A, 'wash'], [WASH_B, 'wash'], [KNEAD_A, 'knead'], [KNEAD_B, 'knead']]);
+    if (mode === 'drag') return 'grab';
+    if (mode === 'fall') return 'fall';
+    if (mode === 'shake') return 'wet';
+    if (mode === 'sulk') return 'angry';
+    const p = rigNames.get(rows) || 'sit';
+    if (p === 'walk' && mode === 'run') return 'run';
+    return p === 'eat' && mode === 'drink' ? 'drink' : p;
+  }
+  // модель по умолчанию смотрит влево, кадры — вправо (спящий — влево): разворот дальше делает CSS, как у спрайта
+  const rigFlip = (rows) => !(rows.head && rows.head.face === 'l');
+  function rigPaint(cv, w, h, seconds, pose, coatId, outfitId, flip) {
+    const d = Math.min(2, window.devicePixelRatio || 1), W = Math.round(w * d), H = Math.round(h * d);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const c = cv.getContext('2d');
+    c.clearRect(0, 0, W, H);
+    window.HubVasyan.draw(c, seconds, pose, coatId, outfitId, flip);
+  }
+  // где холст лежит внутри прежней коробки спрайта: по центру кота, лапами на его нижней линии
+  function rigRect(rows, s, k) {
+    const w = RIG_W * k, h = w / 1.2;
+    return { w, h, x: s.ox + s.cw / 2 - w / 2, y: s.h - (rows.drop || 0) * k - h * RIG_FEET };
+  }
+  function rigTick(t) {
+    const r = rigNow;
+    if (!r || !r.cv.isConnected || !rigOn()) { rigRaf = 0; rigNow = null; return; }
+    rigRaf = requestAnimationFrame(rigTick);
+    if (document.hidden || t - r.drawn < 33) return;
+    r.drawn = t;
+    rigPaint(r.cv, r.w, r.h, calm ? 0 : (t - r.t0) / 1000, r.pose, coat.id, outfit.id, r.flip);
+  }
+  function rigShow(rows, s) {
+    let box = body.firstElementChild;
+    if (!box || box.className !== 'vy-rig') {
+      body.innerHTML = '<span class="vy-rig" style="position:relative;display:block"><canvas style="position:absolute;pointer-events:none"></canvas></span>';
+      box = body.firstElementChild;
+      shown = null; // вернёмся к спрайту — нарисовать его заново
+    }
+    const cv = box.firstChild, r = rigRect(rows, s, K), pose = rigPose(rows);
+    box.style.width = `${s.w}px`; box.style.height = `${s.h}px`;
+    Object.assign(cv.style, { width: `${r.w}px`, height: `${r.h}px`, left: `${r.x}px`, top: `${r.y}px` });
+    const t0 = rigNow && rigNow.cv === cv && rigNow.pose === pose ? rigNow.t0 : performance.now();
+    rigNow = { cv, w: r.w, h: r.h, pose, flip: rigFlip(rows), t0, drawn: rigNow && rigNow.cv === cv ? rigNow.drawn : 0 };
+    if (!rigRaf) rigRaf = requestAnimationFrame(rigTick);
+  }
+  // неподвижная картинка для Домика, гостя в профиле и карточек выбора — строкой svg той же величины, что и спрайт
+  function rigStatic(rows, s, k, coatId, outfitId) {
+    const r = rigRect(rows, s, k), cv = document.createElement('canvas');
+    rigPaint(cv, r.w, r.h, 0, rigPose(rows), coatId, outfitId, rigFlip(rows));
+    return `<svg viewBox="0 0 ${s.w} ${s.h}" width="${s.w}" height="${s.h}" overflow="visible" aria-hidden="true" focusable="false"><image href="${cv.toDataURL()}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/></svg>`;
+  }
+  const catSvg = (rows, k, coatId, outfitId) => {
+    const s = sprite(rows, k, true, coatId, outfitId);
+    return rigOn() ? rigStatic(rows, s, k, coatId, outfitId) : s.svg;
+  };
+  // выбрали «Новый дизайн» — подгрузить модель и перерисовать; вышли из него — вернуть спрайт
+  function loadRig() {
+    shown = null;
+    const tell = () => { shown = null; document.dispatchEvent(new CustomEvent('casualhub:vasyan')); };
+    if (newLook() && !window.HubVasyan) window.CasualUtil.script('/ui/vasyan-rig.js', () => !!window.HubVasyan).then(tell, () => {});
+    else tell();
+  }
   function loop(t) {
     raf = requestAnimationFrame(loop);
     if (document.hidden || !cat) { lastT = t; return; }
@@ -3286,7 +3359,8 @@
     if (toy) moveToy(t, dt);
 
     const s = sprite(rows, K);
-    if (shown !== s) { body.innerHTML = s.svg; shown = s; }
+    if (rigOn()) rigShow(rows, s);
+    else if (shown !== s) { body.innerHTML = s.svg; shown = s; }
     if (rows === WALK_A || rows === WALK_B) size = { w: s.cw, h: s.ch };
     // спрайты нарисованы мордой вправо, спящий — влево
     if (!['walk', 'run', 'goEat', 'stalk', 'play'].includes(mode)) faced = dir;
@@ -3385,8 +3459,8 @@
   function preview(id, k = 3) {
     const m = /^vasyan\.(skin|outfit|food|bowl|box)\.(.+)$/.exec(String(id || ''));
     const kind = m ? m[1] : '', bare = m ? m[2] : String(id || '');
-    if ((!kind || kind === 'skin') && COATS.some((c) => c.id === bare)) return sprite(SIT, k, true, bare, 'none').svg;
-    if ((!kind || kind === 'outfit') && OUTFITS.some((o) => o.id === bare)) return sprite(SIT, k, true, 'classic', bare).svg;
+    if ((!kind || kind === 'skin') && COATS.some((c) => c.id === bare)) return catSvg(SIT, k, bare, 'none');
+    if ((!kind || kind === 'outfit') && OUTFITS.some((o) => o.id === bare)) return catSvg(SIT, k, 'classic', bare);
     if ((!kind || kind === 'food') && FOODS.some((f) => f.id === bare)) return sprite(bowlRows(2, foodOf(bare), BOWLS[0]), k, true, 'classic', 'none').svg;
     if (kind === 'bowl' && BOWLS.some((b) => b.id === bare)) return sprite(bowlRows(2, FOODS[0], bowlOf(bare)), k, true, 'classic', 'none').svg;
     if (kind === 'box' && BOXES.some((b) => b.id === bare)) return sprite(boxRows(0, boxSkinOf(bare)), k, true, 'classic', 'none').svg;
@@ -3670,6 +3744,8 @@
   // у хозяина: вернули, пока этой страницы не было, — возвращается; ушёл, а сервер об этом не узнал, — сказать ещё раз
   const homeCheck = () => { if (!own()) return; checkBack(); if (st.gone && !st.goneSent) sendGone(); };
   const start = () => { enforceOwned(); watchSkins(); homeCheck(); if (!st.off && own()) mount(); };
+  document.addEventListener('casualhub:ui', loadRig);
+  if (newLook()) loadRig();
   document.addEventListener('casualhub:vasyan', () => { if (own()) watchSkins(); homeCheck(); if (own() && !st.off) mount(); else unmount(); });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   addEventListener('resize', () => {
@@ -3788,7 +3864,10 @@
     return { w: W, h: H, px: g };
   }
   // тот же кадр svg-строкой (k — размер «пикселя»): чужой Васян в профиле друга (vasyan-visit.js), окрас и наряд — его
-  const svgOf = (name, o, k = 3) => { const rows = pixRows(name); return rows ? sprite(rows, k, true, coatOf(o && o.coat).id, outfitOf(o && o.outfit).id).svg : ''; };
+  const svgOf = (name, o, k = 3) => { const rows = pixRows(name); if (!rows) return '';
+    const c = coatOf(o && o.coat).id, f = outfitOf(o && o.outfit).id;
+    return rows.head ? catSvg(rows, k, c, f) : sprite(rows, k, true, c, f).svg; // голова есть только у кадров кота
+  };
   // Домик (/domik/): те же действия и то же состояние, что у котика внизу экрана (его там нет — casualhub:vasyan-away)
   const out = () => (+st.awayUntil || 0) > Date.now();
   const home = {
