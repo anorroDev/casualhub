@@ -408,11 +408,16 @@
     casino: '/games/music/midnight-spins.mp3',
     wheel: '/games/music/the-reveal.mp3',
     wheelbonus: '/games/music/final-question.mp3',
+    wild: '/games/music/wild.mp3',
+    rocket: '/games/music/rocket.mp3',
+    upgrade: '/games/music/upgrade.mp3',
+    market: '/games/music/market.mp3',
+    catch: '/games/music/catch.mp3',
     thunder: '/games/music/aegean-night.mp3',
     bonus: '/games/music/bonus.mp3',
     super: '/games/music/lyres-gambit.mp3',
   };
-  const NEXT = { thunder: ['bonus', 'super'], wheel: ['wheelbonus'] }; // грузим заранее, чтобы бонус не запоздал
+  const NEXT = { thunder: ['bonus', 'super'], wheel: ['wheelbonus', 'wild'] }; // грузим заранее, чтобы бонус не запоздал
   const DROP = 70; // в записи бонуса дроп на 70-й секунде — бонус начинается прямо с него
   const players = {};
   const player = (id) => players[id] || (players[id] = Object.assign(new Audio(FILES[id]), { loop: true, preload: 'auto' }));
@@ -426,7 +431,7 @@
       sounding = a;
       // бонусы — каждый раз заново, остальные темы продолжаются с того же места
       if (id === 'bonus') a.currentTime = DROP;
-      if (id === 'super' || id === 'wheelbonus') a.currentTime = 0;
+      if (id === 'super' || id === 'wheelbonus' || id === 'wild') a.currentTime = 0;
     }
     a.volume = Math.min(1, (vol.music / 100) ** 2 * 0.7);
     if (a.paused) a.play()?.catch(() => {});

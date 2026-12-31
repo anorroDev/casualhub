@@ -220,7 +220,7 @@
     const boosted = script.top.t === k;
     if (boosted) { tag.classList.add('hit'); snd('coin'); await wait(700); }
     if (script.bonus) {
-      window.CasualSound?.theme('wheelbonus');
+      window.CasualSound?.theme(script.bonus.kind === 'wild' ? 'wild' : 'wheelbonus');
       const out = await GAMES[script.bonus.kind](script.bonus);
       const line = [el('span', '', 'Множитель'), ' ', times(script.mult)];
       if (boosted) line.push(' ', el('span', '', 'вместе с верхним'));
