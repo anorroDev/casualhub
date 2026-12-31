@@ -1,10 +1,13 @@
-// «Биржа мнений»: рынок, портфель и сделки. Цены и все ограничения считает сервер (functions/_lib/exchange.js).
+// «Биржа»: фьючерсы на рофланы. Цену, свечи, ликвидацию и выплату считает сервер (functions/_lib/futures.js).
 (() => {
   const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
   const token = () => { const u = read('ocenshik.user.v1'); return (u && (read('casualhub.tokens.v1') || {})[u.id]) || ''; };
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-  const own = (tag, cls, text) => { const n = el(tag, cls, text); n.setAttribute('translate', 'no'); return n; }; // названия не переводятся
+  const own = (tag, cls, text) => { const n = el(tag, cls, text); n.setAttribute('translate', 'no'); return n; };
+  const KEY = 'casualhub.futures.v1', IDLE = 10 * 60e3;
+  let cfg = { sym: '', tf: 15, lev: 2, margin: 10, ...(read(KEY) || {}) };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} };
 
   async function api(path, body) {
     const r = await fetch('/api' + path, {
@@ -17,144 +20,103 @@
     return d;
   }
 
-  const SVG = 'http://www.w3.org/2000/svg';
-  function spark(hist) {
-    const s = document.createElementNS(SVG, 'svg');
-    s.setAttribute('viewBox', '0 0 80 28');
-    s.setAttribute('class', 'ex-spark' + (hist.length > 1 && hist[hist.length - 1] < hist[0] ? ' down' : ''));
-    s.setAttribute('aria-hidden', 'true');
-    if (hist.length < 2) s.style.display = 'none'; // по одной цене графика нет
-    const h = hist.length > 1 ? hist : [hist[0] || 0, hist[0] || 0];
-    const min = Math.min(...h), span = Math.max(...h) - min;
-    const p = document.createElementNS(SVG, 'polyline');
-    p.setAttribute('pathLength', '1'); // чтобы линию можно было «нарисовать»
-    p.setAttribute('points', h.map((v, i) => `${(2 + (i * 76) / (h.length - 1)).toFixed(1)},${(span ? 25 - ((v - min) / span) * 22 : 14).toFixed(1)}`).join(' '));
-    s.append(p);
-    return s;
-  }
+  const canvas = $('fxChart');
+  canvas.translate = false;
+  let data = null, busy = false, touched = Date.now(), seq = 0;
+  const money = (n) => n.toFixed(2);
+  const say = (text) => { $('exMsg').textContent = text; };
 
-  // id сделки держится, пока сервер не ответил: повтор после обрыва связи не купит дважды
-  const RIDS = 'casualhub.exchange.rid.v1'; // в sessionStorage: переживает и перезагрузку страницы
-  const pending = new Map((() => { try { return JSON.parse(sessionStorage.getItem(RIDS)) || []; } catch (e) { return []; } })());
-  const keep = () => { try { sessionStorage.setItem(RIDS, JSON.stringify([...pending])); } catch (e) {} };
-  const newRid = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
-
-  async function trade(k, side, price) {
-    const qty = +$('exQty').value, key = JSON.stringify([k, side, qty, price]);
-    if (!pending.has(key)) { pending.set(key, newRid()); keep(); }
-    const locked = [...document.querySelectorAll('.ex-list button:not([disabled])')];
-    for (const b of locked) b.disabled = true;
-    try {
-      const d = await api('/exchange/trade', { k, side, qty, price, rid: pending.get(key) });
-      pending.delete(key); keep();
-      render(d);
-      $('exMsg').textContent = side === 'buy' ? 'Куплено.' : 'Продано.';
-    } catch (e) {
-      if (e.status >= 400 && e.status < 500) { pending.delete(key); keep(); } // после 5xx или обрыва повтор идёт с тем же rid: сделка не пройдёт дважды
-      await load();
-      $('exMsg').textContent = e.status ? e.message : 'Не получилось. Попробуй ещё раз.';
-    } finally {
-      for (const b of locked) b.disabled = false; // список не перерисовался (нет связи) — кнопки снова нажимаются
+  // свечи, сетка, подписи цены и времени, линии входа и ликвидации открытых позиций
+  function draw() {
+    if (!data || !data.candles.length) return;
+    const w = canvas.clientWidth, h = canvas.clientHeight, dpr = devicePixelRatio || 1;
+    if (!w) return;
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    const g = canvas.getContext('2d'), css = getComputedStyle(document.documentElement);
+    const color = (n) => css.getPropertyValue(n).trim();
+    const good = color('--good'), bad = color('--bad'), line = color('--line'), ink = color('--ink-3'), accent = color('--accent');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const list = data.candles, right = 62, bottom = 20, W = w - right, H = h - bottom;
+    let hi = Math.max(...list.map((c) => c[2])), lo = Math.min(...list.map((c) => c[3]));
+    const pad = (hi - lo) * .08 || hi * .001; hi += pad; lo -= pad;
+    const y = (v) => ((hi - v) / (hi - lo)) * H;
+    g.font = '11px sans-serif'; g.textBaseline = 'middle'; g.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const v = hi - ((hi - lo) * i) / 4, at = Math.round(y(v)) + .5;
+      g.strokeStyle = line; g.beginPath(); g.moveTo(0, at); g.lineTo(W, at); g.stroke();
+      g.fillStyle = ink; g.fillText(money(v), W + 6, Math.min(H - 6, Math.max(7, at)));
     }
+    const step = W / Math.max(30, list.length), body = Math.max(1, step * .68);
+    const time = (s) => { const d = new Date(Date.parse(data.day + 'T00:00:00Z') + s * 1000); return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...(data.tf < 60 ? { second: '2-digit' } : {}) }); };
+    list.forEach(([t, o, top, low, c], i) => {
+      const x = i * step + step / 2, col = c >= o ? good : bad;
+      g.strokeStyle = col; g.fillStyle = col;
+      g.beginPath(); g.moveTo(x, y(top)); g.lineTo(x, y(low)); g.stroke();
+      g.fillRect(x - body / 2, Math.min(y(o), y(c)), body, Math.max(1, Math.abs(y(o) - y(c))));
+      if (i % Math.ceil(90 / step) === 0 && x < W - 30) { g.fillStyle = ink; g.textAlign = i ? 'center' : 'left'; g.fillText(time(t), i ? x : 0, H + 11); g.textAlign = 'left'; }
+    });
+    const mark = (v, col, label) => {
+      if (v < lo || v > hi) return;
+      g.strokeStyle = col; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, y(v)); g.lineTo(W, y(v)); g.stroke(); g.setLineDash([]);
+      g.fillStyle = col; g.fillRect(W + 2, y(v) - 8, right - 2, 16);
+      g.fillStyle = '#fff'; g.fillText(label, W + 6, y(v));
+    };
+    for (const p of data.positions.filter((x) => x.sym === data.sym)) { mark(p.entry, accent, money(p.entry)); mark(p.liq, bad, money(p.liq)); }
+    const last = list[list.length - 1];
+    mark(last[4], last[4] >= last[1] ? good : bad, money(last[4]));
   }
 
-  const cell = (label, value) => { const c = el('span', 'ex-cell'); c.append(el('small', '', label), own('b', '', value)); return c; };
-  const button = (label, cls, on, off) => {
-    const b = el('button', 'btn ' + cls, label);
-    b.type = 'button';
-    b.disabled = !!off;
-    b.addEventListener('click', on);
-    return b;
-  };
-
-  // число «докручивается» до нового и подпрыгивает
-  function count(node, to) {
-    const from = parseInt(node.textContent, 10);
-    if (!Number.isFinite(from) || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { node.textContent = to; return; }
-    const t0 = performance.now();
-    node.classList.remove('bump'); void node.offsetWidth; node.classList.add('bump');
-    const step = (t) => { const k = Math.min(1, (t - t0) / 500); node.textContent = Math.round(from + (to - from) * k); if (k < 1) requestAnimationFrame(step); };
-    requestAnimationFrame(step);
-  }
-
-  // выпуск своей акции и снятие: после любого ответа страница перерисовывается целиком
-  async function issue(path, body, done) {
-    $('exIssueGo').disabled = true;
-    try { render(await api(path, body)); $('exMsg').textContent = done; }
-    catch (e) { await load(); $('exMsg').textContent = e.status ? e.message : 'Не получилось. Попробуй ещё раз.'; }
-  }
-  let chosen = ''; // выбранная плитка своей оценки
-  $('exIssueGo').addEventListener('click', () => issue('/exchange/issue', { id: chosen }, 'Акция выпущена.'));
-  const pick = (id) => {
-    chosen = id;
-    for (const b of $('exIssue').children) { const on = b.dataset.id === id; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; }
-  };
-  $('exIssue').addEventListener('keydown', (e) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    const list = [...$('exIssue').children], i = list.indexOf(document.activeElement);
-    if (!step || i < 0) return;
-    e.preventDefault();
-    const next = list[(i + step + list.length) % list.length];
-    pick(next.dataset.id);
-    next.focus();
-  });
-
-  function renderIssue(d) {
-    const list = d.canIssue || [], n = d.issues || { mine: 0, max: 3 };
-    $('exIssue').replaceChildren(...list.map((r) => {
-      const b = window.CasualRateTile(r, { tag: 'button', uid: d.me, api });
-      b.setAttribute('role', 'radio');
-      b.dataset.id = r.id;
-      b.addEventListener('click', () => pick(r.id));
-      return b;
-    }));
-    pick(list.some((r) => r.id === chosen) ? chosen : list.length ? list[0].id : '');
-    $('exIssue').hidden = !list.length;
-    $('exIssueGo').disabled = !list.length || n.mine >= n.max;
-    $('exIssueN').textContent = !list.length ? 'Нет оценок, из которых можно выпустить акцию. Открой оценку для всех в Мнении.' : `Выпущено: ${n.mine} из ${n.max}`;
-  }
+  const cell = (label, value, cls) => { const c = el('span', 'ex-cell'); c.append(el('small', '', label), own('b', cls || '', value)); return c; };
 
   function render(d) {
-    renderIssue(d);
-    count($('exBalance'), d.balance);
-    count($('exLeft'), d.tradesLeft);
-    const none = d.tradesLeft <= 0;
-    $('exMine').replaceChildren(...(d.portfolio.length ? d.portfolio.map((p) => {
-      const row = el('article', 'ex-row'), name = el('div', 'ex-name');
-      // сколько реально придёт: прибыль не больше половины вложенного и 10 рофланов на акцию (как на сервере)
-      const diff = p.price == null ? 0 : Math.min(p.price * p.qty - p.cost, Math.floor(p.cost / 2), 10 * p.qty, d.surplus);
-      name.append(own('b', '', p.name), el('small', '', p.today ? 'Продать можно с завтрашнего дня' : ''));
-      const gain = cell('Итог', (diff > 0 ? '+' : '') + diff);
-      gain.classList.add(diff < 0 ? 'bad' : diff > 0 ? 'good' : 'flat');
-      name.append(spark(p.hist));
-      const price = cell('Цена', p.price == null ? '—' : p.price);
-      price.classList.add('ex-price');
-      row.append(name, cell('Штук', p.qty), price, gain,
-        button('Продать', 'ghost', () => trade(p.k, 'sell', p.price), none || p.today || p.price == null));
-      return row;
-    }) : [el('p', 'ex-empty', 'Портфель пуст. Купи что-нибудь на рынке ниже.')]));
-    $('exMarket').replaceChildren(...(d.market.length ? d.market.map((m) => {
-      const row = el('article', 'ex-row'), name = el('div', 'ex-name');
-      name.append(own('b', '', m.name), own('small', '', m.cat));
-      if (m.by != null) { const who = el('small', 'ex-by'); who.append(el('span', '', 'Выпустил'), own('span', '', ' @' + m.by)); name.append(who); }
-      const prev = m.hist.length > 1 ? m.hist[m.hist.length - 2] : m.price;
-      const move = m.price - prev;
-      const diff = cell('За день', (move > 0 ? '+' : '') + move);
-      diff.classList.add(move < 0 ? 'bad' : move > 0 ? 'good' : 'flat');
-      name.append(spark(m.hist));
-      const price = cell('Цена', m.price);
-      price.classList.add('ex-price');
-      if (!m.rated && d.balance < m.price) name.append(el('small', '', 'Не хватает рофланов'));
-      const buy = () => button('Купить', 'primary', () => trade(m.k, 'buy', m.price), none || d.balance < m.price);
-      let acts = m.rated && !m.issuer ? el('span', 'ex-tag', 'Твоя оценка') : buy();
-      if (m.issuer) { // в свою акцию можно вложиться, а можно снять её с биржи
-        const two = el('span', 'ex-acts');
-        two.append(acts, button('Снять', 'ghost', () => issue('/exchange/delist', { k: m.k }, 'Акция снята.')));
-        acts = two;
-      }
-      row.append(name, cell('Оценок', m.n), price, diff, acts);
-      return row;
-    }) : [el('p', 'ex-empty', 'Рынок пока пуст: нужен тайтл, который открыто оценили хотя бы трое.')]));
+    data = d;
+    $('exBalance').textContent = d.balance;
+    $('fxNew').hidden = !!d.mine;
+    $('fxNone').hidden = !!d.pairs.length;
+    $('fxBoard').hidden = $('fxOrder').hidden = !d.pairs.length;
+    const pair = d.pairs.find((p) => p.sym === d.sym);
+    if (pair) {
+      $('fxPrice').textContent = money(pair.price);
+      $('fxChange').textContent = (pair.change > 0 ? '+' : '') + pair.change + ' %';
+      $('fxChange').className = pair.change < 0 ? 'dn' : 'up';
+    }
+    if (!$('fxLevs').children.length) {
+      $('fxLevs').replaceChildren(...d.leverage.map((l) => { const b = own('button', '', '×' + l); b.type = 'button'; b.dataset.lev = l; return b; }));
+      $('fxMargin').max = d.max;
+      $('fxLev').max = d.maxLev;
+    }
+    const names = d.pairs.map((p) => p.sym).join();
+    if ($('fxPairs').dataset.names !== names) {
+      $('fxPairs').dataset.names = names;
+      $('fxPairs').replaceChildren(...d.pairs.map((p) => { const b = own('button', '', p.name); b.type = 'button'; b.dataset.sym = p.sym; b.title = p.by ? '@' + p.by : ''; return b; }));
+    }
+    for (const b of $('fxPairs').children) b.setAttribute('aria-pressed', String(b.dataset.sym === d.sym));
+    for (const b of $('fxTfs').children) b.setAttribute('aria-pressed', String(+b.dataset.tf === d.tf));
+    for (const b of $('fxLevs').children) b.setAttribute('aria-pressed', String(+b.dataset.lev === cfg.lev));
+    // позиции обновляем на месте: кнопка «Закрыть» не должна перерисовываться под пальцем каждую секунду
+    const box = $('exMine'), ids = d.positions.map((p) => p.id).join();
+    if (box.dataset.ids !== ids || !box.children.length) {
+      box.dataset.ids = ids;
+      box.replaceChildren(...(d.positions.length ? d.positions.map((p) => {
+        const row = el('article', 'fx-pos'), name = el('span', 'ex-cell');
+        const title = el('b', p.side > 0 ? 'up' : 'dn');
+        title.append(own('span', '', p.name), ' · ', el('span', '', p.side > 0 ? 'Лонг' : 'Шорт'), own('span', '', ' ×' + p.lev));
+        name.append(title, cell('Залог', p.margin));
+        const btn = el('button', 'btn ghost', 'Закрыть');
+        btn.type = 'button'; btn.dataset.close = p.id;
+        row.append(name, cell('Вход', money(p.entry)), cell('Ликвидация', money(p.liq)), cell('Итог', ''), btn);
+        return row;
+      }) : [el('p', 'ex-empty', 'Открытых позиций нет.')]));
+    }
+    d.positions.forEach((p, i) => {
+      const out = box.children[i].children[3].lastChild, diff = p.pay - p.margin;
+      out.textContent = (diff > 0 ? '+' : '') + diff;
+      out.className = diff < 0 ? 'dn' : diff > 0 ? 'up' : '';
+    });
+    for (const c of d.closed || []) say(c.liquidated ? 'Позицию ликвидировало: залог сгорел.' : `Позиция закрыта, вернулось рофланов: ${c.pay}`);
+    if (d.refund) say(`Акций на Бирже больше нет. Тебе вернули рофланов: ${d.refund}`);
+    draw();
   }
 
   async function load() {
@@ -162,10 +124,66 @@
     $('exGuest').hidden = !guest;
     $('exBody').hidden = guest;
     if (guest) return;
-    try { render(await api('/exchange')); $('exMsg').textContent = ''; }
-    catch (e) { $('exMsg').textContent = e.message; }
+    const mine = ++seq;
+    try { const d = await api(`/futures?sym=${encodeURIComponent(cfg.sym)}&tf=${cfg.tf}`); if (mine === seq && !busy) render(d); }
+    catch (e) { if (mine === seq) say(e.message); }
   }
 
+  async function act(path, body, done) {
+    if (busy) return;
+    busy = true;
+    seq++;
+    say('');
+    try {
+      render(await api(path, { ...body, sym: body.sym || data?.sym || cfg.sym, tf: cfg.tf }));
+      if (done) say(done);
+    } catch (e) { say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.'); }
+    busy = false;
+  }
+  const open = (side) => {
+    const margin = +$('fxMargin').value;
+    if (!Number.isInteger(margin) || margin < 1 || margin > (data?.max || 200)) return say('Залог — целое число от 1 до 200');
+    const lev = +$('fxLev').value;
+    if (!Number.isInteger(lev) || lev < 1 || lev > (data?.maxLev || 100)) return say('Плечо — целое число от 1 до 100');
+    cfg.margin = margin; cfg.lev = lev; save();
+    act('/futures/open', { sym: data.sym, side, margin, lev: cfg.lev, rid: crypto.randomUUID() }, 'Позиция открыта.');
+  };
+  $('fxForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    act('/futures/coin', { name: $('fxName').value }, 'Валюта выпущена.').then(() => { if (data?.mine) { cfg.sym = data.mine; save(); } });
+  });
+  $('fxLong').addEventListener('click', () => open(1));
+  $('fxShort').addEventListener('click', () => open(-1));
+  $('fxMargin').value = cfg.margin;
+  $('fxLev').value = cfg.lev;
+  $('fxLev').addEventListener('input', () => {
+    const v = +$('fxLev').value;
+    if (Number.isInteger(v) && v >= 1 && v <= 100) { cfg.lev = v; save(); for (const b of $('fxLevs').children) b.setAttribute('aria-pressed', String(+b.dataset.lev === v)); }
+  });
+  $('exBody').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.close) return act('/futures/close', { id: b.dataset.close });
+    if (b.dataset.sym) cfg.sym = b.dataset.sym;
+    else if (b.dataset.tf) cfg.tf = +b.dataset.tf;
+    else if (b.dataset.lev) { cfg.lev = +b.dataset.lev; $('fxLev').value = cfg.lev; }
+    else return;
+    save();
+    load();
+  });
+
+  // раз в секунду, пока вкладка видна и человек рядом (10 минут без касаний — пауза, чтобы не слать запросы впустую)
+  for (const ev of ['pointerdown', 'pointermove', 'keydown']) addEventListener(ev, () => { touched = Date.now(); }, { passive: true });
+  let pending = false;
+  setInterval(async () => {
+    if (pending || busy || document.hidden || !token() || Date.now() - touched > IDLE) return;
+    pending = true;
+    await load();
+    pending = false;
+  }, 1000);
+  addEventListener('resize', draw);
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   addEventListener('storage', (e) => { if (e.key === null || e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') load(); });
+  document.addEventListener('casualhub:auth', load);
   load();
 })();

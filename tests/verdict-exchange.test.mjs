@@ -66,7 +66,7 @@ const rating = (id, name, total, extra = {}) => ({ id, name, cat: 'films', catNa
   scores: [{ id: 's', name: 'Сюжет', v: 9 }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...extra });
 
 async function world() {
-  const s = await site({ LEVELS: '1' });
+  const s = await site({ LEVELS: '1', SPOT: '1' });
   const a = await s.join('anna'), b = await s.join('boris'), c = await s.join('vera');
   const age = () => s.env.DB.raw.prepare('UPDATE users SET created_at = ?').run(Date.now() - 8 * 864e5);
   s.env.DB.raw.prepare('UPDATE users SET email_ok = 1').run();

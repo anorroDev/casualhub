@@ -11,8 +11,10 @@
   const COLS = 6, ROWS = 5, SCATTER = 8, BUY = 10, SUPER = 50, FREE = 10;
   const SYMS = ['crown', 'bowl', 'ringball', 'fish', 'gem-red', 'gem-green', 'gem-blue', 'gem-orange'];
   // те же числа, что PAYS и BETS в functions/_lib/thunder.js (выплаты — десятые доли ставки)
-  const PAYS = [[50, 117, 234], [11, 47, 117], [10, 24, 69], [6, 10, 56], [5, 6, 47], [4, 6, 38], [3, 5, 24], [2, 4, 18]];
+  const PAYS = [[32, 75, 150], [8, 26, 70], [6, 17, 44], [4, 10, 32], [3, 7, 22], [2, 6, 18], [2, 5, 15], [2, 4, 12]];
   const BETS = [1, 2, 4, 8, 12, 20, 40, 80, 100, 200, 300, 500];
+  // узоры — копия PATTERNS из functions/_lib/thunder.js (сверяет тест): [название, выплата за гемы и за предметы, клетки]
+  const PATTERNS = [["Квадрат", [2, 4], ["##", "##"]], ["Крест", [8, 16], [".#.", "###", ".#."]], ["Косой крест", [8, 16], ["#.#", ".#.", "#.#"]], ["Углы", [15, 30], ["#....#", "......", "......", "......", "#....#"]], ["Диагональ", [20, 40], ["#....", ".#...", "..#..", "...#.", "....#"]], ["Столбец", [20, 40], ["#", "#", "#", "#", "#"]], ["Ряд", [100, 200], ["######"]]];
   const LINE = ['#ffd84a', '#ff9d42', '#ff7ab8', '#4ee6c4', '#ff5d5d', '#6dff7a', '#5db8ff', '#ffb347'];
   // экраны выигрыша: с какого числа ставок, название, фон, герой и что сыплется
   const TIERS = [
@@ -155,11 +157,12 @@
     hit.forEach((c) => c.classList.add('th-hit'));
     board.classList.add('th-dim');
     let k = 0;
-    for (const [sym, n, p] of wins) {
+    for (const [sym, n, p, pat, shape] of wins) {
       lines.replaceChildren();
-      const idx = prev.map((v, i) => (v === sym ? i : -1)).filter((i) => i >= 0);
-      if (cfg.lines) drawLine(sym, idx, `${n} · +${shown(p, bet)}`);
-      cells().forEach((c, i) => { if (prev[i] === sym) anim(c, [{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], 420); });
+      // выигрыш за узор — подсвечиваем его клетки, за количество — все одинаковые
+      const idx = shape || prev.map((v, i) => (v === sym ? i : -1)).filter((i) => i >= 0);
+      if (cfg.lines) drawLine(sym, idx, `${shape ? PATTERNS[pat][0] : n} · +${shown(p, bet)}`);
+      cells().forEach((c, i) => { if (idx.includes(i)) anim(c, [{ transform: 'scale(1)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }], 420); });
       snd('good', 1 + k++ * .12);
       await wait(cfg.lines ? 850 : 380);
     }
@@ -578,11 +581,12 @@
   $('thHelp').addEventListener('click', guide);
   $('thHelloHelp').addEventListener('click', guide);
 
-  // примеры «узоров»: платит любой, где одинаковых 8 и больше
-  for (const mask of [['......', '.####.', '.####.', '......', '......'], ['#....#', '.#..#.', '..##..', '.#..#.', '......'], ['#.#...', '...#.#', '#.....', '....#.', '.#...#']]) {
-    const box = el('span', 'th-pattern');
-    for (const row of mask) for (const c of row) box.append(el('i', c === '#' ? 'on' : ''));
-    $('thPatterns').append(box);
+  // узоры: как выглядит, как называется и сколько платит (предметы / гемы)
+  for (const [name, [gem, top], shape] of PATTERNS) {
+    const li = el('li'), box = el('span', 'th-pattern');
+    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) box.append(el('i', shape[y]?.[x] === '#' ? 'on' : ''));
+    li.append(box, el('strong', '', name), Object.assign(el('small', '', `×${top / 10} · ×${gem / 10}`), { translate: false }));
+    $('thPatterns').append(li);
   }
   // ступени экранов выигрыша
   TIERS.forEach((t) => {

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Тайтлы как акции: цена равна среднему баллу, торгуют за рофланы.">
+<meta name="description" content="Фьючерсы на рофланы: свечной график, лонг и шорт с плечом.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Казуал Хаб">
-<meta property="og:title" content="Биржа мнений · Казуал Хаб">
-<meta property="og:description" content="Тайтлы как акции: цена равна среднему баллу, торгуют за рофланы.">
+<meta property="og:title" content="Биржа рофланов · Казуал Хаб">
+<meta property="og:description" content="Фьючерсы на рофланы: свечной график, лонг и шорт с плечом.">
 <meta property="og:url" content="https://casualhub.pages.dev/exchange/">
 <link rel="icon" href="/favicon.ico?v=3" sizes="48x48">
 <link rel="icon" type="image/svg+xml" href="/art/v2/logo/exchange.svg">
@@ -18,8 +18,30 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif}
 img{max-width:100%}
 [hidden]{display:none!important}
+/* фьючерсы */
+.fx-new, .fx-form { gap: 8px; }
+.fx-new { display: grid; grid-template-columns: minmax(0, 1fr); }
+.fx-form { display: flex; flex-wrap: wrap; }
+.fx-form input { flex: 1; min-width: 160px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: inherit; font: inherit; }
+.fx-new[hidden], .fx-board[hidden], .fx-order[hidden] { display: none; }
+.fx-board, .fx-order { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.fx-pairs, .fx-tfs, .fx-levs { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-pairs button, .fx-tfs button, .fx-levs button { min-height: 32px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+.fx-pairs [aria-pressed="true"], .fx-tfs [aria-pressed="true"], .fx-levs [aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.fx-head { display: flex; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; }
+.fx-head b { font-size: 32px; }
+.up { color: var(--good); } .dn { color: var(--bad); }
+#fxChart { display: block; width: 100%; height: 340px; }
+.fx-order { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); align-items: end; }
+.fx-order input { width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: inherit; font: inherit; }
+.fx-go { grid-column: 1 / -1; display: flex; gap: 8px; }
+.fx-go .btn { flex: 1; justify-content: center; height: 40px; color: #fff; border: 0; }
+#fxLong.btn { background: #15803d; } #fxShort.btn { background: #c2362b; }
+.fx-order .ex-note { grid-column: 1 / -1; margin: 0; }
+.fx-pos { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .fx-pos { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fx-pos > :first-child, .fx-pos > .btn { grid-column: 1 / -1; } #fxChart { height: 260px; } }
 </style>
-<title>Биржа мнений · Казуал Хаб</title>
+<title>Биржа рофланов · Казуал Хаб</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Handjet:wght@400..800&family=Onest:wght@400..700&display=block">
@@ -237,20 +259,27 @@ svg { flex: none; }
 .ex-cell.bad b { color: var(--bad-ink); }
 .ex-msg { min-height: 1.5em; margin: -8px 0; text-align: center; color: var(--ink-2); }
 .ex-list { display: grid; gap: 8px; }
-.ex-row { display: grid; grid-template-columns: minmax(0, 1fr) 80px repeat(3, 62px) 108px; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.ex-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 62px) 108px; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .ex-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .ex-name small, .ex-empty { color: var(--ink-3); }
 .ex-tag { justify-self: center; font-size: 12.5px; color: var(--ink-3); }
-.ex-spark { width: 80px; height: 28px; }
-.ex-spark polyline { fill: none; stroke: var(--good); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.ex-spark.down polyline { stroke: var(--bad); }
-@keyframes ex-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.ex-chart { grid-column: 1 / -1; display: grid; gap: 4px; min-width: 0; --chart: var(--good); }
+.ex-chart.down { --chart: var(--bad); }
+.ex-plot { position: relative; height: 96px; margin-right: 6px; }
+.ex-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ex-plot polyline { fill: none; stroke: var(--chart); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.ex-area { fill: var(--chart); opacity: .16; }
+.ex-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ex-now { position: absolute; right: -5px; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--chart); }
+.ex-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ex-foot b { color: var(--ink); }
+@keyframes ex-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes ex-flash { 30% { scale: 1.25; color: var(--accent); } }
 .ex-cell b { display: inline-block; justify-self: start; transform-origin: 0 50%; }
 @media (prefers-reduced-motion: no-preference) {
   .ex-row { animation: m-rise .34s cubic-bezier(.2, .8, .2, 1) backwards; }
   .ex-row:nth-child(2) { animation-delay: .05s; } .ex-row:nth-child(3) { animation-delay: .1s; } .ex-row:nth-child(n+4) { animation-delay: .15s; }
-  .ex-spark polyline { stroke-dasharray: 1; animation: ex-draw .9s ease-out .15s backwards; }
+  .ex-plot svg { animation: ex-draw .9s ease-out .15s backwards; }
   .ex-cell b.bump { animation: ex-flash .5s ease-out; }
   .ex-msg:not(:empty) { animation: m-pop .3s ease-out; }
 }
@@ -258,7 +287,6 @@ svg { flex: none; }
 .ex-how summary { cursor: pointer; font-weight: 700; }
 .ex-how .ex-rules { margin-top: 8px; }
 .ex-row { grid-template-columns: minmax(0, 1fr) repeat(3, 64px) 108px; background: var(--panel-2); border-color: transparent; }
-.ex-name .ex-spark { margin-top: 4px; }
 .ex-price b { justify-self: start; padding: 0 8px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .ex-row > .btn { height: 36px; font-size: 13.5px; }
 @media (max-width: 679px) {
@@ -291,8 +319,8 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
   <header class="masthead">
     <div>
       <img class="title-logo" src="/art/v2/logo/exchange.svg" width="56" height="56" alt="">
-      <h1 class="title">Биржа мнений</h1>
-      <p class="lede">Каждый тайтл, который открыто оценили трое и больше, стал акцией: цена равна среднему баллу, умноженному на 10. Цены меняются раз в день.</p>
+      <h1 class="title">Биржа рофланов</h1>
+      <p class="lede">Фьючерсы на рофланы: цена идёт каждую секунду, а ты ставишь на рост или на падение.</p>
     </div>
     <div class="masthead-right">
       <div class="user-bar">
@@ -309,27 +337,33 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
   <main class="mk-main" id="main">
     <section class="mk-card" id="exGuest" hidden><p>Войди, чтобы торговать.</p><p><a class="btn primary" href="/opinion/">Войти</a></p></section>
     <div class="mk-main" id="exBody" hidden>
-      <section class="mk-card ex-sum">
-        <span class="ex-cell"><small>Рофланы</small><b id="exBalance" translate="no">—</b></span>
-        <span class="ex-cell"><small>Сделок на сегодня</small><b id="exLeft" translate="no">—</b></span>
-        <label class="ex-cell"><small>Штук за сделку</small><select id="exQty"><option>1</option><option>2</option><option>5</option><option>10</option></select></label>
-        <details class="ex-how"><summary>Правила</summary><p class="ex-rules">Своими оценками торговать нельзя, кроме своей выпущенной акции. Продать можно не раньше следующего дня. Не больше 10 штук одного тайтла и 30 всего. Оценил купленный тайтл: позиция закроется по меньшей из цен, покупки или нынешней. <span>Биржа не печатает рофланы: выигрыш платится только из чужих проигрышей.</span> <span>Прибыль с акции — не больше 10 рофланов и половины вложенного.</span></p></details>
-      </section>
       <p class="ex-msg" id="exMsg" role="status"></p>
-      <section class="mk-card" aria-labelledby="exIssueT"><h2 class="mk-h" id="exIssueT">Своя акция</h2>
-        <p class="ex-note">Выбери открытую оценку: она станет акцией, а твой балл замрёт. Цену двигают только чужие оценки.</p>
-        <div class="rtiles" id="exIssue" role="radiogroup" aria-label="Из какой оценки выпустить акцию"></div>
-        <div class="ex-issue"><button type="button" class="btn primary" id="exIssueGo">Выпустить</button></div>
-        <p class="ex-note" id="exIssueN"></p>
+      <section class="mk-card fx-new" id="fxNew" aria-labelledby="fxNewT" hidden>
+        <h2 class="mk-h" id="fxNewT">Своя валюта</h2>
+        <p class="ex-note">Придумай одну свою валюту: все смогут её покупать и продавать. Название потом не поменять.</p>
+        <form class="fx-form" id="fxForm"><input id="fxName" maxlength="20" minlength="2" required placeholder="Название" autocomplete="off"><button type="submit" class="btn primary">Выпустить</button></form>
       </section>
-      <section class="mk-card" aria-labelledby="exMineT"><h2 class="mk-h" id="exMineT">Портфель</h2><div class="ex-list" id="exMine"></div></section>
-      <section class="mk-card" aria-labelledby="exMarketT"><h2 class="mk-h" id="exMarketT">Рынок</h2><div class="ex-list" id="exMarket"></div></section>
+      <p class="ex-note" id="fxNone" hidden>Валют пока нет. Выпусти первую.</p>
+      <section class="mk-card fx-board" id="fxBoard" aria-label="График">
+        <div class="fx-pairs" id="fxPairs" role="group" aria-label="Пара"></div>
+        <div class="fx-head"><b id="fxPrice" translate="no">—</b><span id="fxChange" translate="no"></span></div>
+        <div class="fx-tfs" id="fxTfs" role="group" aria-label="Свеча"><button type="button" data-tf="1">1 с</button><button type="button" data-tf="15">15 с</button><button type="button" data-tf="60">1 мин</button><button type="button" data-tf="300">5 мин</button><button type="button" data-tf="900">15 мин</button><button type="button" data-tf="3600">1 ч</button></div>
+        <canvas id="fxChart" role="img" aria-label="Свечной график цены"></canvas>
+      </section>
+      <section class="mk-card fx-order" id="fxOrder" aria-label="Новая позиция">
+        <span class="ex-cell"><small>Рофланы</small><b id="exBalance" translate="no">—</b></span>
+        <label class="ex-cell"><small>Залог</small><input id="fxMargin" type="number" min="1" max="200" value="10" inputmode="numeric"></label>
+        <span class="ex-cell"><small>Плечо</small><span class="fx-levs" id="fxLevs" role="group" aria-label="Плечо"></span></span>
+        <label class="ex-cell"><small>Своё плечо</small><input id="fxLev" type="number" min="1" max="100" inputmode="numeric"></label>
+        <div class="fx-go"><button type="button" class="btn" id="fxLong">Купить (лонг) ▲</button><button type="button" class="btn" id="fxShort">Продать (шорт) ▼</button></div>
+        <p class="ex-note">Лонг зарабатывает на росте, шорт — на падении. Прибыль и убыток умножаются на плечо. Цена дошла до ликвидации — залог сгорает. Спред 0,1 %. В 00:00 UTC позиции закрываются.</p>
+      </section>
+      <section class="mk-card" aria-labelledby="exMineT"><h2 class="mk-h" id="exMineT">Позиции</h2><div class="ex-list" id="exMine"></div></section>
     </div>
   </main>
 </div>
 
 <script src="/themes.js"></script>
-<script src="/rate-tile.js"></script>
 <script src="/exchange/app.js"></script>
 </body>
 </html>

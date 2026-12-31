@@ -315,7 +315,8 @@
     $('kzRoulette').hidden = b.dataset.tab !== 'roulette';
     $('kzRocket').hidden = b.dataset.tab !== 'rocket';
     $('kzThunder').hidden = b.dataset.tab !== 'thunder';
-    $('kzLimit').hidden = b.dataset.tab === 'thunder';
+    for (const [tab, id] of [['upgrade', 'kzUpgrade'], ['market', 'kzMarket'], ['rich', 'kzRich']]) $(id).hidden = b.dataset.tab !== tab;
+    $('kzLimit').hidden = b.dataset.tab !== 'roulette' && b.dataset.tab !== 'rocket';
     window.CasualSound?.theme(b.dataset.tab === 'thunder' ? 'thunder' : 'casino');
     say('');
     document.dispatchEvent(new CustomEvent('casino:tab', { detail: b.dataset.tab }));

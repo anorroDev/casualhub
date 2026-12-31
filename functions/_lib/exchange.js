@@ -225,6 +225,7 @@ export function makeExchangeRoutes({ json, fail, readBody, burst }) {
 
     'POST /exchange/issue': async ({ env, me, request }) => {
       if (burst('trade:' + me.id, 30, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
+      if (env.SPOT !== '1') return fail(409, 'Акций больше нет: на Бирже теперь фьючерсы.');
       const { id } = (await readBody(request)) || {};
       const now = Date.now(), uid = me.id;
       const { at } = await exchangeSnapshot(env, now);
@@ -268,6 +269,8 @@ export function makeExchangeRoutes({ json, fail, readBody, burst }) {
       const b = (await readBody(request)) || {};
       const { k, side, qty, rid, price: seen } = b;
       if (typeof k !== 'string' || k.length > 300 || (side !== 'buy' && side !== 'sell') || !Number.isInteger(qty) || qty < 1 || qty > MAX_PER || !RID.test(String(rid || ''))) return fail(400, 'Неверная сделка.');
+      // акции убраны: на Бирже теперь фьючерсы (futures.js). Ни купить, ни продать (потраченное возвращает refundStocks) — env.SPOT включает прежний рынок в тестах
+      if (env.SPOT !== '1') return fail(409, 'Акций больше нет: на Бирже теперь фьючерсы.');
       const now = Date.now(), { day, at } = await exchangeSnapshot(env, now), uid = me.id;
       const t = await env.DB.prepare('SELECT name, price FROM exchange_prices WHERE k = ? AND day = ?').bind(k, at).first();
       if (!t) return fail(404, 'Этот тайтл сейчас не торгуется.');

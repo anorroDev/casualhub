@@ -23,10 +23,16 @@ test('спин: выигрывают 8 и больше, выигравшие и�
     let pay = 0;
     s.steps.forEach((step, i) => {
       assert.equal(step.g.length, T.COLS * T.ROWS);
-      for (const [sym, n, p] of step.w) {
-        assert.ok(n >= 8);
-        assert.equal(step.g.filter((v) => v === sym).length, n);
-        assert.equal(p, T.PAYS[sym][n >= 12 ? 2 : n >= 10 ? 1 : 0]);
+      for (const [sym, n, p, pat, cells] of step.w) {
+        if (pat === undefined) {
+          assert.ok(n >= 8);
+          assert.equal(step.g.filter((v) => v === sym).length, n);
+          assert.equal(p, T.PAYS[sym][n >= 12 ? 2 : n >= 10 ? 1 : 0]);
+        } else {
+          assert.equal(cells.length, n);
+          assert.ok(cells.every((c) => step.g[c] === sym));
+          assert.equal(p, T.PATTERNS[pat].pay[sym < T.GEM_FROM ? 1 : 0]);
+        }
         pay += p;
       }
       assert.equal(step.w.length > 0, i < s.steps.length - 1, 'последний шаг — без выигрыша');
@@ -68,7 +74,7 @@ test('возврат около 96 % у спина, анте и обоих бо�
   assert.ok(ante.rtp > 0.89 && ante.rtp < 1.02, `анте ${ante.rtp}`);
   assert.ok(buy.rtp > 0.91 && buy.rtp < 1.0, `бонус ${buy.rtp}`);
   assert.ok(sup.rtp > 0.91 && sup.rtp < 1.0, `гнев ${sup.rtp}`);
-  assert.ok(spin.every > 38 && spin.every < 55, `бонус раз в ${spin.every}`);
+  assert.ok(spin.every > 43 && spin.every < 60, `бонус раз в ${spin.every}`);
   assert.ok(ante.every > 24 && ante.every < 37, `с анте раз в ${ante.every}`);
 });
 
@@ -102,4 +108,20 @@ test('страница показывает те же выплаты и симв
   assert.deepEqual(pick('PAYS'), T.PAYS);
   assert.deepEqual(pick('SYMS'), T.SYMS);
   assert.deepEqual(pick('BETS'), T.BETS);
+  assert.deepEqual(pick('PATTERNS').map(([, pay, shape]) => [pay, shape]), T.PATTERNS.map((p) => [p.pay, p.shape]));
+});
+
+test('узоры: платят и без восьми одинаковых, каждый вид — раз на символ', () => {
+  // поле без выигрыша: символы 0–7 по кругу по столбцам
+  const plain = () => Array.from({ length: 30 }, (_, i) => [0, 1, 2, 3, 4, 5, 6, 7][(Math.floor(i / 5) * 3 + i) % 8]);
+  const put = (cells, s) => { const g = plain().map((v) => (v === s ? (s + 1) % 8 : v)); for (const i of cells) g[i] = s; return g; };
+  const of = (g, s) => T.winsOf(g).filter((w) => w[0] === s).map((w) => T.PATTERNS[w[3]]?.id);
+  assert.deepEqual(of(put([0, 1, 5, 6], 0), 0), ['square']);
+  assert.deepEqual(of(put([1, 5, 6, 7, 11], 1), 1), ['cross']);
+  assert.deepEqual(of(put([0, 4, 25, 29], 2), 2), ['corners']);
+  assert.deepEqual(of(put([0, 5, 10, 15, 20, 25], 5), 5), ['row']);
+  assert.deepEqual(of(put([4, 8, 12, 16, 20], 4), 4), ['diagonal']);
+  const two = put([0, 1, 5, 6, 18, 19, 23, 24], 3); // два квадрата — платит один раз, плюс восемь одинаковых
+  assert.equal(T.winsOf(two).filter((w) => w[0] === 3 && w[3] !== undefined && T.PATTERNS[w[3]].id === 'square').length, 1);
+  assert.ok(T.winsOf(two).some((w) => w[0] === 3 && w[1] === 8 && w[3] === undefined));
 });

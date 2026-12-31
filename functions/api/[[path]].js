@@ -6,6 +6,8 @@ import { makeCollectionRoutes, sharedCollection } from '../_lib/collections.js';
 import { makeVerdictRoutes } from '../_lib/verdict.js';
 import { makeExchangeRoutes, exchangeCloseRated } from '../_lib/exchange.js';
 import { makeCasinoRoutes } from '../_lib/casino.js';
+import { makeMarketRoutes } from '../_lib/market.js';
+import { makeFuturesRoutes } from '../_lib/futures.js';
 import { computeRecs, seedSig, titleKey } from '../_lib/recs.js';
 import { imdbLookup } from '../_lib/imdb.js';
 import { albumTracks, friendsAlbum, trackPreview } from '../_lib/album.js';
@@ -629,7 +631,7 @@ const USER_DROP = [
   [['tree_toys'], 'DELETE FROM tree_toys WHERE owner_id = ?1 OR from_id = ?1'],
   [['gifts'], "DELETE FROM gifts WHERE kind = 'tree' AND by_id = ?1"],
   // уровни, магазин, Telegram, письма, советы и режимы
-  ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear',
+  ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear', 'market_items', 'futures_pos', 'futures_coins',
     'tg_links', 'tg_codes', 'tg_sent', 'mail_prefs', 'mailout_queue', 'recs', 'ann_seen', 'activity_seen', 'guess_days', 'riddle_tries',
     // мини-игры (/games/): рекорды, попытки и начатые игры
     'catch_days', 'catch_runs', 'pixel_tries', 'chrono_days', 'chrono_live', 'hilo_runs', 'hilo_best', 'arena_days', 'arena_runs', 'duel_days', 'duel_runs', 'tygydyk_days', 'tygydyk_runs', 'logic_days', 'logic_levels', 'night_days', 'night_runs', 'cukes_days', 'cukes_runs', 'snake_days', 'snake_runs', 'mines_days', 'mines_runs', 'mines_boards','vasyan_gone', 'vasyan_given', 'vasyan_bond', 'vasyan_look'].map((t) => [[t], `DELETE FROM ${t} WHERE user_id = ?1`]),
@@ -3843,8 +3845,8 @@ Object.assign(routes, makeCollectionRoutes({ json, fail, readBody, burst, tooMan
 // публичные оценки произведения (GET /api/ratings/public) — functions/_lib/public-ratings.js
 Object.assign(routes, makePublicRatingRoutes({ json, fail, burst, tooMany }));
 // описание и трейлер для карточки «В планах» на колесе (functions/_lib/plan-info.js)
-// «Приговор Васяна» и «Биржа мнений» (/api/verdict…, /api/exchange…)
-Object.assign(routes, makeVerdictRoutes({ json, fail, readBody, burst, clean: (v) => String(v == null ? '' : v).replace(SPOOF_RE, '').replace(/\s+/g, ' ') }), makeExchangeRoutes({ json, fail, readBody, burst }), makeCasinoRoutes({ json, fail, readBody, burst }));
+// «Приговор Васяна» и «Биржа рофланов» (/api/verdict…, /api/exchange…)
+Object.assign(routes, makeVerdictRoutes({ json, fail, readBody, burst, clean: (v) => String(v == null ? '' : v).replace(SPOOF_RE, '').replace(/\s+/g, ' ') }), makeExchangeRoutes({ json, fail, readBody, burst }), makeCasinoRoutes({ json, fail, readBody, burst }), makeMarketRoutes({ json, fail, readBody, burst }), makeFuturesRoutes({ json, fail, readBody, burst, clean: (v) => String(v == null ? '' : v).replace(SPOOF_RE, '').replace(/\s+/g, ' ') }));
 Object.assign(routes, makePlanInfoRoutes({ json, fail, burst, clientIp }));
 // «Тир-лист вместе» (/api/tiercoop…) — functions/_lib/tiercoop.js, страница tierlist/coop.js
 Object.assign(routes, makeTierCoopRoutes({ json, fail, readBody, burst, currentUser, lvGive }));

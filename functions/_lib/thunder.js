@@ -1,5 +1,5 @@
-// Слот «Гром Васяна» (вкладка в /casino/): поле 6×5 без линий — платят 8 и больше одинаковых где угодно,
-// выигравшие взрываются и сверху падают новые. Шаровые молнии — множители, храмы — бонус из бесплатных спинов.
+// Слот «Гром Васяна» (вкладка в /casino/): поле 6×5 без линий — платят 8 и больше одинаковых где угодно и узоры
+// (PATTERNS). Выигравший символ взрывается весь и сверху падают новые. Шаровые молнии — множители, храмы — бонус из бесплатных спинов.
 // Весь спин вместе с бонусом считается здесь сразу; страница только проигрывает. Числа — под возврат около 96 %
 // (tests/thunder.test.mjs): поменял выплаты, веса или молнии — прогони его.
 // Поле — 30 чисел по столбцам (сверху вниз): 0–7 символ из SYMS, 8 — храм, отрицательное −m — молния ×m.
@@ -7,7 +7,50 @@
 export const COLS = 6, ROWS = 5, SCATTER = 8;
 export const SYMS = ['crown', 'bowl', 'ringball', 'fish', 'gem-red', 'gem-green', 'gem-blue', 'gem-orange'];
 // выплата в десятых долях ставки за 8–9, 10–11 и 12+ одинаковых
-export const PAYS = [[50, 117, 234], [11, 47, 117], [10, 24, 69], [6, 10, 56], [5, 6, 47], [4, 6, 38], [3, 5, 24], [2, 4, 18]];
+export const PAYS = [[32, 75, 150], [8, 26, 70], [6, 17, 44], [4, 10, 32], [3, 7, 22], [2, 6, 18], [2, 5, 15], [2, 4, 12]];
+// узоры платят и без восьми одинаковых, сверх выплаты за количество: каждый вид — раз на символ за падение.
+// pay — в десятых ставки [за гемы, за предметы]; shape — клетки [столбец, строка], узор ищется по всему полю
+export const PATTERNS = [
+  { id: 'square', pay: [2, 4], shape: ['##', '##'] },
+  { id: 'cross', pay: [8, 16], shape: ['.#.', '###', '.#.'] },
+  { id: 'xcross', pay: [8, 16], shape: ['#.#', '.#.', '#.#'] },
+  { id: 'corners', pay: [15, 30], shape: ['#....#', '......', '......', '......', '#....#'] },
+  { id: 'diagonal', pay: [20, 40], shape: ['#....', '.#...', '..#..', '...#.', '....#'], mirror: true },
+  { id: 'column', pay: [20, 40], shape: ['#', '#', '#', '#', '#'] },
+  { id: 'row', pay: [100, 200], shape: ['######'] },
+];
+export const GEM_FROM = 4; // с этого номера в SYMS идут гемы
+// все положения каждого узора на поле — списки номеров клеток
+const PLACES = PATTERNS.map(({ shape, mirror }) => {
+  const out = [];
+  for (const form of mirror ? [shape, shape.map((l) => [...l].reverse().join(''))] : [shape]) {
+    for (let x = 0; x + form[0].length <= 6; x++) {
+      for (let y = 0; y + form.length <= 5; y++) {
+        const cells = [];
+        form.forEach((line, dy) => [...line].forEach((c, dx) => { if (c === '#') cells.push((x + dx) * 5 + y + dy); }));
+        out.push(cells);
+      }
+    }
+  }
+  return out;
+});
+// что выиграло на поле: [символ, сколько, выплата] за количество и [символ, клеток, выплата, узор, клетки] за узоры
+export function winsOf(grid) {
+  const count = new Array(SYMS.length).fill(0);
+  for (const v of grid) if (v >= 0 && v < SCATTER) count[v]++;
+  const wins = [];
+  count.forEach((n, s) => { if (n >= 8) wins.push([s, n, PAYS[s][n >= 12 ? 2 : n >= 10 ? 1 : 0]]); });
+  PLACES.forEach((places, p) => {
+    const done = new Set();
+    for (const cells of places) {
+      const s = grid[cells[0]];
+      if (s < 0 || s >= SCATTER || done.has(s) || !cells.every((i) => grid[i] === s)) continue;
+      done.add(s);
+      wins.push([s, cells.length, PATTERNS[p].pay[s < GEM_FROM ? 1 : 0], p, cells]);
+    }
+  });
+  return wins;
+}
 export const SCATTER_PAY = { 4: 20, 5: 50, 6: 500 };
 export const BETS = [1, 2, 4, 8, 12, 20, 40, 80, 100, 200, 300, 500];
 export const anteOk = (bet) => bet % 4 === 0; // «анте» — ставка и ещё четверть: только где четверть выходит целой
@@ -20,7 +63,7 @@ export const MAX_WIN = 5000; // потолок выигрыша за спин, �
 
 // веса клетки: восемь символов, храм, молния. ante и free — свои веса храма и молнии
 export const WEIGHTS = [350, 450, 550, 650, 800, 900, 1000, 1100];
-export const RATE = { spin: { scatter: 180, orb: 30 }, ante: { scatter: 208, orb: 30 }, free: { scatter: 90, orb: 6 }, super: { scatter: 90, orb: 22 } };
+export const RATE = { spin: { scatter: 171, orb: 30 }, ante: { scatter: 208, orb: 30 }, free: { scatter: 90, orb: 6 }, super: { scatter: 90, orb: 22 } };
 export const ORBS = [[2, 260], [3, 200], [4, 150], [5, 110], [6, 80], [8, 60], [10, 45], [12, 30], [15, 25], [20, 16], [25, 12], [50, 7], [100, 3], [250, 1], [500, 1]];
 
 // в бонусах свои молнии: их мало, но крупные не редкость
@@ -53,10 +96,7 @@ export function spin(rand, rate, forced = 0, table = ORBS) {
   const steps = [];
   let pay = 0;
   for (;;) {
-    const count = new Array(SYMS.length).fill(0);
-    for (const v of grid) if (v >= 0 && v < SCATTER) count[v]++;
-    const wins = [];
-    count.forEach((n, s) => { if (n >= 8) wins.push([s, n, PAYS[s][n >= 12 ? 2 : n >= 10 ? 1 : 0]]); });
+    const wins = winsOf(grid);
     steps.push({ g: grid, w: wins });
     if (!wins.length) break;
     for (const [, , p] of wins) pay += p;

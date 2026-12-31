@@ -314,7 +314,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
       <section class="mk-card kz-sum">
         <span class="kz-cell"><small>Рофланы</small><b id="kzBalance" translate="no">—</b></span>
         <span class="kz-cell" id="kzLimit"><small>Лимит стола</small><b id="kzMax" translate="no">—</b></span>
-        <span class="kz-tabs" role="tablist"><button type="button" class="btn ghost" role="tab" aria-selected="true" data-tab="roulette">Рулетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="thunder">Слоты</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rocket">Ракетка</button></span>
+        <span class="kz-tabs" role="tablist"><button type="button" class="btn ghost" role="tab" aria-selected="true" data-tab="roulette">Рулетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="thunder">Слоты</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rocket">Ракетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="upgrade">Апгрейдер</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="market">Маркет</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rich">Богачи</button></span>
       </section>
       <p class="kz-msg" id="kzMsg" role="status"></p>
       <section class="mk-card kz-stage" id="kzRoulette" aria-label="Рулетка">
@@ -391,12 +391,13 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
                 <p>Поле 6 на 5. Платят 8 и больше одинаковых символов в любых местах, соседями им быть не нужно.</p>
                 <p>Выигравшие взрываются, сверху падают новые. Если снова собралось 8, платят ещё раз, и так пока выигрыш не кончится.</p>
                 <p>Чем больше одинаковых, тем дороже: есть три ступени, 8–9, 10–11 и 12 и больше.</p>
+                <p>Ещё платят узоры: квадрат, крест, углы, диагональ, столбец и ряд. Они на следующей странице.</p>
               </div>
               <div class="th-page" hidden>
                 <h4>Линии и узоры</h4>
                 <p>Заданных линий выплат в этом слоте нет. Когда символы сыграли, поле само соединяет их цветной линией слева направо и пишет, сколько их и сколько это принесло.</p>
-                <p>Подходит любой узор, лишь бы одинаковых было 8 или больше. Примеры:</p>
-                <div class="th-patterns" id="thPatterns" translate="no"></div>
+                <p>Узоры из одинаковых символов платят сверх того и без восьми одинаковых. Числа под узором — множитель ставки за предметы и за гемы.</p>
+                <ul class="th-patterns" id="thPatterns"></ul>
               </div>
               <div class="th-page" hidden>
                 <h4>Символы и выплаты</h4>
@@ -472,6 +473,33 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
           </div>
         </div>
       </section>
+      <section class="mk-card kz-stage" id="kzUpgrade" aria-label="Апгрейдер" hidden>
+        <div class="mr-up">
+          <div class="mr-side"><small>Ставишь</small><b id="mrValue" translate="no">0</b></div>
+          <div class="mr-dial" id="mrDial" style="--p:0">
+            <span class="mr-ring"></span><span class="mr-needle" id="mrNeedle"><i></i></span>
+            <span class="mr-mid"><b id="mrChance" translate="no">0 %</b><small>шанс</small></span>
+          </div>
+          <div class="mr-side"><small>Цель</small><b id="mrTarget" translate="no">0</b></div>
+        </div>
+        <div class="kz-acts"><button type="button" class="btn primary" id="mrGo" disabled>Апгрейд</button></div>
+        <p class="mr-note">Выбери до шести своих предметов и цель дороже. Шанс — стоимость твоего, делённая на цену цели, минус 5 % казино. Не выгорело — поставленное сгорает. Оформление из магазина при этом пропадает и на всём сайте.</p>
+        <h2 class="mk-h">Твои предметы</h2>
+        <div class="mr-grid" id="mrMine"></div>
+        <h2 class="mk-h">Цели</h2>
+        <div class="mr-grid" id="mrGoals"></div>
+      </section>
+      <section class="mk-card kz-stage" id="kzMarket" aria-label="Маркет" hidden>
+        <div class="mr-filters" role="group" aria-label="Раздел маркета"><button type="button" class="btn ghost" data-filter="col" aria-pressed="true">Коллекция</button><button type="button" class="btn ghost" data-filter="skin" aria-pressed="false">Рамки и скины</button></div>
+        <div class="mr-grid" id="mrShop"></div>
+        <h2 class="mk-h">Продать</h2>
+        <p class="mr-note">Коллекционный предмет уходит за 90 % цены.</p>
+        <div class="mr-grid" id="mrSell"></div>
+      </section>
+      <section class="mk-card kz-stage" id="kzRich" aria-label="Богачи" hidden>
+        <h2 class="mk-h">Рейтинг богачей</h2>
+        <table class="mr-rich"><thead><tr><th>Место</th><th>Кто</th><th>Рофланы</th><th>Коллекция</th></tr></thead><tbody id="mrRich"></tbody></table>
+      </section>
       <section class="mk-card" aria-labelledby="kzHistT"><h2 class="mk-h" id="kzHistT">История</h2><div class="kz-hist" id="kzHist" translate="no"></div></section>
       <section class="mk-card"><details><summary>Правила</summary><p>Европейская рулетка с одним нулём. Число платит 35 к 1, дюжина и колонка 2 к 1, цвет, чёт и половина 1 к 1. На нуле все внешние ставки проигрывают.</p><p>Выпавшее решает сервер.</p><p>Ракетка: шанс дожить до множителя равен 97 %, делённым на этот множитель. Не успел забрать до взрыва, ставка сгорает, и закрытая вкладка тоже.</p></details></section>
     </div>
@@ -483,5 +511,6 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
 <script src="/games/full.js"></script>
 <script src="/casino/app.js"></script>
 <script src="/casino/thunder.js"></script>
+<script src="/casino/market.js"></script>
 </body>
 </html>

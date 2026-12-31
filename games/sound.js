@@ -176,16 +176,21 @@
       { w: 'triangle', v: 0.075, gate: 0.7, sus: 0.7, dec: 0.14, s: ['F2 . A2 . C3 . D3 .', 'D3 . C3 . A2 . F#2 .', 'G2 . Bb2 . D3 . E3 .', 'C3 . Bb2 . G2 . E2 .', 'F2 . A2 . C3 . Eb3 .', 'D3 . C3 . A2 . A2 .', 'Bb2 . D3 . F2 . G2 .', 'C3 . G2 . C3 . E2 .'] },
       { w: 'p12', v: 0.016, gate: 0.3, sus: 0.4, dec: 0.08, s: ['. . E4 . . . E4 .', '. . C4 . . . C4 .', '. . F4 . . . F4 .', '. . E4 . . . Bb3 .', '. . E4 . . . E4 .', '. . C4 . . . C4 .', '. . D4 . . . D4 .', '. . E4 . . . Bb3 .'] },
     ] },
-    // «Гром Васяна»: величавый ре минор — струнные, арфа по аккордам, дальний колокол и большой барабан
-    thunder: { bpm: 92, div: 2, drums: 'b...s...b.b.s...', voices: [
-      { w: 'strings', v: 0.022, gate: 1, s: ['D3 - - - - - - -', 'Bb2 - - - - - - -', 'F3 - - - - - - -', 'C3 - - - - - - -', 'G2 - - - - - - -', 'Bb2 - - - - - - -', 'A2 - - - - - - -', 'A2 - - - C#3 - - -'] },
-      { w: 'triangle', v: 0.045, gate: 0.8, sus: 0.5, dec: 0.16, s: ['D4 F4 A4 D5 A4 F4 D4 A3', 'Bb3 D4 F4 Bb4 F4 D4 Bb3 F3', 'F4 A4 C5 F5 C5 A4 F4 C4', 'C4 E4 G4 C5 G4 E4 C4 G3', 'G3 Bb3 D4 G4 D4 Bb3 G3 D3', 'Bb3 D4 F4 Bb4 F4 D4 Bb3 F3', 'A3 C#4 E4 A4 E4 C#4 A3 E3', 'A3 C#4 E4 G4 A4 G4 E4 C#4'] },
-      { w: 'bell', v: 0.022, gate: 1, s: ['D5 . . . . . . .', '. . . . . . . .', 'A5 . . . . . . .', '. . . . . . . .', 'D5 . . . . . . .', '. . . . . . . .', 'E5 . . . . . . .', '. . . . . . . .'] },
+    // «Гром Васяна»: олимпийская фанфара в ре мажоре — трубы в два голоса, струнные, литавры, колокола
+    thunder: { bpm: 104, div: 2, drums: 'b..bb...b.b.bbbs', voices: [
+      { w: 'brass', v: 0.034, gate: 0.9, s: ['D4 . D4 D4 A4 - - -', 'B4 . A4 G4 A4 - - -', 'D5 . D5 D5 C#5 - B4 -', 'A4 - - - - - . .', 'D4 . D4 D4 A4 - - -', 'B4 . C#5 D5 E5 - - -', 'F#5 - E5 D5 E5 . C#5 .', 'D5 - - - - - . .', 'F#5 - - D5 A5 - - -', 'G5 - F#5 E5 D5 - B4 -', 'G5 - - E5 B5 - - -', 'A5 - - - E5 - C#5 E5', 'F#5 - - D5 A5 - - -', 'B5 - A5 G5 F#5 - D5 -', 'E5 . F#5 G5 A5 - C#5 -', 'D6 - - - - - . .'] },
+      { w: 'brass', v: 0.018, gate: 0.9, s: ['A3 . A3 A3 F#4 - - -', 'G4 . F#4 E4 F#4 - - -', 'F#4 . F#4 F#4 A4 - G4 -', 'E4 - - - - - . .', 'A3 . A3 A3 F#4 - - -', 'G4 . A4 B4 C#5 - - -', 'D5 - C#5 B4 A4 . A4 .', 'A4 - - - - - . .', 'A4 - - F#4 D5 - - -', 'D5 - - B4 B4 - G4 -', 'E5 - - B4 G5 - - -', 'E5 - - - C#5 - A4 C#5', 'D5 - - A4 F#5 - - -', 'G5 - F#5 E5 D5 - A4 -', 'C#5 . D5 E5 E5 - A4 -', 'F#5 - - - - - . .'] },
+      { w: 'strings', v: 0.02, gate: 1, s: ['D3 - - - - - - -', 'G2 - - - - - - -', 'B2 - - - - - - -', 'A2 - - - - - - -', 'D3 - - - - - - -', 'E3 - - - - - - -', 'A2 - - - - - - -', 'D3 - - - - - - -', 'D3 - - - - - - -', 'G2 - - - - - - -', 'E3 - - - - - - -', 'A2 - - - - - - -', 'D3 - - - - - - -', 'G2 - - - - - - -', 'A2 - - - - - - -', 'D3 - - - - - - -'] },
+      { w: 'triangle', v: 0.055, gate: 0.6, sus: 0.7, dec: 0.14, s: ['D2 . D2 D2 D2 . A1 .', 'G2 . G2 G2 G2 . D2 .', 'B1 . B1 B1 B1 . F#2 .', 'A1 . A1 A1 A1 . E2 .', 'D2 . D2 D2 D2 . A1 .', 'E2 . E2 E2 E2 . B1 .', 'A1 . A1 A1 A1 . E2 .', 'D2 . D2 D2 D2 . A1 .', 'D2 . D2 D2 D2 . A1 .', 'G2 . G2 G2 G2 . D2 .', 'E2 . E2 E2 E2 . B1 .', 'A1 . A1 A1 A1 . E2 .', 'D2 . D2 D2 D2 . A1 .', 'G2 . G2 G2 G2 . D2 .', 'A1 . A1 A1 A1 . E2 .', 'D2 . D2 D2 D2 . A1 .'] },
+      { w: 'bell', v: 0.016, gate: 1, s: ['D6 . . . . . . .', '. . . . . . . .', '. . . . . . . .', '. . . . A5 . . .', 'D6 . . . . . . .', '. . . . . . . .', '. . . . . . . .', 'D6 . . . A5 . . .', 'D6 . . . . . . .', '. . . . . . . .', '. . . . . . . .', '. . . . A5 . . .', 'D6 . . . . . . .', '. . . . . . . .', '. . . . . . . .', 'D6 . . . A5 . . .'] },
     ] },
-    // бесплатные спины «Грома»: быстрее и победнее
-    bonus: { bpm: 148, div: 2, drums: 'khshkksh', voices: [
-      { w: 'square', v: 0.03, gate: 0.8, sus: 0.6, dec: 0.09, s: ['D5 . A4 D5 F5 . E5 D5', 'Bb4 . F4 Bb4 D5 . C5 Bb4', 'C5 . G4 C5 E5 . F5 G5', 'A5 - G5 F5 E5 . C#5 E5', 'F5 . D5 F5 A5 . G5 F5', 'D5 . Bb4 D5 F5 . G5 A5', 'Bb5 - A5 G5 F5 . E5 D5', 'E5 - F5 E5 C#5 . A4 .'] },
-      { w: 'p25', v: 0.032, gate: 0.55, sus: 0.6, dec: 0.08, s: ['D2 D2 D3 D2 D2 D2 D3 D2', 'Bb1 Bb1 Bb2 Bb1 Bb1 Bb1 Bb2 Bb1', 'C2 C2 C3 C2 C2 C2 C3 C2', 'A1 A1 A2 A1 A1 A1 C#2 E2', 'D2 D2 D3 D2 D2 D2 D3 D2', 'Bb1 Bb1 Bb2 Bb1 Bb1 Bb1 Bb2 Bb1', 'G1 G1 G2 G1 G1 G1 G2 G1', 'A1 A1 A2 A1 A1 A1 C#2 E2'] },
+    // бесплатные спины «Грома»: та же фанфара быстрее — с бегущими арпеджио и чаще литавры
+    bonus: { bpm: 132, div: 2, drums: 'bhshbbsh', voices: [
+      { w: 'brass', v: 0.036, gate: 0.85, s: ['D4 . D4 D4 A4 - - -', 'B4 . A4 G4 A4 - - -', 'D5 . D5 D5 C#5 - B4 -', 'A4 - - - - - . .', 'D4 . D4 D4 A4 - - -', 'B4 . C#5 D5 E5 - - -', 'F#5 - E5 D5 E5 . C#5 .', 'D5 - - - - - . .', 'F#5 - - D5 A5 - - -', 'G5 - F#5 E5 D5 - B4 -', 'G5 - - E5 B5 - - -', 'A5 - - - E5 - C#5 E5', 'F#5 - - D5 A5 - - -', 'B5 - A5 G5 F#5 - D5 -', 'E5 . F#5 G5 A5 - C#5 -', 'D6 - - - - - . .'] },
+      { w: 'brass', v: 0.018, gate: 0.85, s: ['A3 . A3 A3 F#4 - - -', 'G4 . F#4 E4 F#4 - - -', 'F#4 . F#4 F#4 A4 - G4 -', 'E4 - - - - - . .', 'A3 . A3 A3 F#4 - - -', 'G4 . A4 B4 C#5 - - -', 'D5 - C#5 B4 A4 . A4 .', 'A4 - - - - - . .', 'A4 - - F#4 D5 - - -', 'D5 - - B4 B4 - G4 -', 'E5 - - B4 G5 - - -', 'E5 - - - C#5 - A4 C#5', 'D5 - - A4 F#5 - - -', 'G5 - F#5 E5 D5 - A4 -', 'C#5 . D5 E5 E5 - A4 -', 'F#5 - - - - - . .'] },
+      { w: 'p25', v: 0.018, gate: 0.5, sus: 0.4, dec: 0.07, s: ['D4 F#4 A4 D5 A4 F#4 D4 F#4', 'G3 B3 D4 G4 D4 B3 G3 B3', 'B3 D4 F#4 B4 F#4 D4 B3 D4', 'A3 C#4 E4 A4 E4 C#4 A3 C#4', 'D4 F#4 A4 D5 A4 F#4 D4 F#4', 'E4 G4 B4 E5 B4 G4 E4 G4', 'A3 C#4 E4 A4 E4 C#4 A3 C#4', 'D4 F#4 A4 D5 F#5 D5 A4 F#4', 'D4 F#4 A4 D5 A4 F#4 D4 F#4', 'G3 B3 D4 G4 D4 B3 G3 B3', 'B3 D4 F#4 B4 F#4 D4 B3 D4', 'A3 C#4 E4 A4 E4 C#4 A3 C#4', 'D4 F#4 A4 D5 A4 F#4 D4 F#4', 'E4 G4 B4 E5 B4 G4 E4 G4', 'A3 C#4 E4 A4 E4 C#4 A3 C#4', 'D4 F#4 A4 D5 F#5 D5 A4 F#4'] },
+      { w: 'square', v: 0.026, gate: 0.55, sus: 0.6, dec: 0.08, s: ['D2 D2 D2 D2 D2 D2 A1 D2', 'G2 G2 G2 G2 G2 G2 D2 G2', 'B1 B1 B1 B1 B1 B1 F#2 B1', 'A1 A1 A1 A1 A1 A1 E2 A1', 'D2 D2 D2 D2 D2 D2 A1 D2', 'E2 E2 E2 E2 E2 E2 B1 E2', 'A1 A1 A1 A1 A1 A1 E2 A1', 'D2 D2 D2 D2 D2 D2 A1 D2', 'D2 D2 D2 D2 D2 D2 A1 D2', 'G2 G2 G2 G2 G2 G2 D2 G2', 'E2 E2 E2 E2 E2 E2 B1 E2', 'A1 A1 A1 A1 A1 A1 E2 A1', 'D2 D2 D2 D2 D2 D2 A1 D2', 'G2 G2 G2 G2 G2 G2 D2 G2', 'A1 A1 A1 A1 A1 A1 E2 A1', 'D2 D2 D2 D2 D2 D2 A1 D2'] },
+      { w: 'bell', v: 0.018, gate: 1, s: ['D6 . . . . . . .', '. . . . . . . .', '. . . . . . . .', '. . . . A5 . . .', 'D6 . . . . . . .', '. . . . . . . .', '. . . . . . . .', 'D6 . . . A5 . . .', 'D6 . . . . . . .', '. . . . . . . .', '. . . . . . . .', '. . . . A5 . . .', 'D6 . . . . . . .', '. . . . . . . .', '. . . . . . . .', 'D6 . . . A5 . . .'] },
     ] },
     // другие страницы — общий трек
     hub: { bpm: 120, div: 2, drums: 'khshkhsh', voices: [
@@ -258,7 +263,34 @@
       o.stop(t + len);
     });
   }
+  // медные: две пилы, фильтр «раскрывается» на атаке, звук держится всю ноту
+  function brass(dst, t, f, dur, V, acc) {
+    const lp = ctx.createBiquadFilter(), g = ctx.createGain(), len = Math.max(0.12, dur * V.gate);
+    g.gain.value = 0; // см. play()
+    lp.type = 'lowpass';
+    lp.Q.value = 1;
+    lp.frequency.setValueAtTime(f * 1.5, t);
+    lp.frequency.linearRampToValueAtTime(f * 6, t + 0.07);
+    lp.frequency.setTargetAtTime(f * 3, t + 0.07, 0.25);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(V.v * acc, t + 0.035);
+    g.gain.setTargetAtTime(V.v * acc * 0.75, t + 0.035, 0.12);
+    g.gain.setTargetAtTime(0, t + len, 0.06);
+    lp.connect(g);
+    g.connect(dst);
+    [-6, 6].forEach((cents, i) => {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f, t);
+      o.detune.setValueAtTime(cents, t);
+      o.connect(lp);
+      o.onended = i ? drop(o, lp, g) : drop(o);
+      o.start(t);
+      o.stop(t + len + 0.4);
+    });
+  }
   function tone(dst, t, f, dur, V, acc) {
+    if (V.w === 'brass') return brass(dst, t, f, dur, V, acc);
     if (V.w === 'strings' || V.w === 'choir') return swell(dst, t, f, dur, V);
     if (V.w === 'bell') return bell(dst, t, f, V);
     // не чиптюн: бас — мягкий щипок, мелодия — как электропиано (основной тон и тихие обертоны)

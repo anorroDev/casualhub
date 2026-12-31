@@ -111,7 +111,9 @@
 .th-range input { width: 100%; accent-color: #f2ba44; }
 .th-row { display: flex; align-items: center; gap: 10px; }
 .th-row img { width: 40px; height: 40px; flex: none; object-fit: contain; }
-.th-patterns { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.th-patterns { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.th-patterns li { display: grid; justify-items: center; gap: 4px; }
+.th-patterns small { color: #ffe28a; font-variant-numeric: tabular-nums; }
 .th-pattern { display: grid; grid-template-columns: repeat(6, 16px); gap: 3px; padding: 8px; border: 2px solid #f2ba44; border-radius: 10px; background: #0b0f2e; }
 .th-pattern i { width: 16px; height: 16px; border-radius: 4px; background: #2a3270; }
 .th-pattern i.on { background: #ffd84a; box-shadow: 0 0 6px #ffd84a; }
