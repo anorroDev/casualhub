@@ -567,7 +567,7 @@
   const star = (x, y, c) => P([[x, y - 0.8], [x + 0.22, y - 0.22], [x + 0.8, y], [x + 0.22, y + 0.22], [x, y + 0.8], [x - 0.22, y + 0.22], [x - 0.8, y], [x - 0.22, y - 0.22]], c, { flat: true, dot: true });
   const box4 = (x, y, w, h, c) => P([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], c, { flat: true });
   const BOWLS = [
-    { id: 'steel', name: 'Стальная', pal: {}, deco: () => [S([[11, 0], [14.5, -0.3]], 0.35, '#F7F9FC', { a: 0.6 })] },
+    { id: 'steel', name: 'Стальная', pal: {}, deco: () => [] },
     { id: 'red', name: 'Красная', pal: { G: '#A8362F', L: '#E8584D', I: '#FF9C8F', H: '#70201B' } },
     { id: 'dots', name: 'В горошек', pal: { G: '#8E96A6', L: '#FFFFFF', I: '#FFFFFF', H: '#5E6573', D: '#4F8BE8' },
       deco: (y, p) => [[4, -0.6], [6.5, 0.9], [9, -0.6], [11.5, 0.9], [14, -0.6]].map(([x, d]) => dot(x, y + d, 0.6, p.D)) },

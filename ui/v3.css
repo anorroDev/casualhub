@@ -27,6 +27,8 @@ html[data-ui="v3"] .v3-bar { position: fixed; inset: auto 0 0 0; display: grid; 
 html[data-ui="v3"] .v3-bar > :is(a, button) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0; font-size: 12px; }
 html[data-ui="v3"] .v3-bar > a[aria-current="page"] { color: light-dark(#3550E8, #93ACFF); font-weight: 700; }
 html[data-ui="v3"] body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+/* кнопка «?» — над нижней панелью, а не на ней */
+@media (max-width: 999px) { html[data-ui="v3"] .howto-fab { bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; } }
 @media (min-width: 1000px) {
   html[data-ui="v3"] body { padding-bottom: 0; padding-left: 230px; }
   html[data-ui="v3"] .v3-rail { display: flex; }
