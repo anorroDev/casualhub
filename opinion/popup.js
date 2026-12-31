@@ -138,6 +138,7 @@
   function finish() {
     card.classList.remove('pop-flip');
     document.body.classList.remove('pop-open');
+    document.documentElement.classList.remove('pop-gutter');
     card.removeAttribute('role'); card.removeAttribute('aria-modal');
     if (embed) {
       // сначала отправка на сервер: главная уберёт iframe сразу, и отложенная на 1,5 с не успела бы
@@ -161,6 +162,8 @@
     const fresh = !isOpen();
     if (!isOpen()) {
       opener = document.activeElement;
+      const root = document.documentElement;
+      root.classList.toggle('pop-gutter', !embed && innerWidth > root.clientWidth);
       document.body.classList.add('pop-open');
       card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true');
       if (!embed) history.pushState({ casPop: 1 }, '');
