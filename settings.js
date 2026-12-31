@@ -129,6 +129,9 @@ label.st-row { cursor: pointer; }
 .st-uis .st-pv b { position: absolute; left: 8px; top: 5px; font: 700 15px/1 system-ui, sans-serif; color: var(--ink, #f3f4f6); }
 .st-uis .st-pv s { position: absolute; left: 8px; right: 8px; top: 25px; height: 9px; border-radius: 5px; background: var(--panel, #1b1d24); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink, #888) 22%, transparent); }
 .st-uis .st-pv u { position: absolute; left: 8px; bottom: 6px; width: 30px; height: 8px; border-radius: 99px; background: var(--accent, #3550E8); }
+.st-uis .st-pv[data-pv="v3"] s { left: 22px; height: 12px; background: var(--accent, #3550E8); box-shadow: none; }
+.st-uis .st-pv[data-pv="v3"]::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 16px; background: var(--panel, #191D26); }
+.st-uis .st-pv[data-pv="v3"] :is(b, u) { left: 22px; }
 .st-uis .st-pv[data-pv="normal"] s { box-shadow: 0 0 10px color-mix(in srgb, var(--accent, #3550E8) 55%, transparent); }
 .st-uis .st-pv[data-pv="normal"]::before { content: ''; position: absolute; right: -10px; top: -12px; width: 38px; height: 38px; border-radius: 50%; background: color-mix(in srgb, var(--accent, #3550E8) 40%, transparent); filter: blur(8px); }
 .st-uis .st-pv[data-pv="minimal"] b { font: 600 16px/1 -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif; letter-spacing: -.02em; }

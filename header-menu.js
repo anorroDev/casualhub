@@ -484,4 +484,8 @@ header.top > .oc-mini { margin-right: auto; margin-left: 4px; }
   // «Помощь» дорисовывается на DOMContentLoaded (howto.js) — собираем меню после неё
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(build, 0));
   else setTimeout(build, 0);
+  // «Новый дизайн»: боковое меню и баннер — /ui/v3.js, грузится, только когда вид выбран
+  const v3 = () => { if (document.documentElement.dataset.ui === 'v3') window.CasualUtil.script('/ui/v3.js', () => !!window.CasualV3).catch(() => {}); };
+  document.addEventListener('casualhub:ui', v3);
+  v3();
 })();

@@ -5,7 +5,7 @@ try { var cp = JSON.parse(localStorage.getItem('ocenshik.prefs.v1') || 'null'); 
 try {
   var uv = localStorage.getItem('casualhub.ui.v1');
   if (!uv && localStorage.getItem('casualhub.unslop.v1') === '1') uv = 'casual';
-  if (['casual', 'minimal', 'pixel', 'paper', 'lobby', 'arena'].indexOf(uv) >= 0) {
+  if (['casual', 'v3', 'minimal', 'pixel', 'paper', 'lobby', 'arena'].indexOf(uv) >= 0) {
     document.documentElement.classList.add('unslop');
     if (uv !== 'casual') { document.documentElement.setAttribute('data-ui', uv); document.write('<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="/ui/' + uv + '.css" data-ui-css="' + uv + '">'); }
   }
