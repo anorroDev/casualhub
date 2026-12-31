@@ -45,7 +45,7 @@
     if (added.length || !document.body) return;
     add(`<nav class="v3-rail" aria-label="Разделы сайта"><a class="v3-brand" href="/"><img src="/art/v2/logo/hub.svg" width="32" height="32" alt=""><span translate="no">Казуал Хаб</span></a>`
       + `${MAIN.map(link).join('')}<hr>${link(['/profile/', 'Профиль', ME])}${shopBtn()}</nav>`, document.body);
-    add(`<nav class="v3-bar" aria-label="Быстрые разделы">${link(MAIN[0])}${link(MAIN[1])}${link(MAIN[5])}${shopBtn()}${link(['/profile/', 'Профиль', ME])}</nav>`, document.body);
+    add(`<nav class="v3-bar" data-fab-avoid aria-label="Быстрые разделы">${link(MAIN[0])}${link(MAIN[1])}${link(MAIN[5])}${shopBtn()}${link(['/profile/', 'Профиль', ME])}</nav>`, document.body);
     hub();
     // Васян меряет пол по закреплённым плашкам: пусть перемеряет с учётом нижней панели
     dispatchEvent(new Event('resize'));

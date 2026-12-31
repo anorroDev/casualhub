@@ -27,8 +27,6 @@ html[data-ui="v3"] .v3-bar { position: fixed; inset: auto 0 0 0; display: grid; 
 html[data-ui="v3"] .v3-bar > :is(a, button) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0; font-size: 12px; }
 html[data-ui="v3"] .v3-bar > a[aria-current="page"] { color: light-dark(#3550E8, #93ACFF); font-weight: 700; }
 html[data-ui="v3"] body { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
-/* кнопка «?» — над нижней панелью, а не на ней */
-@media (max-width: 999px) { html[data-ui="v3"] .howto-fab { bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; } }
 @media (min-width: 1000px) {
   html[data-ui="v3"] body { padding-bottom: 0; padding-left: 230px; }
   html[data-ui="v3"] .v3-rail { display: flex; }
@@ -64,3 +62,19 @@ html[data-ui="v3"] section.apps > a.app .app-name { font: 700 18px/1.25 var(--fo
   html[data-ui="v3"] section.apps > a.app .app-icon { width: 52px; height: 52px; }
   html[data-ui="v3"] section.apps > a.app .app-name { font-size: 13px; }
 }
+
+/* ---------- «Настройка лотов» (пульт сбора, только админ): крупные карточки, состояние — цветной плашкой ---------- */
+html[data-ui="v3"] .host-force-panel { padding: 18px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
+html[data-ui="v3"] .host-force-title { font-size: 18px; color: var(--ink); text-transform: none; letter-spacing: 0; }
+html[data-ui="v3"] .host-force-cards { grid-template-columns: repeat(auto-fill, minmax(min(128px, 100%), 1fr)); gap: 10px; }
+html[data-ui="v3"] .hf-card { gap: 8px; padding: 8px 8px 10px; border: 2px solid var(--line); border-radius: 16px; background: var(--panel-2, color-mix(in srgb, var(--ink) 5%, var(--panel))); }
+html[data-ui="v3"] .hf-card:hover { border-color: var(--accent); }
+html[data-ui="v3"] .hf-img { aspect-ratio: 1; border-radius: 12px; }
+html[data-ui="v3"] .hf-img em { font-size: 34px; }
+html[data-ui="v3"] .hf-card b { font-size: 14px; }
+html[data-ui="v3"] .hf-card small { justify-self: center; max-width: 100%; padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; color: var(--ink-2); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+html[data-ui="v3"] .hf-badge { top: 6px; right: 6px; width: 26px; height: 26px; font-size: 14px; }
+html[data-ui="v3"] .hf-card.keep { border-color: #2EAD60; background: color-mix(in srgb, #2EAD60 14%, var(--panel)); }
+html[data-ui="v3"] .hf-card.kick { border-color: #E4553F; background: color-mix(in srgb, #E4553F 14%, var(--panel)); }
+html[data-ui="v3"] .hf-card.keep small { color: #fff; background: #1B7F45; }
+html[data-ui="v3"] .hf-card.kick small { color: #fff; background: #B93A27; }
