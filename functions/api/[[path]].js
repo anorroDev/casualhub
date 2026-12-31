@@ -5,6 +5,7 @@ import { clip, numOrNull, SAFE_URL, cleanRating, readShelf, stampOf, RID_RE, SPO
 import { makeCollectionRoutes, sharedCollection } from '../_lib/collections.js';
 import { makeVerdictRoutes } from '../_lib/verdict.js';
 import { makeExchangeRoutes, exchangeCloseRated } from '../_lib/exchange.js';
+import { makeCasinoRoutes } from '../_lib/casino.js';
 import { computeRecs, seedSig, titleKey } from '../_lib/recs.js';
 import { imdbLookup } from '../_lib/imdb.js';
 import { albumTracks, friendsAlbum, trackPreview } from '../_lib/album.js';
@@ -3843,7 +3844,7 @@ Object.assign(routes, makeCollectionRoutes({ json, fail, readBody, burst, tooMan
 Object.assign(routes, makePublicRatingRoutes({ json, fail, burst, tooMany }));
 // описание и трейлер для карточки «В планах» на колесе (functions/_lib/plan-info.js)
 // «Приговор Васяна» и «Биржа мнений» (/api/verdict…, /api/exchange…)
-Object.assign(routes, makeVerdictRoutes({ json, fail, readBody, burst, clean: (v) => String(v == null ? '' : v).replace(SPOOF_RE, '').replace(/\s+/g, ' ') }), makeExchangeRoutes({ json, fail, readBody, burst }));
+Object.assign(routes, makeVerdictRoutes({ json, fail, readBody, burst, clean: (v) => String(v == null ? '' : v).replace(SPOOF_RE, '').replace(/\s+/g, ' ') }), makeExchangeRoutes({ json, fail, readBody, burst }), makeCasinoRoutes({ json, fail, readBody, burst }));
 Object.assign(routes, makePlanInfoRoutes({ json, fail, burst, clientIp }));
 // «Тир-лист вместе» (/api/tiercoop…) — functions/_lib/tiercoop.js, страница tierlist/coop.js
 Object.assign(routes, makeTierCoopRoutes({ json, fail, readBody, burst, currentUser, lvGive }));

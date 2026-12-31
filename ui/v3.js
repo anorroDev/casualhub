@@ -7,8 +7,8 @@
   // «Старая графика»: прежние значки разделов и без нового кота на баннере; у игр и магазина прежних значков нет — линейные
   const oldArt = !!(U.art && U.art.old);
   const OLD = { opinion: '/art/logo/opinion.svg', wheel: '/art/logo/wheel.svg', tierlist: '/art/logo/tierlist.svg', king: '/art/logo/king.svg',
-    exchange: '/art/logo/exchange.svg', verdict: '/art/logo/verdict.svg', domik: '/domik/logo.svg' };
-  const src = (n) => (oldArt ? OLD[n] : `/art/v3/ui/${n}.webp`);
+    exchange: '/art/logo/exchange.svg', verdict: '/art/logo/verdict.svg', domik: '/domik/logo.svg', casino: '/art/logo/casino.svg' };
+  const src = (n) => (oldArt ? OLD[n] : n === 'casino' ? '/art/v2/logo/casino.svg' : `/art/v3/ui/${n}.webp`); // у казино своего рисунка макета нет
   const PLAIN = { games: '<rect x="3" y="7" width="18" height="11" rx="5"/><path d="M8 10.500v4M6 12.500h4M15.500 11.500h.01M17.500 13.500h.01"/>',
     shop: '<path d="M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2"/>' };
   const art = (n) => (src(n) ? `<img src="${src(n)}" width="24" height="24" alt="" decoding="async">` : line(PLAIN[n]));
@@ -16,8 +16,8 @@
   const ME = line('<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.200-4 4-6 7.500-6s6.300 2 7.500 6"/>');
   // адрес, подпись, значок
   const MAIN = [['/', 'Главная', HOME], ['/opinion/', 'Мнение', art('opinion')], ['/wheel/', 'Колесо', art('wheel')], ['/tierlist/', 'Тир-листы', art('tierlist')],
-    ['/king/', 'Царь Горы', art('king')], ['/games/', 'Игры', art('games')], ['/exchange/', 'Биржа', art('exchange')], ['/verdict/', 'Приговор', art('verdict')], ['/domik/', 'Домик', art('domik')]];
-  const ICONS = { '/opinion/': 'opinion', '/wheel/': 'wheel', '/tierlist/': 'tierlist', '/verdict/': 'verdict', '/exchange/': 'exchange', '/king/': 'king', '/games/': 'games', '/domik/': 'domik' };
+    ['/king/', 'Царь Горы', art('king')], ['/games/', 'Игры', art('games')], ['/exchange/', 'Биржа', art('exchange')], ['/verdict/', 'Приговор', art('verdict')], ['/casino/', 'Казино', art('casino')], ['/domik/', 'Домик', art('domik')]];
+  const ICONS = { '/opinion/': 'opinion', '/wheel/': 'wheel', '/tierlist/': 'tierlist', '/verdict/': 'verdict', '/exchange/': 'exchange', '/casino/': 'casino', '/king/': 'king', '/games/': 'games', '/domik/': 'domik' };
   const path = location.pathname.replace(/index\.html$/, '');
   const here = (h) => (h === '/' ? path === '/' : path.startsWith(h));
   const link = ([h, name, icon]) => `<a href="${h}"${here(h) ? ' aria-current="page"' : ''}>${icon}<span>${name}</span></a>`;

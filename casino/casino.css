@@ -1,0 +1,85 @@
+/* «Казино»: рулетка, стол для фишек и слоты. Цвета сукна и секторов свои — это предметы, а не тема сайта */
+.kz-sum { display: flex; flex-wrap: wrap; gap: 14px 32px; align-items: center; }
+.kz-sum .kz-cell { display: grid; gap: 2px; }
+.kz-sum small { color: var(--ink-3); }
+.kz-sum b { font-size: 24px; font-variant-numeric: tabular-nums; }
+.kz-tabs { display: flex; gap: 8px; margin-left: auto; }
+.kz-tabs button[aria-selected="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.kz-msg { min-height: 1.6em; margin: 0; text-align: center; font-size: 18px; font-weight: 600; }
+.kz-msg.good { color: var(--good); }
+.kz-msg.bad { color: var(--bad); }
+.kz-stage { position: relative; display: grid; justify-items: center; gap: 14px; }
+
+.kz-wheel { width: min(340px, 100%); height: auto; aspect-ratio: 1; }
+.kz-rot, .kz-ball, .kz-ball circle { transform-box: view-box; transform-origin: 0 0; }
+.kz-wheel text { fill: #fff; font-size: 7.5px; font-weight: 600; font-family: system-ui, sans-serif; text-anchor: middle; }
+.kz-red { background: #c0392b; fill: #c0392b; }
+.kz-black { background: #1f1f26; fill: #1f1f26; }
+.kz-green { background: #1f8a4c; fill: #1f8a4c; }
+
+.kz-table { display: grid; grid-template-columns: 40px repeat(12, minmax(0, 1fr)) 44px; gap: 3px; width: 100%; padding: 10px; border-radius: var(--r-sm); background: #14603a; box-sizing: border-box; }
+.kz-spot { position: relative; min-height: 38px; padding: 0 2px; border: 1px solid rgb(255 255 255 / .35); border-radius: 6px; background: transparent; color: #fff; font: inherit; font-weight: 600; cursor: pointer; grid-column: var(--c); grid-row: var(--r); }
+.kz-spot:hover { border-color: #fff; }
+.kz-spot.kz-red { background: #c0392b; }
+.kz-spot.kz-black { background: #1f1f26; }
+.kz-spot.hit { outline: 3px solid #f2ba44; outline-offset: 1px; }
+.kz-chip { position: absolute; right: -4px; top: -6px; z-index: 1; min-width: 22px; height: 22px; padding: 0 3px; box-sizing: border-box; border: 2px dashed #7a5200; border-radius: 11px; background: #f2ba44; color: #231a00; font-size: 11px; line-height: 18px; text-align: center; }
+.kz-chips, .kz-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.kz-pick { width: 46px; height: 46px; border-radius: 50%; border: 4px dashed var(--line); background: var(--panel-2); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.kz-pick[aria-pressed="true"] { border-color: #f2ba44; }
+
+.kz-machine { position: relative; display: grid; gap: 12px; justify-items: center; max-width: 100%; box-sizing: border-box; margin-right: 34px; padding: 14px; border-radius: 26px 26px 14px 14px; background: #8e2430; border: 3px solid #f2ba44; }
+.kz-lamps { display: flex; justify-content: space-between; width: 100%; }
+.kz-lamps i { width: 10px; height: 10px; border-radius: 50%; background: #7a5a2a; }
+.kz-machine.run .kz-lamps i, .kz-machine.won .kz-lamps i { animation: kz-lamp .5s steps(1) infinite; }
+.kz-machine.run .kz-lamps i:nth-child(even), .kz-machine.won .kz-lamps i:nth-child(even) { animation-delay: -.25s; }
+@keyframes kz-lamp { 0% { background: #ffe28a; } 50% { background: #7a5a2a; } }
+.kz-reels { position: relative; display: flex; gap: 8px; padding: 10px; border-radius: 14px; background: #2b2130; }
+/* линия выплаты */
+.kz-reels::after { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; height: 2px; background: rgb(226 61 61 / .55); pointer-events: none; }
+.kz-reel { width: clamp(62px, 18vw, 120px); height: clamp(84px, 24vw, 136px); overflow: hidden; border-radius: 10px; background: #fbf7ee; box-shadow: inset 0 10px 14px -8px rgb(0 0 0 / .45), inset 0 -10px 14px -8px rgb(0 0 0 / .45); }
+.kz-strip svg { display: block; width: 100%; height: clamp(84px, 24vw, 136px); padding: 8px; box-sizing: border-box; }
+.kz-lever { position: absolute; right: -36px; top: 22%; width: 34px; height: 56%; padding: 0; border: 0; background: none; cursor: pointer; }
+.kz-lever::before { content: ''; position: absolute; left: 0; bottom: 0; width: 14px; height: 26px; border-radius: 0 6px 6px 0; background: #b9bdc6; }
+.kz-lever i { position: absolute; left: 14px; bottom: 12px; width: 7px; height: 100%; border-radius: 4px; background: #d5d9e0; transform-origin: bottom; transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); }
+.kz-lever i::after { content: ''; position: absolute; left: 50%; top: -10px; width: 24px; height: 24px; border-radius: 50%; background: #e23d3d; transform: translateX(-50%); }
+.kz-machine.pulled .kz-lever i { transform: scaleY(.3); }
+@media (prefers-reduced-motion: reduce) { .kz-lamps i { animation: none !important; } .kz-lever i { transition: none; } }
+.kz-pays { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.kz-pays li { display: flex; align-items: center; gap: 8px; }
+.kz-pays svg { width: 30px; height: 30px; padding: 2px; border-radius: 6px; background: #fbf7ee; }
+.kz-pays b { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+.kz-hist { display: flex; flex-wrap: wrap; gap: 6px; }
+.kz-past { min-width: 34px; padding: 4px 6px; border-radius: 8px; background: var(--panel-2); text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; }
+.kz-past.kz-red, .kz-past.kz-black, .kz-past.kz-green { color: #fff; }
+.kz-coin { position: fixed; z-index: 60; width: 18px; height: 18px; border-radius: 50%; background: #f2ba44; border: 2px solid #a46f00; box-sizing: border-box; pointer-events: none; }
+
+@media (max-width: 640px) {
+  .kz-table { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kz-spot { grid-column: var(--mc); grid-row: var(--mr); }
+  .kz-tabs { margin-left: 0; }
+}
+.kz-acts { align-items: center; }
+.kz-acts label { display: flex; align-items: center; gap: 8px; }
+.kz-acts select { min-width: 74px; min-height: 40px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink); font: inherit; }
+
+/* ракетка: ночное небо, след и взрыв */
+.kz-sky { position: relative; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--r-sm); background: radial-gradient(#fff 1px, transparent 1.5px) 0 0 / 37px 41px, #121528; }
+.kz-sky > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#kzTrail { fill: none; stroke: #f2a62c; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.kz-ship { position: absolute; left: 2.5%; top: 95%; width: 42px; height: 42px; transform: translate(-50%, -50%); }
+.kz-ship svg { width: 100%; height: 100%; }
+.kz-x { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); color: #fff; font-size: clamp(36px, 8vw, 64px); font-variant-numeric: tabular-nums; }
+.kz-sky.fly .kz-ship { animation: kz-shake .12s linear infinite alternate; }
+.kz-sky.fly .kz-fire { animation: kz-flame .15s steps(2) infinite; }
+.kz-sky.boom { animation: kz-quake .4s linear; }
+.kz-sky.boom .kz-ship { opacity: 0; }
+.kz-sky.boom .kz-x { color: #ff6b57; }
+.kz-sky.boom #kzTrail { stroke: #e23d3d; }
+.kz-sky.won .kz-x { color: #6ee7a0; }
+.kz-spark { position: fixed; z-index: 60; width: 10px; height: 10px; border-radius: 50%; pointer-events: none; }
+@keyframes kz-shake { from { translate: -1px 1px; } to { translate: 1px -1px; } }
+@keyframes kz-flame { 50% { opacity: .3; } }
+@keyframes kz-quake { 20% { translate: -7px 3px; } 40% { translate: 6px -4px; } 60% { translate: -4px 2px; } 80% { translate: 3px -1px; } }
+@media (prefers-reduced-motion: reduce) { .kz-sky, .kz-sky .kz-ship, .kz-sky .kz-fire { animation: none !important; } }

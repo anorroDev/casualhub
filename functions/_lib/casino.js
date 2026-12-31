@@ -1,0 +1,160 @@
+// Казуал Хаб: «Казино» на рофланы (страница /casino/, /api/casino…). Рофланы за деньги не покупаются.
+// Шансы как в настоящем казино: европейская рулетка (один ноль, казино оставляет себе 2,7 %) и слоты с возвратом ~94 %.
+// Выпавшее решает сервер. Раунд — одна строка shop_log (reason 'casino', delta = выигрыш − ставка), по rid не задвоится.
+import { ensureShop, shopState } from './shop.js';
+
+export const MAX_BET = 100; // стол: не больше за один раунд, всеми фишками вместе
+export const HISTORY = 12;
+const RID = /^[A-Za-z0-9-]{8,40}$/;
+
+export const RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
+// вид ставки → [сколько возвращается за рофлан (вместе со ставкой), какие значения v бывают, выиграла ли]
+export const BETS = {
+  n: [36, (v) => Number.isInteger(v) && v >= 0 && v <= 36, (x, v) => x === v],
+  red: [2, null, (x) => RED.includes(x)],
+  black: [2, null, (x) => x > 0 && !RED.includes(x)],
+  even: [2, null, (x) => x > 0 && x % 2 === 0],
+  odd: [2, null, (x) => x % 2 === 1],
+  low: [2, null, (x) => x >= 1 && x <= 18],
+  high: [2, null, (x) => x >= 19],
+  d: [3, (v) => v === 1 || v === 2 || v === 3, (x, v) => x > 0 && Math.ceil(x / 12) === v], // дюжина
+  c: [3, (v) => v === 1 || v === 2 || v === 3, (x, v) => x > 0 && (x - 1) % 3 === v - 1], // колонка
+};
+
+// барабаны одинаковые, символ выпадает по весу; выплаты — за три в ряд, ещё за два кота и два огурца
+export const REEL = { cuke: 10, ball: 8, fish: 6, bowl: 4, cat: 3, crown: 1 };
+export const TRIPLE = { cuke: 4, ball: 8, fish: 12, bowl: 25, cat: 50, crown: 200 };
+export const PAIR = { cat: 5, cuke: 2 };
+export function slotPay(r) {
+  if (r[0] === r[1] && r[1] === r[2]) return TRIPLE[r[0]];
+  for (const s of Object.keys(PAIR)) if (r.filter((x) => x === s).length === 2) return PAIR[s];
+  return 0;
+}
+
+// равномерное число от 0 до n − 1 без перекоса
+export function rand(n) {
+  const buf = new Uint32Array(1), top = Math.floor(2 ** 32 / n) * n;
+  do crypto.getRandomValues(buf); while (buf[0] >= top);
+  return buf[0] % n;
+}
+const reel = () => {
+  let at = rand(Object.values(REEL).reduce((s, w) => s + w, 0));
+  for (const [s, w] of Object.entries(REEL)) if ((at -= w) < 0) return s;
+  return 'cuke';
+};
+
+// «Ракетка»: множитель растёт, пока ракета не взорвётся; забрать надо раньше. Дожить до ×m шанс 0,97 / m — казино берёт 3 %.
+export const ROCKET_K = 0.00012; // множитель через t мс — e^(K·t): ×2 примерно на 6-й секунде
+export const ROCKET_MAX = 100;
+export const rocketAt = (ms) => Math.floor(Math.exp(ROCKET_K * Math.max(0, ms)) * 100) / 100;
+// u — случайное число [0, 1)
+export const crashFrom = (u) => Math.min(ROCKET_MAX, Math.max(1, Math.floor(97 / (1 - u)) / 100));
+
+const isStake = (a) => Number.isInteger(a) && a >= 1 && a <= MAX_BET;
+
+// ставки из запроса → { stake, play() → { win, show } } или null
+export function readRound(b) {
+  if (b.game === 'slots') {
+    if (!isStake(b.amount)) return null;
+    return { stake: b.amount, play: () => { const r = [reel(), reel(), reel()]; return { win: b.amount * slotPay(r), show: { reels: r } }; } };
+  }
+  if (b.game !== 'roulette' || !Array.isArray(b.bets) || !b.bets.length || b.bets.length > 50) return null;
+  const bets = [];
+  for (const x of b.bets) {
+    const def = x && Object.prototype.hasOwnProperty.call(BETS, x.t) ? BETS[x.t] : null;
+    if (!def || !isStake(x.amount) || (def[1] && !def[1](x.v))) return null;
+    bets.push({ t: x.t, v: def[1] ? x.v : undefined, amount: x.amount });
+  }
+  const stake = bets.reduce((s, x) => s + x.amount, 0);
+  if (stake > MAX_BET) return null;
+  return { stake, play: () => { const n = rand(37); return { win: bets.reduce((s, x) => s + (BETS[x.t][2](n, x.v) ? x.amount * BETS[x.t][0] : 0), 0), show: { n } }; } };
+}
+
+export function makeCasinoRoutes(h) {
+  const { json, fail, readBody, burst } = h;
+  const note = (row) => { try { return JSON.parse(row.note) || {}; } catch (e) { return {}; } };
+  const state = async (env, uid, now) => {
+    const s = await shopState(env, uid, now);
+    const { results } = await env.DB.prepare("SELECT note FROM shop_log WHERE user_id = ? AND reason = 'casino' ORDER BY at DESC LIMIT ?").bind(uid, HISTORY).all();
+    // пока ракета летит, где она взорвётся, наружу не уходит
+    const history = (results || []).map(note).filter((r) => !r.live);
+    return { balance: s.balance, max: MAX_BET, history };
+  };
+  // раунд ракеты: строка с ставкой уже списана; расчёт меняет её один раз (по прежней записи)
+  const rocket = async (env, uid, rid) => (RID.test(String(rid || '')) ? env.DB.prepare("SELECT id, note, at FROM shop_log WHERE id = ? AND user_id = ? AND reason = 'casino'").bind(`cas:${uid}:${rid}`, uid).first() : null);
+  const settle = async (env, row, rec, win) => {
+    const { live, ...rest } = note(row);
+    const next = { ...rest, win, ...rec };
+    const done = await env.DB.prepare('UPDATE shop_log SET delta = ?1, note = ?2 WHERE id = ?3 AND note = ?4').bind(win - next.stake, JSON.stringify(next), row.id, row.note).run();
+    if (done.meta.changes) return next;
+    return note(await env.DB.prepare('SELECT note FROM shop_log WHERE id = ?').bind(row.id).first());
+  };
+  const debit = async (env, uid, id, delta, rec, now, stake) => {
+    await ensureShop(env);
+    const earned = (await shopState(env, uid, now)).earned.total;
+    // баланс проверяется в самой записи: две вкладки не поставят одни и те же рофланы
+    return env.DB.prepare(`INSERT OR IGNORE INTO shop_log (id, user_id, item, delta, reason, note, by_id, at)
+      SELECT ?1, ?2, NULL, ?3, 'casino', ?4, NULL, ?5 WHERE ?6 + COALESCE((SELECT SUM(delta) FROM shop_log WHERE user_id = ?2), 0) >= ?7`)
+      .bind(id, uid, delta, JSON.stringify(rec), now, earned, stake).run();
+  };
+  return {
+    'GET /casino': async ({ env, me }) => json(await state(env, me.id, Date.now())),
+
+    'POST /casino/play': async ({ env, me, request }) => {
+      if (burst('casino:' + me.id, 40, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
+      const b = (await readBody(request)) || {};
+      const round = RID.test(String(b.rid || '')) ? readRound(b) : null;
+      if (!round) return fail(400, 'Неверная ставка.');
+      const now = Date.now(), uid = me.id, id = `cas:${uid}:${b.rid}`;
+      const { win, show } = round.play();
+      const rec = { game: b.game, stake: round.stake, win, ...show };
+      const done = await debit(env, uid, id, win - round.stake, rec, now, round.stake);
+      if (done.meta.changes) return json({ ...(await state(env, uid, now)), round: rec });
+      const old = await env.DB.prepare('SELECT note FROM shop_log WHERE id = ?').bind(id).first();
+      if (old) return json({ ...(await state(env, uid, now)), round: note(old), repeat: true });
+      return fail(409, 'Не хватает рофланов.');
+    },
+
+    'POST /casino/rocket': async ({ env, me, request }) => {
+      if (burst('casino:' + me.id, 40, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
+      const b = (await readBody(request)) || {};
+      if (!isStake(b.amount) || !RID.test(String(b.rid || ''))) return fail(400, 'Неверная ставка.');
+      const uid = me.id, now = Date.now();
+      const rec = { game: 'rocket', stake: b.amount, win: 0, x: crashFrom(rand(1e9) / 1e9), live: 1 };
+      const done = await debit(env, uid, `cas:${uid}:${b.rid}`, -b.amount, rec, now, b.amount);
+      if (!done.meta.changes) return fail(409, 'Не хватает рофланов.');
+      return json({ ...(await state(env, uid, now)), rid: b.rid });
+    },
+
+    // летит ли ещё: страница спрашивает раз в полсекунды
+    'POST /casino/rocket/check': async ({ env, me, request }) => {
+      if (burst('rocket:' + me.id, 240, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
+      const b = (await readBody(request)) || {};
+      const row = await rocket(env, me.id, b.rid);
+      if (!row) return fail(404, 'Неверная ставка.');
+      const rec = note(row);
+      if (rec.live && rocketAt(Date.now() - row.at) < rec.x) return json({ flying: true });
+      const round = rec.live ? await settle(env, row, {}, 0) : rec;
+      return json({ ...(await state(env, me.id, Date.now())), round });
+    },
+
+    // забрать: платим множитель, который человек видел (at), но не больше нынешнего и только до взрыва
+    'POST /casino/rocket/cash': async ({ env, me, request }) => {
+      const b = (await readBody(request)) || {};
+      const row = await rocket(env, me.id, b.rid);
+      if (!row) return fail(404, 'Неверная ставка.');
+      const rec = note(row), now = Date.now();
+      let round = rec;
+      if (rec.live) {
+        const cur = rocketAt(now - row.at);
+        if (cur >= rec.x) round = await settle(env, row, {}, 0);
+        else {
+          const m = Math.min(cur, Math.floor((+b.at || 0) * 100) / 100);
+          if (!(m >= 1.01)) return fail(409, 'Ещё рано забирать.');
+          round = await settle(env, row, { out: m }, Math.floor(rec.stake * m));
+        }
+      }
+      return json({ ...(await state(env, me.id, now)), round });
+    },
+  };
+}

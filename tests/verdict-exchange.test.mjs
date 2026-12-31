@@ -249,3 +249,38 @@ test('биржа не печатает рофланы: сговор с друг�
   for (const [u, rid] of [[w.a, 'req00023'], [w.b, 'req00024']]) assert.equal((await w.post(u, '/exchange/trade', { k, side: 'sell', qty: 10, rid, price: 100 })).status, 200);
   assert.equal(total(), 0);
 });
+
+test('казино: без рофланов нельзя, повтор раунда не списывает дважды, баланс сходится', async () => {
+  const w = await world();
+  const spin = { game: 'roulette', bets: [{ t: 'red', amount: 10 }], rid: 'spin-0001' };
+  assert.equal((await w.post(w.a, '/casino/play', spin)).status, 409, 'нет рофланов');
+  w.env.DB.raw.prepare("INSERT INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) VALUES ('g2', ?, 'gift', 200, 'gift', NULL, NULL, 1)").run(w.a.id);
+  const before = (await w.get(w.a, '/casino')).data.balance;
+  const first = (await w.post(w.a, '/casino/play', spin)).data;
+  assert.ok(first.round.n >= 0 && first.round.n <= 36);
+  assert.equal(first.balance, before - 10 + first.round.win);
+  const again = (await w.post(w.a, '/casino/play', spin)).data;
+  assert.deepEqual([again.balance, again.round.n, again.repeat], [first.balance, first.round.n, true]);
+  assert.equal(w.one("SELECT COUNT(*) AS n FROM shop_log WHERE reason = 'casino'").n, 1);
+});
+
+test('ракетка: где взорвётся, не видно; забрать можно раз и только до взрыва', async () => {
+  const w = await world();
+  await w.get(w.a, '/casino'); // заводит таблицы магазина
+  w.env.DB.raw.prepare("INSERT INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) VALUES ('g3', ?, 'gift', 200, 'gift', NULL, NULL, 1)").run(w.a.id);
+  const before = (await w.get(w.a, '/casino')).data.balance;
+  const go = await w.post(w.a, '/casino/rocket', { amount: 10, rid: 'fly-00001' });
+  assert.equal(go.data.balance, before - 10);
+  assert.ok(!JSON.stringify(go.data).includes('"x"'), 'точка взрыва не уходит');
+  // летит 10 секунд (×3.32), взрыв на ×5
+  w.env.DB.raw.prepare("UPDATE shop_log SET at = ?, note = ? WHERE id LIKE '%fly-00001'").run(Date.now() - 10000, JSON.stringify({ game: 'rocket', stake: 10, win: 0, x: 5, live: 1 }));
+  assert.equal((await w.post(w.a, '/casino/rocket/check', { rid: 'fly-00001' })).data.flying, true);
+  const out = (await w.post(w.a, '/casino/rocket/cash', { rid: 'fly-00001', at: 3 })).data;
+  assert.deepEqual([out.round.out, out.round.win, out.balance], [3, 30, before + 20]);
+  assert.equal((await w.post(w.a, '/casino/rocket/cash', { rid: 'fly-00001', at: 3.2 })).data.balance, before + 20, 'второй раз не платит');
+  // взорвалась раньше, чем нажали
+  await w.post(w.a, '/casino/rocket', { amount: 10, rid: 'fly-00002' });
+  w.env.DB.raw.prepare("UPDATE shop_log SET at = ?, note = ? WHERE id LIKE '%fly-00002'").run(Date.now() - 10000, JSON.stringify({ game: 'rocket', stake: 10, win: 0, x: 2, live: 1 }));
+  const late = (await w.post(w.a, '/casino/rocket/cash', { rid: 'fly-00002', at: 1.5 })).data;
+  assert.deepEqual([late.round.win, late.balance], [0, before + 10]);
+});

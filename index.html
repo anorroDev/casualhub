@@ -486,6 +486,10 @@ html.art-old .pv-verdict .vd-cat { background-image: url(/art/pet-vasyan.webp); 
 }
 .pv-exchange { display: grid; align-content: center; justify-content: center; gap: 8px; }
 .pv-exchange .ex-l { display: grid; grid-template-columns: 26px 90px 60px 44px; align-items: center; gap: 12px; padding: 7px 10px; border-radius: var(--r-sm, 12px); background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--good); }
+.pv-casino { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.pv-casino i { width: 64px; height: 64px; border-radius: 50%; border: 8px dashed #fff; box-sizing: border-box; background: #c0392b; }
+.pv-casino i:nth-child(2) { background: #2ead60; width: 82px; height: 82px; }
+.pv-casino i:nth-child(3) { background: #1f1f26; }
 .pv-exchange .ex-l:nth-child(2) { color: var(--bad, #e5533d); }
 .pv-exchange i { height: 34px; border-radius: 6px; background: var(--accent); }
 .pv-exchange .ex-l:nth-child(2) i { background: #eaa92c; }
@@ -805,6 +809,16 @@ html.unslop .chip.alert { animation: nudge 2.4s ease-in-out 1.6s 2; }
         <span class="app-desc">Покупай и продавай тайтлы за рофланы: цена равна среднему баллу.</span>
       </span>
       <span class="app-foot"><span class="app-meta"></span><span class="app-go">На рынок <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
+    </a>
+    <a class="app" href="/casino/">
+      <span class="glow" aria-hidden="true"><i></i></span>
+      <span class="pv pv-casino" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="app-icon" aria-hidden="true"><img src="/art/v2/logo/casino.svg" width="52" height="52" alt=""></span>
+      <span class="app-text">
+        <span class="app-name">Казино Васяна</span>
+        <span class="app-desc">Рулетка и слоты на рофланы, шансы как в настоящем казино.</span>
+      </span>
+      <span class="app-foot"><span class="app-meta"></span><span class="app-go">За стол <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span></span>
     </a>
     <a class="app" href="/king/">
       <span class="glow" aria-hidden="true"><i></i></span>

@@ -267,7 +267,8 @@ export async function shopState(env, uid, now = Date.now()) {
     // подарки — всё, что пришло не покупкой (от админа, награды за топ недели, с ёлки и другие): с ними «Как заработать» сходится
     // с балансом. Подарок другу под ёлку (reason 'tree', минус) — трата, как покупка (tree.js)
     env.DB.prepare("SELECT COALESCE(SUM(delta), 0) AS sum, COALESCE(SUM(CASE WHEN reason = 'buy' OR (reason = 'tree' AND delta < 0) THEN -delta ELSE 0 END), 0) AS spent, "
-      + "COALESCE(SUM(CASE WHEN reason = 'buy' OR (reason = 'tree' AND delta < 0) THEN 0 ELSE delta END), 0) AS gifts FROM shop_log WHERE user_id = ?").bind(uid),
+      + "COALESCE(SUM(CASE WHEN reason = 'casino' THEN delta ELSE 0 END), 0) AS casino, "
+      + "COALESCE(SUM(CASE WHEN reason IN ('buy', 'casino') OR (reason = 'tree' AND delta < 0) THEN 0 ELSE delta END), 0) AS gifts FROM shop_log WHERE user_id = ?").bind(uid),
     env.DB.prepare('SELECT item FROM shop_owned WHERE user_id = ?').bind(uid),
     vasyanClaim(env, uid),
     env.DB.prepare('SELECT slot, item FROM shop_wear WHERE user_id = ?').bind(uid),
@@ -289,6 +290,7 @@ export async function shopState(env, uid, now = Date.now()) {
     earned,
     spent: +sums.spent || 0,
     gifts: +sums.gifts || 0,
+    casino: +sums.casino || 0,
     balance: earned.total + (+sums.sum || 0),
     owned: ownedSet,
     achs: new Set((ach.results || []).map((a) => String(a.code))), // полученные достижения: открывают тайные миски
