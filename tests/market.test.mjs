@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { COLLECT, SKINS, SELL, chanceOf } from '../functions/_lib/market.js';
+import { COLLECT, SKINS, SELL, chanceOf, adminStuff, adminTake } from '../functions/_lib/market.js';
 
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
@@ -127,4 +127,20 @@ test('апгрейд несколькими предметами: цены ск�
   assert.equal(r.data.round.value, 120 + 400 + 120);
   assert.ok(Math.abs(r.data.round.chance - chanceOf(640, 1000)) < 1e-9);
   assert.equal(r.data.inv.some((x) => ['a', 'b', 'c'].includes(x.key)), false);
+});
+
+test('админ забирает купленное: предметы и оформление, рофланы не возвращаются, купить снова можно', async () => {
+  const w = await world();
+  const skin = SKINS.find((x) => x.id === 'shop.frame.wood');
+  await w.post('/market/buy', { item: 'col.fish', rid: rid() });
+  const before = (await w.post('/market/buy', { item: skin.id, price: skin.price, rid: rid() })).data;
+  const stuff = await adminStuff(w.env, w.uid);
+  assert.equal(stuff.length, 2);
+  assert.equal((await adminTake(w.env, w.uid, stuff.map((x) => x.key))).length, 2);
+  const after = (await w.call('GET', '/market', w.t)).data;
+  assert.equal(after.inv.length, 0);
+  assert.equal(after.balance, before.balance);
+  assert.ok((await w.post('/market/buy', { item: skin.id, price: skin.price, rid: rid() })).data.inv.some((x) => x.key === 'skin:' + skin.id));
+  // не админу адрес не виден
+  assert.equal((await w.post('/admin/shop/take', { to: w.uid, keys: ['x'] })).status, 404);
 });

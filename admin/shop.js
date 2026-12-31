@@ -56,7 +56,7 @@
 .ash-log .plus { color: var(--good, #2EAD60); font-weight: 700; font-variant-numeric: tabular-nums; }
 .ash-log .minus { color: var(--ink-2); font-weight: 700; font-variant-numeric: tabular-nums; }
 .ash-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.ash-chips span { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 12.5px; }
+.ash-chips span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 12.5px; }
 .ash-err { color: var(--bad, #E5484D); font-size: 13px; margin: 0; }
 @media (max-width: 480px) { .ash-grant { grid-template-columns: 1fr; } }
 .ash-bar { height: 8px; border-radius: 4px; background: var(--panel-2, #20232b); overflow: hidden; margin: 6px 0 12px; } .ash-bar i { display: block; height: 100%; background: var(--accent, #3550E8); }
@@ -170,10 +170,12 @@
   }
   function userHTML(d) {
     const e = d.earned || {};
-    const have = (d.items || []).filter((x) => x.owned && x.price > 0);
+    const have = d.stuff || [];
     return `<div class="ash-box"><h3>${esc(d.user.username || '')} · @${esc(d.user.handle || '')}</h3>
       <div class="ash-nums"><span>Сейчас: <b>${coins(d.balance)}</b>${d.debt ? ` (долг ${nf(d.debt)})` : ''}</span><span>За опыт: <b>${nf(e.xp)}</b></span><span>За достижения: <b>${nf(e.ach)}</b></span><span>За сезоны: <b>${nf(e.season)}</b></span><span>Подарки: <b>${nf(d.gifts)}</b></span><span>Потрачено: <b>${nf(d.spent)}</b></span></div>
-      ${have.length ? `<div class="ash-chips">${have.map((x) => `<span>${esc(x.title)}</span>`).join('')}</div>` : '<p class="muted">Ничего не купил.</p>'}</div>
+      ${have.length ? `<div class="ash-chips">${have.map((x) => `<span>${esc(x.title)} · ${nf(x.price)} <button type="button" class="btn ghost small" data-take="${esc(x.key)}">Забрать</button></span>`).join('')}</div>
+        <div class="ash-act"><button type="button" class="btn ghost small" data-take-all>Забрать всё</button></div>
+        <p class="muted">Забранное не возвращает рофланы. Лишние рофланы снимаются ниже.</p>` : '<p class="muted">Ничего не купил.</p>'}</div>
       <form class="ash-box ash-grant" id="ashGrant"><h3 style="grid-column: 1 / -1">Подарить или снять</h3>
         <input class="adm-in" id="ashN" type="number" inputmode="numeric" min="1" max="100000" step="1" placeholder="Сколько" required>
         <input class="adm-in" id="ashNote" maxlength="120" placeholder="За что (видно в журнале)">
@@ -184,6 +186,24 @@
   function wireGrant(body, d) {
     const f = body.querySelector('#ashGrant');
     let sign = 1;
+    // забрать купленное и выигранное: одну вещь или всё сразу
+    const take = async (keys, what) => {
+      if (!confirm(`Забрать ${what} у @${d.user.handle}? Рофланы за это не вернутся.`)) return;
+      body.querySelectorAll('[data-take], [data-take-all]').forEach((b) => { b.disabled = true; });
+      try {
+        const r = await call('POST', '/admin/shop/take', { to: d.user.id, keys });
+        if (!mineTab()) return;
+        body.innerHTML = userHTML(r);
+        wireGrant(body, r);
+      } catch (x) {
+        if (x.status === 404 && x.message === 'Нет такого адреса.') { lost(x); return; }
+        alert(x.message);
+        body.querySelectorAll('[data-take], [data-take-all]').forEach((b) => { b.disabled = false; });
+      }
+    };
+    const stuff = d.stuff || [];
+    body.querySelectorAll('[data-take]').forEach((b) => b.addEventListener('click', () => take([b.dataset.take], '«' + (stuff.find((x) => x.key === b.dataset.take)?.title || '') + '»')));
+    body.querySelector('[data-take-all]')?.addEventListener('click', () => take(stuff.map((x) => x.key), 'всё (' + stuff.length + ')'));
     f.querySelectorAll('[data-sign]').forEach((b) => b.addEventListener('click', () => { sign = +b.dataset.sign; }));
     f.addEventListener('submit', async (e) => {
       e.preventDefault();

@@ -44,6 +44,35 @@ async function ensure(env) {
   ready.add(env.DB);
 }
 
+// ---------- админка: забрать вещи у человека ----------
+// всё, что у него куплено или выиграно: предметы маркета и оформление с ценой выше нуля (бесплатное и награды не в счёт)
+export async function adminStuff(env, uid) {
+  await ensure(env);
+  const [mine, paid] = await env.DB.batch([
+    env.DB.prepare('SELECT id, item FROM market_items WHERE user_id = ? ORDER BY at DESC, id').bind(uid),
+    env.DB.prepare('SELECT item, price FROM shop_owned WHERE user_id = ? AND price > 0 ORDER BY at DESC, item').bind(uid),
+  ]);
+  return [
+    ...(mine.results || []).map((r) => ({ key: r.id, title: COL.get(r.item)?.title || r.item, price: COL.get(r.item)?.price || 0 })),
+    ...(paid.results || []).map((r) => ({ key: 'skin:' + r.item, title: ITEMS.find((x) => x.id === r.item)?.title || r.item, price: +r.price })),
+  ];
+}
+// keys — что забрать (как в adminStuff); рофланы не возвращаются. Ответ — названия забранного
+export async function adminTake(env, uid, keys, now = Date.now()) {
+  const want = new Set(keys.map(String));
+  const taken = (await adminStuff(env, uid)).filter((x) => want.has(x.key));
+  const writes = taken.flatMap((x) => {
+    if (!x.key.startsWith('skin:')) return [env.DB.prepare('DELETE FROM market_items WHERE id = ? AND user_id = ?').bind(x.key, uid)];
+    const item = x.key.slice(5);
+    return [env.DB.prepare('DELETE FROM shop_owned WHERE user_id = ? AND item = ?').bind(uid, item),
+      env.DB.prepare('DELETE FROM shop_wear WHERE user_id = ? AND item = ?').bind(uid, item),
+      // запись о покупке переименовываем: иначе купить это снова не выйдет
+      env.DB.prepare("UPDATE shop_log SET id = id || ':' || ? WHERE id = ?").bind(now, `own:${uid}:${item}`)];
+  });
+  if (writes.length) await env.DB.batch(writes);
+  return taken.map((x) => x.title);
+}
+
 export function makeMarketRoutes(h) {
   const { json, fail, readBody, burst } = h;
 

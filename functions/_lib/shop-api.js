@@ -4,6 +4,7 @@
 import { levelsMode } from './levels.js';
 import { shopOn, shopState, shopView, buy, grant, shopLog, shopTotals, wear, looksOf, readSale, forgetSale, SALE_SECS, markVasyanGone, vasyanBack, vasyanGive, vasyanTake, vasyanClaimFor, vasyanBondSet, vasyanAdminView } from './shop.js';
 import { spanMs } from './presence.js';
+import { adminStuff, adminTake } from './market.js';
 
 // не чаще 30 покупок в минуту на человека (в этом экземпляре функции): кнопку «Купить» не задолбить скриптом
 const hits = new Map();
@@ -95,7 +96,7 @@ export function makeShopRoutes(h) {
         const u = await userBy(env, q);
         if (!u) return fail(404, 'Нет такого человека.');
         const st = await shopState(env, u.id);
-        return json({ on: true, user: { id: u.id, username: u.username, handle: u.uname }, ...shopView(st), log: await shopLog(env, { uid: u.id, limit: 100 }) });
+        return json({ on: true, user: { id: u.id, username: u.username, handle: u.uname }, ...shopView(st), stuff: await adminStuff(env, u.id), log: await shopLog(env, { uid: u.id, limit: 100 }) });
       }
       return json({ on: true, totals: await shopTotals(env), log: await shopLog(env, { limit: 60 }), sale: await readSale(env), saleSecs: SALE_SECS });
     },
@@ -164,7 +165,19 @@ export function makeShopRoutes(h) {
       if (r.err) return fail(r.err[0], r.err[1]);
       const d = Math.trunc(+b.delta || 0);
       await h.adminLog(env, request, me, `shop: ${d > 0 ? '+' : ''}${d} @${u.uname}`, true);
-      return json({ ok: true, user: { id: u.id, username: u.username, handle: u.uname }, ...shopView(r.st), log: await shopLog(env, { uid: u.id, limit: 100 }) });
+      return json({ ok: true, user: { id: u.id, username: u.username, handle: u.uname }, ...shopView(r.st), stuff: await adminStuff(env, u.id), log: await shopLog(env, { uid: u.id, limit: 100 }) });
+    },
+    // забрать у человека купленное и выигранное: { to: id, keys: [...] } (ключи — из stuff). Только админ, рофланы не возвращаются
+    async 'POST /admin/shop/take'({ env, request, me }) {
+      if (!(await h.adminActive(env, request, me))) return fail(404, 'Нет такого адреса.');
+      if (!shopOn(env)) return fail(400, 'Магазин выключен вместе с уровнями (LEVELS = "0").');
+      const b = await h.readBody(request);
+      const u = await userBy(env, b.to);
+      if (!u) return fail(404, 'Нет такого человека.');
+      const taken = await adminTake(env, u.id, Array.isArray(b.keys) ? b.keys.slice(0, 500) : []);
+      if (!taken.length) return fail(409, 'Этих вещей у него уже нет.');
+      await h.adminLog(env, request, me, `shop: took ${taken.length} from @${u.uname}: ${taken.join(', ').slice(0, 300)}`, true);
+      return json({ ok: true, user: { id: u.id, username: u.username, handle: u.uname }, ...shopView(await shopState(env, u.id)), stuff: await adminStuff(env, u.id), log: await shopLog(env, { uid: u.id, limit: 100 }) });
     },
   };
 }
