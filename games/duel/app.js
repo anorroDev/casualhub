@@ -713,7 +713,7 @@
     if (!pvp || !d || d.id !== pvp.id) return Promise.resolve();
     pvp.chain = pvp.chain.then(async () => {
       if (gen !== g.gen) return;
-      if (d.status === 'off') return drop(d.id, 'Этот бой уже закончен или отменён.');
+      if (d.status === 'off') return dropMatch(d.id, 'Этот бой уже закончен или отменён.');
       if (d.same || !d.state || d.ver <= pvp.ver) return;
       const was = g.s.side;
       g.busy = true;
@@ -751,7 +751,7 @@
       render();
     }
   }
-  function drop(id, why) {
+  function dropMatch(id, why) { // не «drop»: так уже зовётся бросок перетащенной карты
     if (!g.pvp || g.pvp.id !== id) return;
     toMenu();
     $('duErr').textContent = why;
@@ -766,7 +766,7 @@
     current: () => (g.pvp && g.s && g.s.winner === null ? { id: g.pvp.id, ver: g.pvp.ver, busy: g.busy, mine: g.s.side === 0 } : null),
     open: openPvp,
     feed,
-    drop,
+    drop: dropMatch,
   };
 
   // ---------- конец боя ----------
