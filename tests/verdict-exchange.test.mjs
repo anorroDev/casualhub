@@ -289,3 +289,19 @@ test('ракетка: где взорвётся, не видно; забрать
   const late = (await w.post(w.a, '/casino/rocket/cash', { rid: 'fly-00002', at: 1.5 })).data;
   assert.deepEqual([late.round.win, late.balance], [0, before + 10]);
 });
+
+test('новогоднее письмо: 500 рофланов каждому, один раз и только до срока', async () => {
+  const w = await world();
+  const { newYearLetter, NY_GIFT } = await import('../functions/_lib/levels-api.js');
+  await w.get(w.a, '/levels/mail'); // заводит таблицы
+  await newYearLetter(w.env, NY_GIFT.until);
+  assert.equal(w.one("SELECT COUNT(*) AS n FROM gifts WHERE id = 'ny2027'").n, 0, 'после срока не шлём');
+  await newYearLetter(w.env);
+  await newYearLetter(w.env);
+  assert.equal(w.one("SELECT COUNT(*) AS n FROM gifts WHERE id = 'ny2027'").n, 1);
+  await w.get(w.a, '/casino');
+  const before = (await w.get(w.a, '/casino')).data.balance;
+  assert.equal((await w.post(w.a, '/levels/mail/claim', { id: 'ny2027' })).data.roflans, 500);
+  assert.equal((await w.post(w.a, '/levels/mail/claim', { id: 'ny2027' })).status, 409);
+  assert.equal((await w.get(w.a, '/casino')).data.balance, before + 500);
+});

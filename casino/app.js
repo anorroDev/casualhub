@@ -315,8 +315,10 @@
     $('kzRoulette').hidden = b.dataset.tab !== 'roulette';
     $('kzRocket').hidden = b.dataset.tab !== 'rocket';
     $('kzThunder').hidden = b.dataset.tab !== 'thunder';
+    $('kzLimit').hidden = b.dataset.tab === 'thunder';
     window.CasualSound?.theme(b.dataset.tab === 'thunder' ? 'thunder' : 'casino');
     say('');
+    document.dispatchEvent(new CustomEvent('casino:tab', { detail: b.dataset.tab }));
   }));
   window.CasualSound?.bgm(true);
 

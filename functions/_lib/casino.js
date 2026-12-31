@@ -41,13 +41,13 @@ const isStake = (a) => Number.isInteger(a) && a >= 1 && a <= MAX_BET;
 export function readRound(b) {
   if (b.game === 'thunder') {
     const bet = b.amount, mode = b.mode || 'spin';
-    if (!thunder.BETS.includes(bet) || !['spin', 'ante', 'buy'].includes(mode)) return null;
+    if (!thunder.BETS.includes(bet) || !['spin', 'ante', 'buy', 'super'].includes(mode) || (mode === 'ante' && !thunder.anteOk(bet))) return null;
     return {
       stake: thunder.stakeOf(bet, mode),
       play: () => {
         const { tenths, ...script } = thunder.play(rand, mode);
-        const win = tenths * bet / 10;
-        return { win, show: { bet, mode, bonus: script.bonus ? 1 : 0 }, script };
+        const win = thunder.coinsOf(tenths, bet, rand);
+        return { win, show: { bet, mode, bonus: script.bonus }, script };
       },
     };
   }

@@ -313,7 +313,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
     <div class="mk-main" id="kzBody" hidden>
       <section class="mk-card kz-sum">
         <span class="kz-cell"><small>Рофланы</small><b id="kzBalance" translate="no">—</b></span>
-        <span class="kz-cell"><small>Лимит стола</small><b id="kzMax" translate="no">—</b></span>
+        <span class="kz-cell" id="kzLimit"><small>Лимит стола</small><b id="kzMax" translate="no">—</b></span>
         <span class="kz-tabs" role="tablist"><button type="button" class="btn ghost" role="tab" aria-selected="true" data-tab="roulette">Рулетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="thunder">Слоты</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rocket">Ракетка</button></span>
       </section>
       <p class="kz-msg" id="kzMsg" role="status"></p>
@@ -331,37 +331,146 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
         </div>
         <div class="kz-acts"><label><span>Ставка</span> <select id="kzRocketBet"><option>1</option><option selected>5</option><option>10</option><option>25</option><option>50</option><option>100</option></select></label><button type="button" class="btn primary" id="kzGo">Запустить</button><button type="button" class="btn primary" id="kzCash" hidden><span>Забрать</span> <b id="kzCashSum" translate="no"></b></button></div>
       </section>
-      <section class="mk-card kz-stage" id="kzThunder" aria-labelledby="thTitle" hidden>
-        <h2 class="mk-h" id="thTitle">Гром Васяна</h2>
-        <div class="th-stage" id="thStage">
-          <div class="th-side">
-            <img class="th-cat" id="thCat" src="/art/v3/casino/vasyan-calm.webp" alt="" loading="lazy">
-            <span class="th-pill"><small>Выиграно</small><b id="thWin" translate="no">0</b></span>
-            <span class="th-pill" hidden><small>Множитель</small><b id="thMult" translate="no"></b></span>
-            <span class="th-pill" hidden><small>Бесплатно</small><b id="thFree" translate="no"></b></span>
+      <section class="kz-stage" id="kzThunder" aria-labelledby="thTitle" hidden>
+        <div class="th-game" id="thGame">
+          <div class="th-top" id="thTop">
+            <h2 class="th-title" id="thTitle">Гром Васяна</h2>
+            <span class="th-money"><small>Рофланы</small><b id="thBalance" translate="no">—</b></span>
+            <span class="th-tools">
+              <button type="button" class="th-ico" id="thHelp" aria-label="Гайд" title="Гайд">?</button>
+              <button type="button" class="th-ico" id="thGear" aria-label="Настройки слота" title="Настройки слота"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.4"/><circle cx="9" cy="17" r="2.4"/></svg></button>
+            </span>
           </div>
-          <div class="th-board" id="thBoard" translate="no" aria-hidden="true"></div>
-          <div class="th-banner" id="thBanner" role="status" hidden><div><strong id="thBannerT"></strong><b id="thBannerV" translate="no"></b></div></div>
+          <div class="th-stage" id="thStage">
+            <div class="th-side">
+              <img class="th-cat" id="thCat" src="/art/v3/casino/vasyan-calm.webp" alt="" loading="lazy">
+              <span class="th-pill"><small>Выиграно</small><b id="thWin" translate="no">0</b></span>
+              <span class="th-pill" hidden><small>Множитель</small><b id="thMult" translate="no"></b></span>
+              <span class="th-pill" hidden><small>Бесплатно</small><b id="thFree" translate="no"></b></span>
+              <button type="button" class="th-buy" id="thBuy"><span>Купить бонус</span> <b id="thBuySum" translate="no"></b></button>
+            </div>
+            <div class="th-field">
+              <div class="th-board" id="thBoard" translate="no" aria-hidden="true"></div>
+              <svg class="th-lines" id="thLines" aria-hidden="true" translate="no"></svg>
+            </div>
+          </div>
+          <p class="th-msg" id="thMsg" role="status"></p>
+          <div class="th-bar">
+            <div class="th-bet" role="group" aria-label="Ставка">
+              <button type="button" class="th-ico" id="thLess" aria-label="Ставка меньше">−</button>
+              <span><small>Ставка</small><b id="thBet" translate="no">20</b></span>
+              <button type="button" class="th-ico" id="thMore" aria-label="Ставка больше">+</button>
+              <button type="button" class="th-key" id="thMax">Макс</button>
+            </div>
+            <button type="button" class="th-spin" id="thSpin"><span>Крутить</span><b id="thLeft" translate="no"></b></button>
+            <div class="th-keys">
+              <button type="button" class="th-key" id="thAuto">Автоспин</button>
+              <button type="button" class="th-key" id="thAnte" aria-pressed="false">Анте +25 %</button>
+              <button type="button" class="th-key" id="thTurbo" aria-pressed="false">Турбо</button>
+            </div>
+          </div>
+
+          <div class="th-fx" id="thFx" aria-hidden="true"></div>
+          <div class="th-banner" id="thBanner" role="status" hidden><i class="th-rays" aria-hidden="true"></i><div><strong id="thBannerT"></strong><b id="thBannerV" translate="no"></b><small>Нажми, чтобы продолжить</small></div></div>
+
+          <div class="th-over" id="thHello" role="dialog" aria-labelledby="thHelloT" hidden>
+            <div class="th-sheet th-hello">
+              <img src="/art/v3/casino/vasyan-throw.webp" alt="" loading="lazy">
+              <h3 id="thHelloT">Добро пожаловать в «Гром Васяна»</h3>
+              <p>Собирай 8 одинаковых в любом месте поля, лови молнии и открывай бесплатные спины.</p>
+              <p class="th-acts"><button type="button" class="th-key th-gold" data-close>Играть</button><button type="button" class="th-key" id="thHelloHelp">Как играть</button></p>
+              <label class="th-check"><input type="checkbox" id="thHelloOff"> <span>Больше не показывать</span></label>
+            </div>
+          </div>
+
+          <div class="th-over" id="thGuide" role="dialog" aria-labelledby="thGuideT" hidden>
+            <div class="th-sheet">
+              <div class="th-head"><h3 id="thGuideT">Гайд</h3><button type="button" class="th-ico th-x" data-close aria-label="Закрыть">✕</button></div>
+              <div class="th-page">
+                <h4>Как выиграть</h4>
+                <p>Поле 6 на 5. Платят 8 и больше одинаковых символов в любых местах, соседями им быть не нужно.</p>
+                <p>Выигравшие взрываются, сверху падают новые. Если снова собралось 8, платят ещё раз, и так пока выигрыш не кончится.</p>
+                <p>Чем больше одинаковых, тем дороже: есть три ступени, 8–9, 10–11 и 12 и больше.</p>
+              </div>
+              <div class="th-page" hidden>
+                <h4>Линии и узоры</h4>
+                <p>Заданных линий выплат в этом слоте нет. Когда символы сыграли, поле само соединяет их цветной линией слева направо и пишет, сколько их и сколько это принесло.</p>
+                <p>Подходит любой узор, лишь бы одинаковых было 8 или больше. Примеры:</p>
+                <div class="th-patterns" id="thPatterns" translate="no"></div>
+              </div>
+              <div class="th-page" hidden>
+                <h4>Символы и выплаты</h4>
+                <p>Во сколько раз ставка возвращается за 8–9, 10–11 и 12 и больше одинаковых. Мелким шрифтом это же в рофланах при нынешней ставке.</p>
+                <table class="th-pays" translate="no"><thead><tr><th></th><th>8–9</th><th>10–11</th><th>12+</th></tr></thead><tbody id="thPays"></tbody></table>
+                <p>Храмы и молнии на следующей странице.</p>
+              </div>
+              <div class="th-page" hidden>
+                <h4>Молнии и храмы</h4>
+                <p class="th-row"><img src="/art/v3/casino/orb-blue.webp" alt="" loading="lazy"><span>Синяя молния: от ×2 до ×5</span></p>
+                <p class="th-row"><img src="/art/v3/casino/orb-green.webp" alt="" loading="lazy"><span>Зелёная молния: от ×6 до ×15</span></p>
+                <p class="th-row"><img src="/art/v3/casino/orb-orange.webp" alt="" loading="lazy"><span>Оранжевая молния: от ×20 до ×50</span></p>
+                <p class="th-row"><img src="/art/v3/casino/orb-red.webp" alt="" loading="lazy"><span>Красная молния: от ×100 до ×500</span></p>
+                <p>Все молнии на поле складываются и умножают выигрыш спина. Без выигрыша они ничего не дают.</p>
+                <p class="th-row"><img src="/art/v3/casino/temple.webp" alt="" loading="lazy"><span>4 храма дают бесплатные спины, 5 и больше сразу «Гнев Олимпа». Оба по 10 спинов.</span></p>
+                <p><span>Сами храмы платят:</span> <b translate="no">4 = ×2, 5 = ×5, 6 = ×50</b></p>
+                <p>В бонусах молнии свои, крупнее обычных, и копятся в общий множитель. В «Гневе Олимпа» они начинаются с ×5. 3 храма в бонусе добавляют ещё 3 спина.</p>
+              </div>
+              <div class="th-page" hidden>
+                <h4>Кнопки и счётчики</h4>
+                <ul class="th-keysdoc">
+                  <li><b>Крутить</b> <span>один спин. Пробел делает то же самое</span></li>
+                  <li><b>Ставка</b> <span>от 1 до 500 рофланов, кнопка «Макс» ставит самую большую</span></li>
+                  <li><b>Автоспин</b> <span>10, 25, 50 или 100 спинов подряд. Встаёт на бонусе или по кнопке «Стоп»</span></li>
+                  <li><b>Анте</b> <span>ставка на четверть дороже, бонус выпадает в полтора раза чаще. Есть со ставки 4</span></li>
+                  <li><b>Турбо</b> <span>всё крутится быстрее</span></li>
+                  <li><b>Купить бонус</b> <span>два бонуса на выбор: за 10 и за 50 ставок</span></li>
+                  <li><b>Выиграно</b> <span>сколько принёс этот спин вместе с бонусом. «&lt;1» — на мелкой ставке выигрыш меньше рофлана: он разыгрывается, выпадет целый рофлан или ничего</span></li>
+                  <li><b>Множитель</b> <span>на сколько молнии умножили выигрыш</span></li>
+                  <li><b>Бесплатно</b> <span>сколько бесплатных спинов осталось</span></li>
+                </ul>
+              </div>
+              <div class="th-page" hidden>
+                <h4>Экраны выигрыша</h4>
+                <p>Если спин принёс много ставок, выходит большой экран. Чем выше ступень, тем громче.</p>
+                <ul class="th-tiers" id="thTiers"></ul>
+                <p>Нажми на экран, чтобы сразу увидеть сумму, и ещё раз, чтобы закрыть. Отключить их можно в настройках слота.</p>
+                <p>Больше 5000 ставок за спин не выиграть. В среднем слот возвращает около 96 % ставок, выпавшее решает сервер.</p>
+              </div>
+              <div class="th-nav"><button type="button" class="th-key" id="thPrev">Назад</button><span id="thDots" translate="no"></span><button type="button" class="th-key th-gold" id="thNext">Дальше</button></div>
+            </div>
+          </div>
+
+          <div class="th-over" id="thSettings" role="dialog" aria-labelledby="thSetT" hidden>
+            <div class="th-sheet">
+              <div class="th-head"><h3 id="thSetT">Настройки слота</h3><button type="button" class="th-ico th-x" data-close aria-label="Закрыть">✕</button></div>
+              <label class="th-check"><input type="checkbox" id="thSound"> <span>Звук</span></label>
+              <label class="th-range"><span>Музыка</span><input type="range" id="thMusic" min="0" max="100" step="5"></label>
+              <label class="th-range"><span>Звуки</span><input type="range" id="thSfx" min="0" max="100" step="5"></label>
+              <label class="th-check"><input type="checkbox" id="thLinesOn"> <span>Рисовать линии выигрыша</span></label>
+              <label class="th-check"><input type="checkbox" id="thSkip"> <span>Не показывать экраны крупного выигрыша</span></label>
+              <label class="th-check"><input type="checkbox" id="thGreet"> <span>Приветствие при входе</span></label>
+            </div>
+          </div>
+
+          <div class="th-over" id="thAutoBox" role="dialog" aria-labelledby="thAutoT" hidden>
+            <div class="th-sheet">
+              <div class="th-head"><h3 id="thAutoT">Автоспин</h3><button type="button" class="th-ico th-x" data-close aria-label="Закрыть">✕</button></div>
+              <p>Сколько спинов подряд крутить?</p>
+              <p class="th-acts" translate="no"><button type="button" class="th-key" data-auto="10">10</button><button type="button" class="th-key" data-auto="25">25</button><button type="button" class="th-key" data-auto="50">50</button><button type="button" class="th-key" data-auto="100">100</button></p>
+            </div>
+          </div>
+
+          <div class="th-over" id="thAsk" role="dialog" aria-labelledby="thAskT" hidden>
+            <div class="th-sheet">
+              <div class="th-head"><h3 id="thAskT">Купить бонус</h3><button type="button" class="th-ico th-x" data-close aria-label="Закрыть">✕</button></div>
+              <div class="th-bonuses">
+                <button type="button" class="th-deal" data-buy="buy"><img src="/art/v3/casino/temple.webp" alt="" loading="lazy"><strong>Бесплатные спины</strong><span>10 спинов с крупными молниями</span><b id="thBuySum1" translate="no"></b></button>
+                <button type="button" class="th-deal th-deal-super" data-buy="super"><img src="/art/v3/casino/vasyan-throw.webp" alt="" loading="lazy"><strong>Гнев Олимпа</strong><span>10 спинов, молнии от ×5 и выше</span><b id="thBuySum2" translate="no"></b></button>
+              </div>
+              <p>Оба бонуса с большим разбросом: часто приносят меньше своей цены, изредка в разы больше. В среднем возвращают около 96 %.</p>
+            </div>
+          </div>
         </div>
-        <div class="th-acts">
-          <label><span>Ставка</span> <select id="thBet"><option selected>20</option><option>40</option><option>80</option><option>100</option></select></label>
-          <button type="button" class="btn primary" id="thSpin"><span>Крутить</span> <b id="thLeft" translate="no"></b></button>
-          <label><span>Автоспин</span> <select id="thAuto"><option value="0">Нет</option><option>10</option><option>25</option><option>50</option></select></label>
-        </div>
-        <div class="th-acts">
-          <button type="button" class="btn ghost" id="thAnte" aria-pressed="false">Анте +25 %</button>
-          <button type="button" class="btn ghost" id="thTurbo" aria-pressed="false">Турбо</button>
-          <button type="button" class="btn ghost" id="thBuy"><span>Купить бонус</span> <b id="thBuySum" translate="no"></b></button>
-        </div>
-        <p class="th-note"><span>Спин стоит</span> <b id="thStake" translate="no">20</b>. <span>Анте: ставка выше на четверть, бонус выпадает вдвое чаще.</span></p>
-        <details><summary>Выплаты и правила</summary>
-          <p>Поле 6 на 5, линий нет: платят 8 и больше одинаковых в любых местах. Выигравшие взрываются, сверху падают новые.</p>
-          <p>Шаровые молнии с числом складываются и умножают выигрыш спина.</p>
-          <p>4 и больше храмов дают 15 бесплатных спинов, молнии в них копятся. 3 храма в бонусе добавляют ещё 5 спинов.</p>
-          <p>Ниже выплаты за 8–9, 10–11 и 12 и больше при выбранной ставке.</p>
-          <ul class="th-pays" id="thPays" translate="no"></ul>
-          <p>Храмы платят 3, 5 или 100 ставок за 4, 5 или 6. Больше 5000 ставок за спин не выиграть. Возврат около 96 %.</p>
-        </details>
       </section>
       <section class="mk-card" aria-labelledby="kzHistT"><h2 class="mk-h" id="kzHistT">История</h2><div class="kz-hist" id="kzHist" translate="no"></div></section>
       <section class="mk-card"><details><summary>Правила</summary><p>Европейская рулетка с одним нулём. Число платит 35 к 1, дюжина и колонка 2 к 1, цвет, чёт и половина 1 к 1. На нуле все внешние ставки проигрывают.</p><p>Выпавшее решает сервер.</p><p>Ракетка: шанс дожить до множителя равен 97 %, делённым на этот множитель. Не успел забрать до взрыва, ставка сгорает, и закрытая вкладка тоже.</p></details></section>
@@ -371,6 +480,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
 
 <script src="/themes.js"></script>
 <script src="/games/sound.js"></script>
+<script src="/games/full.js"></script>
 <script src="/casino/app.js"></script>
 <script src="/casino/thunder.js"></script>
 </body>

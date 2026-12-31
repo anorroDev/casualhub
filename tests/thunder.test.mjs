@@ -42,43 +42,58 @@ test('спин: выигрывают 8 и больше, выигравшие и�
   }
 });
 
-test('игра: сумма сходится с показанными спинами, купленный бонус всегда начинается, потолок держится', () => {
+test('игра: сумма сходится со спинами, купленные бонусы начинаются, потолок держится', () => {
   const rand = seeded(2);
-  for (let k = 0; k < 400; k++) {
-    const r = T.play(rand, 'buy');
-    assert.equal(r.bonus, true);
-    assert.ok(r.spins[0].scatters >= 4, "падения могут принести ещё храм");
-    assert.ok(r.spins.length >= T.FREE_SPINS + 1 || r.max);
-    const sum = r.spins.reduce((s, x) => s + x.win, 0);
-    assert.equal(r.tenths, Math.min(sum, T.MAX_WIN * 10));
+  for (const [mode, kind, temples] of [['buy', 1, 4], ['super', 2, 5]]) {
+    for (let k = 0; k < 300; k++) {
+      const r = T.play(rand, mode);
+      assert.equal(r.bonus, kind);
+      assert.ok(r.spins[0].scatters >= temples, 'падения могут принести ещё храм');
+      assert.ok(r.spins.length >= T.FREE_SPINS + 1 || r.max);
+      assert.equal(r.tenths, Math.min(r.spins.reduce((s, x) => s + x.win, 0), T.MAX_WIN * 10));
+    }
   }
 });
 
-test('возврат около 96 %, бонус вдвое чаще с анте', () => {
+test('возврат около 96 % у спина, анте и обоих бонусов; с анте бонус чаще', () => {
   const rtp = (mode, n, seed) => {
     const rand = seeded(seed);
     let sum = 0, bonus = 0;
     for (let i = 0; i < n; i++) { const r = T.play(rand, mode); sum += r.tenths; if (r.bonus) bonus++; }
     return { rtp: sum / n / (T.stakeOf(20, mode) / 20 * 10), every: n / bonus };
   };
-  const spin = rtp('spin', 300000, 11), ante = rtp('ante', 300000, 12), buy = rtp('buy', 20000, 13);
-  assert.ok(spin.rtp > 0.91 && spin.rtp < 1.01, `спин ${spin.rtp}`);
-  assert.ok(ante.rtp > 0.91 && ante.rtp < 1.01, `анте ${ante.rtp}`);
-  assert.ok(buy.rtp > 0.91 && buy.rtp < 1.01, `покупка ${buy.rtp}`);
-  assert.ok(spin.every > 350 && spin.every < 460, `бонус раз в ${spin.every}`);
-  assert.ok(ante.every > 170 && ante.every < 230, `с анте раз в ${ante.every}`);
+  const spin = rtp('spin', 400000, 11), ante = rtp('ante', 400000, 12), buy = rtp('buy', 60000, 13), sup = rtp('super', 60000, 14);
+  // разброс большой, поэтому и коридор широкий
+  assert.ok(spin.rtp > 0.9 && spin.rtp < 1.02, `спин ${spin.rtp}`);
+  assert.ok(ante.rtp > 0.89 && ante.rtp < 1.02, `анте ${ante.rtp}`);
+  assert.ok(buy.rtp > 0.91 && buy.rtp < 1.0, `бонус ${buy.rtp}`);
+  assert.ok(sup.rtp > 0.91 && sup.rtp < 1.0, `гнев ${sup.rtp}`);
+  assert.ok(spin.every > 38 && spin.every < 55, `бонус раз в ${spin.every}`);
+  assert.ok(ante.every > 24 && ante.every < 37, `с анте раз в ${ante.every}`);
 });
 
-test('ставки: только из списка, анте и покупка дороже, выигрыш целый', () => {
+test('ставки: от 1 до 500, анте — только где четверть целая, покупка сто ставок', () => {
+  assert.equal(T.BETS[0], 1);
+  assert.equal(T.BETS.at(-1), 500);
   assert.equal(readRound({ game: 'thunder', amount: 7 }), null);
+  assert.equal(readRound({ game: 'thunder', amount: 1000 }), null);
   assert.equal(readRound({ game: 'thunder', amount: 20, mode: 'free' }), null);
+  assert.equal(readRound({ game: 'thunder', amount: 2, mode: 'ante' }), null);
   assert.equal(readRound({ game: 'thunder', amount: 40, mode: 'ante' }).stake, 50);
-  assert.equal(readRound({ game: 'thunder', amount: 100, mode: 'buy' }).stake, 10000);
-  for (let i = 0; i < 200; i++) {
-    const out = readRound({ game: 'thunder', amount: 20 }).play();
+  assert.equal(readRound({ game: 'thunder', amount: 500, mode: 'buy' }).stake, 5000);
+  assert.equal(readRound({ game: 'thunder', amount: 500, mode: 'super' }).stake, 25000);
+  for (const b of T.BETS) {
+    const out = readRound({ game: 'thunder', amount: b }).play();
     assert.ok(Number.isInteger(out.win) && out.win >= 0);
-    assert.equal(out.script.spins.reduce((s, x) => s + x.win, 0) * 2 >= out.win, true);
   }
+});
+
+test('выигрыш в рофланах: хвост доплачивается по случаю, в среднем ровно', () => {
+  const rand = seeded(5);
+  assert.equal(T.coinsOf(50, 4, rand), 20);
+  let sum = 0;
+  for (let i = 0; i < 100000; i++) sum += T.coinsOf(4, 1, rand); // 0,4 рофлана
+  assert.ok(Math.abs(sum / 100000 - 0.4) < 0.01, String(sum / 100000));
 });
 
 test('страница показывает те же выплаты и символы, что считает сервер', () => {
@@ -86,5 +101,5 @@ test('страница показывает те же выплаты и симв
   const pick = (name) => JSON.parse(new RegExp(`const ${name} = (\\[.*?\\]);`).exec(src)[1].replace(/'/g, '"'));
   assert.deepEqual(pick('PAYS'), T.PAYS);
   assert.deepEqual(pick('SYMS'), T.SYMS);
-  for (const b of T.BETS) assert.ok(readFileSync(new URL('../casino/index.html', import.meta.url), 'utf8').includes(`>${b}</option>`));
+  assert.deepEqual(pick('BETS'), T.BETS);
 });

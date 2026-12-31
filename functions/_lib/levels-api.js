@@ -117,6 +117,13 @@ async function ensureFirst(env, uid) {
       Date.now()).run();
   } catch (e) { console.error('first10', e && e.message); }
 }
+// Новый год 2027: всем по 500 рофланов. Одно общее письмо (to_id пустой), забирает каждый сам и один раз — кнопкой в «Почте»
+export const NY_GIFT = { id: 'ny2027', sum: 500, until: Date.UTC(2027, 0, 10, 22) };
+export async function newYearLetter(env, now = Date.now()) {
+  if (now >= NY_GIFT.until) return;
+  await env.DB.prepare("INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at, until) VALUES (?, NULL, 'roflans', ?, ?, ?, ?, ?)")
+    .bind(NY_GIFT.id, 'С Новым годом!', 'Казуал Хаб поздравляет с Новым годом и дарит каждому по 500 рофланов. Забери их кнопкой до 10 января.', NY_GIFT.sum, now, NY_GIFT.until).run();
+}
 export async function mailUnread(env, uid) {
   const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM (${MAIL_SQL}) WHERE read = 0 OR ((xp > 0 OR kind = 'vasyan') AND claimed = 0)`).bind(uid, Date.now()).first();
   // в декабре — ещё подарок дня новогоднего календаря, пока его не забрали (advent.js)
@@ -158,6 +165,7 @@ export function makeLevelsRoutes(h) {
       const past = await ensurePast(env, me.id, now);
       // опыт за достижения, полученные до того, как за них стали его давать, — письмом в «Почту», забирается кнопкой
       if (!past) try { await achBackLetter(env, me.id, now); } catch (e) { console.error('levels ach letter', e && e.message); }
+      if (!past) try { await newYearLetter(env, now); } catch (e) { console.error('levels new year', e && e.message); }
       // неделя закончилась: топ-5 сайта получают рофланы письмом (weektop.js; разложится один раз)
       if (!past) try { await settleWeekTop(env, now); } catch (e) { console.error('levels week top', e && e.message); }
       // и «Неделя игр»: топ-3 сайта по очкам Игр Казуала — рофланы письмом, первому — «Король игр» (games-week.js)
