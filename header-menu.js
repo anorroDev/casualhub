@@ -220,7 +220,8 @@ header.top > .oc-mini { margin-right: auto; margin-left: 4px; }
     // разделы (Мнение, Колесо, Тир-листы, Царь Горы, Игры) всегда на виду (кроме страницы, где ты уже находишься), с подписью
     SECTIONS.forEach((href) => {
       let a = bar.querySelector(`a[href="${href}"]`);
-      if (here.startsWith(href)) return;
+      // на странице самой игры «Игры Казуала» остаются: это путь назад к списку
+      if (here === href || (href !== '/games/' && here.startsWith(href))) return;
       if (!a) {
         a = document.createElement('a');
         a.className = cls;
