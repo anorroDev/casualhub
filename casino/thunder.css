@@ -50,13 +50,17 @@
 .th-msg { min-height: 1.5em; margin: 0; text-align: center; font-weight: 800; font-size: 17px; }
 .th-msg.good { color: #6ee7a0; }
 .th-msg.bad { color: #ff9d8f; }
-.th-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: center; }
-.th-bet { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; }
-.th-bet span { display: grid; justify-items: center; min-width: 58px; line-height: 1.15; }
-.th-bet span b { display: inline-block; font-size: 24px; color: #ffe28a; font-variant-numeric: tabular-nums; }
-.th-keys { display: flex; flex-wrap: wrap; gap: 8px; }
-.th-spin { display: grid; place-content: center; justify-items: center; width: 108px; height: 108px; border: 5px solid #ffe28a; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #6dff9a, #14934a 68%); color: #fff; font-weight: 800; font-size: 17px; text-shadow: 0 1px 2px rgb(0 0 0 / .6); box-shadow: 0 6px 0 #0a5a2b, 0 0 22px rgb(109 255 154 / .5); }
-.th-spin b { font-size: 14px; line-height: 1; }
+.th-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 16px; align-items: center; }
+.th-bar .th-key, .th-bar .th-ico { min-height: 60px; min-width: 60px; font-size: 18px; }
+.th-bar .th-key { padding: 10px 16px; border-radius: 16px; }
+.th-bar .th-spin { font-size: 25px; }
+.th-bar .th-ico { font-size: 28px; }
+.th-bet { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: flex-end; }
+.th-bet span { display: grid; justify-items: center; min-width: 72px; line-height: 1.15; }
+.th-bet span b { display: inline-block; font-size: 32px; color: #ffe28a; font-variant-numeric: tabular-nums; }
+.th-keys { display: flex; flex-wrap: wrap; gap: 10px; }
+.th-spin { display: grid; place-content: center; justify-items: center; width: 156px; height: 156px; border: 6px solid #ffe28a; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #6dff9a, #14934a 68%); color: #fff; font-weight: 800; font-size: 25px; text-shadow: 0 1px 2px rgb(0 0 0 / .6); box-shadow: 0 6px 0 #0a5a2b, 0 0 22px rgb(109 255 154 / .5); }
+.th-spin b { font-size: 18px; line-height: 1; }
 .th-spin:active:not(:disabled) { translate: 0 4px; box-shadow: 0 2px 0 #0a5a2b; }
 
 .th-fx { position: absolute; inset: 0; z-index: 7; overflow: hidden; pointer-events: none; }
@@ -183,7 +187,11 @@
   .th-board { padding: 4px; gap: 2px; border-width: 2px; }
   .th-col { gap: 2px; }
   .th-bar { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; }
-  .th-spin { order: -1; width: 96px; height: 96px; }
+  .th-spin { order: -1; width: 132px; height: 132px; font-size: 22px; }
+  .th-bar .th-key, .th-bar .th-ico { min-height: 52px; min-width: 52px; font-size: 16px; }
+  .th-bar .th-spin { font-size: 22px; }
+  .th-bar .th-key { padding: 8px 14px; }
+  .th-bar .th-ico { font-size: 24px; }
   .th-bet, .th-keys { justify-content: center; }
 }
 
