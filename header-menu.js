@@ -1,5 +1,5 @@
 /* Казуал Хаб: шапка без россыпи кнопок.
-   На виду остаются главная, «Мнение», «Колесо», «Тир-листы», «Друзья», профиль и кнопка ☰. В меню ☰ уезжают «Помощь»,
+   На виду остаются главная, «Разделы» (все режимы выпадающей сеткой), «Друзья», профиль и кнопка ☰. В меню ☰ уезжают «Помощь»,
    «⚙️ Настройки» (окно /settings.js: аккаунт, безопасность, тема, язык, данные) и GitHub. «Что нового» тоже всегда в ☰; раньше на широком экране стояла в самом углу страницы, на узком — тоже в меню.
    Тема и язык меняются только в Настройках (раздел «Внешний вид»), тему ставит CasualThemes.apply из /themes.js.
    Кнопки переносятся целиком, поэтому их обработчики и счётчики (online.js, whatsnew.js) продолжают работать. */
@@ -85,11 +85,31 @@ header.top > .hm-left { margin-left: 4px; }
 @media (max-width: 480px) {
   header .hm-nav { display: none !important; }
   .hm-panel > .hm-secs { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .hm-modes-pop { display: none; }
   .hm-secs a { display: grid; justify-items: center; align-content: start; gap: 5px; padding: 10px 4px; text-align: center; border-radius: 12px; border: 1px solid var(--line, #2b2e38); color: var(--ink, #f3f4f6); text-decoration: none; font-size: 12.5px; font-weight: 600; min-height: 56px; }
   .hm-secs a[aria-current="page"] { border-color: var(--accent, #3550E8); background: color-mix(in srgb, var(--accent, #3550E8) 12%, transparent); }
 }
 /* большие экраны (2K, 4K): меню ☰ шире и крупнее, а на 4K при масштабе 100% (от 3000 px) и сами кнопки шапки —
    36 px там выглядели точками */
+.hm-gone { display: none !important; }
+/* кнопка одна вместо ряда — подписи есть место (в тесной шапке .hm-icons всё равно оставит значок) */
+header .hm-modes .hm-t { display: inline !important; }
+.hm-caret { width: 6px; height: 6px; margin: -3px 1px 0 3px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; rotate: 45deg; opacity: .6; flex: none; transition: rotate .2s, margin .2s; }
+.hm-modes[aria-expanded="true"] .hm-caret { rotate: 225deg; margin-top: 3px; }
+header .user-bar.hm-icons .hm-modes .hm-caret { display: none; }
+.hm-modes-pop { position: fixed; z-index: 95; box-sizing: border-box; width: min(360px, calc(100 * var(--vw, 1vw) - 16px)); max-height: calc(100 * var(--dvh, 1vh) - 90px); overflow: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 10px; border-radius: 18px; border: 1px solid var(--line, #2b2e38); background: var(--panel, #1b1d24); color: var(--ink, #f2f2f2); box-shadow: 0 20px 44px -18px rgb(0 0 0 / .65); }
+.hm-modes-pop[hidden] { display: none; }
+.hm-modes-pop a { display: grid; justify-items: center; align-content: start; gap: 8px; min-width: 0; padding: 14px 6px 10px; border-radius: 12px; border: 1px solid transparent; background: color-mix(in srgb, var(--ink, #888) 7%, transparent); color: inherit; text-decoration: none; text-align: center; font-size: 12.5px; font-weight: 600; line-height: 1.2; overflow-wrap: break-word; }
+.hm-modes-pop a svg { width: 26px; height: 26px; }
+.hm-modes-pop a:hover, .hm-modes-pop a:focus-visible { border-color: color-mix(in srgb, var(--accent, #3550E8) 55%, transparent); }
+.hm-modes-pop a[aria-current="page"] { border-color: var(--accent, #3550E8); background: color-mix(in srgb, var(--accent, #3550E8) 14%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .hm-modes-pop { animation: hm-grow .22s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .hm-modes-pop a { animation: hm-tile .26s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 22ms); transition: translate .14s, border-color .14s; }
+  .hm-modes-pop a:hover { translate: 0 -2px; }
+}
+@keyframes hm-grow { from { opacity: 0; scale: .6; } }
+@keyframes hm-tile { from { opacity: 0; scale: .8; } }
 @media (min-width: 2200px) { .hm-panel { width: 340px; top: 72px; } }
 @media (min-width: 3000px) {
   .hm-panel { width: 400px; top: 84px; }
@@ -175,10 +195,12 @@ header.top > .oc-mini { margin-right: auto; margin-left: 4px; }
   ICON['/king/'] = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.2 12.2 1.4 4.9l3.5 2.6L8 2.4l3.1 5.1 3.5-2.6-.8 7.3z" fill="#F2C230"/><rect x="2.2" y="12.6" width="11.6" height="2" rx=".6" fill="#D9A21B"/></svg>';
   ICON['/games/'] = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1" y="4.2" width="14" height="8.6" rx="3.2" fill="#E4553F"/><path d="M4.6 6.8v3.4M2.9 8.5h3.4" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/><circle cx="10.6" cy="7.4" r="1.15" fill="#F2C230"/><circle cx="12.5" cy="9.5" r="1.15" fill="#2EAD60"/></svg>';
   ICON['/games/duel/'] = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="3" width="7.5" height="11" rx="1.6" transform="rotate(-12 5.7 8.5)" fill="#8B5CF6"/><rect x="6.6" y="2.2" width="7.5" height="11" rx="1.6" transform="rotate(10 10.3 7.7)" fill="#2B1F45" stroke="#F2C230" stroke-width="1.2"/><path d="M10.4 5l1.6 2.7-1.6 2.7-1.6-2.7z" fill="#F2C230"/></svg>';
-  const NAMES = { '/opinion/': 'Мнение', '/wheel/': 'Колесо', '/tierlist/': 'Тир-листы', '/king/': 'Царь Горы', '/games/': 'Игры Казуала', '/games/duel/': 'Казуалстоун' };
-  // подсказка у кнопки раздела: у большинства — «<раздел> Казуала»
-  const TITLES = { '/king/': 'Царь Горы: турниры', '/games/': 'Игры Казуала', '/games/duel/': 'Казуалстоун' };
-  const SECTIONS = ['/opinion/', '/wheel/', '/tierlist/', '/king/', '/games/', '/games/duel/'];
+  const NAMES = { '/verdict/': 'Приговор Васяна', '/exchange/': 'Биржа мнений', '/opinion/': 'Мнение', '/wheel/': 'Колесо', '/tierlist/': 'Тир-листы', '/king/': 'Царь Горы', '/games/': 'Игры Казуала', '/games/duel/': 'Казуалстоун' };
+  const MODES = ['/opinion/', '/wheel/', '/tierlist/', '/king/', '/games/', '/games/duel/', '/verdict/', '/exchange/'];
+  const GRID_ICON = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="1.8" width="5" height="5" rx="1.4"/><rect x="9.2" y="1.8" width="5" height="5" rx="1.4"/><rect x="1.8" y="9.2" width="5" height="5" rx="1.4"/><rect x="9.2" y="9.2" width="5" height="5" rx="1.4"/></svg>';
+  ICON['/verdict/'] = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8.6 2.2 4.2 4.2M6.8 4l4.2 4.2M10.6 4.4 5.4 9.6M2 14h8M6.9 8.1 3 12"/></svg>';
+  ICON['/exchange/'] = '<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 13.5h12M2.5 10.5 6 7l2.5 2.5L13.5 4M10 4h3.5v3.5"/></svg>';
+  const modeLinks = (here) => MODES.map((h) => `<a href="${h}"${here.startsWith(h) && !(h === '/games/' && here.startsWith('/games/duel/')) ? ' aria-current="page"' : ''}>${ICON[h]}<span>${NAMES[h]}</span></a>`).join('');
   // окно «Настройки» живёт в /settings.js и грузится при первом открытии: страницам оно не нужно, пока его не открыли
   let setLoad = null;
   function openSettings(section) {
@@ -218,22 +240,40 @@ header.top > .oc-mini { margin-right: auto; margin-left: 4px; }
     const here = location.pathname.replace(/index\.html$/, '');
 
     // разделы (Мнение, Колесо, Тир-листы, Царь Горы, Игры) всегда на виду (кроме страницы, где ты уже находишься), с подписью
-    SECTIONS.forEach((href) => {
-      let a = bar.querySelector(`a[href="${href}"]`);
-      // на странице самой игры «Игры Казуала» остаются: это путь назад к списку
-      if (here === href || (href !== '/games/' && here.startsWith(href))) return;
-      if (!a) {
-        a = document.createElement('a');
-        a.className = cls;
-        a.href = href;
-        a.innerHTML = ICON[href];
-      }
-      a.classList.remove('ic');
-      a.classList.add('hm-nav');
-      if (!a.textContent.trim()) a.insertAdjacentHTML('beforeend', `<span class="hm-t">${NAMES[href]}</span>`);
-      a.title = TITLES[href] || NAMES[href] + ' Казуала';
-      if (account) bar.insertBefore(a, account); else bar.appendChild(a);
-    });
+    // разделов стало слишком много для ряда значков: в шапке одна кнопка «Разделы», по нажатию — все режимы сеткой.
+    // Свои ссылки страницы прячем, а не удаляем: на них могут быть обработчики
+    MODES.forEach((href) => bar.querySelectorAll(`a[href="${href}"]`).forEach((a) => a.classList.add('hm-gone')));
+    const modes = document.createElement('button');
+    modes.type = 'button';
+    modes.className = cls + ' hm-nav hm-modes';
+    modes.title = 'Разделы';
+    modes.setAttribute('aria-expanded', 'false');
+    modes.setAttribute('aria-haspopup', 'true');
+    modes.innerHTML = `${GRID_ICON}<span class="hm-t">Разделы</span><i class="hm-caret" aria-hidden="true"></i>`;
+    if (account) bar.insertBefore(modes, account); else bar.appendChild(modes);
+    const pop = document.createElement('nav');
+    pop.className = 'hm-modes-pop';
+    pop.hidden = true;
+    pop.setAttribute('aria-label', 'Разделы');
+    pop.innerHTML = modeLinks(here);
+    document.body.appendChild(pop);
+    const show = (on) => {
+      pop.hidden = !on;
+      modes.setAttribute('aria-expanded', String(on));
+      if (!on) return;
+      const r = modes.getBoundingClientRect(), wide = document.documentElement.clientWidth;
+      const w = pop.offsetWidth, left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, wide - w - 8));
+      pop.style.left = left + 'px';
+      pop.style.top = r.bottom + 8 + 'px';
+      // растёт из кнопки
+      pop.style.transformOrigin = `${r.left + r.width / 2 - left}px top`;
+      [...pop.children].forEach((c, i) => c.style.setProperty('--i', i));
+    };
+    modes.addEventListener('click', (e) => { e.stopPropagation(); show(pop.hidden); });
+    document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target)) show(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { show(false); modes.focus(); } });
+    addEventListener('scroll', () => { if (!pop.hidden) show(false); }, { passive: true });
+    addEventListener('resize', () => { if (!pop.hidden) show(false); });
 
     // «Друзья» — рядом с профилем, слева от него
     const fr = bar.querySelector('[data-friends-btn]');
@@ -302,7 +342,7 @@ header.top > .oc-mini { margin-right: auto; margin-left: 4px; }
     const secs = document.createElement('nav');
     secs.className = 'hm-secs';
     secs.setAttribute('aria-label', 'Разделы');
-    secs.innerHTML = SECTIONS.map((h) => `<a href="${h}"${here.startsWith(h) && !(h === '/games/' && here.startsWith('/games/duel/')) ? ' aria-current="page"' : ''}>${ICON[h]}<span>${NAMES[h]}</span></a>`).join('');
+    secs.innerHTML = modeLinks(here);
     all.after(secs);
     const lots = document.createElement('a');
     lots.className = cls + ' hm-lots';
