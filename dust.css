@@ -1,22 +1,71 @@
-/* пыль и паутина на профиле (dust.js): чем выше стадия 1–5, тем гуще. Слой не мешает нажимать */
-[data-dust="1"] { --dust: .22; }
-[data-dust="2"] { --dust: .34; }
-[data-dust="3"] { --dust: .46; }
-[data-dust="4"] { --dust: .58; }
-[data-dust="5"] { --dust: .7; }
+/* запустение на профиле (dust.js): стадия 1 — пыль и паутина, 2 — пауки, 3–5 — гниль. Слои не мешают нажимать */
+[data-dust="1"] { --dust: .6; }
+[data-dust="2"] { --dust: .7; }
+[data-dust="3"] { --dust: .8; }
+[data-dust="4"] { --dust: .9; }
+[data-dust="5"] { --dust: 1; }
+.dust-veil, .dust-page { overflow: hidden; pointer-events: none; }
 .dust-veil {
-  position: absolute; inset: 0; z-index: 3; overflow: hidden; border-radius: inherit; pointer-events: none;
-  color: var(--ink-3, #888); opacity: calc(var(--dust, .3) + .25);
+  position: absolute; inset: 0; z-index: 3; border-radius: inherit;
+  /* под пылью всё выцветает и буреет */
+  background: rgb(150 134 106 / calc(var(--dust, .6) * .22));
+  -webkit-backdrop-filter: sepia(calc(var(--dust, .6) * .7)) saturate(calc(1 - var(--dust, .6) * .55));
+  backdrop-filter: sepia(calc(var(--dust, .6) * .7)) saturate(calc(1 - var(--dust, .6) * .55));
 }
-.dust-veil::before {
-  content: ''; position: absolute; inset: 0; opacity: var(--dust, .3);
-  background-image: radial-gradient(currentColor 1px, transparent 1.6px), radial-gradient(currentColor .8px, transparent 1.4px);
-  background-size: 13px 17px, 23px 19px; background-position: 0 0, 7px 5px;
+.dust-veil::before, .dust-page::before {
+  content: ''; position: absolute; inset: 0; opacity: var(--dust, .6);
+  background: url('/art/fx/dust.svg') 0 0 / 240px 240px;
 }
-.dust-veil svg { position: absolute; top: 0; left: 0; width: min(150px, 70%); height: auto; aspect-ratio: 1; }
-.dust-veil svg + svg { inset: auto 0 0 auto; transform: rotate(180deg); }
+/* осевший слой снизу */
+.dust-veil::after {
+  content: ''; position: absolute; inset: auto 0 0; height: 45%; opacity: var(--dust, .6);
+  background: linear-gradient(to top, rgb(176 162 134 / .5), transparent);
+}
+.dust-web {
+  position: absolute; z-index: 1; top: 0; left: 0; width: min(210px, 36%); height: auto; aspect-ratio: 1;
+  color: #ded8c9; stroke-width: .65; opacity: var(--dust, .6); filter: drop-shadow(0 0 1px rgb(0 0 0 / .65));
+}
+.dust-web:nth-of-type(2) { left: auto; right: 0; transform: scaleX(-1); }
+.dust-web:nth-of-type(3) { top: auto; left: auto; right: 0; bottom: 0; transform: rotate(180deg); }
+.dust-web:nth-of-type(4) { top: auto; bottom: 0; transform: scaleY(-1); }
+.dust-rot { position: absolute; inset: 0; width: 100%; height: 100%; }
 #avaWrap > .dust-veil, .fp-ava > .dust-veil { border-radius: 50%; }
-#avaWrap > .dust-veil svg, .fp-ava > .dust-veil svg { width: 80%; }
+#avaWrap > .dust-veil::before, .fp-ava > .dust-veil::before { background-size: 110px 110px; }
+#avaWrap > .dust-veil .dust-web, .fp-ava > .dust-veil .dust-web { width: 85%; }
+/* профиль забытого: всё по краям экрана, середина остаётся читаемой */
+.dust-page { position: fixed; inset: 0; z-index: 39; }
+.dust-page::before {
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 62%, #000 100%);
+  mask-image: radial-gradient(ellipse at center, transparent 62%, #000 100%);
+}
+.dust-page .dust-web { width: min(180px, 26vw); opacity: calc(var(--dust, .6) * .65); }
+.dust-page .dust-rot {
+  opacity: calc(var(--dust, .6) * .55);
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 62%, #000 100%);
+  mask-image: radial-gradient(ellipse at center, transparent 62%, #000 100%);
+}
+.dust-veil .dust-rot { opacity: .6; }
+/* имя, подписи и кнопки остаются поверх грязи: сайтом можно пользоваться как обычно */
+.hero[data-dust] > .who { position: relative; z-index: 4; }
+.dust-spider, .dust-hang { position: absolute; z-index: 2; top: 0; left: 0; width: 0; height: 0; }
+.dust-spider svg, .dust-hang svg {
+  position: absolute; width: calc(36px * var(--k, 1)); height: calc(36px * var(--k, 1));
+  left: calc(-18px * var(--k, 1)); top: calc(-18px * var(--k, 1)); overflow: visible;
+  fill: none; stroke: #17120e; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 1.5px rgb(228 218 196 / .85));
+}
+.dust-body { fill: #17120e; stroke: none; }
+.dust-eye { fill: #e0533c; stroke: none; }
+.dust-spider.run .dust-leg, .dust-hang .dust-leg { animation: dust-leg .16s linear infinite alternate; }
+.dust-spider.run .dust-leg1, .dust-hang .dust-leg1 { animation-direction: alternate-reverse; }
+.dust-hang .dust-leg { animation-duration: .7s; }
+@keyframes dust-leg { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+/* один висит на нитке сверху и то спускается, то подтягивается */
+.dust-hang { left: calc(100% - 34px); top: 170px; animation: dust-hang 7s ease-in-out infinite alternate; }
+.dust-hang::before { content: ''; position: absolute; left: 0; bottom: 0; width: 1px; height: 420px; background: rgb(222 216 201 / .75); }
+.dust-hang svg { transform: rotate(180deg); }
+@keyframes dust-hang { from { transform: translateY(-150px); } to { transform: translateY(40px); } }
+html.obs .dust-page { display: none; }
 .dust-ban {
   max-width: 1100px; margin: 0 auto 14px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 14px;
   background: var(--panel); color: var(--ink); font-size: 14px; line-height: 1.45;
@@ -25,4 +74,5 @@
 .dust-ban summary { cursor: pointer; color: var(--ink-3); }
 .dust-ban ul { margin: 6px 0 0; padding-left: 20px; }
 .dust-poke:disabled { opacity: .65; cursor: default; }
-@media (prefers-reduced-motion: no-preference) { .dust-veil { animation: m-fade 1.2s ease-out backwards; } }
+@media (prefers-reduced-motion: no-preference) { .dust-veil, .dust-page { animation: m-fade 1.2s ease-out backwards; } }
+@media (prefers-reduced-motion: reduce) { .dust-hang, .dust-leg { animation: none !important; } }
