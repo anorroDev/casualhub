@@ -123,7 +123,11 @@
       + '\n.sh-badge svg { border-radius: 0; }';
     document.head.appendChild(s);
   })();
-  const badgeHTML = (id, title) => (BADGES[tail(id)] ? `<span class="sh-badge" role="img" aria-label="${esc(title || 'Значок')}" title="${esc(title || '')}">${BADGES[tail(id)]}</span>` : '');
+  // «Новый дизайн» (не «Старая графика»): значки и заморозка — картинками из /art/v3/shop/
+  const newArt = () => document.documentElement.dataset.ui === 'v3' && !((window.CasualUtil && window.CasualUtil.art) || {}).old;
+  const shopImg = (path, s) => `<img src="/art/v3/shop/${path}.webp" width="${s}" height="${s}" style="object-fit:contain;vertical-align:-.2em" alt="" decoding="async">`;
+  const badgeArt = (k) => (newArt() ? shopImg('badge/' + k, 18) : BADGES[k]);
+  const badgeHTML = (id, title) => (BADGES[tail(id)] ? `<span class="sh-badge" role="img" aria-label="${esc(title || 'Значок')}" title="${esc(title || '')}">${badgeArt(tail(id))}</span>` : '');
   // надеть чужое (или своё) оформление на аватар и имя на странице: look — из look(ids)
   function dress(els, look) {
     const l = look || {};
@@ -316,7 +320,7 @@
       const c = CURSORS[name];
       return c ? `<span class="sh-curp" aria-hidden="true">${c.a.svg}${c.b.svg}</span>` : '<span class="sh-curp" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor"><path d="M5 3l14 8-6.2 1.5L16 20l-2.6 1.2-3.2-7.4L5 18z"/></svg></span>';
     }
-    if (it.kind === 'freeze') return FLAKE.replace('<svg ', '<svg aria-hidden="true" ');
+    if (it.kind === 'freeze') return newArt() ? shopImg('perk/freeze', 56) : FLAKE.replace('<svg ', '<svg aria-hidden="true" ');
     return '';
   }
 
