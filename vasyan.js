@@ -632,9 +632,17 @@
   }
   // одни и те же ключи — одна и та же картинка: sprite() помнит svg по ней, и миска не перерисовывается зря
   const rowsMemo = new Map();
+  const artOf = (key) => {
+    const [t, a, b, c] = key.split('|');
+    if (t === 'flip') return { t, id: a };
+    if (t === 'water' || t === 'box') return { t, n: +a, id: b };
+    if (t === 'boxfront') return { t, id: a };
+    if (t === 'spill') return { t, n: +a, food: b };
+    return c !== undefined && /^\d$/.test(t) ? { t: 'bowl', n: +t, food: a, id: b } : undefined;
+  };
   const memo = (key, make) => {
     let out = rowsMemo.get(key);
-    if (!out) { if (rowsMemo.size > 400) rowsMemo.clear(); out = make(); rowsMemo.set(key, out); }
+    if (!out) { if (rowsMemo.size > 400) rowsMemo.clear(); out = make(); out.art = artOf(key); rowsMemo.set(key, out); }
     return out;
   };
   // seed — зерно этой порции: еда в миске лежит каждый раз немного по-другому
@@ -742,6 +750,63 @@
   // вонь над грязным лотком — волнистые линии
   const STINK = model(10, 4, [1, 5, 9].map((x) => S([[x, 3.8], [x - 0.7, 2.8], [x + 0.2, 1.8], [x - 0.6, 0.9], [x, 0.2]], 0.55, '#8BC34A')));
 
+  // ---------- «Новый дизайн»: миски, еда, лотки и игрушки — картинками из /art/v3/items/ ----------
+  // модели выше остаются для физики и размеров: картинка ставится в те же клетки, по нижнему краю
+  const itemsOn = () => (document.documentElement.dataset || {}).ui === 'v3' && !((window.CasualUtil && window.CasualUtil.art) || {}).old;
+  const pic = (path, x, y, w, h, fit = 'xMidYMax meet') => `<image href="/art/v3/items/${path}.webp" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="${fit}"/>`;
+  // нижняя часть картинки (с доли top) — передняя стенка, поверх еды и котика
+  const front = (path, x, y, w, h, top) => `<svg x="${x}" y="${y + h * top}" width="${w}" height="${h * (1 - top)}" viewBox="0 ${top * 100} 100 ${(1 - top) * 100}" preserveAspectRatio="none" overflow="hidden">${pic(path, 0, 0, 100, 100, 'none')}</svg>`;
+  const SPOTS = [[[0.5, 0.48]], [[0.36, 0.48], [0.64, 0.48]], [[0.5, 0.28], [0.32, 0.5], [0.68, 0.5]]];
+  // горка: сухой корм — одной картинкой (чем больше порций, тем шире), остальное — штуками
+  function heap(food, n, x, y, bw, bh) {
+    if (!n) return '';
+    if (food === 'kibble') {
+      const fw = bw * [0.5, 0.64, 0.76][Math.min(3, n) - 1], fh = bh * 0.8;
+      return pic('food/kibble', x + (bw - fw) / 2, y + bh * 0.48 - fh, fw, fh);
+    }
+    const fw = bw * 0.42, fh = fw * 0.68;
+    return SPOTS[Math.min(3, n) - 1].map(([sx, sy]) => pic('food/' + food, x + bw * sx - fw / 2, y + bh * sy - fh, fw, fh)).join('');
+  }
+  function itemSvg(a, w, h, k) {
+    if (a.t === 'bowl' || a.t === 'water' || a.t === 'flip') {
+      const bw = w * 0.9, bh = bw / 1.52, x = (w - bw) / 2, y = h - bh, bowl = 'bowl/' + a.id;
+      if (a.t === 'flip') return `<g transform="matrix(1 0 0 -1 0 ${2 * h - bh * 0.8})">${pic(bowl, x, h - bh * 0.8, bw, bh * 0.8, 'none')}</g>`;
+      let body = pic(bowl, x, y, bw, bh, 'none');
+      if (a.t === 'water') {
+        const ww = bw * [0, 0.44, 0.57, 0.68][Math.min(3, a.n)];
+        if (ww) body += pic('bowl/water' + Math.min(3, a.n), x + (bw - ww) / 2, y + bh * 0.26 - bh * 0.15, ww, bh * 0.3, 'none');
+      } else if (a.n) body += heap(a.food, a.n, x, y, bw, bh) + front(bowl, x, y, bw, bh, 0.42);
+      return body;
+    }
+    if (a.t === 'box' || a.t === 'boxfront') {
+      const bw = w * 0.86, bh = bw / 1.5, x = (w - bw) / 2, y = h - bh, box = 'box/' + a.id;
+      if (a.t === 'boxfront') return front(box, x, y, bw, bh, 0.55);
+      let body = pic(box, x, y, bw, bh, 'none');
+      const poo = a.n ? sprite(pooRows(), k, true, 'classic', 'none').svg : '';
+      for (let i = 0; i < Math.min(3, a.n || 0); i++) body += `<g transform="translate(${x + bw * [0.18, 0.62, 0.4][i]} ${y + bh * 0.16})">${poo}</g>`;
+      return body;
+    }
+    if (a.t === 'spill') {
+      if (a.food === 'kibble') return pic('food/kibble', 0, 0, w, h);
+      const fw = Math.min(w, h * 1.6), step = a.n > 1 ? (w - fw) / (a.n - 1) : 0;
+      return Array.from({ length: a.n }, (_, i) => pic('food/' + a.id, a.n > 1 ? i * step : (w - fw) / 2, 0, fw, h)).join('');
+    }
+    const g = a.t === 'toy' ? 1.15 : 1.3;
+    return pic((a.t === 'toy' ? 'toy/' : 'food/') + a.id, (w - w * g) / 2, h - h * g, w * g, h * g);
+  }
+  function itemSprite(rows, k) {
+    const w = rows.W * k, h = rows.H * k, a = rows.art;
+    return {
+      svg: `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" overflow="visible" aria-hidden="true">${itemSvg(a.t === 'spill' ? { ...a, id: a.food } : a, w, h, k)}</svg>`,
+      w, h, ox: 0, oy: 0, cw: w, ch: h,
+    };
+  }
+  const marked = (rows, art) => { rows.art = art; return rows; };
+  FOODS.forEach((f) => marked(f.rows, { t: 'food', id: f.id }));
+  marked(MOUSE, { t: 'toy', id: 'mouse' });
+  marked(YARN_A, { t: 'toy', id: 'yarn' });
+  marked(YARN_B, { t: 'toy', id: 'yarn' });
+
   const cache = new WeakMap();
   // ---------- отрисовка ----------
   const colorOf = (p, c) => {
@@ -838,12 +903,14 @@
   // кадр → svg. ox и oy — поля под наряд, cw и ch — размер самого кота
   function sprite(rows, k, outline = true, cId, oId) {
     const c = cId ? coatOf(cId) : coat, o = oId ? outfitOf(oId) : outfit;
-    const key = k + '|' + outline + '|' + c.id + '|' + o.id;
+    const asItem = !!rows.art && itemsOn();
+    const key = k + '|' + outline + '|' + c.id + '|' + o.id + (asItem ? '|i' : '');
     let m = cache.get(rows);
     if (!m) { m = new Map(); cache.set(rows, m); }
     let out = m.get(key);
     defs();
     if (out) return out;
+    if (asItem) { out = itemSprite(rows, k); m.set(key, out); return out; }
     const { parts, padX, padY } = dress(rows, o, 0.4);
     const W = rows.W + padX * 2, H = rows.H + padY;
     let r = '';
@@ -3097,7 +3164,7 @@
   // выбрали «Новый дизайн» — подгрузить модель и перерисовать; вышли из него — вернуть спрайт
   function loadRig() {
     shown = null;
-    const tell = () => { shown = null; document.dispatchEvent(new CustomEvent('casualhub:vasyan')); };
+    const tell = () => { shown = null; repaintSkins(); document.dispatchEvent(new CustomEvent('casualhub:vasyan')); };
     if (newLook() && !window.HubVasyan) window.CasualUtil.script('/ui/vasyan-rig.js', () => !!window.HubVasyan).then(tell, () => {});
     else tell();
   }
@@ -3429,8 +3496,8 @@
     };
     const group = (title, label, html) => `<div class="vy-sk-g"><span class="vy-sk-t">${title}</span><div class="vy-sk-row" role="group" aria-label="${label}">${html}</div></div>`;
     box.innerHTML = '<div class="vy-skins">'
-      + group('Окрас', 'Окрас Васяна', COATS.map((c) => tile('skin', c.id, c.name, sprite(SIT, 2, true, c.id, outfit.id).svg)).join(''))
-      + group('Наряд', 'Наряд Васяна', OUTFITS.map((o) => tile('outfit', o.id, o.name, sprite(SIT, 2, true, coat.id, o.id).svg)).join(''))
+      + group('Окрас', 'Окрас Васяна', COATS.map((c) => tile('skin', c.id, c.name, catSvg(SIT, 2, c.id, outfit.id))).join(''))
+      + group('Наряд', 'Наряд Васяна', OUTFITS.map((o) => tile('outfit', o.id, o.name, catSvg(SIT, 2, coat.id, o.id))).join(''))
       + group('Миска', 'Миска Васяна', BOWLS.map((b) => tile('bowl', b.id, b.name, sprite(bowlRows(0, FOODS[0], b), 3).svg, b.secret ? 'secret' : b.ach ? 'ach' : '')).join(''))
       + group('Лоток', 'Лоток Васяна', BOXES.map((b) => tile('box', b.id, b.name, sprite(boxRows(0, b), 3).svg, b.ach ? 'ach' : '')).join(''))
       + group('Еда', 'Еда Васяна', FOODS.map((f) => tile('food', f.id, f.name, sprite(f.rows, 3).svg)).join(''))
