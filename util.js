@@ -48,7 +48,7 @@
         let sc = [...document.scripts].find((s) => s.getAttribute('src') === src);
         if (!sc) { sc = document.createElement('script'); sc.src = src; document.head.appendChild(sc); }
         sc.addEventListener('load', () => resolve(), { once: true });
-        sc.addEventListener('error', () => { loading.delete(src); reject(new Error('не загрузился ' + src)); }, { once: true });
+        sc.addEventListener('error', () => { loading.delete(src); sc.remove(); reject(new Error('не загрузился ' + src)); }, { once: true });
         // тег уже был и успел загрузиться раньше, чем мы подписались: тогда его событие load мы пропустили
         if (ready) { const t0 = Date.now(), check = () => { if (ready()) resolve(); else if (Date.now() - t0 < 15e3) setTimeout(check, 100); }; setTimeout(check, 100); }
       }));

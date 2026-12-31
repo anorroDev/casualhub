@@ -46,8 +46,9 @@
     const look = { coat: tryOn.skin || V.skin(), outfit: tryOn.outfit || V.outfit() };
     const bowl = tryOn.bowl || V.bowl(), food = tryOn.food || V.food(), box = tryOn.box || V.box();
     swap($('dkCat'), `${look.coat},${look.outfit}`, () => V.svg('sit', look, 8));
-    swap($('dkBowl'), `${bowl},${food},${V.home.state().bowl}`, () => V.bowlPic(bowl, food));
-    swap($('dkBox'), box, () => V.preview(`vasyan.box.${box}`) || '');
+    const h = V.home.state(), demo = !!(tryOn.bowl || tryOn.food);
+    swap($('dkBowl'), `${bowl},${food},${h.bowl},${demo}`, () => V.bowlPic(bowl, food, 3, demo));
+    swap($('dkBox'), `${box},${h.box}`, () => V.boxPic(box));
   }
   function lockText(it) {
     const Sh = window.CasualShop;
@@ -58,7 +59,7 @@
   }
   function wardrobe() {
     const now = { skin: V.skin(), outfit: V.outfit(), bowl: V.bowl(), box: V.box(), food: V.food() };
-    const key = JSON.stringify([now, tryOn, items.map((i) => [i.id, i.owned])]);
+    const key = JSON.stringify([now, tryOn, items.map((i) => [i.id, i.owned, i.price])]);
     if (key === warded) return;
     warded = key;
     const focus = document.activeElement && document.activeElement.dataset.item;
@@ -108,13 +109,26 @@
     } catch (e) { setTimeout(() => { palsFor = false; }, palsWait); palsWait = Math.min(palsWait * 2, 300000); }
   }
   const shop = () => window.CasualShop && window.CasualShop.open('vasyan');
-  const loadItems = () => window.CasualShop && token() && window.CasualShop.refresh().then((d) => {
-    items = ((d && d.items) || []).filter((i) => i.sec === 'vasyan' && GROUPS.some(([k]) => k === i.kind));
-    paint();
-  }).catch(() => {});
+  let asking = false;
+  async function loadItems() {
+    if (asking || !token()) return;
+    asking = true;
+    try {
+      await U.script('/shop.js', () => !!window.CasualShop);
+      const d = await window.CasualShop.refresh();
+      items = ((d && d.items) || []).filter((i) => i.sec === 'vasyan' && GROUPS.some(([k]) => k === i.kind));
+      warded = '';
+      paint();
+    } catch (e) {
+      // каталог не пришёл: сказать об этом и дать повторить (уже показанные вещи не убираем)
+      if (!items.length) $('dkWard').innerHTML = '<p>Гардероб не загрузился</p><button type="button" data-reload>Повторить</button>';
+    } finally { asking = false; }
+  }
 
   document.querySelector('.dk').addEventListener('click', async (e) => {
     if (e.target.closest('[data-shop]')) { shop(); return; }
+    if (e.target.closest('[data-reload]')) { loadItems(); return; }
+    if (e.target.closest('[data-again]')) { location.reload(); return; }
     const a = e.target.closest('[data-act]'), t = e.target.closest('[data-item]');
     if (!V || (!a && !t)) return;
     if (a) {
@@ -143,5 +157,8 @@
     setInterval(() => { if (!document.hidden) paint(); }, 1000);
     ['casualhub:shop', 'casualhub:vasyan', 'casualhub:vasyan-bond'].forEach((n) => document.addEventListener(n, () => paint()));
     document.addEventListener('casualhub:shop', () => loadItems()); // купленное могло измениться
-  }).catch(() => message('Васян выключен в настройках.', false));
+  }).catch(() => { // выключенного кота разбирает paint(); сюда попадают только ошибки загрузки
+    put($('dkMsg'), '<p>Домик не загрузился. Проверь сеть</p><button type="button" data-again>Повторить</button>');
+    $('dkMsg').hidden = false;
+  });
 })();

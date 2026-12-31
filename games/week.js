@@ -10,7 +10,7 @@
   const esc = U.esc, read = U.read;
   const token = () => { const u = read('ocenshik.user.v1'); return (u && (read('casualhub.tokens.v1') || {})[u.id]) || ''; };
   const ICON = (id) => (id === 'catch' ? '/games/catch/logo.svg' : `/art/v2/games/${encodeURIComponent(id)}.svg`);
-  let data = null, tick = 0, seq = 0;
+  let data = null, tick = 0, seq = 0, endTimer = 0, failed = false;
   let skew = 0, endSeen = 0; // насколько часы сервера впереди часов устройства; конец недели, после которого таблицу уже перечитали
 
   // сколько до конца недели: дни и часы, в последний день — часы и минуты
@@ -19,8 +19,18 @@
     const ms = Math.max(0, data.ends - (Date.now() + skew));
     // неделя кончилась, пока страница открыта: таблица и срок — уже новой недели (один раз на конец недели)
     if (!ms && endSeen !== data.ends) { endSeen = data.ends; load(); return; }
+    clearTimeout(endTimer);
+    // последняя минута: «0 мин» не бывает, а новую неделю берём ровно в срок, не дожидаясь минутного шага
+    if (ms && ms < 6e4) { leftEl.textContent = 'до конца меньше минуты'; endTimer = setTimeout(left, ms + 200); return; }
     const d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), m = Math.floor((ms % 36e5) / 6e4);
     leftEl.textContent = d ? `до конца: ${d} д ${h} ч` : h ? `до конца: ${h} ч ${m} мин` : `до конца: ${m} мин`;
+  }
+  // сеть или сервер не ответили: если таблицы ещё нет, показать это и дать повторить
+  function fail() {
+    failed = true;
+    if (data) return;
+    box.hidden = false;
+    body.innerHTML = '<p class="gw-empty">Таблица недели не загрузилась</p><button type="button" class="btn" data-retry>Повторить</button>';
   }
   function guest() {
     data = null;
@@ -44,13 +54,14 @@
     const t = token(), my = ++seq;
     if (!t) { guest(); return; }
     let r;
-    try { r = await fetch('/api/games/week', { cache: 'no-store', headers: { authorization: 'Bearer ' + t } }); } catch (e) { return; }
+    try { r = await fetch('/api/games/week', { cache: 'no-store', headers: { authorization: 'Bearer ' + t } }); } catch (e) { if (my === seq) fail(); return; }
     if (my !== seq) return; // пока ждали, вход поменялся — ответ уже не для этой таблицы
     if (r.status === 401) { guest(); return; }
-    if (!r.ok) { box.hidden = true; return; }
+    if (!r.ok) { fail(); return; }
     let d;
-    try { d = await r.json(); } catch (e) { return; }
+    try { d = await r.json(); } catch (e) { if (my === seq) fail(); return; }
     if (my !== seq) return;
+    failed = false;
     data = d;
     // срок считается по часам сервера: у кого часы устройства спешат или отстают, «до конца» не врёт
     skew = +data.now ? +data.now - Date.now() : 0;
@@ -63,5 +74,7 @@
   // вошли или вышли в другой вкладке — таблица того, кто сейчас вошёл
   addEventListener('storage', (e) => { if (e.key === null || e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') load(); });
   // вернулись на вкладку (сыграли в соседней) — очки свежие
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && data) load(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (data || failed)) load(); });
+  addEventListener('online', () => { if (data || failed) load(); });
+  body.addEventListener('click', (e) => { if (e.target.closest('[data-retry]')) load(); });
 })();

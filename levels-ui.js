@@ -172,6 +172,7 @@ html .px > .lv-px { display: block; width: 100%; height: 100%; background: url(/
 html .lv-bi .ic.px { padding: 3px; background: color-mix(in srgb, var(--c1) 14%, var(--panel, #1b1d24)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c2) 45%, transparent); }
 html .lv-sic.px { width: 22px; height: 22px; background: none; }
 html .px > .lv-px.vasyan { background: url(/art/v2/pet-vasyan.svg) 0 50% / 600% auto no-repeat; }
+html .px > .lv-px.disc { background: url(/art/v2/ach-fullalbum.svg) 50% / contain no-repeat; }
 .lv-prof { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: var(--ink-2, #b5b5b5); }
 /* кольцо с номером уровня — как у кнопки в шапке, только крупнее */
 .lv-pring { position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; background: conic-gradient(var(--accent, #3550E8) var(--p, 0%), color-mix(in srgb, var(--ink, #fff) 16%, transparent) 0); }
@@ -372,6 +373,7 @@ html.lv-on .ava-wrap > .ava-ring { display: none !important; }
 .lv-rw .ok { color: var(--good, #43C97A); font-weight: 800; }
 .lv-letter .lv-vy { width: 60px; height: 42px; flex: none; background: url(/art/v2/pet-vasyan.svg) 0 0 / 600% 100% no-repeat; animation: lv-blink 3s steps(6, jump-none) infinite; }
 html.art-old .lv-pet, html.art-old .px > .lv-px.vasyan, html.art-old .lv-letter .lv-vy { background-image: url(/art/pet-vasyan.webp) !important; image-rendering: pixelated; }
+html.art-old .px > .lv-px.disc { background-image: url(/art/ach-fullalbum.svg); }
 .lv-link { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .lv-link input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line, #2b2e38); background: transparent; color: var(--ink, #fff); font: inherit; font-size: 13px; }
 .lv-btn { padding: 9px 14px; border-radius: 10px; border: 0; background: var(--accent, #3550E8); color: var(--on-accent, #fff); font: inherit; font-weight: 700; font-size: 13.5px; line-height: 1.2; cursor: pointer; }
@@ -1133,6 +1135,7 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
     'games_7']; // в 7-м ряду свободны ещё пять клеток
   function achPx(code) {
     if (code === 'first10') return '<i class="lv-px vasyan"></i>'; // эмблема — сам Васян
+    if (code === 'fullalbum') return '<i class="lv-px disc"></i>'; // пластинка — отдельным файлом, на листе её нет
     const i = ACH_SHEET.indexOf(code), k = i < 0 ? ACH_SHEET.indexOf('critic') : i;
     return `<i class="lv-px" style="--ax:${k % 6};--ay:${Math.floor(k / 6)}"></i>`;
   }

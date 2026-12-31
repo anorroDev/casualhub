@@ -3393,7 +3393,9 @@
     return '';
   }
   // миска домика: выбранная (или примеряемая) посуда с выбранной едой
-  const bowlPic = (bowlId, foodId, k = 3) => sprite(bowlRows(Math.max(2, st.bowl), foodOf(foodId), bowlOf(bowlId)), k, true, 'classic', 'none').svg;
+  // demo — примерка: в пустой миске не видно еды, поэтому показываем хотя бы две порции
+  const bowlPic = (bowlId, foodId, k = 3, demo = false) => sprite(bowlRows(demo ? Math.max(2, st.bowl) : st.bowl, foodOf(foodId), bowlOf(bowlId)), k, true, 'classic', 'none').svg;
+  const boxPic = (boxId, k = 3) => sprite(boxRows(st.box.n, boxSkinOf(boxId)), k, true, 'classic', 'none').svg;
   // окно Настроек рисуется позже: ждём блок data-vasyan-skins (только у хозяина; свои кадры Васяна не считаем)
   let mo = null;
   function watchSkins() {
@@ -3790,7 +3792,7 @@
   // Домик (/domik/): те же действия и то же состояние, что у котика внизу экрана (его там нет — casualhub:vasyan-away)
   const out = () => (+st.awayUntil || 0) > Date.now();
   const home = {
-    state: () => ({ alive, gone: !!st.gone, out: out(), hunger: st.hunger, thirst: st.thirst, mood: moodText(), bowl: st.bowl, water: st.water, dirt: st.box.n + poos.length, bond: bondInfo() }),
+    state: () => ({ alive, gone: !!st.gone, out: out(), hunger: st.hunger, thirst: st.thirst, mood: moodText(), bowl: st.bowl, water: st.water, dirt: st.box.n + poos.length, box: st.box.n, bond: bondInfo() }),
     pet: () => { if (!alive || out()) return false; const r = pet(); save(); return r; },
     // без bowlClick/feed: рассыпанную через край кучку в домике не видно, а к миске идти некому
     feed: () => {
@@ -3815,7 +3817,7 @@
     skins: [...COATS.map((c) => ({ id: c.id, kind: 'skin', name: c.name })), ...OUTFITS.map((o) => ({ id: o.id, kind: 'outfit', name: o.name })),
       ...BOWLS.map((b) => ({ id: b.id, kind: 'bowl', name: b.name })), ...BOXES.map((b) => ({ id: b.id, kind: 'box', name: b.name })),
       ...FOODS.map((f) => ({ id: f.id, kind: 'food', name: f.name }))],
-    preview, bowlPic, owned: (id) => owned(kindOf(id), String(id || '').replace(/^vasyan\.(skin|outfit|food|bowl|box)\./, '')),
+    preview, bowlPic, boxPic, owned: (id) => owned(kindOf(id), String(id || '').replace(/^vasyan\.(skin|outfit|food|bowl|box)\./, '')),
     skin: () => coat.id, outfit: () => outfit.id, food: () => st.food, bowl: () => bowlSkin.id, box: () => boxSkin.id, setSkin, setOutfit, setFood, setBowl, setBox,
     act: (k) => { if (alive && !BUSY.includes(mode)) act(k); },
     bond: bondInfo, // отношения: { v, lv, name, text, next, levels } — магазин; меняются — событие casualhub:vasyan-bond

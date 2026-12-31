@@ -507,6 +507,8 @@
     box.innerHTML = '<button type="button" class="btn ghost snd-btn"></button>' + range('music', 'Музыка', 'Громкость музыки') + range('sfx', 'Звуки', 'Громкость звуков');
     btn = box.querySelector('.snd-btn');
     btn.addEventListener('click', () => { set(!on); play('tap'); });
+    // мышью или пальцем покрутили и отпустили — фокус снимаем, чтобы стрелки снова управляли игрой
+    box.addEventListener('pointerup', (e) => { if (e.target.matches('input[data-vol]')) e.target.blur(); });
     box.addEventListener('input', (e) => {
       const r = e.target.closest && e.target.closest('input[data-vol]');
       if (!r) return;
