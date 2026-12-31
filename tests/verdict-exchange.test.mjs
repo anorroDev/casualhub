@@ -179,6 +179,9 @@ test('биржа: за день не больше 20%, прибыль с поз�
   assert.equal((await market())[0].price, 12);
   w.env.DB.raw.prepare('UPDATE exchange_prices SET price = 100').run();
   w.env.DB.raw.prepare("UPDATE exchange_pos SET day = '2000-01-01'").run();
+  // пока никто на бирже не проиграл, выиграть нечего: возвращается только вложенное
+  assert.equal((await w.get(w.a, '/exchange')).data.surplus, 0);
+  w.env.DB.raw.prepare("INSERT INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) VALUES ('lost', ?, 'exchange', -1000, 'trade', NULL, NULL, 1)").run(w.b.id);
   for (const [qty, rid] of [[3, 'req00002'], [7, 'req00003']]) assert.equal((await w.post(w.a, '/exchange/trade', { k, side: 'sell', qty, rid, price: 100 })).status, 200);
   assert.equal(w.one("SELECT SUM(delta) AS n FROM shop_log WHERE user_id = ? AND reason = 'trade'", w.a.id).n, 50); // купил на 100, больше 150 не вернуть
 });
@@ -213,4 +216,21 @@ test('биржа: своя акция из открытой оценки — б�
   assert.equal((await w.post(w.a, '/exchange/issue', { id: 'a1' })).status, 200);
   await w.put(w.a, [rating('a1', 'Соло', 10, { vis: 'private', updatedAt: '2026-03-01T00:00:00Z' }), ...w.extra('a')]);
   assert.equal(w.one('SELECT COUNT(*) AS n FROM exchange_issues WHERE user_id = ?', w.a.id).n, 0);
+});
+
+test('биржа не печатает рофланы: сговор с другом ничего не даёт, выигрыш — только из чужих проигрышей', async () => {
+  const w = await world();
+  await w.put(w.a, [rating('a1', 'Схема', 1, { vis: 'public' }), ...w.extra('a')]);
+  await w.put(w.b, w.extra('b'));
+  w.env.DB.raw.prepare('DELETE FROM seals').run();
+  for (const u of [w.a, w.b]) w.env.DB.raw.prepare("INSERT INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) VALUES (?, ?, 'gift', 500, 'gift', NULL, NULL, 1)").run('g' + u.id, u.id);
+  const k = (await w.post(w.a, '/exchange/issue', { id: 'a1' })).data.market.find((x) => x.name === 'Схема').k;
+  // выпустивший вкладывается в свою, друг тоже
+  for (const [u, rid] of [[w.a, 'req00021'], [w.b, 'req00022']]) assert.equal((await w.post(u, '/exchange/trade', { k, side: 'buy', qty: 10, rid, price: 10 })).status, 200);
+  const total = () => w.one("SELECT SUM(delta) AS n FROM shop_log WHERE item = 'exchange'").n;
+  // «накрутили» цену в 10 раз и оба продают: получают обратно своё и ни рофланом больше
+  w.env.DB.raw.prepare('UPDATE exchange_prices SET price = 100').run();
+  w.env.DB.raw.prepare("UPDATE exchange_pos SET day = '2000-01-01'").run();
+  for (const [u, rid] of [[w.a, 'req00023'], [w.b, 'req00024']]) assert.equal((await w.post(u, '/exchange/trade', { k, side: 'sell', qty: 10, rid, price: 100 })).status, 200);
+  assert.equal(total(), 0);
 });

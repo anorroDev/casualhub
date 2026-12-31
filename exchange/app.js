@@ -102,7 +102,7 @@
     $('exMine').replaceChildren(...(d.portfolio.length ? d.portfolio.map((p) => {
       const row = el('article', 'ex-row'), name = el('div', 'ex-name');
       // сколько реально придёт: прибыль не больше половины вложенного и 10 рофланов на акцию (как на сервере)
-      const diff = p.price == null ? 0 : Math.min(p.price * p.qty - p.cost, Math.floor(p.cost / 2), 10 * p.qty);
+      const diff = p.price == null ? 0 : Math.min(p.price * p.qty - p.cost, Math.floor(p.cost / 2), 10 * p.qty, d.surplus);
       name.append(own('b', '', p.name), el('small', '', p.today ? 'Продать можно с завтрашнего дня' : ''));
       const gain = cell('Итог', (diff > 0 ? '+' : '') + diff);
       gain.classList.add(diff < 0 ? 'bad' : diff > 0 ? 'good' : 'flat');
@@ -125,8 +125,14 @@
       const price = cell('Цена', m.price);
       price.classList.add('ex-price');
       if (!m.rated && d.balance < m.price) name.append(el('small', '', 'Не хватает рофланов'));
-      row.append(name, cell('Оценок', m.n), price, diff,
-        m.issuer ? button('Снять', 'ghost', () => issue('/exchange/delist', { k: m.k }, 'Акция снята.')) : m.rated ? el('span', 'ex-tag', 'Твоя оценка') : button('Купить', 'primary', () => trade(m.k, 'buy', m.price), none || d.balance < m.price));
+      const buy = () => button('Купить', 'primary', () => trade(m.k, 'buy', m.price), none || d.balance < m.price);
+      let acts = m.rated && !m.issuer ? el('span', 'ex-tag', 'Твоя оценка') : buy();
+      if (m.issuer) { // в свою акцию можно вложиться, а можно снять её с биржи
+        const two = el('span', 'ex-acts');
+        two.append(acts, button('Снять', 'ghost', () => issue('/exchange/delist', { k: m.k }, 'Акция снята.')));
+        acts = two;
+      }
+      row.append(name, cell('Оценок', m.n), price, diff, acts);
       return row;
     }) : [el('p', 'ex-empty', 'Рынок пока пуст: нужен тайтл, который открыто оценили хотя бы трое.')]));
   }

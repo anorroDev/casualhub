@@ -279,6 +279,7 @@ html.unslop .label::first-letter { text-transform: uppercase; }
 .ex-note { margin: 0 0 10px; font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
 .ex-note:empty { display: none; }
 #exIssueN { margin: 10px 0 0; }
+.ex-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .ex-issue { display: flex; flex-wrap: wrap; gap: 8px; }
 .ex-issue select { flex: 1 1 220px; min-width: 0; height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2, transparent); color: var(--ink); font: inherit; }
 html.unslop .card { box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
@@ -313,7 +314,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
         <span class="ex-cell"><small>Рофланы</small><b id="exBalance" translate="no">—</b></span>
         <span class="ex-cell"><small>Сделок на сегодня</small><b id="exLeft" translate="no">—</b></span>
         <label class="ex-cell"><small>Штук за сделку</small><select id="exQty"><option>1</option><option>2</option><option>5</option><option>10</option></select></label>
-        <details class="ex-how"><summary>Правила</summary><p class="ex-rules">Своими оценками торговать нельзя. Продать можно не раньше следующего дня. Не больше 10 штук одного тайтла и 30 всего. Оценил купленный тайтл: позиция закроется по меньшей из цен, покупки или нынешней. <span>Прибыль с акции — не больше 10 рофланов и половины вложенного.</span></p></details>
+        <details class="ex-how"><summary>Правила</summary><p class="ex-rules">Своими оценками торговать нельзя, кроме своей выпущенной акции. Продать можно не раньше следующего дня. Не больше 10 штук одного тайтла и 30 всего. Оценил купленный тайтл: позиция закроется по меньшей из цен, покупки или нынешней. <span>Биржа не печатает рофланы: выигрыш платится только из чужих проигрышей.</span> <span>Прибыль с акции — не больше 10 рофланов и половины вложенного.</span></p></details>
       </section>
       <p class="ex-msg" id="exMsg" role="status"></p>
       <section class="mk-card" aria-labelledby="exIssueT"><h2 class="mk-h" id="exIssueT">Своя акция</h2>
