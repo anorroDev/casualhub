@@ -117,3 +117,14 @@ test('богачи: по рофланам, скрывший себя из рей
   assert.equal(d.top[0].items, 0);
   assert.ok(COLLECT.every((c, i) => !i || c.price > COLLECT[i - 1].price), 'витрина по возрастанию цены');
 });
+
+test('апгрейд несколькими предметами: цены складываются, сгорают все', async () => {
+  const w = await world();
+  const add = w.env.DB.raw.prepare("INSERT INTO market_items (id, user_id, item, at) VALUES (?, ?, ?, 1)");
+  add.run('a', w.uid, 'col.fish'); add.run('b', w.uid, 'col.ringball'); add.run('c', w.uid, 'col.fish');
+  const r = await w.post('/market/upgrade', { inputs: ['a', 'b', 'c'], target: 'col.crown', rid: rid() });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.round.value, 120 + 400 + 120);
+  assert.ok(Math.abs(r.data.round.chance - chanceOf(640, 1000)) < 1e-9);
+  assert.equal(r.data.inv.some((x) => ['a', 'b', 'c'].includes(x.key)), false);
+});
