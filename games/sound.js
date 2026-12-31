@@ -413,6 +413,7 @@
     upgrade: '/games/music/upgrade.mp3',
     market: '/games/music/market.mp3',
     catch: '/games/music/catch.mp3',
+    arena: '/games/music/arena.mp3',
     thunder: '/games/music/aegean-night.mp3',
     bonus: '/games/music/bonus.mp3',
     super: '/games/music/lyres-gambit.mp3',
