@@ -42,7 +42,13 @@
     if (still()) return Promise.resolve();
     return node.animate(frames, { duration: ms * (cfg.turbo ? .4 : 1), fill: 'backwards', ...more }).finished.catch(() => {});
   };
-  const pose = (name) => { const s = ART + 'vasyan-' + name + '.webp'; if (cat.getAttribute('src') !== s) cat.src = s; };
+  // позы замаха и броска нарисованы лицом влево: если поле правее, Васян разворачивается к нему
+  const boardRight = () => { const c = cat.getBoundingClientRect(), b = board.getBoundingClientRect(); return b.left + b.width / 2 > c.left + c.width / 2; };
+  const pose = (name) => {
+    const s = ART + 'vasyan-' + name + '.webp';
+    if (cat.getAttribute('src') !== s) cat.src = s;
+    cat.classList.toggle('th-turn', (name === 'wind' || name === 'throw') && boardRight());
+  };
   const say = (text, value, cls) => {
     const m = $('thMsg');
     m.className = 'th-msg' + (cls ? ' ' + cls : '');
@@ -188,33 +194,80 @@
     await wait(120);
   }
 
-  // молния летит от Васяна в каждый шар
+  // ---------- молнии ----------
+  // ломаная молния: середина отрезка раз за разом уезжает вбок
+  function jag(x1, y1, x2, y2, spread, depth = 5) {
+    let pts = [[x1, y1], [x2, y2]];
+    for (let d = 0; d < depth; d++, spread /= 2) {
+      const next = [pts[0]];
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1], [bx, by] = pts[i], len = Math.hypot(bx - ax, by - ay) || 1, off = (Math.random() - .5) * spread;
+        next.push([(ax + bx) / 2 - (by - ay) / len * off, (ay + by) / 2 + (bx - ax) / len * off], pts[i]);
+      }
+      pts = next;
+    }
+    return pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+  }
+  // разряд на поле автомата: paths() заново отдаёт ломаные каждые 55 мс — ток дрожит, пока не пройдёт ms
+  function discharge(ms, width, paths) {
+    if (still()) return;
+    const box = document.createElementNS(NS, 'svg');
+    box.setAttribute('class', 'th-arcs');
+    box.setAttribute('aria-hidden', 'true');
+    const draw = () => box.replaceChildren(...paths().flatMap(([points, k = 1]) => ['glow', 'core'].map((cls) => {
+      const line = document.createElementNS(NS, 'polyline');
+      line.setAttribute('points', points);
+      line.setAttribute('class', cls);
+      line.setAttribute('stroke-width', width * k * (cls === 'glow' ? 3.2 : 1));
+      return line;
+    })));
+    draw();
+    stage.append(box);
+    const timer = setInterval(draw, 55);
+    setTimeout(() => { clearInterval(timer); box.remove(); }, ms * (cfg.turbo ? .4 : 1));
+  }
+  // где узел на поле сейчас: мерим заново при каждом рисунке, иначе прокрутка страницы уводит дуги в сторону
+  const centre = (node) => { const r = node.getBoundingClientRect(), box = stage.getBoundingClientRect(); return [r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top, r.width / 2]; };
+  // треск вокруг шара: короткие дуги по кругу и наружу
+  function crackle(orb, ms) {
+    discharge(ms, 2.2, () => {
+      const [x, y, r] = centre(orb);
+      return Array.from({ length: 6 }, () => {
+        const a = Math.random() * 7, b = a + .6 + Math.random() * 1.4, out = r * (.8 + Math.random() * .7);
+        return [jag(x + Math.cos(a) * r * .75, y + Math.sin(a) * r * .75, x + Math.cos(b) * out, y + Math.sin(b) * out, r * .7, 3)];
+      });
+    });
+  }
+
+  // молния бьёт от Васяна в каждый шар по одному разу: шар на миг трясётся под током
   async function lightning() {
     const orbs = [...board.querySelectorAll('.th-orb')];
     if (!orbs.length) return;
     pose('wind');
     await wait(260);
     pose('throw');
-    const from = cat.getBoundingClientRect(), box = stage.getBoundingClientRect();
+    // из кончика молнии в лапе (у развёрнутого она справа)
+    const hand = () => {
+      const from = cat.getBoundingClientRect(), box = stage.getBoundingClientRect();
+      return [from.left + from.width * (cat.classList.contains('th-turn') ? .93 : .07) - box.left, from.top + from.height * .46 - box.top];
+    };
     for (const o of orbs) {
-      const to = o.getBoundingClientRect();
-      const x1 = from.left + from.width * .2 - box.left, y1 = from.top + from.height * .35 - box.top;
-      const x2 = to.left + to.width / 2 - box.left, y2 = to.top + to.height / 2 - box.top;
-      const bolt = el('span', 'th-bolt');
-      bolt.style.left = x1 + 'px'; bolt.style.top = y1 + 'px';
-      bolt.style.width = Math.hypot(x2 - x1, y2 - y1) + 'px';
-      bolt.style.rotate = Math.atan2(y2 - y1, x2 - x1) + 'rad';
-      stage.append(bolt);
+      discharge(260, 4.5, () => {
+        const [x1, y1] = hand(), [x2, y2] = centre(o);
+        const main = jag(x1, y1, x2, y2, Math.hypot(x2 - x1, y2 - y1) * .28), mid = main.split(' ')[10 + Math.floor(Math.random() * 12)].split(',').map(Number);
+        return [[main], [jag(mid[0], mid[1], mid[0] + (Math.random() - .5) * 120, mid[1] + (Math.random() - .5) * 120, 40, 4), .45]];
+      });
+      o.classList.add('th-zapped');
+      crackle(o, 320);
       snd('zap', .9 + Math.random() * .3);
       flash();
       shake();
-      sparks(o, '#bfe0ff', 12);
-      anim(bolt, [{ opacity: 0 }, { opacity: 1, offset: .2 }, { opacity: .3, offset: .45 }, { opacity: 1, offset: .6 }, { opacity: 0 }], 320).then(() => bolt.remove());
-      if (still()) bolt.remove();
-      anim(o, [{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], 300);
-      await wait(180);
+      sparks(o, '#bfe0ff', 22);
+      anim(o, [{ transform: 'scale(1)' }, { transform: 'scale(1.45)' }, { transform: 'scale(1)' }], 300);
+      await wait(340);
+      o.classList.remove('th-zapped'); // ударило и отпустило
     }
-    await wait(200);
+    await wait(160);
   }
 
   const money = (tenths, bet) => Math.floor(tenths * bet / 10);
@@ -419,6 +472,7 @@
     total += first.win;
     if (script.bonus) {
       pose('win');
+      S()?.theme('bonus'); // дроп — прямо на заставке
       if (script.bonus === 2) await splash('Гнев Олимпа', FREE, 'god', '', ['orb-red', 'orb-orange', 'temple', 'gem-red']);
       else await splash('Бесплатные спины', FREE, 'sky-storm', 'temple', ['temple', 'orb-blue', 'orb-orange']);
       night(true);

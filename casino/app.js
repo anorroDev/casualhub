@@ -293,6 +293,7 @@
     $('kzHist').replaceChildren(...(tail.length ? tail.map((h) => {
       if (h.game === 'roulette') return el('span', 'kz-past ' + color(h.n), String(h.n));
       if (h.game === 'rocket') return el('span', 'kz-past ' + (h.win ? 'kz-green' : 'kz-red'), '×' + (h.win ? h.out : h.x).toFixed(2));
+      if (h.game === 'wheel') return el('span', 'kz-past ' + (h.win ? 'kz-green' : ''), '×' + h.mult);
       const net = h.win - h.stake;
       return el('span', 'kz-past ' + (net > 0 ? 'kz-green' : ''), (net > 0 ? '+' : '') + net);
     }) : [el('span', 'muted', 'Пока пусто')]));
@@ -398,8 +399,8 @@
     $('kzRoulette').hidden = b.dataset.tab !== 'roulette';
     $('kzRocket').hidden = b.dataset.tab !== 'rocket';
     $('kzThunder').hidden = b.dataset.tab !== 'thunder';
-    for (const [tab, id] of [['upgrade', 'kzUpgrade'], ['market', 'kzMarket'], ['rich', 'kzRich'], ['bank', 'kzBank']]) $(id).hidden = b.dataset.tab !== tab;
-    $('kzLimit').hidden = b.dataset.tab !== 'roulette' && b.dataset.tab !== 'rocket';
+    for (const [tab, id] of [['upgrade', 'kzUpgrade'], ['market', 'kzMarket'], ['rich', 'kzRich'], ['bank', 'kzBank'], ['wheel', 'kzWheelTab']]) $(id).hidden = b.dataset.tab !== tab;
+    $('kzLimit').hidden = !['roulette', 'rocket', 'wheel'].includes(b.dataset.tab);
     window.CasualSound?.theme(b.dataset.tab === 'thunder' ? 'thunder' : 'casino');
     say('');
     document.dispatchEvent(new CustomEvent('casino:tab', { detail: b.dataset.tab }));
@@ -424,7 +425,7 @@
     $('kzGuest').hidden = !guest;
     $('kzBody').hidden = guest;
     if (guest) { data = null; bets.clear(); return; }
-    try { data = await api('/casino'); render(); }
+    try { data = await api('/casino'); render(); document.dispatchEvent(new CustomEvent('casino:ready')); }
     catch (e) { say(e.message, 'bad'); }
   }
   addEventListener('storage', (e) => { if (e.key === null || e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') load(); });

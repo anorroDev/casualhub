@@ -315,7 +315,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
         <span class="kz-cell"><small id="kzCoinName">Рофланы</small><b id="kzBalance" translate="no">—</b></span>
         <span class="kz-cell" id="kzLimit"><small>Лимит стола</small><b id="kzMax" translate="no">—</b></span>
         <span class="kz-demo-box"><button type="button" class="btn ghost" id="kzDemo" aria-pressed="false">Демо-счёт</button><button type="button" class="btn ghost" id="kzDemoFill" hidden>Пополнить демо</button></span>
-        <span class="kz-tabs" role="tablist"><button type="button" class="btn ghost" role="tab" aria-selected="true" data-tab="roulette">Рулетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="thunder">Слоты</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rocket">Ракетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="upgrade">Апгрейдер</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="market">Маркет</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rich">Богачи</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="bank">Банк</button></span>
+        <span class="kz-tabs" role="tablist"><button type="button" class="btn ghost" role="tab" aria-selected="true" data-tab="roulette">Рулетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="thunder">Слоты</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rocket">Ракетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="wheel">Колесо</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="upgrade">Апгрейдер</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="market">Маркет</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rich">Богачи</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="bank">Банк</button></span>
       </section>
       <p class="kz-msg" id="kzMsg" role="status"></p>
       <section class="mk-card kz-stage" id="kzRoulette" aria-label="Рулетка">
@@ -331,6 +331,15 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
           <b class="kz-x" id="kzX">×1.00</b>
         </div>
         <div class="kz-acts"><label><span>Ставка</span> <select id="kzRocketBet"><option>1</option><option selected>5</option><option>10</option><option>25</option><option>50</option><option>100</option></select></label><button type="button" class="btn primary" id="kzGo">Запустить</button><button type="button" class="btn primary" id="kzCash" hidden><span>Забрать</span> <b id="kzCashSum" translate="no"></b></button></div>
+      </section>
+      <section class="mk-card kz-stage" id="kzWheelTab" aria-label="Колесо" hidden>
+        <p class="kzw-top" id="kzwTop">Верхний множитель появится с прокруткой</p>
+        <svg class="kzw-wheel" id="kzwWheel" viewBox="-100 -100 200 200" translate="no" aria-hidden="true"></svg>
+        <div class="kzw-bonus" id="kzwBonus" hidden></div>
+        <div class="kz-chips" role="group" aria-label="Фишка"><button type="button" class="kz-pick-w kzw-pickchip" data-v="1" aria-pressed="true">1</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="5" aria-pressed="false">5</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="10" aria-pressed="false">10</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="25" aria-pressed="false">25</button></div>
+        <div class="kzw-spots" id="kzwSpots"></div>
+        <div class="kzw-pickbox" id="kzwPickBox" hidden><span>Твоя миска в «Рыбном улове»</span><div class="kzw-pick" id="kzwPick"></div></div>
+        <div class="kz-acts"><button type="button" class="btn primary" id="kzwSpin" disabled><span>Крутить</span> <b id="kzwStake" translate="no">0</b></button><button type="button" class="btn ghost" id="kzwAgain" disabled>Повторить</button><button type="button" class="btn ghost" id="kzwClear" disabled>Убрать ставки</button></div>
       </section>
       <section class="mk-card kz-stage" id="kzBank" aria-label="Банк" hidden>
         <h2 class="mk-h">Банк Васяна</h2>
@@ -520,5 +529,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
 <script src="/casino/thunder.js"></script>
 <script src="/casino/market.js"></script>
 <script src="/casino/bank.js"></script>
+<script src="/casino/wheel.js"></script>
+<script src="/casino/tips.js"></script>
 </body>
 </html>

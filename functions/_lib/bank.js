@@ -24,8 +24,6 @@ async function ensure(env) {
 
 export function makeBankRoutes(h) {
   const { json, fail, readBody, burst } = h;
-  // сколько процентов банк ещё может пообещать
-  const free = async (env, now) => (await treasuryView(env, now)).sum - (await env.DB.prepare('SELECT COALESCE(SUM(interest), 0) AS s FROM bank_deps').first()).s;
   const state = async (env, uid, now = Date.now()) => {
     const { results } = await env.DB.prepare('SELECT id, amount, days, interest, at, until FROM bank_deps WHERE user_id = ? ORDER BY until, id').bind(uid).all();
     return { balance: (await shopState(env, uid, now)).balance, now, deposits: results || [], plans: PLANS, min: MIN_DEP, max: MAX_HELD, maxCount: MAX_DEPS };
@@ -46,7 +44,7 @@ export function makeBankRoutes(h) {
       if (await env.DB.prepare('SELECT 1 FROM shop_log WHERE id = ?').bind(`bnk:${id}`).first()) return json(await state(env, uid, now));
       const interest = Math.floor((amount * plan.pct) / 100);
       // обещанное другими вкладами вычитается в самой записи, чтобы две вкладки не заняли одни и те же проценты
-      const spare = (await treasuryView(env, now)).sum;
+      const spare = (await treasuryView(env, now)).gross;
       const earned = (await shopState(env, uid, now)).earned.total;
       await env.DB.batch([
         env.DB.prepare(`INSERT OR IGNORE INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) SELECT ?1, ?2, NULL, -?3, 'bank', NULL, NULL, ?4
@@ -58,9 +56,11 @@ export function makeBankRoutes(h) {
           .bind(id, uid, amount, plan.days, interest, now, now + plan.days * DAY),
       ]);
       if (!(await env.DB.prepare('SELECT 1 FROM shop_log WHERE id = ?').bind(`bnk:${id}`).first())) {
-        if ((await free(env, now)) < interest) return fail(409, 'Банк сейчас не может пообещать такие проценты. Попробуй вклад поменьше или загляни позже.');
+        // сначала свои причины; общий отказ ничего не говорит о казне
         const own = await env.DB.prepare('SELECT COALESCE(SUM(amount), 0) AS s, COUNT(*) AS n FROM bank_deps WHERE user_id = ?').bind(uid).first();
-        return fail(409, own.n >= MAX_DEPS || own.s + amount > MAX_HELD ? 'Во вкладах не больше 5000 рофланов и пяти вкладов сразу.' : 'Не хватает рофланов.');
+        if (own.n >= MAX_DEPS || own.s + amount > MAX_HELD) return fail(409, 'Во вкладах не больше 5000 рофланов и пяти вкладов сразу.');
+        if ((await shopState(env, uid, now)).balance < amount) return fail(409, 'Не хватает рофланов.');
+        return fail(409, 'Банк сейчас не принимает такой вклад. Попробуй поменьше или загляни позже.');
       }
       return json(await state(env, uid, now));
     },

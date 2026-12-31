@@ -152,14 +152,14 @@ export function makeFuturesRoutes(h) {
     const { results } = await env.DB.prepare('SELECT id, sym, day, side, margin, lev, entry, sec FROM futures_pos WHERE user_id = ? ORDER BY day, sec, id').bind(uid).all();
     const positions = [], closed = [];
     for (const p of results || []) {
-      const its = pairOf(p.sym), over = p.day !== day;
-      // валюту удалили вместе с аккаунтом автора — залог возвращается
+      const its = pairOf(p.sym) || { ...COIN, sym: p.sym, name: '' }, over = p.day !== day;
+      // валюты может не быть в списке (удалили вместе с аккаунтом): цена всё равно считается по sym, залог просто так не возвращается
       let seen = checked.get(env.DB);
       if (!seen) checked.set(env.DB, (seen = new Map()));
       const upto = over ? DAY - 1 : sec;
-      const v = its ? valueOf(its, await walkOf(env, p.day, p.sym), p, upto, seen.get(p.id)) : { pay: p.margin, liquidated: false };
+      const v = valueOf(its, await walkOf(env, p.day, p.sym), p, upto, seen.get(p.id));
       if (!v.liquidated) seen.set(p.id, upto);
-      if (!its || v.liquidated || over) { await settle(env, uid, p, v.pay, now); closed.push({ name: its ? its.name : '', pay: v.pay, margin: p.margin, liquidated: v.liquidated }); continue; }
+      if (v.liquidated || over) { await settle(env, uid, p, v.pay, now); closed.push({ name: its.name, pay: v.pay, margin: p.margin, liquidated: v.liquidated }); continue; }
       positions.push({ id: p.id, sym: p.sym, name: its.name, side: p.side, margin: p.margin, lev: p.lev, entry: p.entry, liq: liqOf(p), price: v.price, pay: v.pay });
     }
     const mine = all.find((c) => c.owner === uid), pair = pairOf(sym) || mine || all[0] || null;
@@ -258,8 +258,7 @@ export function makeFuturesRoutes(h) {
       const uid = me.id, now = Date.now(), { day, sec } = clock(now);
       const p = await env.DB.prepare('SELECT id, sym, day, side, margin, lev, entry, sec FROM futures_pos WHERE id = ? AND user_id = ?').bind(String(b.id || ''), uid).first();
       if (!p) return fail(404, 'Этой позиции уже нет.');
-      const its = (await coins(env)).find((c) => c.sym === p.sym);
-      if (!its) return json(await state(env, uid, b.sym, +b.tf)); // state сам вернёт залог
+      const its = (await coins(env)).find((c) => c.sym === p.sym) || { ...COIN, sym: p.sym };
       const v = valueOf(its, await walkOf(env, p.day, p.sym), p, p.day === day ? sec : DAY - 1);
       await settle(env, uid, p, v.pay, now);
       return json({ ...(await state(env, uid, b.sym, +b.tf)), closed: [{ name: its.name, pay: v.pay, margin: p.margin, liquidated: v.liquidated }] });

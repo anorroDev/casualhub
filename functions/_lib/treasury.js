@@ -17,35 +17,50 @@ export function yearOf(now) {
   return year;
 }
 const since = (year) => (year > FIRST_YEAR ? payAt(year - 1) : 0);
-const poolOf = async (env, year, until) => Math.max(0, -(await env.DB.prepare(POOL).bind(since(year), until).first()).sum);
+// Позиции на Бирже и летящая «Ракетка» — ещё не доход: их деньги могут вернуться игроку
+const LIVE = "SELECT COALESCE(SUM(-delta), 0) AS sum FROM shop_log WHERE reason = 'casino' AND note LIKE '%\"live\":1%' AND at > ?1 AND at <= ?2";
+const one = async (env, sql, ...args) => { try { const r = await env.DB.prepare(sql).bind(...args).first(); return r ? +Object.values(r)[0] || 0 : 0; } catch (e) { return 0; } }; // таблицы режима ещё нет
+// вся казна, включая уже обещанное банком. carried — что было отложено под проценты на прошлой раздаче: выплаченные
+// потом проценты вычитаются из нового года, и без этого их посчитали бы дважды
+async function grossOf(env, year, until) {
+  const raw = -(await env.DB.prepare(POOL).bind(since(year), until).first()).sum;
+  const margin = await one(env, 'SELECT COALESCE(SUM(margin), 0) AS s FROM futures_pos');
+  const flying = await one(env, LIVE, until - 600e3, until);
+  const carried = year > FIRST_YEAR ? await one(env, "SELECT v FROM meta WHERE k = 'treasury_reserve'") : 0;
+  return raw - margin - flying + carried;
+}
+const promisedOf = (env) => one(env, 'SELECT COALESCE(SUM(interest), 0) AS s FROM bank_deps');
 
-// для админки: сколько накоплено, на скольких делить сейчас и когда раздача
+// для админки и банка: gross — вся, sum — свободная (без обещанных процентов), на скольких делить и когда раздача
 export async function treasuryView(env, now = Date.now()) {
   const year = yearOf(now);
-  const sum = await poolOf(env, year, now);
+  const gross = await grossOf(env, year, now);
+  const sum = Math.max(0, gross - (await promisedOf(env)));
   const active = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE ${ACTIVE}`).bind(now - ACTIVE_DAYS * DAY).first()).n;
-  return { sum, active, share: active ? Math.floor(sum / active) : 0, at: payAt(year) };
+  return { gross, sum, active, share: active ? Math.floor(sum / active) : 0, at: payAt(year) };
 }
 
-let done = 0; // год, чью раздачу этот изолят уже видел сделанной
+const done = new WeakMap(); // база → год, чью раздачу этот изолят уже видел сделанной
 // Ленивая раздача: первый заход после полуночи. Одна пачка с отметкой в meta; id письма — год и человек, повтор не задвоит
 export async function payTreasury(env, now = Date.now()) {
   const year = yearOf(now) - 1;
-  if (year < FIRST_YEAR || done >= year) return 0;
+  if (year < FIRST_YEAR || (done.get(env.DB) || 0) >= year) return 0;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)').run();
   const m = await env.DB.prepare("SELECT v FROM meta WHERE k = 'treasury'").first();
-  if (m && +m.v >= year) { done = +m.v; return 0; }
+  if (m && +m.v >= year) { done.set(env.DB, +m.v); return 0; }
   const at = payAt(year), from = at - ACTIVE_DAYS * DAY;
-  const sum = await poolOf(env, year, at);
+  const promised = await promisedOf(env);
+  const sum = Math.max(0, (await grossOf(env, year, at)) - promised);
   const people = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE ${ACTIVE} AND created_at <= ?`).bind(from, at).first()).n;
   const share = people ? Math.floor(sum / people) : 0;
-  const writes = [env.DB.prepare("INSERT INTO meta (k, v) VALUES ('treasury', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1").bind(String(year))];
+  const writes = [env.DB.prepare("INSERT INTO meta (k, v) VALUES ('treasury_reserve', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1").bind(String(promised)),
+    env.DB.prepare("INSERT INTO meta (k, v) VALUES ('treasury', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1").bind(String(year))];
   if (share > 0) {
     writes.unshift(env.DB.prepare(`INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at)
       SELECT 'ny-share:' || ?1 || ':' || id, id, 'roflans', ?2, ?3, ?4, ?5 FROM users WHERE ${ACTIVE.replace('?', '?6')} AND created_at <= ?7`)
       .bind(year, 'С Новым годом!', 'Казуал Хаб дарит рофланы тем, кто был с нами в этом году. Забери их кнопкой.', share, now, from, at));
   }
   await env.DB.batch(writes);
-  done = year;
+  done.set(env.DB, year);
   return share;
 }

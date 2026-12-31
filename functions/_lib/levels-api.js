@@ -793,7 +793,7 @@ export async function recap(env, uid, year) {
   // рофланы за год: только полученное, без покупок (у сайта без магазина таблицы может не быть)
   let roflans = 0;
   try {
-    const r = await env.DB.prepare('SELECT COALESCE(SUM(delta), 0) AS s FROM shop_log WHERE user_id = ? AND delta > 0 AND reason NOT IN (\'casino\', \'trade\', \'buy\') AND at >= ? AND at < ?').bind(uid, from, to).first();
+    const r = await env.DB.prepare('SELECT COALESCE(SUM(delta), 0) AS s FROM shop_log WHERE user_id = ? AND delta > 0 AND reason NOT IN (\'casino\', \'trade\', \'buy\', \'bank\') AND at >= ? AND at < ?').bind(uid, from, to).first();
     roflans = +(r && r.s) || 0;
   } catch (e) {}
   const rankIdx = (id) => SEASON_RANKS.findIndex((r) => r.id === id);

@@ -84,6 +84,7 @@
       snd('coin');
       paint();
       await C.load();
+      paint(); // в демо load ставит в шапку демо-счёт, а тут всё за настоящие
     } catch (e) {
       say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.', 'bad');
       await load();
@@ -116,6 +117,7 @@
       if (won) target = null;
       say(won ? `Апгрейд удался: ${title}` : 'Не выгорело — предметы сгорели', won ? 'good' : 'bad');
       await C.load();
+      paint();
     } catch (e) {
       say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.', 'bad');
       await load();

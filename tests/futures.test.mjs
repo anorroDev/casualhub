@@ -120,6 +120,16 @@ test('свою валюту можно переименовать и удали�
   assert.equal(w.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM futures_pos').get().n, 0);
 });
 
+test('монета пропала из списка: позиция всё равно по цене, а не залог назад', async () => {
+  const w = await world();
+  const coin = (await w.post('/futures/coin', { name: 'Пропажа' })).data;
+  let d = (await w.post('/futures/open', { sym: coin.mine, side: 1, margin: 100, lev: 100, rid: crypto.randomUUID() })).data;
+  const before = d.balance;
+  w.env.DB.raw.prepare('DELETE FROM futures_coins').run();
+  d = (await w.post('/futures/close', { id: d.positions[0].id })).data;
+  assert.ok(d.balance - before < 100, 'спред на x100 не отменить удалением монеты');
+});
+
 test('акций больше нет: потраченное на них возвращается один раз, купить новые нельзя', async () => {
   const w = await world();
   const start = (await w.call('GET', '/futures', w.t)).data.balance;

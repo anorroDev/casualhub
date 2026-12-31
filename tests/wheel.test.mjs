@@ -2,6 +2,7 @@
 // node --test tests/wheel.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as W from '../functions/_lib/wheel.js';
 import { readRound, rand, MAX_BET } from '../functions/_lib/casino.js';
 
@@ -48,4 +49,12 @@ test('ставки колеса: стол общий с рулеткой, лиш
     { bets: [{ t: '1', amount: MAX_BET }, { t: '2', amount: 1 }] }, { bets: [{ t: '1', amount: 1 }], pick: 12 }, { bets: [{ t: '1', amount: 1 }], pick: -1 }]) {
     assert.equal(readRound({ game: 'wheel', ...bad }), null, JSON.stringify(bad));
   }
+});
+
+test('страница колеса показывает то же колесо, что считает сервер', () => {
+  const js = readFileSync(new URL('../casino/wheel.js', import.meta.url), 'utf8');
+  const grab = (name) => Function('return ' + js.match(new RegExp('const ' + name + ' = ([\\[{][^;]*[\\]}]);'))[1])();
+  assert.deepEqual(grab('SPOTS'), Object.fromEntries(Object.entries(W.SPOTS).map(([k, v]) => [k, v.n])));
+  assert.deepEqual(grab('KEYS'), ['1', '2', '5', '10', 'coin', 'yarn', 'hunt', 'wild']);
+  assert.deepEqual(grab('WILD'), W.WILD);
 });

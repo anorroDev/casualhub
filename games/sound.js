@@ -403,7 +403,30 @@
   const LOOK = 0.25, TICK = 50, FADE = 0.12, FRESH = 15000;
   let want = false, unlocked = false, hear = 0, hearT = 0, run = null, pos = 0, pass = 0, offAt = 0;
   const should = () => (want || hear > Date.now()) && on && vol.music > 0 && unlocked && !document.hidden;
-  function sync() { if (should()) startMusic(); else stopMusic(); }
+  // у этих тем музыка не синтезом, а записью (слот «Гром Васяна» и его бесплатные спины)
+  const FILES = { thunder: '/games/music/aegean-night.mp3', bonus: '/games/music/bonus.mp3' };
+  const DROP = 70; // в записи бонуса дроп на 70-й секунде — бонус начинается прямо с него
+  const players = {};
+  const player = (id) => players[id] || (players[id] = Object.assign(new Audio(FILES[id]), { loop: true, preload: 'auto' }));
+  let sounding = null;
+  function fileStop() { if (sounding) { sounding.pause(); sounding = null; } }
+  function filePlay(id) {
+    const a = player(id);
+    if (id === 'thunder') player('bonus'); // грузим заранее, чтобы дроп не запоздал
+    if (sounding !== a) {
+      fileStop();
+      sounding = a;
+      if (id === 'bonus') a.currentTime = DROP; // тема слота продолжается с того же места
+    }
+    a.volume = Math.min(1, (vol.music / 100) ** 2 * 0.7);
+    if (a.paused) a.play()?.catch(() => {});
+  }
+  function sync() {
+    const live = should();
+    if (live && FILES[ID] && typeof Audio === 'function') { stopMusic(); filePlay(ID); return; }
+    fileStop();
+    if (live) startMusic(); else stopMusic();
+  }
   function tick() {
     const r = run;
     if (!r || !ctx || r.stopT) return;
@@ -486,6 +509,7 @@
   function theme(id) {
     if (id === ID || !TRACKS[id] || TRACKS[id].amb) return;
     ID = id; TR = compile(TRACKS[id]); pos = 0; pass = 0;
+    sync();
   }
 
   // первый жест на странице открывает звук (и будит его, если браузер его усыпил); до него музыка только ждёт

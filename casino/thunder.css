@@ -20,6 +20,7 @@
 .th-night .th-stage { background-color: #0d1440; background-image: url(/art/v3/casino/sky-storm.webp); }
 .th-side { display: grid; justify-items: center; gap: 8px; align-self: stretch; align-content: end; min-width: 0; }
 .th-cat { width: 100%; max-width: 250px; aspect-ratio: 1; object-fit: contain; object-position: bottom; filter: drop-shadow(0 6px 8px rgb(0 0 0 / .45)); }
+.th-cat.th-turn { scale: -1 1; }
 .th-pill { display: grid; justify-items: center; min-width: 110px; padding: 5px 12px; border: 2px solid #f2ba44; border-radius: 12px; background: rgb(12 18 52 / .88); line-height: 1.2; }
 .th-pill[hidden] { display: none; }
 .th-pill small { font-size: 12px; color: #c9d2ff; }
@@ -45,7 +46,6 @@
 .th-dot { stroke: #fff; stroke-width: 2; }
 .th-tag rect { fill: #0b0f2e; stroke-width: 2; }
 .th-tag text { fill: #fff; font-size: 14px; font-weight: 800; text-anchor: middle; font-variant-numeric: tabular-nums; }
-.th-bolt { position: absolute; z-index: 3; height: 16px; margin-top: -8px; transform-origin: 0 50%; pointer-events: none; background: #fff6c2; filter: drop-shadow(0 0 7px #6fb4ff); clip-path: polygon(0 45%, 18% 10%, 24% 55%, 45% 20%, 52% 65%, 74% 25%, 78% 60%, 100% 50%, 80% 75%, 72% 52%, 53% 92%, 45% 48%, 26% 82%, 17% 40%, 0 55%); }
 
 .th-msg { min-height: 1.5em; margin: 0; text-align: center; font-weight: 800; font-size: 17px; }
 .th-msg.good { color: #6ee7a0; }
@@ -201,3 +201,11 @@ html[data-ui="v3"] .kz-sky { background: #070a1c url(/art/v3/casino/space.webp) 
 html[data-ui="v3"] .kz-ship { width: 74px; height: 74px; rotate: 45deg; }
 html[data-ui="v3"] .kz-ship svg { display: none; }
 html[data-ui="v3"] .kz-ship { background: url(/art/v3/casino/rocket.webp) center / contain no-repeat; }
+.th-arcs { position: absolute; inset: 0; z-index: 6; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.th-arcs polyline { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.th-arcs .glow { stroke: #3f9bff; opacity: .45; }
+.th-arcs .core { stroke: #f4fbff; filter: drop-shadow(0 0 5px #8cc8ff); }
+.th-orb.th-zapped { z-index: 1; }
+.th-orb.th-zapped img { animation: th-zapped .09s steps(2, jump-none) infinite; filter: brightness(1.6) drop-shadow(0 0 10px #8cc8ff) drop-shadow(0 0 18px #3f9bff); }
+@keyframes th-zapped { 0% { translate: -2px 1px; rotate: -4deg; } 50% { translate: 2px -2px; rotate: 3deg; } 100% { translate: -1px 2px; rotate: -2deg; } }
+@media (prefers-reduced-motion: reduce) { .th-orb.th-zapped img { animation: none; } }

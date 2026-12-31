@@ -1,0 +1,284 @@
+// «Колесо Васяна» (вкладка казино): 54 сектора, «верхний множитель» и четыре бонусные игры. Что выпало и сколько
+// выиграно, решает сервер (functions/_lib/wheel.js) и присылает сразу весь раунд; здесь — ставки и показ.
+(() => {
+  const C = window.CasualCasino, $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const wait = (ms) => new Promise((done) => setTimeout(done, still() ? 0 : ms));
+  const snd = (name, pitch) => window.CasualSound?.play(name, pitch);
+  const t = (s) => window.CasualLang?.t?.(s) || s;
+
+  // те же числа, что в functions/_lib/wheel.js (сверяет tests/wheel.test.mjs)
+  const SPOTS = { 1: 21, 2: 13, 5: 7, 10: 4, coin: 4, yarn: 2, hunt: 2, wild: 1 };
+  const WILD = [20, 25, 'x2', 30, 20, 40, 25, 50, 'x2', 30, 20, 70, 25, 40, 30, 50];
+  const KEYS = ['1', '2', '5', '10', 'coin', 'yarn', 'hunt', 'wild'];
+  const SEGMENTS = KEYS.flatMap((k) => Array.from({ length: SPOTS[k] }, (_, i) => ({ k, at: (i + 0.5) / SPOTS[k] })))
+    .sort((a, b) => a.at - b.at || KEYS.indexOf(a.k) - KEYS.indexOf(b.k)).map((x) => x.k);
+  const NAMES = { coin: 'Миска или огурец', yarn: 'Клубок', hunt: 'Рыбный улов', wild: 'Васян-Тайм' };
+  const COLORS = { 1: '#3b5bbd', 2: '#c98a12', 5: '#7d46b8', 10: '#1f8a5b', coin: '#c0392b', yarn: '#d1457f', hunt: '#0f7f96', wild: '#1b1b22' };
+  // значки бонусов на секторах (в клетке 12×12 вокруг нуля)
+  const ICONS = {
+    coin: 'M0-5a5 5 0 1 0 .01 0zM0-2.4v4.8',
+    yarn: 'M0-5a5 5 0 1 0 .01 0zM-4-3Q2-1 3 4M-5 0Q0 1 0 5M-1-5Q4-3 5 1',
+    hunt: 'M-5 0Q-1-5 3 0Q-1 5-5 0zM3 0l3-3v6z',
+    wild: 'M-5 4L-5-3L-2 0L0-5L2 0L5-3L5 4z',
+  };
+  const label = (k) => (NAMES[k] ? NAMES[k] : k);
+
+  let chip = 1, pick = 0, at = 0;
+  const bets = new Map(); // ставка на что → сколько
+  let last = new Map();
+  const staked = () => [...bets.values()].reduce((s, x) => s + x, 0);
+
+  const polar = (deg, r) => `${(Math.sin(deg * Math.PI / 180) * r).toFixed(2)} ${(-Math.cos(deg * Math.PI / 180) * r).toFixed(2)}`;
+  const sector = (a, b, r0, r1) => `M${polar(a, r1)}A${r1} ${r1} 0 0 1 ${polar(b, r1)}L${polar(b, r0)}A${r0} ${r0} 0 0 0 ${polar(a, r0)}Z`;
+  function ring(node, list, paint, mark) {
+    const step = 360 / list.length;
+    list.forEach((k, i) => {
+      node.append(svg('path', { d: sector(i * step - step / 2, i * step + step / 2, 32, 94), fill: paint(k, i), stroke: '#e8c46a', 'stroke-width': .6 }));
+      const g = svg('g', { transform: `rotate(${i * step})` });
+      mark(k, g);
+      node.append(g);
+    });
+  }
+  const text = (g, value, y, size) => { const n = svg('text', { x: 0, y, 'font-size': size }); n.textContent = value; g.append(n); };
+
+  const rot = svg('g', { class: 'kzw-rot' });
+  (function build() {
+    const s = $('kzwWheel');
+    s.append(svg('circle', { r: 99, fill: '#5e3b1b' }));
+    ring(rot, SEGMENTS, (k) => COLORS[k], (k, g) => {
+      if (!NAMES[k]) text(g, k, -81, k === '10' ? 7 : 8);
+      else g.append(svg('path', { d: ICONS[k], transform: 'translate(0 -83)', fill: 'none', stroke: '#fff', 'stroke-width': 1.1, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    });
+    s.append(rot, svg('circle', { r: 32, fill: '#2b1a0c', stroke: '#e8c46a', 'stroke-width': 2 }));
+    s.append(svg('image', { href: '/art/v3/casino/vasyan-calm.webp', x: -28, y: -28, width: 56, height: 56 }));
+    s.append(svg('path', { d: 'M-6-99H6L0-84Z', fill: '#f5f5f5', stroke: '#2b1a0c', 'stroke-width': 1 }));
+  })();
+
+  // крутит колесо node так, чтобы под стрелкой оказался сектор i из count
+  function spinTo(node, from, i, count, ms, turns) {
+    const want = (360 - i * (360 / count)) % 360;
+    const jitter = (Math.random() - .5) * (360 / count) * .7;
+    const to = from + turns * 360 + ((want - from % 360) + 360) % 360 + jitter;
+    node.style.transform = `rotate(${to}deg)`;
+    if (!still()) node.animate([{ transform: `rotate(${from}deg)` }, { transform: `rotate(${to}deg)` }], { duration: ms, easing: 'cubic-bezier(.12,.7,.16,1)' });
+    return to;
+  }
+
+  // ---------- ставки ----------
+  const spots = new Map();
+  (function table() {
+    for (const k of KEYS) {
+      const b = el('button', 'kzw-spot');
+      b.type = 'button';
+      b.style.setProperty('--k', COLORS[k]);
+      b.append(el('b', '', label(k)), el('small', '', `${SPOTS[k]} из 54`), el('span', 'kz-chip'));
+      if (!NAMES[k]) b.firstChild.translate = false;
+      b.addEventListener('click', () => place(k));
+      spots.set(k, b);
+      $('kzwSpots').append(b);
+    }
+    for (let i = 0; i < 12; i++) {
+      const b = el('button', 'kzw-bowl', String(i + 1));
+      b.type = 'button';
+      b.translate = false;
+      b.addEventListener('click', () => { pick = i; paint(); });
+      $('kzwPick').append(b);
+    }
+  })();
+  function paint() {
+    const busy = C.busy();
+    for (const [k, b] of spots) {
+      const chipNode = b.querySelector('.kz-chip'), n = bets.get(k);
+      chipNode.hidden = !n;
+      chipNode.textContent = n || '';
+    }
+    [...$('kzwPick').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === pick)));
+    $('kzwPickBox').hidden = !bets.has('hunt');
+    $('kzwStake').textContent = staked();
+    $('kzwSpin').disabled = busy || !bets.size;
+    $('kzwClear').disabled = busy || !bets.size;
+    $('kzwAgain').disabled = busy || bets.size > 0 || !last.size;
+  }
+  function place(k) {
+    const data = C.data();
+    if (C.busy() || !data) return;
+    if (staked() + chip > data.max) return C.say('Это больше лимита стола.', 'bad');
+    if (staked() + chip > data.balance) return C.say('Не хватает рофланов', 'bad');
+    bets.set(k, (bets.get(k) || 0) + chip);
+    C.say('');
+    snd('tap');
+    paint();
+  }
+
+  // ---------- бонусные игры ----------
+  const stage = $('kzwBonus');
+  function open(kind) {
+    stage.hidden = false;
+    stage.className = 'kzw-bonus kzw-' + kind;
+    const title = el('h3', '', NAMES[kind]), body = el('div', 'kzw-body'), out = el('p', 'kzw-out');
+    out.setAttribute('role', 'status');
+    stage.replaceChildren(title, body, out);
+    stage.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
+    snd('win');
+    return { body, out };
+  }
+  const times = (n) => Object.assign(el('b', '', '×' + n), { translate: false });
+
+  const GAMES = {
+    async coin(b) {
+      const { body, out } = open('coin');
+      const sides = ['Миска', 'Огурец'].map((name, i) => { const card = el('div', 'kzw-side'); card.append(el('span', '', name), times(b.sides[i])); body.append(card); return card; });
+      const coin = el('div', 'kzw-flip');
+      coin.append(el('span', 'kzw-face', ''), el('span', 'kzw-face back', ''));
+      body.insertBefore(coin, sides[1]);
+      await wait(900);
+      const turns = 6 * 360 + b.side * 180;
+      coin.style.transform = `rotateY(${turns}deg)`;
+      if (!still()) coin.animate([{ transform: 'rotateY(0deg) translateY(0)' }, { transform: `rotateY(${turns / 2}deg) translateY(-48px)`, offset: .45 }, { transform: `rotateY(${turns}deg) translateY(0)` }], { duration: 1800, easing: 'cubic-bezier(.3,.6,.3,1)' });
+      for (let i = 0; i < 8; i++) { await wait(200); snd('tick', 1 + i / 10); }
+      await wait(300);
+      sides[b.side].classList.add('hit');
+      return out;
+    },
+    async yarn(b) {
+      const { body, out } = open('yarn');
+      const board = el('div', 'kzw-board'), ball = el('span', 'kzw-ball'), slots = el('div', 'kzw-slots');
+      for (let r = 0; r < 5; r++) {
+        const row = el('div', 'kzw-pegs');
+        for (let i = 0; i < 9 - (r % 2); i++) row.append(el('i'));
+        board.append(row);
+      }
+      const cells = b.slots.map((m) => { const c = el('span', 'kzw-slot'); c.append(times(m)); slots.append(c); return c; });
+      board.append(ball);
+      body.append(board, slots);
+      // клубок скачет по гвоздикам и в конце падает в свою ячейку (позиции — в процентах ширины поля)
+      const goal = (b.slot + .5) / 9 * 100;
+      const path = [50];
+      for (let i = 1; i < 5; i++) path.push(Math.max(5, Math.min(95, 50 + (goal - 50) * (i / 5) + (Math.random() - .5) * 22)));
+      path.push(goal);
+      ball.style.left = goal + '%';
+      ball.style.top = '100%';
+      if (!still()) ball.animate(path.map((x, i) => ({ left: x + '%', top: (i / (path.length - 1)) * 100 + '%' })), { duration: 3000, easing: 'ease-in' });
+      for (let i = 0; i < 5; i++) { await wait(580); snd('tap', 1 + i / 8); }
+      await wait(200);
+      cells[b.slot].classList.add('hit');
+      return out;
+    },
+    async hunt(b) {
+      const { body, out } = open('hunt');
+      const bowls = b.tiles.map((m, i) => { const c = el('span', 'kzw-tile'); c.append(el('small', '', String(i + 1))); c.firstChild.translate = false; if (i === b.pick) c.classList.add('mine'); body.append(c); return c; });
+      await wait(1200);
+      const order = b.tiles.map((_, i) => i).filter((i) => i !== b.pick).concat(b.pick);
+      for (const i of order) {
+        if (i === b.pick) await wait(600);
+        bowls[i].append(times(b.tiles[i]));
+        bowls[i].classList.add('open');
+        snd(i === b.pick ? 'coin' : 'tick');
+        await wait(130);
+      }
+      return out;
+    },
+    async wild(b) {
+      const { body, out } = open('wild');
+      const s = svg('svg', { viewBox: '-100 -100 200 200', class: 'kzw-wild-wheel', translate: 'no', 'aria-hidden': 'true' }), spinner = svg('g', { class: 'kzw-rot' });
+      ring(spinner, WILD, (v, i) => (v === 'x2' ? '#c0392b' : i % 2 ? '#2b2b38' : '#4a3a8c'), (v, g) => text(g, v === 'x2' ? '×2' : '×' + v, -76, 10));
+      s.append(svg('circle', { r: 99, fill: '#5e3b1b' }), spinner, svg('circle', { r: 32, fill: '#2b1a0c', stroke: '#e8c46a', 'stroke-width': 2 }), svg('path', { d: 'M-6-99H6L0-84Z', fill: '#f5f5f5' }));
+      body.append(s);
+      let angle = 0, boost = 1;
+      for (const i of b.spins) {
+        await wait(500);
+        angle = spinTo(spinner, angle, i, WILD.length, 3600, 4);
+        for (let k = 0; k < 6; k++) { await wait(550); snd('tick'); }
+        await wait(300);
+        if (WILD[i] === 'x2') {
+          boost *= 2;
+          snd('coin');
+          out.replaceChildren(el('span', '', 'Все числа удвоены:'), ' ', times(boost));
+        }
+      }
+      return out;
+    },
+  };
+
+  // ---------- прокрутка ----------
+  const tag = $('kzwTop');
+  function showTop(top) {
+    tag.replaceChildren(el('span', '', 'Верхний множитель'), ' ', Object.assign(el('b', '', label(top.t)), NAMES[top.t] ? {} : { translate: false }), ' ', times(top.m));
+  }
+  async function show(script, win, hit) {
+    tag.classList.remove('hit');
+    showTop(script.top);
+    at = spinTo(rot, at, script.n, SEGMENTS.length, 6000, 4);
+    for (let k = 0; k < 14; k++) { await wait(k < 8 ? 300 : 500); snd('tick', 1 - k / 40); }
+    await wait(500);
+    const k = SEGMENTS[script.n];
+    spots.get(k).classList.add('hit');
+    const boosted = script.top.t === k;
+    if (boosted) { tag.classList.add('hit'); snd('coin'); await wait(700); }
+    if (script.bonus) {
+      const out = await GAMES[script.bonus.kind](script.bonus);
+      const line = [el('span', '', 'Множитель'), ' ', times(script.mult)];
+      if (boosted) line.push(' ', el('span', '', 'вместе с верхним'));
+      out.replaceChildren(...line);
+      snd(hit ? 'win' : 'skip');
+      await wait(1800);
+    }
+  }
+
+  async function spin() {
+    const data = C.data();
+    if (C.busy() || !data || !bets.size) return;
+    if (staked() > data.balance) return C.say('Не хватает рофланов', 'bad');
+    const list = [...bets].map(([k, amount]) => ({ t: k, amount }));
+    C.lock(true);
+    C.say('');
+    stage.hidden = true;
+    spots.forEach((b) => b.classList.remove('hit'));
+    paint();
+    let d = null;
+    try {
+      d = await C.api('/casino/play', { game: 'wheel', bets: list, pick, rid: crypto.randomUUID() });
+      const round = d.round, script = d.script;
+      C.balance(d.balance - round.win);
+      if (script) await show(script, round.win, round.win > 0).catch((e) => console.error(e));
+      C.apply(d);
+      C.say('', round.win > round.stake ? 'good' : round.win < round.stake ? 'bad' : '');
+      const m = $('kzMsg'), k = SEGMENTS[round.n];
+      m.append(el('span', '', 'Выпало'), ' ', Object.assign(el('b', '', label(k)), NAMES[k] ? {} : { translate: false }), ' · ');
+      if (round.win) m.append(el('span', '', 'Выигрыш'), ' ', Object.assign(el('b', '', '+' + round.win), { translate: false }));
+      else m.append(el('span', '', 'Мимо'));
+      if (round.win > round.stake) C.coins($('kzwWheel'), Math.min(60, 10 + Math.round(round.win / round.stake) * 4));
+      last = new Map(bets);
+      bets.clear();
+    } catch (e) {
+      await C.load();
+      C.say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.', 'bad');
+    } finally {
+      C.lock(false);
+      paint();
+    }
+  }
+
+  $('kzwSpin').addEventListener('click', spin);
+  $('kzwClear').addEventListener('click', () => { bets.clear(); C.say(''); paint(); });
+  $('kzwAgain').addEventListener('click', () => {
+    const sum = [...last.values()].reduce((s, x) => s + x, 0);
+    if (!C.data() || sum > C.data().balance) return C.say('Не хватает рофланов', 'bad');
+    for (const [k, n] of last) bets.set(k, n);
+    paint();
+  });
+  document.querySelectorAll('.kzw-pickchip').forEach((b) => b.addEventListener('click', () => {
+    chip = +b.dataset.v;
+    document.querySelectorAll('.kzw-pickchip').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  }));
+  // сменили вкладку, счёт или вход: ставки прошлого не переносим
+  const reset = () => { if (C.busy()) return; bets.clear(); last = new Map(); stage.hidden = true; paint(); };
+  document.addEventListener('casino:demo', reset);
+  document.addEventListener('casualhub:auth', reset);
+  document.addEventListener('casino:tab', () => { if (!C.busy()) paint(); });
+  paint();
+})();
