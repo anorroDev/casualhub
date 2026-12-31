@@ -93,8 +93,50 @@
     loadIntoForm(r);
   }
 
+  // ---------- карточка разворачивается из плитки, а при закрытии сворачивается в неё ----------
+  // from() — откуда открыли (плитка, кнопка «Оценить», строка на главной). Окно открывается «шторкой» clip-path от
+  // прямоугольника плитки, обложка летит следом и тает: текст при этом не растягивается
+  let from = null, flight = [], closing = false;
+  const stopFlight = () => { flight.forEach(a => a.cancel()); flight = []; document.querySelectorAll('.pop-ghost').forEach(n => n.remove()); };
+  function fly(back) {
+    const el = from && from();
+    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches || !card.animate) return null;
+    const t = el.getBoundingClientRect();
+    if (!t.width || !t.height) return null;
+    stopFlight();
+    card.classList.add('pop-flip'); // обычное появление окна выключено: двигает полёт
+    const c = card.getBoundingClientRect();
+    const small = `inset(${t.top - c.top}px ${c.right - t.right}px ${c.bottom - t.bottom}px ${t.left - c.left}px round 10px)`;
+    const full = 'inset(0px 0px 0px 0px round 18px)';
+    const opts = { duration: back ? 300 : 420, easing: 'cubic-bezier(.3, .9, .25, 1)', fill: 'both' };
+    const ghost = document.createElement('div');
+    ghost.className = 'pop-ghost';
+    const img = el.querySelector && el.querySelector('img');
+    if (img && img.src) ghost.style.backgroundImage = `url("${img.src.replace(/"/g, '%22')}")`;
+    else { const main = el.querySelector && el.querySelector('.e-main'); ghost.textContent = (main && main.dataset.letter) || ''; ghost.translate = false; }
+    document.body.append(ghost);
+    const box = r => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    const way = frames => (back ? frames.slice().reverse().map((f, i, l) => Object.assign({}, f, 'offset' in f ? { offset: 1 - f.offset } : {})) : frames);
+    flight = [
+      card.animate(way([{ clipPath: small }, { clipPath: full }]), opts),
+      ghost.animate(way([Object.assign({ opacity: 1, offset: 0 }, box(t)), { opacity: .7, offset: .35 }, Object.assign({ opacity: 0, offset: 1 }, box(c))]), opts),
+    ];
+    if (back) flight.push(shade.animate([{ opacity: 1 }, { opacity: 0 }], opts));
+    return flight[0].finished;
+  }
+
   function hide() {
-    if (!isOpen()) return;
+    if (!isOpen() || closing) return;
+    const gone = fly(true);
+    if (!gone) return finish();
+    const run = closing = {};
+    // таймер — на случай, если анимация не доиграет (вкладка в фоне): окно не должно застрять открытым
+    const end = () => { if (closing !== run) return; closing = false; finish(); stopFlight(); };
+    gone.then(end, () => {});
+    setTimeout(end, 450);
+  }
+  function finish() {
+    card.classList.remove('pop-flip');
     document.body.classList.remove('pop-open');
     card.removeAttribute('role'); card.removeAttribute('aria-modal');
     if (embed) {
@@ -112,6 +154,11 @@
     if (!embed && history.state && history.state.casPop) history.back(); else hide();
   }
   function open() {
+    if (closing) { // открыли снова, пока сворачивалась
+      closing = false; stopFlight();
+      if (!embed) history.pushState({ casPop: 1 }, '');
+    }
+    const fresh = !isOpen();
     if (!isOpen()) {
       opener = document.activeElement;
       document.body.classList.add('pop-open');
@@ -122,6 +169,12 @@
     }
     publicRating();
     paint();
+    const done = fresh && fly(false);
+    if (!done) return;
+    const mine = flight; // .pop-flip остаётся до закрытия: иначе окно «появится» ещё раз
+    const end = () => { if (flight === mine && !closing) stopFlight(); };
+    done.then(end, () => {});
+    setTimeout(end, 600);
   }
   x.addEventListener('click', () => close());
   shade.addEventListener('click', () => close());
@@ -160,9 +213,11 @@
     const r = host && state.ratings.find(it => it.id === host.dataset.id);
     if (!r || r.example) return;
     e.preventDefault(); e.stopPropagation();
+    // после сохранения сетка перерисовывается, поэтому плитку ищем заново по id
+    from = () => document.querySelector(`#board [data-id="${CSS.escape(r.id)}"] summary`);
     edit(r);
   }, true);
-  document.getElementById('rateOpen').addEventListener('click', () => { if (form.editingId && mayDrop()) resetForm(form.cat); open(); });
+  document.getElementById('rateOpen').addEventListener('click', () => { from = () => document.getElementById('rateOpen'); if (form.editingId && mayDrop()) resetForm(form.cat); open(); });
 
   // выбранное оформление идёт и в PNG: цветная полоса сверху, у «билета» — пунктирная рамка
   function frame(cv, id) {
@@ -187,6 +242,8 @@
   if (embed) {
     document.documentElement.classList.add('pop-embed');
     let tries = 0;
+    const at = (q.get('from') || '').split(',').map(Number); // где на главной нажали: окно развернётся оттуда
+    if (at.length === 4 && at.every(Number.isFinite)) from = () => ({ getBoundingClientRect: () => ({ left: at[0], top: at[1], width: at[2], height: at[3], right: at[0] + at[2], bottom: at[1] + at[3] }) });
     const start = () => {
       const r = embed !== 'new' && typeof state === 'object' && state.ratings.find(it => it.id === embed);
       if (r) edit(r);

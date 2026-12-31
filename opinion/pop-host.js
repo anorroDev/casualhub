@@ -14,7 +14,8 @@
     opener = row.closest('a, button');
     box = document.createElement('iframe');
     box.title = row.title || 'Мнение Казуала';
-    box.src = '/opinion/?pop=' + row.dataset.go.split('#r=')[1];
+    const t = row.getBoundingClientRect(); // iframe во всё окно — координаты совпадают
+    box.src = '/opinion/?pop=' + row.dataset.go.split('#r=')[1] + '&from=' + [t.left, t.top, t.width, t.height].map(Math.round).join(',');
     box.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:1000;background:rgb(0 0 0 / .55);color-scheme:normal';
     box.addEventListener('load', () => box && box.focus());
     document.documentElement.style.overflow = 'hidden';
