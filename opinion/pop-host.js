@@ -16,8 +16,10 @@
     box.title = row.title || 'Мнение Казуала';
     const t = row.getBoundingClientRect(); // iframe во всё окно — координаты совпадают
     box.src = '/opinion/?pop=' + row.dataset.go.split('#r=')[1] + '&from=' + [t.left, t.top, t.width, t.height].map(Math.round).join(',');
-    box.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:1000;background:rgb(0 0 0 / .55);color-scheme:normal';
-    box.addEventListener('load', () => box && box.focus());
+    box.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:1000;background:rgb(0 0 0 / .55)';
+    // разные color-scheme у страницы и окна — и браузер красит окно непрозрачным: страницы под ним не видно
+    box.style.colorScheme = getComputedStyle(document.documentElement).colorScheme;
+    box.addEventListener('load', () => { if (!box) return; box.style.background = 'transparent'; box.focus(); }); // затемняет уже само окно
     document.documentElement.style.overflow = 'hidden';
     document.body.append(box);
   }, true);

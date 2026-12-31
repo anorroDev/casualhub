@@ -37,6 +37,9 @@ body.pop-open .rater .rater-head { position: sticky; top: 0; z-index: 6; backgro
 .board-list details:not([open]) .sum > svg:last-child { align-self: flex-end; width: 28px; height: 28px; padding: 6px; }
 
 html.pop-embed, html.pop-embed body { background: transparent !important; }
+/* окно поверх другой страницы: своих звёзд, снега и Васяна не рисует — под ним видна та страница */
+html.pop-embed::before, html.pop-embed::after, html.pop-embed body::before, html.pop-embed body::after { display: none !important; }
+html.pop-embed :is(.cs-snow, .wn-corner, .lv-spot, .lv-spot-tip, .gt-note, [class^="vy-"]) { display: none !important; }
 html.pop-embed .page > :not(main), html.pop-embed .layout > :not(.rater):not(.pop-shade) { visibility: hidden; }
 
 /* первый экран: шапка в одну-две строки, чтобы сетка была видна сразу */
