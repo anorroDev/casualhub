@@ -119,10 +119,19 @@
     if (!t.width || !t.height) return null;
     stopFlight();
     card.classList.add('pop-flip'); // обычное появление окна выключено: двигает полёт
+    // закрытие — окно и затемнение просто гаснут: обратный полёт тащил через пол-экрана пустой прямоугольник
+    if (back) {
+      const out = { duration: 160, easing: 'ease-in', fill: 'both' };
+      flight = [
+        card.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(10px) scale(.97)' }], out),
+        shade.animate([{ opacity: 1 }, { opacity: 0 }], out),
+      ];
+      return flight[0].finished;
+    }
     const c = card.getBoundingClientRect();
     const small = `inset(${t.top - c.top}px ${c.right - t.right}px ${c.bottom - t.bottom}px ${t.left - c.left}px round 10px)`;
     const full = 'inset(0px 0px 0px 0px round 18px)';
-    const opts = { duration: back ? 300 : 420, easing: 'cubic-bezier(.3, .9, .25, 1)', fill: 'both' };
+    const opts = { duration: 420, easing: 'cubic-bezier(.3, .9, .25, 1)', fill: 'both' };
     const ghost = document.createElement('div');
     ghost.className = 'pop-ghost';
     const img = el.querySelector && el.querySelector('img');
@@ -130,12 +139,10 @@
     else { const main = el.querySelector && el.querySelector('.e-main'); ghost.textContent = (main && main.dataset.letter) || ''; ghost.translate = false; }
     document.body.append(ghost);
     const box = r => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-    const way = frames => (back ? frames.slice().reverse().map((f, i, l) => Object.assign({}, f, 'offset' in f ? { offset: 1 - f.offset } : {})) : frames);
     flight = [
-      card.animate(way([{ clipPath: small }, { clipPath: full }]), opts),
-      ghost.animate(way([Object.assign({ opacity: 1, offset: 0 }, box(t)), { opacity: .7, offset: .35 }, Object.assign({ opacity: 0, offset: 1 }, box(c))]), opts),
+      card.animate([{ clipPath: small }, { clipPath: full }], opts),
+      ghost.animate([Object.assign({ opacity: 1, offset: 0 }, box(t)), { opacity: .7, offset: .35 }, Object.assign({ opacity: 0, offset: 1 }, box(c))], opts),
     ];
-    if (back) flight.push(shade.animate([{ opacity: 1 }, { opacity: 0 }], opts));
     return flight[0].finished;
   }
 
@@ -147,7 +154,7 @@
     // таймер — на случай, если анимация не доиграет (вкладка в фоне): окно не должно застрять открытым
     const end = () => { if (closing !== run) return; closing = false; finish(); stopFlight(); };
     gone.then(end, () => {});
-    setTimeout(end, 450);
+    setTimeout(end, 300);
   }
   function finish() {
     card.classList.remove('pop-flip');
