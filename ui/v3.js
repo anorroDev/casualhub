@@ -48,12 +48,38 @@
     });
     return hero;
   }
+  // значки игр с Васяном на странице «Игры Казуала» — нарисованы той же моделью, что и кот
+  const CAT_ICONS = { tygydyk: ['jump', '#F2A33A'], snake: ['sit', '#3FA34D'] };
+  function catIcons() {
+    if (oldArt || location.pathname !== '/games/') return;
+    U.script('/ui/vasyan-rig.js', () => !!window.HubVasyan).then(() => {
+      if (root.dataset.ui !== 'v3') return;
+      for (const [game, [pose, color]] of Object.entries(CAT_ICONS)) {
+        const img = document.querySelector(`a[href="/games/${game}/"] img`);
+        if (!img) continue;
+        const cat = document.createElement('canvas');
+        cat.width = 216; cat.height = 180;
+        window.HubVasyan.draw(cat.getContext('2d'), 0.5 * (window.HubVasyan.cycles[pose] || 1), pose);
+        const icon = document.createElement('canvas');
+        icon.width = icon.height = 192;
+        const c = icon.getContext('2d');
+        c.fillStyle = '#1E2334';
+        c.beginPath(); c.roundRect(0, 0, 192, 192, 40); c.fill();
+        c.fillStyle = color;
+        c.beginPath(); c.roundRect(30, 158, 132, 12, 6); c.fill();
+        c.drawImage(cat, -12, 4);
+        swapped.push([img, img.getAttribute('src')]);
+        img.src = icon.toDataURL();
+      }
+    }).catch(() => {});
+  }
   function build() {
     if (added.length || !document.body) return;
     add(`<nav class="v3-rail" aria-label="Разделы сайта"><a class="v3-brand" href="/"><img src="/art/v2/logo/hub.svg" width="32" height="32" alt=""><span translate="no">Казуал Хаб</span></a>`
       + `${MAIN.map(link).join('')}<hr>${link(['/profile/', 'Профиль', ME])}${shopBtn()}</nav>`, document.body);
     add(`<nav class="v3-bar" data-fab-avoid aria-label="Быстрые разделы">${link(MAIN[0])}${link(MAIN[1])}${link(MAIN[5])}${shopBtn()}${link(['/profile/', 'Профиль', ME])}</nav>`, document.body);
     hub();
+    catIcons();
     // Васян меряет пол по закреплённым плашкам: пусть перемеряет с учётом нижней панели
     dispatchEvent(new Event('resize'));
   }

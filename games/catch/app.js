@@ -648,7 +648,7 @@
   fit();
   diffUI(); // выбрать сложность можно, пока грузится котик
   const ready = () => !!(window.CasualVasyan && typeof window.CasualVasyan.pixels === 'function');
-  (U.script ? U.script('/vasyan.js', ready) : Promise.resolve()).catch(() => {}).then(() => {
+  (U.script ? U.script('/vasyan.js', ready) : Promise.resolve()).catch(() => {}).then(() => window.CasualVasyan && window.CasualVasyan.rig && window.CasualVasyan.rig()).then(() => {
     if (!ready()) { overlay('<p class="cg-o-text">Не загрузился котик. Обнови страницу</p>'); return; }
     sprites();
     document.querySelectorAll('[data-spr]').forEach((el) => { const p = S.grids[el.dataset.spr]; if (p) el.innerHTML = toSvg(p, el.dataset.k ? +el.dataset.k : 2); });

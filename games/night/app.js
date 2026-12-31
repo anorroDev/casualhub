@@ -773,7 +773,7 @@
 
   // ---------- запуск ----------
   const ready = () => !!(window.CasualVasyan && typeof window.CasualVasyan.pixels === 'function');
-  (U.script ? U.script('/vasyan.js', ready) : Promise.resolve()).catch(() => {}).then(() => {
+  (U.script ? U.script('/vasyan.js', ready) : Promise.resolve()).catch(() => {}).then(() => window.CasualVasyan && window.CasualVasyan.rig && window.CasualVasyan.rig()).then(() => {
     if (!ready()) { overlay('<p class="cg-o-text">Не загрузилось. Обнови страницу</p>'); return; }
     makeSprites();
     newNight();

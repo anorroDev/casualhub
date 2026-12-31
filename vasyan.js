@@ -3924,9 +3924,36 @@
     const id = String(name || '').replace(/^food\./, '');
     return Object.prototype.hasOwnProperty.call(PIX, id) ? PIX[id] : FOODS.some((f) => f.id === id) ? foodOf(id).rows : null;
   };
+  // «Новый дизайн»: для игр тот же кадр рисует новая модель, уменьшенная в клетки прежнего кадра (физика и хитбоксы те же)
+  function rigPixels(rows, name, o) {
+    const R = window.HubVasyan, id = String(name);
+    const pose = id === 'blink' ? 'blink' : rigPose(rows);
+    const phase = id === 'blink' || id === 'jump' ? 0.5 : /B$/.test(id) ? 0.5 : 0;
+    const big = document.createElement('canvas');
+    big.width = 360; big.height = 300;
+    const bc = big.getContext('2d', { willReadFrequently: true });
+    R.draw(bc, phase * (R.cycles[pose] || 1), pose, coatOf(o && o.coat).id, outfitOf(o && o.outfit).id, rigFlip(rows));
+    const data = bc.getImageData(0, 0, 360, 300).data;
+    let x0 = 360, y0 = 300, x1 = 0, y1 = 0;
+    for (let y = 0; y < 300; y++) for (let x = 0; x < 360; x++) if (data[(y * 360 + x) * 4 + 3] > 128) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (x1 <= x0 || y1 <= y0) return null;
+    const W = rows.W, H = rows.H, k = Math.min(W / (x1 - x0 + 1), H / (y1 - y0 + 1)), w = (x1 - x0 + 1) * k, h = (y1 - y0 + 1) * k;
+    const small = document.createElement('canvas');
+    small.width = W; small.height = H;
+    const sc = small.getContext('2d', { willReadFrequently: true });
+    sc.imageSmoothingQuality = 'high';
+    sc.drawImage(big, x0, y0, x1 - x0 + 1, y1 - y0 + 1, (W - w) / 2, H - h, w, h);
+    const d = sc.getImageData(0, 0, W, H).data, hex = (n) => n.toString(16).padStart(2, '0');
+    const px = Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => {
+      const i = (y * W + x) * 4;
+      return d[i + 3] > 110 ? '#' + hex(d[i]) + hex(d[i + 1]) + hex(d[i + 2]) : null;
+    }));
+    return { w: W, h: H, px };
+  }
   function pixels(name, o) {
     const rows = pixRows(name);
     if (!rows) return null;
+    if (rows.head && rigOn()) { const p = rigPixels(rows, name, o); if (p) return p; }
     const { g, W, H } = cells(rows, true, coatOf(o && o.coat), outfitOf(o && o.outfit));
     return { w: W, h: H, px: g };
   }
@@ -3959,6 +3986,8 @@
   window.CasualVasyan = {
     home,
     pixels, svg: svgOf,
+    // новую модель игры ждут до того, как строить спрайты
+    rig: () => (newLook() && !(window.CasualUtil.art || {}).old && !window.HubVasyan ? window.CasualUtil.script('/ui/vasyan-rig.js', () => !!window.HubVasyan).catch(() => {}) : Promise.resolve()),
     on: () => !st.off, own,
     skins: [...COATS.map((c) => ({ id: c.id, kind: 'skin', name: c.name })), ...OUTFITS.map((o) => ({ id: o.id, kind: 'outfit', name: o.name })),
       ...BOWLS.map((b) => ({ id: b.id, kind: 'bowl', name: b.name })), ...BOXES.map((b) => ({ id: b.id, kind: 'box', name: b.name })),

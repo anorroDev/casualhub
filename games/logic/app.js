@@ -584,7 +584,7 @@
   // ---------- запуск ----------
   colors();
   const ready = () => !!(window.CasualVasyan && typeof window.CasualVasyan.pixels === 'function');
-  (U.script ? U.script('/vasyan.js', ready) : Promise.resolve()).catch(() => {}).then(() => {
+  (U.script ? U.script('/vasyan.js', ready) : Promise.resolve()).catch(() => {}).then(() => window.CasualVasyan && window.CasualVasyan.rig && window.CasualVasyan.rig()).then(() => {
     if (!ready()) { msg('Не загрузился котик. Обнови страницу', 'bad'); return; }
     sprites();
     document.querySelectorAll('[data-spr]').forEach((el) => {
