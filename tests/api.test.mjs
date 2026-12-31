@@ -463,6 +463,23 @@ test('стало «только я» (оценка или тир-лист): ве
   assert.equal((await say(a, 'wall', 'на стене можно')).status, 200);
 });
 
+test('ответ на комментарий: ветка в один уровень, чужую ветку и удалённый комментарий не ответить', async () => {
+  const s = await site();
+  const a = await s.join('asker'), b = await s.join('keeper');
+  await s.friends(a, b);
+  const at = Date.now() - 60e3;
+  await s.shelf(b, [{ id: 'r1', name: 'Оценка', createdAt: at, updatedAt: at }, { id: 'r2', name: 'Другая', createdAt: at, updatedAt: at }]);
+  const say = (u, target, body) => s.call('POST', `/comments/${b.id}/${target}`, { token: u.token, body });
+  const top = (await say(a, 'r.r1', { text: 'верх' })).data.item.id;
+  const reply = (await say(b, 'r.r1', { text: 'ответ', parent: top })).data.item;
+  assert.equal(reply.parent, top);
+  assert.equal((await say(a, 'r.r1', { text: 'ответ на ответ', parent: reply.id })).data.item.parent, top, 'под тот же верхний');
+  assert.equal((await say(a, 'r.r2', { text: 'не та ветка', parent: top })).status, 404);
+  assert.equal((await say(a, 'r.r1', { text: 'нет такого', parent: 'f'.repeat(20) })).status, 404);
+  const items = (await s.call('GET', `/comments/${b.id}/r.r1`, { token: b.token })).data.items;
+  assert.deepEqual(items.map((x) => x.parent || ''), ['', top, top]);
+});
+
 test('комментарии: опыт хозяину — тоже от 10 знаков; удалил оценку или тир-лист — опыт за реакции и комментарии под ними снят', async () => {
   const s = await site({ LEVELS: '1' });
   const a = await s.join('writer'), b = await s.join('author');

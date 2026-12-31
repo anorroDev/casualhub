@@ -37,6 +37,12 @@
 .cm-meta time { color: var(--ink-3); font-size: 12px; }
 .cm-text { margin: 3px 0 0; font-size: 14.5px; line-height: 1.45; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cm-del { margin-left: auto; padding: 0 6px; height: 24px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); font: inherit; font-size: 12px; cursor: pointer; }
+.cm-answer { padding: 2px 0; border: 0; background: none; color: var(--ink-3, #8b8f9a); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.cm-answer:hover, .cm-answer:focus-visible { color: var(--accent, #3550E8); }
+.cm-item.cm-reply { margin-left: 34px; }
+.cm-to { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2, #b5b5b5); }
+.cm-to[hidden] { display: none; }
+.cm-to button { min-width: 28px; min-height: 28px; border: 0; border-radius: 50%; background: none; color: inherit; font: inherit; cursor: pointer; }
 .cm-del:hover, .cm-del.armed { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
 .cm-empty { margin: 0; font-size: 14px; color: var(--ink-3); }
 .cm-form { display: grid; gap: 6px; }
@@ -62,12 +68,12 @@
       .then((r) => r.json().catch(() => ({})).then((d) => (r.ok ? d : Promise.reject(d))));
   }
 
-  function itemHTML(x, fresh) {
+  function itemHTML(x, fresh, reply) {
     const letter = esc((String(x.from.username || '?').trim()[0] || '?').toUpperCase());
-    return `<li class="cm-item${fresh ? ' fresh' : ''}" data-cm="${esc(x.id)}">
+    return `<li class="cm-item${fresh ? ' fresh' : ''}${reply ? ' cm-reply' : ''}" data-cm="${esc(x.id)}" data-cm-name="${esc(x.from.username)}">
       <a class="cm-ava" href="${profUrl(x.from.id, x.from.handle)}" data-ava="${esc(x.from.id)}" style="--c:${colorOf(x.from.id)}" aria-label="Профиль ${esc(x.from.username)}">${letter}</a>
       <div><div class="cm-meta"><b>${esc(x.from.username)}</b>${x.from.handle ? `<i>@${esc(x.from.handle)}</i>` : ''}<time datetime="${new Date(x.at).toISOString()}" title="${esc(new Date(x.at).toLocaleString('ru-RU'))}">${ago(x.at)}</time>${x.canDelete ? '<button type="button" class="cm-del" data-cm-del>Удалить</button>' : ''}</div>
-      <p class="cm-text">${esc(x.text)}</p></div></li>`;
+      <p class="cm-text">${esc(x.text)}</p><button type="button" class="cm-answer" data-cm-answer>Ответить</button></div></li>`;
   }
 
   function mount(el, opt) {
@@ -79,12 +85,16 @@
       <div class="cm-head"><h3><span class="u-old">💬 </span>${esc(opt.title || 'Комментарии')}</h3><span data-cm-n></span></div>
       <ul class="cm-list" data-cm-list></ul>
       <form class="cm-form" data-cm-form>
+        <div class="cm-to" data-cm-to hidden><span>Ответ для <b translate="no"></b></span><button type="button" data-cm-cancel aria-label="Отменить ответ">×</button></div>
         <textarea maxlength="${MAX}" rows="2" placeholder="${esc(opt.placeholder || 'Напиши комментарий…')}" aria-label="Текст комментария"></textarea>
         <div class="cm-row"><small data-cm-msg>Enter — отправить, Shift+Enter — новая строка</small><button type="submit" class="cm-send">Отправить</button></div>
       </form></div>`;
     const list = el.querySelector('[data-cm-list]'), nEl = el.querySelector('[data-cm-n]'), form = el.querySelector('[data-cm-form]');
     const ta = form.querySelector('textarea'), msg = el.querySelector('[data-cm-msg]'), btn = form.querySelector('.cm-send');
     ta.value = drafts.get(key) || '';
+    const toBox = form.querySelector('[data-cm-to]');
+    let answer = null; // { id, name } — на какой комментарий отвечаем
+    const setAnswer = (a) => { answer = a; toBox.hidden = !a; toBox.querySelector('b').textContent = a ? a.name : ''; };
     const say = (t, err) => { msg.textContent = t; msg.classList.toggle('err', !!err); };
     const paint = (freshId) => {
       const c = cache.get(key);
@@ -92,8 +102,13 @@
       nEl.textContent = items && items.length ? `${items.length} ${plural(items.length, 'комментарий', 'комментария', 'комментариев')}` : '';
       if (!items) { list.innerHTML = '<li class="cm-empty">Загружаю…</li>'; return; }
       if (!items.length) { list.innerHTML = `<li class="cm-empty">${esc(opt.empty || 'Пока пусто. Напиши первым')}</li>`; return; }
-      const shown = showAll ? items : items.slice(-LIMIT);
-      list.innerHTML = (items.length > shown.length ? `<li><button type="button" class="cm-more" data-cm-more>Показать ранние (${items.length - shown.length})</button></li>` : '') + shown.map((x) => itemHTML(x, x.id === freshId)).join('');
+      // верхние комментарии по времени, под каждым — ответы; ответ на удалённый встаёт в общий ряд
+      const ids = new Set(items.map((x) => x.id)), kids = new Map();
+      for (const x of items) if (x.parent && ids.has(x.parent)) kids.set(x.parent, (kids.get(x.parent) || []).concat(x));
+      const roots = items.filter((x) => !x.parent || !ids.has(x.parent));
+      const shown = showAll ? roots : roots.slice(-LIMIT);
+      list.innerHTML = (roots.length > shown.length ? `<li><button type="button" class="cm-more" data-cm-more>Показать ранние (${roots.length - shown.length})</button></li>` : '')
+        + shown.map((x) => itemHTML(x, x.id === freshId) + (kids.get(x.id) || []).map((k) => itemHTML(k, k.id === freshId, true)).join('')).join('');
       hydrate();
     };
     // аватарки авторов: их собственные, если есть (тянем по одной и запоминаем)
@@ -122,7 +137,8 @@
       if (!text) { ta.focus(); return; }
       btn.disabled = true;
       try {
-        const d = await req(opt.token, 'POST', `/comments/${encodeURIComponent(opt.uid)}/${encodeURIComponent(opt.target)}`, { text });
+        const d = await req(opt.token, 'POST', `/comments/${encodeURIComponent(opt.uid)}/${encodeURIComponent(opt.target)}`, answer ? { text, parent: answer.id } : { text });
+        setAnswer(null);
         const cur = cache.get(key) || { items: [], at: Date.now() };
         cur.items.push(d.item);
         cache.set(key, cur);
@@ -138,6 +154,9 @@
     });
     el.addEventListener('click', async (e) => {
       if (e.target.closest('[data-cm-more]')) { showAll = true; paint(); return; }
+      const ans = e.target.closest('[data-cm-answer]');
+      if (ans) { const li = ans.closest('[data-cm]'); setAnswer({ id: li.dataset.cm, name: li.dataset.cmName }); ta.focus(); return; }
+      if (e.target.closest('[data-cm-cancel]')) { setAnswer(null); ta.focus(); return; }
       const del = e.target.closest('[data-cm-del]');
       if (!del) return;
       // удаление в два нажатия: первое спрашивает «Точно?»

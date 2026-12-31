@@ -151,6 +151,9 @@ async function ensureScheme(env) {
     const tiers = (await env.DB.prepare('PRAGMA table_info(tierlists)').all()).results;
     if (!tiers.some((c) => c.name === 'pub')) await env.DB.prepare('ALTER TABLE tierlists ADD COLUMN pub INTEGER NOT NULL DEFAULT 0').run();
   } catch (e) {}
+  // ответы на комментарии появились позже самой таблицы: parent — id верхнего комментария ветки
+  const { results: cm } = await env.DB.prepare('PRAGMA table_info(comments)').all();
+  if (!cm.some((x) => x.name === 'parent')) await env.DB.prepare('ALTER TABLE comments ADD COLUMN parent TEXT').run();
   // сеансы для «Настройки → Безопасность»: когда вошли, когда заходили, с какого браузера и из какой страны
   const { results: sc } = await env.DB.prepare('PRAGMA table_info(sessions)').all();
   for (const [c, t] of [['created_at', 'INTEGER'], ['seen_at', 'INTEGER'], ['ua', 'TEXT'], ['country', 'TEXT']]) {
@@ -2663,11 +2666,11 @@ const routes = {
     // ветка под тем, что другу уже не видно (стало «только я», скрыто) — как пустая; админ читает всё
     if (seen && uid !== me.id && !(await talkOpen(env, uid, target))) return json({ items: [] });
     const { results } = await env.DB.prepare(
-      'SELECT c.id, c.from_id, c.text, c.at, u.username, u.uname FROM comments c LEFT JOIN users u ON u.id = c.from_id WHERE c.owner_id = ? AND c.target = ? ORDER BY c.at DESC LIMIT 200'
+      'SELECT c.id, c.from_id, c.text, c.at, c.parent, u.username, u.uname FROM comments c LEFT JOIN users u ON u.id = c.from_id WHERE c.owner_id = ? AND c.target = ? ORDER BY c.at DESC LIMIT 200'
     ).bind(uid, target).all();
     return json({
       items: results.reverse().map((x) => ({
-        id: x.id, text: x.text, at: x.at,
+        id: x.id, text: x.text, at: x.at, ...(x.parent ? { parent: x.parent } : {}),
         from: { id: x.from_id, username: x.username || 'удалённый аккаунт', handle: x.uname || '' },
         canDelete: x.from_id === me.id || uid === me.id,
       })),
@@ -2684,17 +2687,31 @@ const routes = {
     // переносы строк оставляем (не больше двух подряд), остальное — как в реакциях: без невидимых и «переворачивающих» символов
     const text = String(body.text || '').replace(SPOOF_RE, '').replace(/\r\n?/g, '\n').replace(/[ \t\f\v ]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, CM_MAX);
     if (!text) return fail(400, 'Напиши что-нибудь.');
+    // ответ: на комментарий этой же ветки; ветка в один уровень — ответ на ответ встаёт под тот же верхний
+    let parent = null, replyTo = null;
+    if (body.parent) {
+      const p = await env.DB.prepare('SELECT id, from_id, parent FROM comments WHERE id = ? AND owner_id = ? AND target = ?').bind(String(body.parent), uid, target).first();
+      if (!p) return fail(404, 'Комментарий уже удалён.');
+      parent = p.parent || p.id;
+      replyTo = p.from_id;
+    }
     const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM comments WHERE owner_id = ?').bind(uid).first();
     if (n && n.n >= 5000) return fail(413, 'У этого профиля слишком много комментариев.');
     await hit(env, 'cm:' + me.id, 'comment');
     const id = randHex(10), now = Date.now();
-    await env.DB.prepare('INSERT INTO comments (id, owner_id, target, from_id, text, at) VALUES (?, ?, ?, ?, ?, ?)').bind(id, uid, target, me.id, text, now).run();
-    if (uid !== me.id) await pokePresence(env, { what: 'notify', to: uid, n: { kind: 'comment', from: pubUser(me), target, text: text.slice(0, 140) } });
-    if (uid !== me.id) tgLater(env, request, uid, 'comment', { from: pubUser(me), text });
+    await env.DB.prepare('INSERT INTO comments (id, owner_id, target, from_id, text, at, parent) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, uid, target, me.id, text, now, parent).run();
+    // уведомляем хозяина и того, кому ответили; второму — только пока ему видна эта страница
+    const told = [];
+    if (uid !== me.id) told.push([uid, replyTo === uid ? 'reply' : 'comment']);
+    if (replyTo && replyTo !== me.id && replyTo !== uid && (await canSee(env, { id: replyTo }, uid)) && (await talkOpen(env, uid, target))) told.push([replyTo, 'reply']);
+    for (const [to, kind] of told) {
+      await pokePresence(env, { what: 'notify', to, n: { kind, from: pubUser(me), target, owner: uid, text: text.slice(0, 140) } });
+      tgLater(env, request, to, 'comment', { from: pubUser(me), text });
+    }
     // опыт — за комментарий от 10 знаков, и автору, и тому, кому написали: иначе «+» на стене приносил бы опыт хозяину
     if (text.length >= 10) await lvGive(env, request, me, me.id, [{ kind: 'comment', ref: id, peer: uid === me.id ? 'self' : uid }]);
     if (uid !== me.id && text.length >= 10) await lvGive(env, request, me, uid, [{ kind: 'got_comment', ref: id, peer: me.id }]);
-    return json({ item: { id, text, at: now, from: pubUser(me), canDelete: true } });
+    return json({ item: { id, text, at: now, from: pubUser(me), canDelete: true, ...(parent ? { parent } : {}) } });
   },
   // удалить может автор комментария и хозяин профиля, на чьей стене или оценке он написан
   async 'DELETE /comment/:id'({ env, me, arg }) {

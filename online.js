@@ -479,6 +479,10 @@
       sub = '';
       ico = '⚔';
       href = '/games/duel/?c=' + encodeURIComponent(n.target || '');
+    } else if (n.kind === 'reply') {
+      const t = String(n.target || ''), mine = n.owner === ((read('ocenshik.user.v1') || {}).serverId);
+      what = 'ответил на твой комментарий';
+      href = !mine ? '/profile/?id=' + encodeURIComponent(n.owner || '') : t === 'wall' ? '/profile/#wallSec' : t.startsWith('t.') ? '/tierlist/#l=' + encodeURIComponent(t.slice(2)) : '/opinion/#r=' + encodeURIComponent(t.slice(2));
     } else {
       const t = String(n.target || '');
       if (t === 'wall') { what = 'написал на твоей стене'; href = '/profile/#wallSec'; }
@@ -517,7 +521,7 @@
     link.href = href;
     // окно друзей на этой странице само открывает нужное: переход по #r= на уже открытой «Мнении» ничего не делает
     const target = n.kind !== 'react' ? String(n.target || '') : /^t\./.test(n.rid || '') ? n.rid : 'r.' + (n.rid || '');
-    link.onclick = n.kind === 'duel' ? null : (e) => { if (!document.dispatchEvent(new CustomEvent('casual-open-activity', { cancelable: true, detail: { target } }))) { e.preventDefault(); box.remove(); } };
+    link.onclick = n.kind === 'duel' || (n.kind === 'reply' && href.startsWith('/profile/?')) ? null : (e) => { if (!document.dispatchEvent(new CustomEvent('casual-open-activity', { cancelable: true, detail: { target } }))) { e.preventDefault(); box.remove(); } };
     box.querySelector('b').textContent = `${who}: ${what}`;
     box.querySelector('small').textContent = sub;
     clearTimeout(noteT);

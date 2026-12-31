@@ -5570,6 +5570,10 @@ window.CasualLangPack = {
 "Судить могут только друзья":"Only friends can judge",
 "По этому делу голосование закрыто":"Voting on this case is closed",
 "Такого дела нет":"No such case",
+"Ответ для":"Reply to",
+"Отменить ответ":"Cancel reply",
+"ответил на твой комментарий":"replied to your comment",
+"Комментарий уже удалён":"That comment has been deleted",
 },
   // слово после числа: 1 оценка, 5 оценок. [все русские формы, одна штука, несколько]
   nouns: [
