@@ -120,7 +120,9 @@ body.pop-open .lv-spot-btn, body:has(.sheet:not([hidden]), .gt-sheet) .lv-spot-b
   :where([role="tabpanel"]:not([hidden])) { animation: m-rise .28s var(--m-ease, ease) backwards; }
   /* кнопки отзываются на нажатие */
   :where(button, .btn, .theme-btn, a.app-go) { transition: scale .14s var(--m-ease, ease), translate .14s var(--m-ease, ease), background-color .14s, border-color .14s, color .14s; }
-  :where(button, .btn, .theme-btn):where(:active:not(:disabled)) { scale: .95; }
+  /* только обычные кнопки интерфейса: scale умножает и сдвиг из transform, поэтому миска, лоток и всё, что
+     стоит на transform, при нажатии прыгало из-под курсора, и клик пропадал */
+  :where(.btn, .theme-btn, .pill, .status-chip, .view-tab, a.app-go):where(:active:not(:disabled)) { scale: .95; }
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
   :where(.btn, .theme-btn, .status-chip):where(:hover:not(:disabled)) { translate: 0 -1px; }
