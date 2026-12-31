@@ -3031,7 +3031,7 @@
   // ---------- «Новый дизайн»: кот нарисован живой моделью на холсте (/ui/vasyan-rig.js) ----------
   // Физика и поведение прежние: кадры и размеры берутся у пиксельного спрайта, меняется только картинка.
   const newLook = () => (document.documentElement.dataset || {}).ui === 'v3';
-  const rigOn = () => newLook() && !!window.HubVasyan;
+  const rigOn = () => newLook() && !!window.HubVasyan && !(window.CasualUtil.art || {}).old; // «Старая графика» — прежний кот
   const RIG_W = 26; // ширина холста в «пикселях» котика
   const RIG_FEET = 0.88; // где в кадре стоят лапы
   let rigNames = null, rigNow = null, rigRaf = 0;

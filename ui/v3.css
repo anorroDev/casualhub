@@ -78,3 +78,20 @@ html[data-ui="v3"] .hf-card.keep { border-color: #2EAD60; background: color-mix(
 html[data-ui="v3"] .hf-card.kick { border-color: #E4553F; background: color-mix(in srgb, #E4553F 14%, var(--panel)); }
 html[data-ui="v3"] .hf-card.keep small { color: #fff; background: #1B7F45; }
 html[data-ui="v3"] .hf-card.kick small { color: #fff; background: #B93A27; }
+
+/* ---------- надписи появляются по очереди: всплывают из лёгкого размытия ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes v3-up { from { opacity: 0; translate: 0 14px; filter: blur(6px); } }
+  html[data-ui="v3"] :is(.v3-hero h2, .v3-hero p, .v3-rate, .v3-h, section.apps .app-name, main h1, header h1, main h2) { animation: v3-up .5s cubic-bezier(.22, 1, .36, 1) both; }
+  html[data-ui="v3"] .v3-hero p { animation-delay: .08s; }
+  html[data-ui="v3"] .v3-rate { animation-delay: .16s; }
+  html[data-ui="v3"] .v3-h { animation-delay: .2s; }
+  html[data-ui="v3"] section.apps > a:nth-child(1) .app-name { animation-delay: .22s; }
+  html[data-ui="v3"] section.apps > a:nth-child(2) .app-name { animation-delay: .26s; }
+  html[data-ui="v3"] section.apps > a:nth-child(3) .app-name { animation-delay: .3s; }
+  html[data-ui="v3"] section.apps > a:nth-child(4) .app-name { animation-delay: .34s; }
+  html[data-ui="v3"] section.apps > a:nth-child(n+5) .app-name { animation-delay: .38s; }
+  /* пункты меню чуть сдвигаются вслед за курсором */
+  html[data-ui="v3"] .v3-rail > :is(a, button) span { transition: translate .18s cubic-bezier(.22, 1, .36, 1); }
+  html[data-ui="v3"] .v3-rail > :is(a, button):hover span { translate: 4px 0; }
+}
