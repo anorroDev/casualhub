@@ -671,11 +671,15 @@ html.intro .masthead .scale { animation: card-rise .3s var(--out) .04s backwards
 .lots-opt small { font-size: 12px; color: var(--ink-2); }
 .lots-opt i { font-style: normal; font-size: 12px; color: var(--ink-3); }
 #lotList { margin-top: 16px; }
-.lots-list { list-style: none; display: grid; gap: 6px; margin: 10px 0 0; padding: 0; }
-.lots-list li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.lots-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr)); gap: 8px; margin: 10px 0 0; padding: 0; }
+.lots-list li { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.lots-list .lots-who { min-width: 0; overflow-wrap: anywhere; }
+.lots-list .lots-who b, .lots-list .lots-who small { display: block; }
+.lots-list li .lots-who b { white-space: normal; }
+.lots-list .lots-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
 .lots-list li.out b { text-decoration: line-through; color: var(--ink-3); }
 .lots-list li.out img { filter: grayscale(1); }
-.lots-list img, .lots-list em { display: grid; place-items: center; width: 92px; height: 43px; border-radius: 7px; object-fit: cover; background: var(--cell); }
+.lots-list img, .lots-list em { display: grid; place-items: center; width: 100%; height: auto; aspect-ratio: 92 / 43; border-radius: 7px; object-fit: cover; background: var(--cell); }
 .lots-list em { font-style: normal; font-weight: 800; color: var(--ink-2); }
 .lots-who { min-width: 0; display: grid; gap: 1px; }
 .lots-who b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -822,12 +826,11 @@ html.intro .masthead .scale { animation: card-rise .3s var(--out) .04s backwards
 .hf-row span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .host-force-col { min-width: 0; }
 /* телефон: список лотов компактнее, кнопки в той же строке */
-@media (max-width: 520px) { .lots-list li { grid-template-columns: 64px minmax(0, 1fr) auto; } .lots-list li img, .lots-list li > em { width: 64px; height: 30px; } .lots-list li .lots-acts { flex-wrap: nowrap; } }
 /* Большие экраны (2K, 4K): шире страница, крупнее колесо, а лоты — в две колонки. До 1600 px всё как было */
 @media (min-width: 1600px) { .page { max-width: 1480px; } .wheel-wrap { width: min(100%, 700px); } }
 @media (min-width: 2200px) {
   .page { max-width: 1900px; } .layout { gap: 32px; } .wheel-wrap { width: min(100%, 900px); } .title { font-size: 104px; }
-  .lots-list, .hist-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hist-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 3000px) { .page { max-width: 2480px; } .wheel-wrap { width: min(100%, 1180px); } .title { font-size: 128px; } body { font-size: 17px; } }
 /* Чат сбора (lots/chat.js, виджет /chat.js): на широком экране — справа над лотами, колесо слева на всю высоту;
@@ -998,6 +1001,7 @@ html.obs .winfx .fx-stage, html.obs #stage .readout, html.obs #stage .scorebar {
         </details>
         <p class="lots-note lots-off" id="hostMsg" hidden></p>
       </div>
+      <p class="lots-note" id="hostForceLocked" hidden><span>«Настройка лотов» закрыта: открой вход в админку и вернись сюда</span> <a class="btn small ghost" href="/admin/" target="_blank" rel="noopener">Открыть админку</a></p>
       <div class="host-force-panel" id="hostForceWrap" hidden>
         <div class="host-force-head"><span class="host-force-title">Настройка лотов</span><small id="hostForceSum"></small><button type="button" class="btn small ghost" data-force-clear>Сбросить</button></div>
         <p class="host-force-hint">Нажми на лот: «Остаётся» — продержится до последнего, «Вылетает» — выпадет раньше других. Видят только админы.</p>

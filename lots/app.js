@@ -263,7 +263,7 @@
     const next = nextTrack(BG.cur);
     // ведущий объявляет следующий трек всем; зритель, если ведущий ещё не успел, переходит сам и потом сверяется
     if (hostSide() && next) { hostMusicPush({ cur: next, pause: false }); return; }
-    BG.cur = next; BG.local = true; BG.localAt = Date.now();
+    BG.cur = next; BG.local = true;
     syncBg();
   }
   // фон играет, пока его выбрал ведущий, он не на паузе и не звучит трек победы. Позиция — по часам ведущего
@@ -271,8 +271,8 @@
     const m = liveMusic();
     const key = [m.bg, m.cur, m.at, m.pause].join('|');
     if (key !== BG.key) { BG.key = key; BG.cur = m.cur; BG.local = false; if (!m.bg) BG.bad.clear(); }
-    // свой трек — только мостик, пока ведущий не объявит следующий; потом снова как у ведущего (если его трек здесь играет)
-    if (BG.local && m.cur && m.cur !== BG.cur && !BG.bad.has(m.cur) && Date.now() - (BG.localAt || 0) > 6000) { BG.cur = m.cur; BG.local = false; }
+    // свой трек держится, пока ведущий не объявит новое (тогда меняется key): назад к доигранному не возвращаемся —
+    // если ведущий ушёл или у него не играет, один и тот же трек повторялся бы снова и снова
     const p = presetOf(BG.cur);
     if (!(canPlay() || hostSide()) || !p || EMB.failed || CH.win.active || m.pause) { if (CH.bg.active) stopChannel('bg'); paintTrack(); return; }
     if (CH.bg.active && CH.bg.id === p.id) {
@@ -359,7 +359,7 @@
     if (!box) return;
     const on = CH.win.active ? CH.win : CH.bg.active ? CH.bg : null;
     const p = on && presetOf(on.id);
-    box.textContent = (S.room && S.room.own ? 'Ты ведущий: колесо закрутится через 2–3 секунды после нажатия, у тебя и у зрителей одновременно.' : 'Колесо крутится у всех одновременно, как у ведущего.') + (p ? ' Сейчас играет: ' + p.title : '') + (S.room && !S.room.own ? ' Музыка продолжит играть и на других страницах сайта, пока ты следишь за этим сбором.' : '');
+    box.textContent = (S.room && S.room.own ? 'Ты ведущий: колесо закрутится через секунду-другую после нажатия, у тебя и у зрителей одновременно.' : 'Колесо крутится у всех одновременно, как у ведущего.') + (p ? ' Сейчас играет: ' + p.title : '') + (S.room && !S.room.own ? ' Музыка продолжит играть и на других страницах сайта, пока ты следишь за этим сбором.' : '');
   }
   const unlock = () => {
     if (unlocked) return;
@@ -955,15 +955,16 @@
     // лот уже был на колесе, а теперь его там нет и он не вылетал: его убрал ведущий
     const removed = removedKeys();
     // убранное ведущим зрителям не показываем вовсе: обычно такой лот уже удалён из сбора, а старые сборы просто прячем
-    // вылетевшие в списке лотов не показываем: они уходят в «Что выпадало по очереди»
-    const rows = all.filter((l) => (String(l.id).startsWith('host:') ? !outNames.has(l.name.toLowerCase()) : !outIds.has(l.id) && !removed.has(l.id)));
-    const n = rows.length;
+    // плитки всех лотов сбора: вылетевшие остаются на месте, серыми и с пометкой; в счёт идут только оставшиеся
+    const isOut = (l) => (String(l.id).startsWith('host:') ? outNames.has(l.name.toLowerCase()) : outIds.has(l.id));
+    const rows = all.filter((l) => isOut(l) || !removed.has(l.id));
+    const n = rows.filter((l) => !isOut(l)).length;
     $('#mnavCount').textContent = n ? String(n) : '';
     // правки доступны, пока ведущий разрешает, сбор открыт, лот не вылетел и колесо не определило победителя
     const canEdit = !!token && !!S.room.editOwn && isOpen() && !(S.live && S.live.winner);
     // админ с открытым входом в админку и хозяин сбора удаляют любой лот и строки «Ведущий»
     const canMod = !!token && (S.admin || !!S.room.own);
-    const html = `<p class="board-stat"><b>${n}</b> ${plural(n, 'лот', 'лота', 'лотов')}</p>${n ? `<ul class="lots-list">${rows.map((l) => { const k = l.name.toLowerCase(), gone = String(l.id).startsWith('host:') ? outNames.has(k) : outIds.has(l.id); const own = l.mine && canEdit && !gone ? `<button type="button" class="btn small ghost" data-replace="${esc(l.id)}"${S.replacing === l.id ? ' aria-pressed="true"' : ''}>Заменить</button><button type="button" class="btn small ghost danger" data-del="${esc(l.id)}">Убрать</button>` : ''; const host = String(l.id).startsWith('host:'); const modBtn = canMod && !own ? `<button type="button" class="btn small ghost danger" ${host ? `data-mod-name="${esc(l.name)}"` : `data-mod-lot="${esc(l.id)}"`} title="Удалить из сбора">Удалить</button>` : ''; const edit = own || modBtn ? `<span class="lots-acts">${own}${modBtn}</span>` : ''; return `<li data-lot="${esc(l.id)}" class="${gone ? 'out' : ''}">${lotPic(l)}<span class="lots-who"><b translate="no">${esc(l.name)}</b><small>${esc(l.by)}${l.tw ? ' · Twitch' : l.mine ? ' · твой' : ''}${gone ? ' · вылетел' : ''}</small></span>${edit}</li>`; }).join('')}</ul>` : `<p class="lots-empty">${window.CasualUtil.emptyArt('lots')}Пока ни одного лота. Будь первым</p>`}`;
+    const html = `<p class="board-stat"><b>${n}</b> ${plural(n, 'лот', 'лота', 'лотов')}</p>${rows.length ? `<ul class="lots-list">${rows.map((l) => { const gone = isOut(l); const own = l.mine && canEdit && !gone ? `<button type="button" class="btn small ghost" data-replace="${esc(l.id)}"${S.replacing === l.id ? ' aria-pressed="true"' : ''}>Заменить</button><button type="button" class="btn small ghost danger" data-del="${esc(l.id)}">Убрать</button>` : ''; const host = String(l.id).startsWith('host:'); const modBtn = canMod && !own ? `<button type="button" class="btn small ghost danger" ${host ? `data-mod-name="${esc(l.name)}"` : `data-mod-lot="${esc(l.id)}"`} title="Удалить из сбора">Удалить</button>` : ''; const edit = own || modBtn ? `<span class="lots-acts">${own}${modBtn}</span>` : ''; return `<li data-lot="${esc(l.id)}" class="${gone ? 'out' : ''}">${lotPic(l)}<span class="lots-who"><b translate="no">${esc(l.name)}</b><small>${esc(l.by)}${l.tw ? ' · Twitch' : l.mine ? ' · твой' : ''}${gone ? ' · вылетел' : ''}</small></span>${edit}</li>`; }).join('')}</ul>` : `<p class="lots-empty">${window.CasualUtil.emptyArt('lots')}Пока ни одного лота. Будь первым</p>`}`;
     if (box.dataset.sig === html) return;
     box.dataset.sig = html;
     // как участники в Колесе: оставшиеся плывут на новое место, новые въезжают
@@ -1206,6 +1207,9 @@
   }
   // списки «Настройки лотов» из ответа сервера: они там есть, только если спрашивает админ
   function takeForce(live) {
+    // отметки пришли (или снимка ещё нет и терять нечего): до этого панель закрыта, иначе нажатие затёрло бы сохранённое
+    if (!live || Array.isArray(live.keepIds)) S.forceReady = true;
+    else S.forceReady = S.forceReady || false;
     if (live) for (const k of ['keep', 'kick', 'keepIds', 'kickIds']) if (Array.isArray(live[k])) F[k] = live[k];
   }
   // как отмечен лот: по id, а у отметок прежних вкладок — по названию. '' — «как выпадет»
@@ -1340,7 +1344,8 @@
     // Настройка лотов: доступна только администраторам
     const forceWrap = $('#hostForceWrap');
     if (forceWrap) {
-      forceWrap.hidden = !admin;
+      forceWrap.hidden = !admin || !S.forceReady;
+      $('#hostForceLocked').hidden = admin || !S.adminLocked;
       if (admin) {
         // карточки живых лотов: обложка, название, состояние; отметки — по id лота (повторы с одним названием — отдельно)
         const aliveList = hostAlive();
@@ -1637,7 +1642,8 @@
     // всё, что делает ведущий, видно через пару секунд; с сокетом — сразу, а опрос раз в минуту на всякий случай;
     // в фоновой вкладке и давно после победы спрашиваем реже
     const done = S.live && S.live.winner && serverNow() - (+S.live.winner.at || 0) > 600000;
-    const wait = rtLive() ? 60000 : document.hidden ? 8000 : done ? 15000 : 2000;
+    // сервер ещё не признал вход в админку (помнит прежний ответ до 30 с) — спрашиваем чаще, пока не пришли отметки
+    const wait = S.admin && !S.forceReady ? 4000 : rtLive() ? 60000 : document.hidden ? 8000 : done ? 15000 : 2000;
     pollT = setTimeout(poll, wait);
   }
   // комната лотов: снимок по WebSocket. Пока сокет поднимается или переподключается, страница опрашивает сервер
@@ -1660,7 +1666,7 @@
       },
       onGone() { stopRT(); dropFollow(); paintGone(goneText); },
       // сокет поднялся — опрос раз в минуту; оборвался — снова раз в пару секунд, пока он переподключается
-      onStatus(open) { clearTimeout(pollT); pollT = setTimeout(poll, open ? 60000 : 1500); },
+      onStatus(open) { clearTimeout(pollT); pollT = setTimeout(poll, S.admin && !S.forceReady ? 4000 : open ? 60000 : 1500); },
     });
   }
   function stopRT() { if (rt) { rt.close(); rt = null; } }
@@ -1880,7 +1886,19 @@
   paintSound();
   paintPlaying();
   // админ с открытым входом в админку видит кнопку «Удалить» у каждого лота
-  if (token && user) api('/admin/me').then((d) => { if (d && d.active) { S.admin = true; if (S.room) { paintList(); paintHost(); paintPlaying(); } } }, () => {});
+  // вход в админку живёт 12 часов: админу без него вместо «Настройки лотов» пишем, где его открыть. Вернулся на вкладку —
+  // проверяем снова
+  const checkAdmin = () => {
+    if (!token || !user || S.admin) return;
+    api('/admin/me').then((d) => {
+      S.adminLocked = !!(d && d.admin && !d.active);
+      // сокет поднят зрителем или ведущим и отметок не шлёт: переподключаем его уже админом
+      if (d && d.active) { S.admin = true; S.forceReady = false; etag = ''; if (S.room) { stopRT(); paintList(); paintPlaying(); poll(); } }
+      if (S.room) paintHost();
+    }, () => {});
+  };
+  checkAdmin();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.adminLocked) checkAdmin(); });
   if (/^[A-Za-z0-9]{12}$/.test(code)) poll();
   else paintStart();
 })();
