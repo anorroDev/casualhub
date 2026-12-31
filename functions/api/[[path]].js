@@ -586,6 +586,7 @@ const USER_DROP = [
   [['seals'], 'DELETE FROM seals WHERE owner_id = ?1'],
   [['verdicts'], 'DELETE FROM verdicts WHERE user_id = ?1'],
   [['exchange_pos'], 'DELETE FROM exchange_pos WHERE user_id = ?1'],
+  [['exchange_issues'], 'DELETE FROM exchange_issues WHERE user_id = ?1'],
   [['exchange_trades'], 'DELETE FROM exchange_trades WHERE user_id = ?1'],
   [['exchange_votes'], 'DELETE FROM exchange_votes WHERE user_id = ?1'],
   [['seal_opens'], 'DELETE FROM seal_opens WHERE viewer_id = ?1 OR owner_id = ?1'],

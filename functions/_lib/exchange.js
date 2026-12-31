@@ -5,12 +5,15 @@
 // оценки «только друзьям» входят в цену, только когда их три и больше, — чужой балл из неё не вычислить;
 // своим тайтлом торговать нельзя (оценил купленный — позиция закрывается по меньшей из цен, входа и нынешней); продать можно не в день покупки;
 // дневной лимит сделок и потолок позиций. Списания — shop_log одной пачкой со сделкой, повтор rid ничего не делает.
+// Свою акцию можно выпустить из открытой оценки (exchange_issues), не дожидаясь трёх оценщиков: балл выпустившего
+// замораживается на момент выпуска, так что цену двигают только чужие оценки и накрутить её самому нельзя.
 import { isScored, nameKey, dayKey } from './levels.js';
 import { readShelf } from './shelf.js';
 import { ensureSeals, titleOf, SEAL_MS } from './seals.js';
 import { ensureShop, shopState } from './shop.js';
 
 export const MIN_RATERS = 3, MIN_FRIENDS = 3, DAY_TRADES = 10, MAX_PER = 10, MAX_TOTAL = 30;
+export const MAX_ISSUES = 3;
 export const RATER_AGE = 7 * 864e5, MIN_OTHER = 3, GAIN_PER_SHARE = 10; // прибыль: не больше половины вложенного и 10 ₽ на акцию
 const KEEP_DAYS = 60, MARKET = 100;
 const SLICE_ROWS = 200, SLICE_BYTES = 1.5e6, LOCK_MS = 30e3; // кусок снимка за один запрос: лимиты CPU и запросов Cloudflare
@@ -30,6 +33,7 @@ export async function ensureExchange(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS exchange_pos (user_id TEXT NOT NULL, k TEXT NOT NULL, name TEXT NOT NULL, qty INTEGER NOT NULL, cost INTEGER NOT NULL, day TEXT NOT NULL, PRIMARY KEY (user_id, k))'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS exchange_trades (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, k TEXT NOT NULL, side TEXT NOT NULL, qty INTEGER NOT NULL, price INTEGER NOT NULL, day TEXT NOT NULL, nonce TEXT NOT NULL)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS exchange_trades_user ON exchange_trades(user_id, day)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS exchange_issues (k TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL, cat TEXT NOT NULL, total REAL NOT NULL, at INTEGER NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS exchange_scan (id INTEGER PRIMARY KEY, after TEXT NOT NULL, until INTEGER NOT NULL)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS exchange_votes (k TEXT NOT NULL, user_id TEXT NOT NULL, total REAL NOT NULL, pub INTEGER NOT NULL, counted INTEGER NOT NULL, name TEXT NOT NULL, cat TEXT NOT NULL, PRIMARY KEY (k, user_id))'),
     env.DB.prepare('INSERT OR IGNORE INTO exchange_scan (id, after, until) VALUES (1, \'\', 0)'),
@@ -49,6 +53,12 @@ async function close(env, uid, k, now) {
 // после PUT /shelf: оценил купленный тайтл — позиция закрывается
 export async function exchangeCloseRated(env, uid, ratings, now = Date.now()) {
   await ensureExchange(env);
+  // оценку спрятали или удалили — выпуск по ней снимается: название больше не показываем
+  const issued = (await env.DB.prepare('SELECT k FROM exchange_issues WHERE user_id = ?').bind(uid).all()).results || [];
+  if (issued.length) {
+    const open = new Set(ratings.filter((r) => scored(r) && r.vis === 'public').map(titleOf));
+    for (const x of issued) if (!open.has(x.k)) await env.DB.prepare('DELETE FROM exchange_issues WHERE k = ? AND user_id = ?').bind(x.k, uid).run();
+  }
   const held = (await env.DB.prepare('SELECT k FROM exchange_pos WHERE user_id = ?').bind(uid).all()).results || [];
   if (!held.length) return;
   const mine = new Set(ratings.filter(scored).map(titleOf));
@@ -83,15 +93,17 @@ function publish(env, day, now) {
   return [
     env.DB.prepare(`INSERT OR IGNORE INTO exchange_prices (k, day, name, cat, price, n)
       SELECT k, ?1,
-        (SELECT name FROM exchange_votes v WHERE v.k = q.k AND v.pub = 1 AND v.counted = 1 ORDER BY v.user_id DESC LIMIT 1),
-        (SELECT cat FROM exchange_votes v WHERE v.k = q.k AND v.pub = 1 AND v.counted = 1 ORDER BY v.user_id DESC LIMIT 1),
+        COALESCE((SELECT name FROM exchange_issues i WHERE i.k = q.k), (SELECT name FROM exchange_votes v WHERE v.k = q.k AND v.pub = 1 AND v.counted = 1 ORDER BY v.user_id DESC LIMIT 1)),
+        COALESCE((SELECT cat FROM exchange_issues i WHERE i.k = q.k), (SELECT cat FROM exchange_votes v WHERE v.k = q.k AND v.pub = 1 AND v.counted = 1 ORDER BY v.user_id DESC LIMIT 1)),
         CASE WHEN prev IS NULL THEN raw ELSE MAX(1, MIN(prev - 1, (prev * 4 + 4) / 5), MIN(raw, MAX(prev + 1, prev * 6 / 5))) END, n
       FROM (SELECT k, n, MAX(1, CAST(ROUND(s * 10.0 / n) AS INTEGER)) AS raw,
           (SELECT price FROM exchange_prices p WHERE p.k = t.k AND p.day < ?1 ORDER BY p.day DESC LIMIT 1) AS prev
         FROM (SELECT k,
             SUM(CASE WHEN pub = 1 THEN total ELSE 0 END) + CASE WHEN SUM(1 - pub) >= ?3 THEN SUM(CASE WHEN pub = 0 THEN total ELSE 0 END) ELSE 0 END AS s,
             SUM(pub) + CASE WHEN SUM(1 - pub) >= ?3 THEN SUM(1 - pub) ELSE 0 END AS n
-          FROM exchange_votes WHERE counted = 1 GROUP BY k HAVING SUM(pub) >= ?2) t) q`).bind(day, MIN_RATERS, MIN_FRIENDS),
+          FROM (SELECT k, total, pub FROM exchange_votes v WHERE counted = 1 AND NOT EXISTS (SELECT 1 FROM exchange_issues i WHERE i.k = v.k AND i.user_id = v.user_id)
+            UNION ALL SELECT k, total, 1 FROM exchange_issues)
+          GROUP BY k HAVING SUM(pub) >= ?2 OR k IN (SELECT k FROM exchange_issues)) t) q`).bind(day, MIN_RATERS, MIN_FRIENDS),
     env.DB.prepare(`INSERT INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) SELECT 'xclose:' || user_id || ':' || ?2 || ':' || k, user_id, 'exchange',
       MIN(cost, qty * COALESCE((SELECT x.price FROM exchange_prices x WHERE x.k = exchange_pos.k ORDER BY x.day DESC LIMIT 1), cost)), 'trade', NULL, NULL, ?3
       FROM exchange_pos WHERE ${gone}`).bind(day, crypto.randomUUID(), now),
@@ -146,18 +158,34 @@ export async function exchangeSnapshot(env, now = Date.now()) {
   return { day, at: (prev && prev.d) || day };
 }
 
-const myTitles = async (env, uid) => new Set(readShelf(await env.DB.prepare('SELECT data FROM shelves WHERE user_id = ?').bind(uid).first()).ratings.filter(scored).map(titleOf));
+const myRatings = async (env, uid) => readShelf(await env.DB.prepare('SELECT data FROM shelves WHERE user_id = ?').bind(uid).first()).ratings.filter(scored);
+const myTitles = async (env, uid) => new Set((await myRatings(env, uid)).map(titleOf));
+// выпускать и двигать цену могут те же, чьи голоса идут в цену
+const trustedUser = async (env, uid, rated, now) => {
+  const u = await env.DB.prepare('SELECT email_ok, banned, created_at FROM users WHERE id = ?').bind(uid).first();
+  return !!u && !!u.email_ok && !u.banned && +u.created_at <= now - RATER_AGE && rated > MIN_OTHER;
+};
 
 export function makeExchangeRoutes({ json, fail, readBody, burst }) {
   async function state(env, uid, now) {
     const { day, at } = await exchangeSnapshot(env, now);
-    const mine = await myTitles(env, uid);
+    const rated = await myRatings(env, uid), mine = new Set(rated.map(titleOf));
+    const issues = (await env.DB.prepare('SELECT i.k, i.user_id, u.uname FROM exchange_issues i JOIN users u ON u.id = i.user_id ORDER BY i.at DESC LIMIT ?').bind(MARKET).all()).results || [];
+    const by = new Map(issues.map((x) => [x.k, x]));
     const shop = await shopState(env, uid, now);
     const [top, pos, done] = await env.DB.batch([
       env.DB.prepare('SELECT k, name, cat, price, n FROM exchange_prices WHERE day = ? ORDER BY n DESC, price DESC, k LIMIT ?').bind(at, MARKET),
       env.DB.prepare('SELECT p.k, p.name, p.qty, p.cost, p.day, x.price FROM exchange_pos p LEFT JOIN exchange_prices x ON x.k = p.k AND x.day = ?2 WHERE p.user_id = ?1').bind(uid, at),
       env.DB.prepare('SELECT COUNT(*) AS n FROM exchange_trades WHERE user_id = ? AND day = ?').bind(uid, day),
     ]);
+    // выпущенные акции — с одним-двумя оценщиками, в первую сотню по числу оценок они бы не попали
+    const have = new Set(top.results.map((x) => x.k));
+    for (let i = 0; i < issues.length; i += 80) {
+      const part = issues.slice(i, i + 80).map((x) => x.k).filter((k) => !have.has(k));
+      if (!part.length) continue;
+      const { results } = await env.DB.prepare(`SELECT k, name, cat, price, n FROM exchange_prices WHERE day = ? AND k IN (${part.map(() => '?').join(',')})`).bind(at, ...part).all();
+      top.results.push(...results);
+    }
     const keys = [...new Set([...top.results, ...pos.results].map((x) => x.k))], hist = new Map();
     for (let i = 0; i < keys.length; i += 80) {
       const part = keys.slice(i, i + 80);
@@ -167,7 +195,10 @@ export function makeExchangeRoutes({ json, fail, readBody, burst }) {
     return {
       day, balance: Math.max(0, shop.balance), tradesLeft: Math.max(0, DAY_TRADES - done.results[0].n),
       limits: { day: DAY_TRADES, per: MAX_PER, total: MAX_TOTAL },
-      market: top.results.map((x) => ({ ...x, hist: hist.get(x.k) || [], rated: mine.has(x.k) })),
+      market: top.results.map((x) => ({ ...x, hist: hist.get(x.k) || [], rated: mine.has(x.k), by: by.has(x.k) ? by.get(x.k).uname || '' : null, issuer: by.has(x.k) && by.get(x.k).user_id === uid })),
+      // из чего ещё можно выпустить акцию: свои открытые оценки, которых на бирже нет
+      canIssue: rated.filter((r) => r.vis === 'public' && !by.has(titleOf(r)) && !have.has(titleOf(r))).slice(0, 300).map((r) => ({ id: String(r.id), name: String(r.name).trim().slice(0, 120), total: +r.total })),
+      issues: { mine: issues.filter((x) => x.user_id === uid).length, max: MAX_ISSUES },
       portfolio: pos.results.map((p) => ({ k: p.k, name: p.name, qty: p.qty, cost: p.cost, price: p.price, today: p.day === day, hist: hist.get(p.k) || [] })),
     };
   }
@@ -176,6 +207,46 @@ export function makeExchangeRoutes({ json, fail, readBody, burst }) {
     'GET /exchange': async ({ env, me }) => {
       if (burst('exchange:' + me.id, 30, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
       return json(await state(env, me.id, Date.now()));
+    },
+
+    'POST /exchange/issue': async ({ env, me, request }) => {
+      if (burst('trade:' + me.id, 30, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
+      const { id } = (await readBody(request)) || {};
+      const now = Date.now(), uid = me.id;
+      const { at } = await exchangeSnapshot(env, now);
+      const rated = await myRatings(env, uid);
+      const r = rated.find((x) => String(x.id) === String(id) && x.vis === 'public' && +x.total >= 0 && +x.total <= 10);
+      if (!r) return fail(400, 'Выпустить акцию можно только из своей оценки, открытой для всех.');
+      if (!(await trustedUser(env, uid, new Set(rated.map(titleOf)).size, now))) return fail(403, 'Выпускать акции можно аккаунтам старше недели с подтверждённой почтой и хотя бы четырьмя оценками.');
+      const k = titleOf(r), name = String(r.name).trim().slice(0, 120), cat = catOf(r);
+      if (await env.DB.prepare('SELECT 1 FROM exchange_issues WHERE k = ?1 UNION ALL SELECT 1 FROM exchange_prices WHERE k = ?1 AND day = ?2').bind(k, at).first()) return fail(409, 'Этот тайтл уже на бирже.');
+      // лимит и вставка одним запросом: два выпуска сразу его не обойдут
+      const res = await env.DB.batch([
+        env.DB.prepare('INSERT OR IGNORE INTO exchange_issues (k, user_id, name, cat, total, at) SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM exchange_issues WHERE user_id = ?2) < ?7').bind(k, uid, name, cat, +r.total, now, MAX_ISSUES),
+        // сегодня же появляется на рынке; не больше 20% в день — от прошлой цены, если тайтл уже торговался
+        env.DB.prepare(`INSERT OR IGNORE INTO exchange_prices (k, day, name, cat, price, n)
+          SELECT ?1, ?2, ?3, ?4, CASE WHEN prev IS NULL THEN raw ELSE MAX(1, MIN(prev - 1, (prev * 4 + 4) / 5), MIN(raw, MAX(prev + 1, prev * 6 / 5))) END, 1
+          FROM (SELECT ?5 AS raw, (SELECT price FROM exchange_prices WHERE k = ?1 AND day < ?2 ORDER BY day DESC LIMIT 1) AS prev)
+          WHERE EXISTS (SELECT 1 FROM exchange_issues WHERE k = ?1 AND user_id = ?6)`).bind(k, at, name, cat, Math.max(1, Math.round(+r.total * 10)), uid),
+      ]);
+      if (!res[0].meta.changes) return fail(409, 'Своих акций уже три: сними одну, чтобы выпустить новую.');
+      return json(await state(env, uid, now));
+    },
+
+    'POST /exchange/delist': async ({ env, me, request }) => {
+      if (burst('trade:' + me.id, 30, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
+      const { k } = (await readBody(request)) || {};
+      if (typeof k !== 'string' || k.length > 300) return fail(400, 'Неверная сделка.');
+      const now = Date.now(), uid = me.id;
+      await exchangeSnapshot(env, now);
+      // пока акцию кто-то держит, снять нельзя: иначе выпустивший обнулял бы чужую прибыль
+      const free = 'NOT EXISTS (SELECT 1 FROM exchange_pos WHERE k = ?1) AND EXISTS (SELECT 1 FROM exchange_issues WHERE k = ?1 AND user_id = ?2)';
+      const res = await env.DB.batch([
+        env.DB.prepare(`DELETE FROM exchange_prices WHERE k = ?1 AND n < ?3 AND day = (SELECT MAX(day) FROM exchange_prices WHERE k = ?1) AND ${free}`).bind(k, uid, MIN_RATERS),
+        env.DB.prepare(`DELETE FROM exchange_issues WHERE k = ?1 AND user_id = ?2 AND ${free}`).bind(k, uid),
+      ]);
+      if (!res[1].meta.changes) return fail(409, 'Снять нельзя: акцию кто-то держит.');
+      return json(await state(env, uid, now));
     },
 
     'POST /exchange/trade': async ({ env, me, request }) => {

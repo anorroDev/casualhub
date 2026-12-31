@@ -182,3 +182,35 @@ test('биржа: за день не больше 20%, прибыль с поз�
   for (const [qty, rid] of [[3, 'req00002'], [7, 'req00003']]) assert.equal((await w.post(w.a, '/exchange/trade', { k, side: 'sell', qty, rid, price: 100 })).status, 200);
   assert.equal(w.one("SELECT SUM(delta) AS n FROM shop_log WHERE user_id = ? AND reason = 'trade'", w.a.id).n, 50); // купил на 100, больше 150 не вернуть
 });
+
+test('биржа: своя акция из открытой оценки — балл выпустившего замораживается, снять можно, пока никто не держит', async () => {
+  const w = await world();
+  await w.put(w.a, [rating('a1', 'Соло', 6, { vis: 'public' }), rating('a2', 'Тайна', 9, { vis: 'private' }), ...w.extra('a')]);
+  await w.put(w.b, [rating('b1', 'Прочее', 5, { vis: 'public' }), ...w.extra('b')]);
+  w.env.DB.raw.prepare('DELETE FROM seals').run();
+  assert.equal((await w.post(w.a, '/exchange/issue', { id: 'a2' })).status, 400, 'закрытую выпустить нельзя');
+  const st = (await w.post(w.a, '/exchange/issue', { id: 'a1' })).data;
+  const m = st.market.find((x) => x.name === 'Соло');
+  assert.equal(m.price, 60);
+  assert.equal(m.issuer, true);
+  assert.equal((await w.post(w.b, '/exchange/issue', { id: 'b1' })).status, 200);
+  assert.equal((await w.post(w.a, '/exchange/issue', { id: 'a1' })).status, 409);
+  // выпустивший поднял свой балл — цена завтра та же
+  await w.put(w.a, [rating('a1', 'Соло', 10, { vis: 'public', updatedAt: '2026-02-01T00:00:00Z' }), ...w.extra('a')]);
+  w.env.DB.raw.prepare("UPDATE exchange_prices SET day = date('now', '-1 day')").run();
+  w.env.DB.raw.prepare('DELETE FROM exchange_days').run();
+  const price = async (u) => (await w.get(u, '/exchange')).data.market.find((x) => x.name === 'Соло').price;
+  assert.equal(await price(w.b), 60);
+  // купил — снять нельзя
+  w.env.DB.raw.prepare("INSERT INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) VALUES ('g2', ?, 'gift', 200, 'gift', NULL, NULL, 1)").run(w.b.id);
+  assert.equal((await w.post(w.b, '/exchange/trade', { k: m.k, side: 'buy', qty: 1, rid: 'req00011', price: 60 })).status, 200);
+  assert.equal((await w.post(w.a, '/exchange/delist', { k: m.k })).status, 409);
+  w.env.DB.raw.prepare('DELETE FROM exchange_pos').run();
+  assert.equal((await w.post(w.b, '/exchange/delist', { k: m.k })).status, 409, 'чужую не снять');
+  const after = (await w.post(w.a, '/exchange/delist', { k: m.k })).data;
+  assert.ok(!after.market.some((x) => x.name === 'Соло'));
+  // спрятал оценку — выпуск снят
+  assert.equal((await w.post(w.a, '/exchange/issue', { id: 'a1' })).status, 200);
+  await w.put(w.a, [rating('a1', 'Соло', 10, { vis: 'private', updatedAt: '2026-03-01T00:00:00Z' }), ...w.extra('a')]);
+  assert.equal(w.one('SELECT COUNT(*) AS n FROM exchange_issues WHERE user_id = ?', w.a.id).n, 0);
+});

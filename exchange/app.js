@@ -77,7 +77,25 @@
     requestAnimationFrame(step);
   }
 
+  // выпуск своей акции и снятие: после любого ответа страница перерисовывается целиком
+  async function issue(path, body, done) {
+    $('exIssueGo').disabled = true;
+    try { render(await api(path, body)); $('exMsg').textContent = done; }
+    catch (e) { await load(); $('exMsg').textContent = e.status ? e.message : 'Не получилось. Попробуй ещё раз.'; }
+  }
+  $('exIssueGo').addEventListener('click', () => issue('/exchange/issue', { id: $('exIssue').value }, 'Акция выпущена.'));
+
+  function renderIssue(d) {
+    const list = d.canIssue || [], n = d.issues || { mine: 0, max: 3 }, was = $('exIssue').value;
+    $('exIssue').replaceChildren(...list.map((r) => { const o = el('option', '', `${r.name} · ${r.total}`); o.value = r.id; return o; }));
+    if (list.some((r) => r.id === was)) $('exIssue').value = was;
+    $('exIssue').hidden = !list.length;
+    $('exIssueGo').disabled = !list.length || n.mine >= n.max;
+    $('exIssueN').textContent = !list.length ? 'Нет оценок, из которых можно выпустить акцию. Открой оценку для всех в Мнении.' : `Выпущено: ${n.mine} из ${n.max}`;
+  }
+
   function render(d) {
+    renderIssue(d);
     count($('exBalance'), d.balance);
     count($('exLeft'), d.tradesLeft);
     const none = d.tradesLeft <= 0;
@@ -98,6 +116,7 @@
     $('exMarket').replaceChildren(...(d.market.length ? d.market.map((m) => {
       const row = el('article', 'ex-row'), name = el('div', 'ex-name');
       name.append(own('b', '', m.name), own('small', '', m.cat));
+      if (m.by != null) { const who = el('small', 'ex-by'); who.append(el('span', '', 'Выпустил'), own('span', '', ' @' + m.by)); name.append(who); }
       const prev = m.hist.length > 1 ? m.hist[m.hist.length - 2] : m.price;
       const move = m.price - prev;
       const diff = cell('За день', (move > 0 ? '+' : '') + move);
@@ -107,7 +126,7 @@
       price.classList.add('ex-price');
       if (!m.rated && d.balance < m.price) name.append(el('small', '', 'Не хватает рофланов'));
       row.append(name, cell('Оценок', m.n), price, diff,
-        m.rated ? el('span', 'ex-tag', 'Твоя оценка') : button('Купить', 'primary', () => trade(m.k, 'buy', m.price), none || d.balance < m.price));
+        m.issuer ? button('Снять', 'ghost', () => issue('/exchange/delist', { k: m.k }, 'Акция снята.')) : m.rated ? el('span', 'ex-tag', 'Твоя оценка') : button('Купить', 'primary', () => trade(m.k, 'buy', m.price), none || d.balance < m.price));
       return row;
     }) : [el('p', 'ex-empty', 'Рынок пока пуст: нужен тайтл, который открыто оценили хотя бы трое.')]));
   }
