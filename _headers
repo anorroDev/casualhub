@@ -12,6 +12,10 @@
 /api/*
   Cache-Control: no-store
 
+# картинки оформления меняются редко: сутки берём из кэша, без запроса на каждую при каждом переходе
+/art/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /wheel/hub/*
   Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
 

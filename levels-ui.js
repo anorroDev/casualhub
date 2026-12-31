@@ -799,7 +799,8 @@ html.unslop .lv-toast .lv-big, html.unslop .lv-t0 { background: var(--accent, #3
     el.appendChild(n);
   }
   let moT = 0;
-  new MutationObserver(() => {
+  new MutationObserver((recs) => {
+    if (window.CasualUtil.quiet(recs)) return;
     // строка уровня в профиле — в том же кадре, что и карточка профиля (из прошлого раза), а не через запрос: вёрстка не прыгает
     if (location.pathname.startsWith('/profile')) paintProfile();
     if (!ME) return;

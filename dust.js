@@ -99,8 +99,8 @@
     css.href = '/dust.css';
     document.head.appendChild(css);
     let queued = false;
-    new MutationObserver(() => {
-      if (queued) return;
+    new MutationObserver((recs) => {
+      if (queued || window.CasualUtil.quiet(recs)) return;
       queued = true;
       requestAnimationFrame(() => { queued = false; paint(); });
     }).observe(document.body, { childList: true, subtree: true });

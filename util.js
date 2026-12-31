@@ -680,7 +680,14 @@ html.sh-cur ::file-selector-button { cursor: var(--sh-a); }`;
   };
   const plaque = Object.freeze({ drag: plqDrag });
 
-  window.CasualUtil = Object.freeze({ esc, userText, nameHTML, noTr, read, plural, script, emptyArt, art, loop, confetti, size, cursor, nsfw, snow, status, release, plaque });
+  // Васян, его вещи и снег меняют DOM по нескольку раз в секунду. Наблюдателям «на всю страницу» это неинтересно:
+  // без этой отсечки каждый кадр котика заново запускал обходы всей страницы (уровни, появление блоков, пыль)
+  const DECOR = '[class^="vy-"], .cs-snow';
+  const isDecor = (n) => n.nodeType === 1 && !!n.closest(DECOR);
+  const quiet = (records) => records.every((r) => !!(r.target.closest && r.target.closest(DECOR))
+    || ([...r.addedNodes].every(isDecor) && [...r.removedNodes].every(isDecor)));
+
+  window.CasualUtil = Object.freeze({ quiet, esc, userText, nameHTML, noTr, read, plural, script, emptyArt, art, loop, confetti, size, cursor, nsfw, snow, status, release, plaque });
   snowRun();
   // котик Васян внизу экрана (vasyan.js сам проверяет, не выключен ли он в Настройках; в админке и на /r/ его нет)
   // vasyan.js (~150 КБ) грузится только у хозяев кота: флаг casualhub.vasyan.own ставит levels-ui.js по ответу

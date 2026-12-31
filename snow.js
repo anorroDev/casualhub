@@ -23,7 +23,7 @@
   // размер холста — в точках экрана (devicePixelRatio при размере сайта не 100 % уже учитывает его, util.js → sizeShim)
   const fit = () => {
     if (!cv) return;
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const dpr = 1; // снежинки мягкие: холст в плотность экрана только грузил видеокарту (в 2–9 раз больше точек)
     W = cv.clientWidth; H = cv.clientHeight;
     cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
