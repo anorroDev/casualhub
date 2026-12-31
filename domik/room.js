@@ -140,7 +140,22 @@
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch (err) { /* нет доступа или мусор — как по умолчанию */ }
     return Object.fromEntries(Object.entries(BASE).map(([k, def]) => [k, s && Object.hasOwn(GROUPS[k][3], s[k]) ? s[k] : def]));
   };
-  const pic = (kind, v) => (kind === 'art' && v === 'clock' ? clock() : GROUPS[kind][2][v]);
+  // «Новый дизайн» (не «Старая графика»): обстановка — картинками из /art/v3/domik/
+  const newArt = () => document.documentElement.dataset.ui === 'v3' && !((window.CasualUtil && window.CasualUtil.art) || {}).old;
+  const image = (path, x, y, w, h, par = 'xMidYMax meet') => `<image href="/art/v3/domik/${path}.webp" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="${par}"/>`;
+  function newPic(kind, v) {
+    if (kind === 'view') return svg(100, 100, image(`view/${v}`, 0, 0, 100, 100, 'xMidYMid slice'), 'xMidYMid slice');
+    if (kind === 'rug') return svg(100, 80, image(`rug/${v}`, 0, 0, 100, 80, 'none'), 'none'); // коврик лежит на полу: плющится по месту
+    if (kind === 'furn') return svg(100, 80, image(`furn/${v}`, 0, 0, 100, 80));
+    if (kind === 'decor') return svg(100, 80, image(`decor/${v}`, 14, 2, 72, 48) + image('decor/shelf', 0, 46, 100, 34, 'xMidYMin meet'));
+    if (v === 'garland') return svg(480, 76, [0, 160, 320].map((x) => image('art/garland', x, 0, 160, 76)).join(''));
+    if (v !== 'clock') return art(image(`art/${v}`, 2, 0, 96, 80, 'xMidYMid meet'));
+    // часы идут по-настоящему: стрелки поверх картинки
+    const d = new Date(), sec = d.getSeconds(), m = d.getMinutes() + sec / 60, h = d.getHours() % 12 + m / 60;
+    const hand = (deg, dur, len, w, col) => `<g transform="rotate(${deg} 50 44)"><g class="dk-hand" style="animation-duration:${dur}s;transform-origin:50px 44px">${l(`M50 44V${44 - len}`, col, w)}</g></g>`;
+    return art(image('art/clock', 2, 0, 96, 80, 'xMidYMid meet') + hand(h * 30, 43200, 11, 3, '#2b2b33') + hand(m * 6, 3600, 17, 2, '#2b2b33') + hand(sec * 6, 60, 19, 1, '#d23b3b') + c(50, 44, 2.2, '#d23b3b'));
+  }
+  const pic = (kind, v) => (v !== 'none' && newArt() ? newPic(kind, v) : kind === 'art' && v === 'clock' ? clock() : GROUPS[kind][2][v]);
   let state = load();
   const shown = {};
   let box = null;
@@ -178,5 +193,14 @@
   room.insertAdjacentHTML('beforebegin', DEFS);
   apply();
   document.addEventListener('DOMContentLoaded', tiles);
+  // сменили вид интерфейса — перерисовать обстановку и плитки
+  document.addEventListener('casualhub:ui', () => {
+    Object.keys(shown).forEach((k) => delete shown[k]);
+    apply();
+    if (box) box.querySelectorAll('[data-room]').forEach((b) => {
+      const kind = b.dataset.room, mini = b.querySelector('.dk-mini');
+      if (GROUPS[kind][1]) mini.innerHTML = pic(kind, b.dataset.v);
+    });
+  });
   addEventListener('storage', (ev) => { if (ev.key === KEY || ev.key === null) { state = load(); apply(); } });
 })();
