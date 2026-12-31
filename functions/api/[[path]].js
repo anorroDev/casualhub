@@ -3,16 +3,20 @@
 
 import { clip, numOrNull, SAFE_URL, cleanRating, readShelf, stampOf, RID_RE, SPOOF_RE, MUSIC_LINK_RE } from '../_lib/shelf.js';
 import { makeCollectionRoutes, sharedCollection } from '../_lib/collections.js';
+import { makeVerdictRoutes } from '../_lib/verdict.js';
+import { makeExchangeRoutes, exchangeCloseRated } from '../_lib/exchange.js';
 import { computeRecs, seedSig, titleKey } from '../_lib/recs.js';
 import { imdbLookup } from '../_lib/imdb.js';
 import { albumTracks, friendsAlbum, trackPreview } from '../_lib/album.js';
+import { makePublicRatingRoutes } from '../_lib/public-ratings.js';
+import { sealReader, sealWrites, sealList } from '../_lib/seals.js';
 import { NOTES } from '../_lib/admin-changes.js';
 import { LOT_NAME, MAX_LOTS, STICKER_RE, cleanLive, LIVE_OWNER, liveBusy, liveLots, spinLive, resetLive, stopAuto, settledLive, liveTx, liveView } from '../_lib/lots-live.js';
 import { ONLINE_MS, GUEST_RE, onlineCount, friendsAndIncoming, touchUsers, touchGuests, spanMs } from '../_lib/presence.js';
 import { awardMany as lvAwardMany, revokeMany as lvRevokeMany, revokeAcross as lvRevokeAcross, visit as lvVisit, shelfDiff, tierDone, nightNow, levelsOn, onSeasonClose, currentEvent, CAT_GROUPS, socialMetrics, friendRatings } from '../_lib/levels.js';
 import { makeLevelsRoutes, acceptInvite, tzOf, ensurePast, KIND_LABEL } from '../_lib/levels-api.js';
 import { makeShopRoutes } from '../_lib/shop-api.js';
-import { makeMailoutRoutes, rememberLang } from '../_lib/mailout.js';
+import { makeMailoutRoutes, rememberLang, mailRoom, countMail } from '../_lib/mailout.js';
 import { makePredictRoutes } from '../_lib/lots-predict.js';
 import { makeRiddleRoutes } from '../_lib/riddle.js';
 import { makeCatchRoutes } from '../_lib/game-catch.js';
@@ -43,6 +47,8 @@ import { findWorks, WORK_KINDS, IMDB_KIND } from '../_lib/works.js';
 import { makeTierCoopRoutes } from '../_lib/tiercoop.js';
 import { makeChatRoutes, ensureChat, chatDrop, chatGone, CHAT_USER_SQL } from '../_lib/chat.js';
 import { makeQrLoginRoutes, dropQr, netOf } from '../_lib/qr-login.js';
+import { makeDustRoutes, dustDaily, DAILY_HOUR } from '../_lib/dust.js';
+import { makeGate, GATE_OK, NEED_EMAIL } from '../_lib/gate.js';
 
 const enc = new TextEncoder();
 const ITER = 10000;
@@ -166,6 +172,8 @@ async function ensureScheme(env) {
   await env.DB.batch([
     env.DB.prepare('CREATE TABLE IF NOT EXISTS mail_tokens (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, email TEXT, expires_at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS mail_tokens_user ON mail_tokens(user_id)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS mail_codes (id TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id TEXT NOT NULL, email TEXT NOT NULL, code_hash TEXT NOT NULL, data TEXT, tries INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS devices (user_id TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, key))'),
   ]);
   await env.DB.batch([
     env.DB.prepare('CREATE INDEX IF NOT EXISTS users_seen ON users(last_seen)'),
@@ -311,6 +319,11 @@ async function sendMail(env, to, subject, lines, btn, url, kind) {
     + lines.map((l) => `<p style="font-size:15px;line-height:1.5;margin:0 0 12px">${escMail(l)}</p>`).join('')
     + `<p style="margin:20px 0"><a href="${escMail(url)}" style="display:inline-block;padding:12px 20px;border-radius:12px;background:#3550E8;color:#fff;text-decoration:none;font-weight:600">${escMail(btn)}</a></p>`
     + `<p style="font-size:12px;color:#6b7080;word-break:break-all;margin:0">${escMail(url)}</p></div>`;
+  // коды входа и привязки почты ('code') идут всегда; остальным письмам запас суточного лимита не достаётся
+  if (kind !== 'code' && (await mailRoom(env)) <= 0) {
+    await noteMail(env, { ok: false, kind, to: maskMail(to), status: 0, msg: 'Дневной лимит писем: оставлен запас для кодов входа.' });
+    throw new Error('mail quota');
+  }
   let r, body = '';
   try {
     r = await fetch('https://api.resend.com/emails', {
@@ -332,6 +345,7 @@ async function sendMail(env, to, subject, lines, btn, url, kind) {
     err.resend = String(d.message || '').slice(0, 300);
     throw err;
   }
+  await countMail(env);
   await noteMail(env, { ok: true, kind, to: maskMail(to), status: r.status, id: d.id || '' });
 }
 async function mailToken(env, userId, kind, email, minutes) {
@@ -346,7 +360,12 @@ class TooBig extends Error {}
 async function readBody(request) {
   if (+(request.headers.get('content-length') || 0) > MAX_BODY) throw new TooBig();
   let text = '';
-  try { text = await request.text(); } catch (e) { return {}; }
+  // длине в заголовке не верим: читаем по кусочкам и обрываем на пределе, а не после того, как всё уже в памяти
+  try {
+    const buf = request.body ? await readCapped(request, MAX_BODY) : undefined;
+    if (buf === null) throw new TooBig();
+    text = buf ? new TextDecoder().decode(buf) : await request.text();
+  } catch (e) { if (e instanceof TooBig) throw e; return {}; }
   if (text.length > MAX_BODY) throw new TooBig();
   try { const v = JSON.parse(text); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; }
 }
@@ -407,6 +426,8 @@ const LIMITS = {
   forgot: { max: 5, win: 30 * 60e3 },
   forgotAcc: { max: 3, win: 60 * 60e3 },
   verifyMail: { max: 3, win: 60 * 60e3 },
+  codeSend: { max: 5, win: 60 * 60e3 },
+  loginNote: { max: 10, win: 864e5 },
   loginIp: { max: 30, win: 15 * 60e3 }, // лимиты «с адреса» в базе (вход, регистрация, письма, QR): у IPv6 — вся сеть /64 (netOf)
   // вход по паролю: 10 неверных на аккаунт с одной сети (у IPv6 — /64, netOf) — и стоп только для этой сети, со всех сетей
   // вместе — 100. Иначе чужие 10 попыток запирали бы аккаунт и для хозяина. Тот же loginAcc — у пароля в Настройках ('acc:')
@@ -418,6 +439,8 @@ const LIMITS = {
   codeIp: { max: 20, win: 60 * 60e3 },
   codeAcc: { max: 5, win: 60 * 60e3 },
   register: { max: 10, win: 60 * 60e3 },
+  tfaDay: { max: 10, win: 864e5 }, // неверные коды 2FA на аккаунт за сутки: пароль уже подошёл, а в коде всего 6 цифр
+  tfaAll: { max: 50, win: 864e5 }, // то же со всех сетей вместе
   friendReq: { max: 40, win: 10 * 60e3 },
   react: { max: 120, win: 10 * 60e3 },
   comment: { max: 60, win: 10 * 60e3 },
@@ -530,8 +553,8 @@ const tooMany =(min) => new Response(JSON.stringify({ error: `Слишком м�
 
 async function createUser(env, d) {
   const id = randHex(12), now = Date.now();
-  await env.DB.prepare('INSERT INTO users (id, username, uname, pass_hash, salt, created_at, email, nkey) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(id, d.name, d.uname, d.passHash, d.salt, now, d.mail, d.name.toLowerCase()).run();
+  await env.DB.prepare('INSERT INTO users (id, username, uname, pass_hash, salt, created_at, email, nkey, email_ok) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(id, d.name, d.uname, d.passHash, d.salt, now, d.mail, d.name.toLowerCase(), d.emailOk || null).run();
   return { token: await newSession(env, id, d.request), user: ownUser({ id, username: d.name, uname: d.uname, email: d.mail, created_at: now }) };
 }
 async function link(env, x, y) {
@@ -554,8 +577,18 @@ const USER_DROP = [
   [['qr_logins'], 'DELETE FROM qr_logins WHERE user_id = ?1'],
   [['mail_tokens'], 'DELETE FROM mail_tokens WHERE user_id = ?1'],
   // лимиты попыток по его id (вход по паролю с каждой сети — «login-acc:<id>:<сеть>»)
-  [['attempts'], "DELETE FROM attempts WHERE key IN ('acc:' || ?1, 'login-acc:' || ?1, 'code-acc:' || ?1, 'forgot-acc:' || ?1, 'verify-acc:' || ?1, 'freq:' || ?1, 'react:' || ?1, 'cm:' || ?1, 'photo:' || ?1) OR (key >= 'login-acc:' || ?1 || ':' AND key < 'login-acc:' || ?1 || ';')"],
+  [['mail_codes'], 'DELETE FROM mail_codes WHERE user_id = ?1'],
+  [['devices'], 'DELETE FROM devices WHERE user_id = ?1'],
+  [['attempts'], "DELETE FROM attempts WHERE key IN ('acc:' || ?1, '2fa:' || ?1, 'login-acc:' || ?1, 'code-acc:' || ?1, 'forgot-acc:' || ?1, 'verify-acc:' || ?1, 'code-dev:' || ?1, 'note-acc:' || ?1, 'freq:' || ?1, 'react:' || ?1, 'cm:' || ?1, 'photo:' || ?1) OR (key >= 'login-acc:' || ?1 || ':' AND key < 'login-acc:' || ?1 || ';')"],
   [['shelves'], 'DELETE FROM shelves WHERE user_id = ?1'],
+  [['dust'], 'DELETE FROM dust WHERE user_id = ?1'],
+  [['dust_mail'], 'DELETE FROM dust_mail WHERE user_id = ?1'],
+  [['seals'], 'DELETE FROM seals WHERE owner_id = ?1'],
+  [['verdicts'], 'DELETE FROM verdicts WHERE user_id = ?1'],
+  [['exchange_pos'], 'DELETE FROM exchange_pos WHERE user_id = ?1'],
+  [['exchange_trades'], 'DELETE FROM exchange_trades WHERE user_id = ?1'],
+  [['exchange_votes'], 'DELETE FROM exchange_votes WHERE user_id = ?1'],
+  [['seal_opens'], 'DELETE FROM seal_opens WHERE viewer_id = ?1 OR owner_id = ?1'],
   [['tierlists'], 'DELETE FROM tierlists WHERE user_id = ?1'],
   [['photos'], 'DELETE FROM photos WHERE user_id = ?1'],
   [['shares'], 'DELETE FROM shares WHERE owner_id = ?1'],
@@ -609,12 +642,23 @@ async function dropUser(env, id) {
   await env.DB.batch(USER_DROP.filter(([need]) => need.every((t) => have.has(t))).map(([, sql]) => env.DB.prepare(sql).bind(id)));
 }
 
+// пришёл по ссылке друга: пригласившему — заявка в друзья от новичка (принимает он сам, сразу друзьями не делаем:
+// ссылку могли выложить публично), а когда новичок дойдёт до 3-го уровня — опыт обоим
+async function invited(env, uid, invite) {
+  if (!invite) return;
+  const by = await acceptInvite(env, uid, String(invite));
+  if (by) await pokePresence(env, { what: 'users', ids: [by] });
+}
+// без подтверждённой почты ничего не сохраняется; админ и сайт без настроенной почты — вне ограничения
+const gated = (env, me) => !!(me && mailOn(env) && !me.email_ok && !adminCandidate(me, env));
+
 const routes = {
   async 'POST /register'({ env, request }) {
-    const ipKey = 'reg:' + netOf(clientIp(request));
-    if (burst('reg:all', 30, 60e3)) return tooMany(1);
+    const net = netOf(clientIp(request)), ipKey = 'reg:' + net;
     const wait = await overLimit(env, ipKey, 'register');
     if (wait) return tooMany(wait);
+    // сначала своя сеть, потом общий лимит: одна сеть не должна выбрать его за всех
+    if (burst('regip:' + net, 15, 60e3) || burst('reg:all', 30, 60e3)) return tooMany(1);
     const { username, handle, password, email, invite } = await readBody(request);
     const name = cleanName(username);
     const mail = cleanEmail(email);
@@ -632,21 +676,18 @@ const routes = {
     const uname = wanted || await freeHandle(env, toHandle(name)); // старые версии сайта юзернейм не присылают
     const salt = randHex(16);
     const passHash = await hashPass(pass, salt);
+    // почта настроена — аккаунт появится только после кода из письма (/register/confirm, functions/_lib/gate.js)
+    if (mailOn(env)) return gate.startRegister(env, request, { name, uname, mail, passHash, salt, invite: invite ? String(invite).slice(0, 80) : '' });
     const made = await createUser(env, { name, uname, mail, passHash, salt, request });
-    // пришёл по ссылке друга: пригласившему — заявка в друзья от новичка (принимает он сам, сразу друзьями не делаем:
-    // ссылку могли выложить публично), а когда новичок дойдёт до 3-го уровня — опыт обоим
-    if (invite && made && made.user) {
-      const by = await acceptInvite(env, made.user.id, String(invite));
-      if (by) await pokePresence(env, { what: 'users', ids: [by] });
-    }
+    await invited(env, made.user.id, invite);
     return json(made);
   },
   // вход по почте или по нику
-  async 'POST /login'({ env, request }) {
+  async 'POST /login'({ env, request, waitUntil }) {
     const { login, username, password, code } = await readBody(request);
     const ident = String(login || username || '').trim();
     const ipKey = 'login-ip:' + netOf(clientIp(request));
-    if (burst('login:all', 300, 60e3)) return tooMany(1);
+    if (burst('loginip:' + netOf(clientIp(request)), 40, 60e3) || burst('login:all', 300, 60e3)) return tooMany(1);
     const waitIp = await bump(env, ipKey, 'loginIp');
     if (waitIp) return tooMany(waitIp);
     const u = await findLogin(env, ident);
@@ -667,7 +708,12 @@ const routes = {
     // двухфакторная защита: пароль верный, но без кода из приложения (или запасного) сессии не будет
     if (totpOf(u)) {
       if (!code) return json({ error: 'Нужен код из приложения-аутентификатора.', need2fa: true }, 401);
+      // счёт по сети: чужие неверные коды не должны запирать хозяина; общий потолок — от перебора с многих сетей
+      const tfaKey = '2fa:' + u.id + ':' + netOf(clientIp(request)), tfaAll = '2fa:' + u.id;
+      const waitCode = Math.max(await bump(env, tfaKey, 'tfaDay'), await bump(env, tfaAll, 'tfaAll'));
+      if (waitCode) return tooMany(waitCode);
       if (!(await secondFactor(env, u, code))) return json({ error: BAD_CODE, need2fa: true }, 401);
+      await env.DB.prepare('UPDATE attempts SET count = MAX(0, count - 1) WHERE key IN (?, ?)').bind(tfaKey, tfaAll).run(); // верный код не в счёт
     }
     // пароль верный: попытка не считается — с этой сети счёт в ноль, из общего и с адреса снимается только она (чужие
     // попытки с других сетей остаются). Неверные коды входа без пароля, накопленные чужими попытками, — тоже в ноль
@@ -679,7 +725,11 @@ const routes = {
       env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND expires_at < ?').bind(u.id, Date.now()),
       env.DB.prepare("UPDATE users SET totp = json_set(totp, '$.bad', 0) WHERE id = ? AND totp IS NOT NULL AND COALESCE(json_extract(totp, '$.bad'), 0) > 0").bind(u.id),
     ]);
-    return json({ token: await newSession(env, u.id, request), user: ownUser(u) });
+    const asked = await gate.deviceGate(env, u, request);
+    if (asked) return asked;
+    const token = await newSession(env, u.id, request);
+    await gate.loggedIn(env, u, request, waitUntil);
+    return json({ token, user: ownUser(u) });
   },
 
   async 'POST /logout'({ env, request }) {
@@ -689,7 +739,7 @@ const routes = {
   },
 
   async 'GET /me'({ env, me }) {
-    return json({ user: { ...ownUser(me), admin: !!(await adminRow(env, me)) } });
+    return json({ user: { ...ownUser(me), admin: !!(await adminRow(env, me)), needEmail: gated(env, me) } });
   },
 
   async 'GET /admin/me'({ env, request, me }) {
@@ -752,7 +802,7 @@ const routes = {
 
   // объявление отдельно и часто: страницы спрашивают его раз в 15 секунд, поэтому новое появляется у всех почти сразу
   async 'GET /announce'({ env, request }) {
-    if (burst('ann:' + clientIp(request), 40, 60e3)) return tooMany(1); // страница просто пропустит этот раз, плашка не пропадёт
+    if (burst('ann:' + netOf(clientIp(request)), 40, 60e3)) return tooMany(1); // страница просто пропустит этот раз, плашка не пропадёт
     return json({ announce: await currentAnnounce(env), event: await eventPub(env) });
   },
   // прочитал ли человек объявление (окно показывается один раз — и на других его устройствах тоже)
@@ -1153,16 +1203,18 @@ const routes = {
   async 'GET /auth/options'({ env }) {
     return json({ mail: mailOn(env) });
   },
-  async 'POST /password/forgot'({ env, request }) {
+  async 'POST /password/forgot'({ env, request, waitUntil }) {
     if (!mailOn(env)) return fail(503, 'Восстановление по почте пока не подключено.');
-    if (burst('forgot:all', 60, 60e3)) return tooMany(1);
+    if (burst('forgotip:' + netOf(clientIp(request)), 10, 60e3) || burst('forgot:all', 60, 60e3)) return tooMany(1);
     const wait = await bump(env, 'forgot:' + netOf(clientIp(request)), 'forgot');
     if (wait) return tooMany(wait);
     const mail = cleanEmail((await readBody(request)).email);
     if (!NEW_MAIL_RE.test(mail) || mail.length > 120) return fail(400, 'Нужна почта, например name@mail.com.');
     const u = await env.DB.prepare('SELECT id, uname, banned FROM users WHERE email = ?').bind(mail).first();
     // ответ одинаковый, есть такая почта или нет: по форме не узнать, кто зарегистрирован
-    if (u && !u.banned && !(await bump(env, 'forgot-acc:' + u.id, 'forgotAcc'))) {
+    // письмо уходит после ответа (waitUntil): по времени ответа тоже не узнать, есть ли аккаунт
+    const letter = async () => {
+      if (!u || u.banned || (await bump(env, 'forgot-acc:' + u.id, 'forgotAcc'))) return;
       const url = `${new URL(request.url).origin}/opinion/#reset=${await mailToken(env, u.id, 'reset', mail, 60)}`;
       const l = langOf(request);
       try {
@@ -1172,7 +1224,8 @@ const routes = {
             [`Someone asked to reset the password for @${u.uname}.`, 'The link works for one hour and only once. If it wasn’t you, just ignore this email: your password stays the same.']),
           byLang(l, 'Задать новый пароль', 'Задати новий пароль', 'Set a new password'), url, 'reset');
       } catch (e) {}
-    }
+    };
+    if (waitUntil) waitUntil(letter().catch((e) => console.error('forgot mail', e && e.message))); else await letter();
     return json({ ok: true });
   },
   async 'POST /password/reset'({ env, request }) {
@@ -1201,6 +1254,7 @@ const routes = {
       env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?1 AND ${done}`).bind(uid, salt),
       env.DB.prepare(`DELETE FROM admin_sessions WHERE user_id = ?1 AND ${done}`).bind(uid, salt),
       env.DB.prepare(`DELETE FROM attempts WHERE (key = ?3 OR (key >= ?3 || ':' AND key < ?3 || ';')) AND ${done}`).bind(uid, salt, 'login-acc:' + uid),
+      env.DB.prepare(`DELETE FROM attempts WHERE key = '2fa:' || ?1 AND ${done}`).bind(uid, salt),
     ]);
     if (!(w.meta && w.meta.changes)) return fail(400, STALE); // почту сменили в ту же секунду: пароль прежний, входы не тронуты
     await dropQr(env, uid);
@@ -1261,7 +1315,7 @@ const routes = {
   async 'GET /presence/ws'({ env, request }) {
     if (!presenceOn(env)) return fail(404, 'Нет такого адреса.');
     if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return fail(426, 'Нужен WebSocket.');
-    if (burst('presws:' + clientIp(request), 120, 60e3)) return tooMany(1);
+    if (burst('presws:' + netOf(clientIp(request)), 120, 60e3)) return tooMany(1);
     const protos = (request.headers.get('sec-websocket-protocol') || '').split(',').map((x) => x.trim());
     const bearer = protos.find((x) => /^bearer\.[0-9a-f]{64}$/.test(x));
     const guest = (protos.find((x) => /^guest\.[a-z0-9]{12,40}$/.test(x)) || '').slice(6);
@@ -1270,12 +1324,12 @@ const routes = {
       try { me = await currentUser(env, request, bearer.slice(7)); } catch (e) {}
       if (me && me.banned) me = null;
     }
-    const headers = new Headers({ upgrade: 'websocket', 'x-rt-uid': me ? me.id : '', 'x-rt-hide': me && me.hide_online ? '1' : '', 'x-rt-guest': me ? '' : guest, 'x-rt-bearer': bearer ? '1' : '', 'x-rt-proto': protos.includes('casualhub') ? 'casualhub' : '' });
+    const headers = new Headers({ upgrade: 'websocket', 'x-rt-uid': me ? me.id : '', 'x-rt-hide': me && me.hide_online ? '1' : '', 'x-rt-guest': me ? '' : guest, 'x-rt-bearer': bearer ? '1' : '', 'x-rt-ip': clientIp(request), 'x-rt-proto': protos.includes('casualhub') ? 'casualhub' : '' });
     for (const k of ['sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions']) { const v = request.headers.get(k); if (v) headers.set(k, v); }
     return presenceRoom(env).fetch('https://rt/ws', { headers });
   },
   async 'POST /ping'({ env, request }) {
-    const ip = clientIp(request);
+    const ip = netOf(clientIp(request));
     if (burst('ping:' + ip, 150, 60e3)) return json({ online: onlineCache.n, friends: [] });
     const now = Date.now();
     const me = await currentUser(env, request);
@@ -1343,7 +1397,7 @@ const routes = {
   },
   // профиль по имени: /u/<@юзернейм или ник>. Сначала точный @юзернейм, потом ник; одинаковых ников — список на выбор
   async 'GET /users/resolve'({ env, request, me }) {
-    if (burst('resolve:' + (me ? me.id : clientIp(request)), 60, 60e3)) return tooMany(1);
+    if (burst('resolve:' + (me ? me.id : netOf(clientIp(request))), 60, 60e3)) return tooMany(1);
     const raw = String(new URL(request.url).searchParams.get('q') || '').trim().slice(0, 40);
     if (!raw) return fail(400, 'Нужен @юзернейм или ник.');
     const h = cleanHandle(raw);
@@ -1509,9 +1563,13 @@ const routes = {
         updated = Math.min(now, newest || now);
         if (row && updated < +row.updated_at) updated = +row.updated_at; // время не идёт назад
       }
-      await env.DB.prepare(
+      const sealing = await sealWrites(env, me.id, old.ratings, merged);
+      const put = env.DB.prepare(
         'INSERT INTO shelves (user_id, data, updated_at, pub, priv) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, pub = excluded.pub, priv = excluded.priv'
-      ).bind(me.id, data, updated, pubIds, privIds).run();
+      ).bind(me.id, data, updated, pubIds, privIds);
+      await env.DB.batch([put, ...sealing]);
+      // оценил тайтл, купленный на бирже, — позиция закрывается по цене входа
+      if (!sameRatings) await exchangeCloseRated(env, me.id, merged);
     }
     // фото стираем только у оценок, удалённых в этот раз, а не у всех прежних
     const oldDel = new Set(old.deleted.map((d) => d.id));
@@ -1549,6 +1607,10 @@ const routes = {
     return json({ ok: true, updatedAt: updated, count: merged.length, catsAt: catsOut ? catsOut.at : null, now: nowAt });
   },
 
+  async 'GET /seals'({ env, me }) {
+    return json(await sealList(env, me.id));
+  },
+
   async 'GET /shelf/:id'({ env, request, me, arg }) {
     const seen = await canSee(env, me, arg), adm = !seen && !!me && (await adminActiveCached(env, request, me)); // админ видит и «только я»
     const friend = seen || adm;
@@ -1565,7 +1627,10 @@ const routes = {
     const s = readShelf(shelf);
     // свои категории видит только хозяин
     // друзьям — только очищенные оценки (вдруг в базе лежит что-то записанное до проверки типов)
-    return json({ user, limited: friend ? undefined : true, ratings: me && arg === me.id ? s.ratings : s.ratings.map(cleanRating).filter((r) => r && (adm || (friend ? r.vis !== 'private' : r.vis === 'public'))), deleted: s.deleted, cats: me && arg === me.id ? s.cats || null : undefined, profile: s.profile || null, sticker: s.sticker || null, layout: s.layout || null, updatedAt: shelf ? shelf.updated_at : null, now: me && arg === me.id ? Date.now() : undefined });
+    const own = !!me && arg === me.id;
+    let shown = own ? s.ratings : s.ratings.map(cleanRating).filter((r) => r && (adm || (friend ? r.vis !== 'private' : r.vis === 'public')));
+    if (seen && !own) shown = (await sealReader(env, me.id, [arg]))(arg, shown);
+    return json({ user, limited: friend ? undefined : true, ratings: shown, deleted: s.deleted, cats: me && arg === me.id ? s.cats || null : undefined, profile: s.profile || null, sticker: s.sticker || null, layout: s.layout || null, updatedAt: shelf ? shelf.updated_at : null, now: me && arg === me.id ? Date.now() : undefined });
   },
 
   // подписки на оценки друзей: список id, хранится в своей полке, виден только хозяину
@@ -1742,9 +1807,8 @@ const routes = {
       const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM photos WHERE user_id = ?').bind(me.id).first();
       if (c && c.n >= MAX_PHOTOS) return fail(413, `Слишком много фото в аккаунте (больше ${MAX_PHOTOS}). Удали старые оценки с фото.`);
     }
-    // за сутки на человека и на адрес: один аккаунт не должен за минуты забить базу, общую на всех
-    const over = Math.max(await spend(env, 'photo:' + me.id, data.length, PHOTO_DAY_USER), await spend(env, 'photoip:' + netOf(clientIp(request)), data.length, PHOTO_DAY_IP));
-    if (over) return new Response(JSON.stringify({ error: 'На сегодня лимит загрузки фото исчерпан. Остальные дойдут завтра сами.' }), { status: 429, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'retry-after': String(over * 60) } });
+    const no = await photoLimit(env, request, me, key, data.length);
+    if (no) return no;
     const now = Date.now();
     // аватар и баннер: прежняя картинка уходит в историю (последние 8), её можно вернуть одним нажатием
     if (HIST_KINDS.has(arg)) await toHistory(env, me.id, arg, data);
@@ -1881,15 +1945,15 @@ const routes = {
       const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM photos WHERE key >= ? AND key < ?').bind(`${me.id}:ti_`, `${me.id}:ti\``).first();
       if (c && c.n >= MAX_TIER_IMGS) return fail(413, 'Слишком много картинок в тир-листах аккаунта. Новые останутся только на этом устройстве.');
     }
-    const over = Math.max(await spend(env, 'photo:' + me.id, data.length, PHOTO_DAY_USER), await spend(env, 'photoip:' + netOf(clientIp(request)), data.length, PHOTO_DAY_IP));
-    if (over) return new Response(JSON.stringify({ error: 'На сегодня лимит загрузки фото исчерпан. Остальные дойдут завтра сами.' }), { status: 429, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'retry-after': String(over * 60) } });
+    const no = await photoLimit(env, request, me, key, data.length);
+    if (no) return no;
     await env.DB.prepare('INSERT INTO photos (key, user_id, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').bind(key, me.id, data, Date.now()).run();
     return json({ ok: true });
   },
   // несколько картинок за раз: тир-лист из сотни карточек не должен делать сотню запросов
   async 'POST /tierlist-imgs/:uid'({ env, request, me, arg }) {
     if (!me) { try { me = await currentUser(env, request); } catch (e) {} if (me && me.banned) me = null; }
-    if (burst('tierimgs:' + (me ? me.id : clientIp(request)), 240, 60e3)) return tooMany(1);
+    if (burst('tierimgs:' + (me ? me.id : netOf(clientIp(request))), 240, 60e3)) return tooMany(1);
     const friend = !!me && (await canView(env, request, me, arg));
     const { keys } = await readBody(request);
     let list = (Array.isArray(keys) ? keys : []).filter((k) => typeof k === 'string' && TIER_IMG_RE.test(k)).slice(0, 40);
@@ -1926,8 +1990,8 @@ const routes = {
     const { data } = await readBody(request);
     if (typeof data !== 'string' || !/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(data)) return fail(400, 'Нужна картинка.');
     if (data.length > MAX_PHOTO) return fail(413, 'Картинка слишком большая.');
-    const over = Math.max(await spend(env, 'photo:' + me.id, data.length, PHOTO_DAY_USER), await spend(env, 'photoip:' + netOf(clientIp(request)), data.length, PHOTO_DAY_IP));
-    if (over) return fail(429, 'На сегодня лимит загрузки фото исчерпан.');
+    const no = await photoLimit(env, request, me, `${me.id}:lothub`, data.length);
+    if (no) return no;
     await env.DB.prepare('INSERT INTO photos (key, user_id, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').bind(`${me.id}:lothub`, me.id, data, Date.now()).run();
     return json({ ok: true });
   },
@@ -1959,7 +2023,7 @@ const routes = {
   },
   // открывается и без входа: посмотреть на колесо можно всем, у кого есть ссылка
   async 'GET /lots/:code'({ env, request, arg }) {
-    if (burst('lotget:' + clientIp(request), 1500, 60e3)) return tooMany(1);
+    if (burst('lotget:' + netOf(clientIp(request)), 1500, 60e3)) return tooMany(1);
     let me = null;
     try { me = await currentUser(env, request); } catch (e) {}
     const v = new URL(request.url).searchParams.get('v');
@@ -2167,7 +2231,7 @@ const routes = {
   },
   // что сейчас на колесе у ведущего: зрители рисуют то же самое
   async 'GET /lots/:code/hub'({ env, request, arg }) {
-    if (burst('lothubget:' + clientIp(request), 240, 60e3)) return new Response(null, { status: 429 });
+    if (burst('lothubget:' + netOf(clientIp(request)), 240, 60e3)) return new Response(null, { status: 429 });
     const room = await env.DB.prepare('SELECT r.owner_id, r.live, u.banned FROM lot_rooms r LEFT JOIN users u ON u.id = r.owner_id WHERE r.id = ?').bind(arg).first();
     if (!room || room.banned) return new Response(null, { status: 404 });
     let own = '';
@@ -2245,7 +2309,7 @@ const routes = {
   async 'GET /lots/:code/ws'({ env, request, arg }) {
     if (!rtOn(env)) return fail(404, 'Нет такого адреса.');
     if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return fail(426, 'Нужен WebSocket.');
-    if (burst('lotws:' + clientIp(request), 120, 60e3)) return tooMany(1);
+    if (burst('lotws:' + netOf(clientIp(request)), 120, 60e3)) return tooMany(1);
     const room = await env.DB.prepare('SELECT r.owner_id, u.banned FROM lot_rooms r LEFT JOIN users u ON u.id = r.owner_id WHERE r.id = ?').bind(arg).first();
     if (!room || room.banned) return fail(404, 'Такого сбора нет.');
     const protos = (request.headers.get('sec-websocket-protocol') || '').split(',').map((x) => x.trim());
@@ -2367,7 +2431,7 @@ const routes = {
   },
   // картинка отзыва (для страницы /r/<код> и превью в чатах): только если ссылка есть и оценка жива
   async 'GET /share/:id/img'({ env, request, arg }) {
-    if (burst('shareimg:' + clientIp(request), 240, 60e3)) return new Response(null, { status: 429 });
+    if (burst('shareimg:' + netOf(clientIp(request)), 240, 60e3)) return new Response(null, { status: 429 });
     const sh = await env.DB.prepare('SELECT s.owner_id, s.rid, u.banned FROM shares s LEFT JOIN users u ON u.id = s.owner_id WHERE s.id = ?').bind(arg).first();
     if (!sh || sh.banned) return new Response(null, { status: 404 });
     let row, cache = 'public, max-age=600';
@@ -2421,7 +2485,8 @@ const routes = {
     if (people.size) {
       const ids = [...people.keys()];
       const { results: shelves } = await env.DB.prepare(`SELECT user_id, data FROM shelves WHERE user_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
-      for (const sh of shelves) { try { friends.push({ user: people.get(sh.user_id), ratings: readShelf(sh).ratings }); } catch (e) {} }
+      const unsealed = await sealReader(env, me.id, ids);
+      for (const sh of shelves) { try { friends.push({ user: people.get(sh.user_id), ratings: unsealed(sh.user_id, readShelf(sh).ratings) }); } catch (e) {} }
     }
     const data = await computeRecs({ ratings, friends, hidden });
     await env.DB.prepare('INSERT INTO recs (user_id, data, sig, at, hidden) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(user_id) DO UPDATE SET data = ?2, sig = ?3, at = ?4')
@@ -2444,7 +2509,7 @@ const routes = {
   // рейтинг IMDb у фильмов (functions/_lib/imdb.js): виден всем, даже без входа; OMDb отвечает по ключу OMDB_KEY.
   // Гостю — только то, что уже в базе: ищут и спрашивают OMDb (1000 запросов в сутки на весь сайт) только вошедшие
   async 'POST /imdb'({ env, request }) {
-    if (burst('imdb:' + clientIp(request), 40, 60e3)) return tooMany(1);
+    if (burst('imdb:' + netOf(clientIp(request)), 40, 60e3)) return tooMany(1);
     let me = null;
     try { me = await currentUser(env, request); } catch (e) {}
     if (me && me.banned) me = null;
@@ -2467,15 +2532,16 @@ const routes = {
     const marks = ids.map(() => '?').join(',');
     const items = [];
     const { results: shelves } = await env.DB.prepare(`SELECT user_id, data FROM shelves WHERE user_id IN (${marks})`).bind(...ids).all();
+    const unsealed = await sealReader(env, me.id, ids);
     for (const sh of shelves) {
       let list = [];
-      try { list = readShelf(sh).ratings; } catch (e) { continue; }
+      try { list = unsealed(sh.user_id, readShelf(sh).ratings); } catch (e) { continue; }
       // дата из будущего не держит оценку наверху ленты
       list.map((r) => ({ r, at: Math.min(stampOf(r), Date.now()) })).sort((a, b) => b.at - a.at).slice(0, 15).forEach(({ r, at }) => {
         if (!r || !r.name || !at || r.vis === 'private') return;
         items.push({
           kind: 'rating', at, user: people.get(sh.user_id),
-          rating: { id: clip(r.id, 120), name: clip(r.name, 120), total: numOrNull(r.total), cat: clip(r.catLabel, 80), status: clip(r.status, 60), fav: !!r.fav, photo: r.photo && (r.photo.remote || r.photo.url) ? { remote: !!r.photo.remote, url: typeof r.photo.url === 'string' && SAFE_URL.test(r.photo.url) ? r.photo.url : '' } : null, edited: !!(r.updatedAt && r.createdAt && stampOf({ updatedAt: r.updatedAt }) - stampOf({ createdAt: r.createdAt }) > 60e3) },
+          rating: { id: clip(r.id, 120), name: clip(r.name, 120), total: numOrNull(r.total), cat: clip(r.catLabel, 80), status: clip(r.status, 60), fav: !!r.fav, sealed: r.sealed, photo: r.photo && (r.photo.remote || r.photo.url) ? { remote: !!r.photo.remote, url: typeof r.photo.url === 'string' && SAFE_URL.test(r.photo.url) ? r.photo.url : '' } : null, edited: !!(r.updatedAt && r.createdAt && stampOf({ updatedAt: r.updatedAt }) - stampOf({ createdAt: r.createdAt }) > 60e3) },
         });
       });
     }
@@ -2704,7 +2770,21 @@ async function toHistory(env, uid, kind, next) {
 }
 const MAX_PHOTOS = 1200; // фото, превью, аватар и баннер вместе
 const MAX_PHOTO = 1900000; // символов в data URL, предел строки в D1 около 2 МБ
-const PHOTO_DAY_USER = 200e6, PHOTO_DAY_IP = 400e6; // сколько символов фото можно залить за сутки
+const PHOTO_DAY_USER = 60e6, PHOTO_DAY_IP = 100e6; // сколько символов фото можно залить за сутки
+// сколько фото аккаунт может хранить и сколько сайт принимает за сутки (база общая на всех). Обычный аккаунт с тысячей фото
+// и картинками тир-листов — это десятки миллионов символов
+const PHOTO_TOTAL_USER = 150e6, PHOTO_DAY_ALL = 500e6; // общий потолок намного выше личного: один человек не должен закрыть загрузку всем
+// готовый отказ или null; key — какую строку фото перепишут (её нынешний размер не в счёт)
+async function photoLimit(env, request, me, key, size) {
+  const c = await env.DB.prepare('SELECT COALESCE(SUM(octet_length(data)), 0) AS n FROM photos WHERE user_id = ? AND key != ?').bind(me.id, key).first();
+  if (c.n + size > PHOTO_TOTAL_USER) return fail(413, 'Фото в аккаунте занимают слишком много места. Удали старые оценки с фото или картинки тир-листов.');
+  const wait = (error, min) => new Response(JSON.stringify({ error }), { status: 429, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'retry-after': String(min * 60) } });
+  const over = Math.max(await spend(env, 'photo:' + me.id, size, PHOTO_DAY_USER), await spend(env, 'photoip:' + netOf(clientIp(request)), size, PHOTO_DAY_IP));
+  if (over) return wait('На сегодня лимит загрузки фото исчерпан. Остальные дойдут завтра сами.', over);
+  // общий лимит тратят только те, кто прошёл свои
+  const all = await spend(env, 'photoall', size, PHOTO_DAY_ALL);
+  return all ? wait('Сайт сегодня принял слишком много фото. Остальные дойдут завтра сами.', all) : null;
+}
 // сколько оценок на полке: сама база считает длину списка, старый формат полки — просто список
 const SHELF_COUNT = "CASE json_type(data) WHEN 'array' THEN json_array_length(data) ELSE COALESCE(json_array_length(data, '$.ratings'), 0) END";
 // время в оценке не позже cap (у полки — сейчас или прошлая запись): тип поля (строка ISO или число) остаётся прежним
@@ -3717,6 +3797,7 @@ Object.assign(routes, makeTreeRoutes({ json, fail, readBody, burst, adminCandida
 // «Угадай оценку друга» (/api/guess) — functions/_lib/guess.js
 Object.assign(routes, makeGuessRoutes({ json, fail, readBody, burst, lvGive }));
 // уведомления в Telegram (/api/tg…, вебхук /api/tg/hook — в PUBLIC) — functions/_lib/tg.js
+Object.assign(routes, makeDustRoutes({ json, fail, readBody, burst, tooMany }));
 Object.assign(routes, makeTgRoutes({ json, fail, readBody, adminActive }));
 // импорт игр из Steam в Мнение (/api/steam/…, ключ STEAM_KEY) — functions/_lib/steam.js
 Object.assign(routes, makeSteamRoutes({ json, fail, burst }));
@@ -3728,7 +3809,11 @@ Object.assign(routes, makeBingoRoutes({ json, fail, readBody, burst, currentUser
 Object.assign(routes, makeKingRoutes({ json, fail, readBody, burst, clientIp, currentUser, lvGive, sha256 }));
 // подборки оценок по ссылке (/api/collections…) — functions/_lib/collections.js
 Object.assign(routes, makeCollectionRoutes({ json, fail, readBody, burst, tooMany, shareId }));
+// публичные оценки произведения (GET /api/ratings/public) — functions/_lib/public-ratings.js
+Object.assign(routes, makePublicRatingRoutes({ json, fail, burst, tooMany }));
 // описание и трейлер для карточки «В планах» на колесе (functions/_lib/plan-info.js)
+// «Приговор Васяна» и «Биржа мнений» (/api/verdict…, /api/exchange…)
+Object.assign(routes, makeVerdictRoutes({ json, fail, readBody, burst, clean: (v) => String(v == null ? '' : v).replace(SPOOF_RE, '').replace(/\s+/g, ' ') }), makeExchangeRoutes({ json, fail, readBody, burst }));
 Object.assign(routes, makePlanInfoRoutes({ json, fail, burst, clientIp }));
 // «Тир-лист вместе» (/api/tiercoop…) — functions/_lib/tiercoop.js, страница tierlist/coop.js
 Object.assign(routes, makeTierCoopRoutes({ json, fail, readBody, burst, currentUser, lvGive }));
@@ -3736,10 +3821,13 @@ Object.assign(routes, makeTierCoopRoutes({ json, fail, readBody, burst, currentU
 Object.assign(routes, makeChatRoutes({ json, fail, readBody, burst, clientIp, currentUser, adminCandidate, adminActive, adminActiveCached, adminLog }));
 // вход без пароля: по QR-коду и по коду из приложения (/api/qr/new, /api/qr/poll и /api/login/code — без входа,
 // в PUBLIC) — functions/_lib/qr-login.js
-Object.assign(routes, makeQrLoginRoutes({ json, fail, readBody, burst, bump, tooMany, clientIp, sha256, randHex, newSession, ownUser, deviceLabel, findLogin, totpOf, totpStep, secondFactor, passOk, BAD_CODE }));
+const gate = makeGate({ json, fail, readBody, bump, tooMany, clientIp, netOf, sha256, randHex, sameHex, byLang, langOf, deviceLabel, newSession, ownUser, createUser, invited, passOk, cleanEmail, NEW_MAIL_RE,
+  mailOn, sendMail, mailToken, isAdmin: isAdminAccount, NO_FREE_SQL, dropped: async (env, uid) => { await dropQr(env, uid); await pokePresence(env, { what: 'drop', ids: [uid] }); } });
+Object.assign(routes, gate.routes);
+Object.assign(routes, makeQrLoginRoutes({ json, fail, readBody, burst, bump, tooMany, clientIp, sha256, randHex, newSession, ownUser, deviceLabel, findLogin, totpOf, totpStep, secondFactor, passOk, BAD_CODE, deviceGate: gate.deviceGate, loggedIn: gate.loggedIn }));
 
 const OPTIONAL = new Set(['GET /users/resolve', 'GET /shelf/:id', 'GET /photo/:uid/:rid']);
-const PUBLIC = new Set(['GET /chat', 'GET /chat/ws', 'GET /king/img', 'GET /plan/info', 'GET /lots/:code/predict', 'GET /lots/:code/veto', 'GET /lots/:code/bingo', 'GET /shop/look', 'GET /auth/options', 'POST /password/forgot', 'POST /password/reset', 'POST /email/verify', 'POST /imdb', 'POST /register', 'POST /login', 'POST /logout', 'POST /qr/new', 'POST /qr/poll', 'POST /login/code', 'POST /ping', 'GET /share/:id/img', 'GET /announce', 'GET /lots/:code', 'GET /lots/:code/hub', 'GET /lots/:code/ws', 'GET /presence/ws', 'GET /tierlist/:uid/:id', 'POST /tierlist-imgs/:uid', 'GET /mail/unsub', 'POST /mail/unsub', 'GET /levels/invite/who', 'POST /tg/hook']);
+const PUBLIC = new Set(['POST /register/confirm', 'POST /login/device', 'POST /login/notme', 'GET /chat', 'GET /chat/ws', 'GET /king/img', 'GET /plan/info', 'GET /lots/:code/predict', 'GET /lots/:code/veto', 'GET /lots/:code/bingo', 'GET /shop/look', 'GET /auth/options', 'POST /password/forgot', 'POST /password/reset', 'POST /email/verify', 'POST /imdb', 'POST /register', 'POST /login', 'POST /logout', 'POST /qr/new', 'POST /qr/poll', 'POST /login/code', 'POST /ping', 'GET /share/:id/img', 'GET /announce', 'GET /lots/:code', 'GET /lots/:code/hub', 'GET /lots/:code/ws', 'GET /presence/ws', 'GET /tierlist/:uid/:id', 'POST /tierlist-imgs/:uid', 'GET /mail/unsub', 'POST /mail/unsub', 'GET /levels/invite/who', 'POST /tg/hook']);
 // код ссылки на отзыв: 12 знаков из 62 — около 71 бита случайности
 const SHARE_RE = /^[A-Za-z0-9]{12}$/;
 function shareId() {
@@ -3779,7 +3867,13 @@ function tgLater(env, request, uid, kind, data) {
   if (w) { try { w(p); } catch (e) {} }
 }
 
+let dustDay = ''; // чтобы не ходить в базу за отметкой на каждый запрос
 export async function onRequest({ request, env, params, waitUntil }) {
+  const at = new Date(), today = at.toISOString().slice(0, 10);
+  if (env.DB && typeof waitUntil === 'function' && dustDay !== today && at.getUTCHours() >= DAILY_HOUR) {
+    dustDay = today;
+    waitUntil(dustDaily(env).catch((e) => { dustDay = ''; console.error('dust daily', e && e.message); }));
+  }
   if (typeof waitUntil === 'function') laterOf.set(request, waitUntil);
   const segs = [].concat(params.path || []);
   const path = '/' + segs.join('/');
@@ -3818,7 +3912,7 @@ export async function onRequest({ request, env, params, waitUntil }) {
   if (!routes[key] && segs.length === 3 && segs[0] === 'share' && segs[2] === 'img' && SHARE_RE.test(segs[1])) { key = `${request.method} /share/:id/img`; arg = segs[1]; }
   const handler = routes[key];
   if (!handler) return fail(404, 'Нет такого адреса.');
-  const ip = clientIp(request);
+  const ip = netOf(clientIp(request));
   // щедро: за одним адресом бывает много людей (мобильный интернет), а доска друга с фото — это десятки запросов
   const slow = burst('all:' + ip, 900, 60e3) || (request.method !== 'GET' && burst('w:' + ip, 150, 60e3));
   if (slow) return new Response(JSON.stringify({ error: 'Слишком много запросов, подожди немного.' }), { status: 429, headers: { 'content-type': 'application/json; charset=utf-8', 'retry-after': String(slow) } });
@@ -3834,7 +3928,11 @@ export async function onRequest({ request, env, params, waitUntil }) {
       if (!me) return fail(401, 'Нужно войти в онлайн-аккаунт.');
       if (me.banned) return fail(403, 'Аккаунт заблокирован администрацией' + (me.ban_reason ? ': ' + me.ban_reason : '.'));
     }
-    const res = await handler({ env, request, me, arg });
+    // и для открытых адресов тоже: вошедший без почты не пишет ничего от имени аккаунта
+    if (request.method !== 'GET' && !GATE_OK.has(key) && mailOn(env) && gated(env, me || await currentUser(env, request))) {
+      return json({ error: NEED_EMAIL, needEmail: true }, 403);
+    }
+    const res = await handler({ env, request, me, arg, waitUntil });
     if (lvNews.has(request) && res && res.headers) { try { res.headers.set('x-levels', '1'); } catch (e) {} }
     return res;
   } catch (e) {

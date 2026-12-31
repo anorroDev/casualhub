@@ -4,6 +4,7 @@
 // категорий, скрытых из его профиля), с баллами, без треков внутри альбомов и примеров. Набор дня запоминается вместе
 // с баллами друзей при первом заходе: правка оценки потом игру не меняет. Ответ — один раз. День — по Киеву.
 // Опыт — правило guess (levels.js), раз в день; таблица недели — я и друзья, сумма очков с понедельника.
+import { sealReader } from './seals.js';
 import { dayKey, weekStart, isScored } from './levels.js';
 import { clip, SAFE_URL, readShelf } from './shelf.js';
 
@@ -83,7 +84,8 @@ async function setOf(env, uid, day, now, friends) {
   const ids = friends.slice(0, 90).map((f) => f.id);
   const { results } = await env.DB.prepare(`SELECT user_id, data FROM shelves WHERE user_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
   const shelves = [];
-  for (const row of results || []) { try { const s = readShelf(row); shelves.push({ owner: row.user_id, ratings: s.ratings, hide: s.profile && s.profile.hide }); } catch (e) {} }
+  const unsealed = await sealReader(env, uid, ids, now);
+  for (const row of results || []) { try { const s = readShelf(row); shelves.push({ owner: row.user_id, ratings: unsealed(row.user_id, s.ratings).filter((r) => !r || !r.sealed), hide: s.profile && s.profile.hide }); } catch (e) {} }
   const people = new Map(friends.map((f) => [f.id, f]));
   const items = pickSet(shelves, uid + ':' + day, now).map((x) => ({ ...x, fu: clip((people.get(x.owner) || {}).username, 60), fh: clip((people.get(x.owner) || {}).uname, 40) }));
   if (!items.length) return { items: [], answers: null, score: 0, empty: 'ratings' }; // не запоминаем: друзья могут оценить что-то позже

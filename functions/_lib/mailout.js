@@ -22,6 +22,21 @@ export const mailOn = (env) => !!(env && env.MAIL_KEY && env.MAIL_FROM);
 const fromOf = (env) => String(env.MAIL_FROM || '').trim().replace(/^["'«](.*)["'»]$/s, '$1').trim();
 // писем рассылки за 24 часа (на бесплатном Resend всего 100 в день) и писем в одной пачке (у Resend не больше 100)
 export const dailyCap = (env) => { const n = parseInt(env && env.MAILOUT_DAILY, 10); return n >= 1 && n <= 50000 ? n : 80; };
+
+// общий суточный лимит Resend (MAIL_DAILY) и запас из него, который достаётся только кодам входа и привязки почты
+export const MAIL_RESERVE = 20;
+const mailTotal = (env) => { const n = parseInt(env && env.MAIL_DAILY, 10); return n >= 1 ? n : Math.max(100, dailyCap(env) + MAIL_RESERVE); };
+const mailKey = () => 'mail_n:' + new Date().toISOString().slice(0, 10);
+const single = async (env) => { try { const r = await env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind(mailKey()).first(); return (r && +r.v) || 0; } catch (e) { return 0; } };
+export async function countMail(env) {
+  try { await env.DB.prepare('INSERT INTO meta (k, v) VALUES (?, 1) ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1').bind(mailKey()).run(); } catch (e) {}
+}
+// сколько ещё можно отправить писем не из запаса; bulk — сколько писем рассылки уже ушло за сутки (если известно)
+export async function mailRoom(env) {
+  let bulk = 0;
+  try { bulk = +(await env.DB.prepare("SELECT COUNT(*) AS n FROM mailout_queue WHERE status = 'sent' AND sent_at > ?").bind(Date.now() - 864e5).first()).n || 0; } catch (e) {}
+  return mailTotal(env) - MAIL_RESERVE - bulk - (await single(env));
+}
 export const batchSize = (env) => { const n = parseInt(env && env.MAILOUT_BATCH, 10); return n >= 1 && n <= 100 ? n : 100; };
 const STUCK_MS = 10 * 60e3; // пачка в sending дольше — Worker не дожил до ответа, шлём её снова тем же ключом
 const DAY = 864e5;
@@ -64,7 +79,7 @@ export async function ensureMailout(env) {
 }
 
 // кто получает письма об обновлениях (users u LEFT JOIN mail_prefs p)
-const ELIGIBLE = "u.email_ok = 1 AND COALESCE(u.banned, 0) = 0 AND u.email IS NOT NULL AND instr(u.email, '@') > 1 AND COALESCE(p.news, 1) = 1";
+export const ELIGIBLE = "u.email_ok = 1 AND COALESCE(u.banned, 0) = 0 AND u.email IS NOT NULL AND instr(u.email, '@') > 1 AND COALESCE(p.news, 1) = 1";
 export async function eligibleCount(env) {
   await ensureMailout(env);
   const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM users u LEFT JOIN mail_prefs p ON p.user_id = u.id WHERE ${ELIGIBLE}`).first();
@@ -123,7 +138,7 @@ export const langFor = (content, lang) => (lang !== 'ru' && LANGS.includes(lang)
 // письмо одному человеку: { subject, html, text } на его языке; unsub — его ссылка «Отписаться»
 export function composeNews(content, lang, { origin, unsub }) {
   const l = langFor(content, lang);
-  const p = content[l], t = T[l];
+  const p = content[l], t = { ...T[l], kicker: (p && p.kicker) || T[l].kicker };
   const cta = p.cta || t.cta, link = content.link || origin + '/';
   const logo = origin + '/icon-192.png';
   const items = p.items.map((it) => `<tr><td class="item" style="padding:12px 0;border-top:1px solid #e6e8ef;">`
@@ -174,6 +189,33 @@ async function resendBatch(env, emails, key) {
 }
 const email = (env, to, m, headers) => ({ from: fromOf(env), to: [to], subject: m.subject, html: m.html, text: m.text, ...(headers ? { headers } : {}) });
 
+// письма о личном (dust.js): сразу, не очередью, но по тем же правилам — подтверждённая почта, не отписан, суточный
+// предел. Отправленное записывается в mailout_queue под mailout = 0, чтобы предел считал и его. list: [{ uid, content }]
+export async function sendNotice(env, list, { origin, now = Date.now() }) {
+  if (!mailOn(env) || !origin || !list.length) return [];
+  await ensureMailout(env);
+  const used = await env.DB.prepare("SELECT COUNT(*) AS n FROM mailout_queue WHERE status = 'sent' AND sent_at > ?").bind(now - DAY).first();
+  const take = list.slice(0, Math.max(0, Math.min(90, batchSize(env), dailyCap(env) - (+used.n || 0))));
+  if (!take.length) return [];
+  const ids = take.map((x) => x.uid), inIds = `u.id IN (${ids.map(() => '?').join(', ')})`;
+  const [, found] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO mail_prefs (user_id, news, token, at) SELECT u.id, 1, lower(hex(randomblob(12))), ${Math.floor(now)} FROM users u WHERE ${inIds}
+      ON CONFLICT(user_id) DO UPDATE SET token = lower(hex(randomblob(12))) WHERE mail_prefs.token = ''`).bind(...ids),
+    env.DB.prepare(`SELECT u.id, u.email, ${LANG_SQL} AS lang, p.token FROM users u LEFT JOIN mail_prefs p ON p.user_id = u.id WHERE ${inIds} AND ${ELIGIBLE}`).bind(...ids),
+  ]);
+  const rows = found.results || [];
+  if (!rows.length) return [];
+  const byId = new Map(take.map((x) => [x.uid, x.content]));
+  const emails = rows.map((r) => {
+    const unsub = unsubUrl(origin, r.id, r.token);
+    return email(env, r.email, composeNews(byId.get(r.id), r.lang, { origin, unsub }), { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' });
+  });
+  const res = await resendBatch(env, emails);
+  if (!res.ok) { console.error('notice mail', res.status, res.msg); return []; }
+  await env.DB.batch(rows.map((r) => env.DB.prepare("INSERT OR REPLACE INTO mailout_queue (mailout, user_id, email, lang, status, sent_at) VALUES (0, ?, ?, ?, 'sent', ?)").bind(r.id, r.email, r.lang, now)));
+  return rows.map((r) => r.id);
+}
+
 // ---------- рассылка ----------
 const view = (m) => {
   if (!m) return null;
@@ -216,9 +258,10 @@ export async function mailoutStep(env, { now = Date.now(), force = false } = {})
     await snapshot(env, m, now);
     m = await env.DB.prepare('SELECT * FROM mailouts WHERE id = ?').bind(m.id).first();
   }
-  const [win, stuck] = await env.DB.batch([
+  const [win, stuck, tx] = await env.DB.batch([
     env.DB.prepare("SELECT COUNT(*) AS n, MIN(sent_at) AS first FROM mailout_queue WHERE status = 'sent' AND sent_at > ?").bind(now - DAY),
     env.DB.prepare("SELECT claim FROM mailout_queue WHERE mailout = ? AND status = 'sending' AND claimed_at < ? LIMIT 1").bind(m.id, now - STUCK_MS),
+    env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind(mailKey()), // письма вне рассылки за сегодня: общий лимит Resend
   ]);
   const sent24 = +one(win).n || 0;
   let claim = one(stuck).claim || null;
@@ -227,7 +270,7 @@ export async function mailoutStep(env, { now = Date.now(), force = false } = {})
     // застрявшая пачка: та же метка — тот же Idempotency-Key, Resend второй раз не отправит
     rows = (await env.DB.prepare('SELECT q.user_id, q.email, q.lang, p.token FROM mailout_queue q LEFT JOIN mail_prefs p ON p.user_id = q.user_id WHERE q.claim = ?').bind(claim).all()).results || [];
   } else {
-    const room = Math.min(batchSize(env), cap - sent24);
+    const room = Math.min(batchSize(env), cap - sent24, mailTotal(env) - MAIL_RESERVE - sent24 - (+one(tx).v || 0));
     if (room <= 0) {
       const until = Math.max(now + 60e3, (+one(win).first || now) + DAY);
       await env.DB.prepare("UPDATE mailouts SET paused_until = ?2, pause_kind = 'limit' WHERE id = ?1").bind(m.id, until).run();

@@ -4,7 +4,7 @@
 // Опыт за угаданный прогноз (правило predict_win) каждый получает сам, когда смотрит итог (GET), — так в одном запросе
 // нет начислений сотням зрителей. Ведущему за свой сбор и в сборе меньше чем от трёх участников опыт не даётся.
 // Только виртуальный опыт: никаких ставок, денег и рофланов за прогноз.
-import { levelsOn, currentSeason } from './levels.js';
+import { levelsOn, currentSeason, dayKey } from './levels.js';
 
 let ready = null;
 export async function ensurePredict(env) {
@@ -64,13 +64,13 @@ export function makePredictRoutes(h) {
     const c = {};
     let total = 0;
     for (const x of counts.results || []) { c[x.lot_id] = +x.n || 0; total += +x.n || 0; }
-    // угадал — опыт (один раз за победителя: ref — сбор и время победы); ведущему и в маленьком сборе — нет
+    // угадал — опыт (раз за сбор в день: ref — сбор и день победы по Киеву, повторные прокрутки не платят); ведущему и в маленьком сборе — нет
     let got = false;
     if (me && win && my === win) {
       got = true;
       const people = new Set(list.map((l) => l.user_id));
       if (me.id !== r.owner_id && people.size >= 3 && h.lvGive) {
-        try { await h.lvGive(env, request, me, me.id, [{ kind: 'predict_win', ref: `${code}:${+(live.winner && live.winner.at) || 0}`, peer: r.owner_id }]); } catch (e) { console.error('predict xp', e && e.message); }
+        try { await h.lvGive(env, request, me, me.id, [{ kind: 'predict_win', ref: `${code}:${dayKey(+(live.winner && live.winner.at) || 0, 'Europe/Kyiv')}`, peer: r.owner_id }]); } catch (e) { console.error('predict xp', e && e.message); }
       }
     }
     // кто за кого: всем — когда прогнозы закрыты; админу со входом в админку (PIN) — и пока открыты

@@ -192,6 +192,8 @@
     tick();
   });
   window.CasualFriends = {
+    // отправить полку сейчас, не дожидаясь отложенной (карточка на главной закрывается сразу после сохранения)
+    async pushNow() { if (!(await waitFor(() => F.me, 5000))) return false; clearTimeout(F.pushTimer); return pushShelf(); },
     // ждём, пока станет ясно, вошёл ли человек: иначе окно успело бы показать «аккаунт ещё не подключён»
     openSheet: () => waitFor(() => F.synced || F.me, 6000).then(() => openSheet()),
     async showFriend(uid, rid) {
@@ -230,12 +232,14 @@
     }
     let out = {};
     try { out = await res.json(); } catch (e) {}
-    if (res.status === 401 && token && token === F.token && path !== '/login' && path !== '/register') dropSession(token);
+    if (res.status === 401 && token && token === F.token && !/^\/(login|register)\b/.test(path)) dropSession(token);
     if (!res.ok) {
       const err = new Error(out.error || 'Сервер не отвечает.');
       err.status = res.status;
       err.retryAfter = +res.headers.get('retry-after') || 0;
       err.need2fa = !!out.need2fa; // пароль верный, нужен код из приложения-аутентификатора
+      err.needDevice = !!out.needDevice; // новое устройство: нужен код из письма (ticket)
+      err.ticket = out.ticket;
       throw err;
     }
     return out;
@@ -243,6 +247,21 @@
 
   // сервер не принял токен: стираем только его. В соседней вкладке могли уже войти заново — её свежий токен
   // лежит под тем же профилем, и эта вкладка возьмёт его сама (обработчик storage внизу)
+  // окно «код из письма» (/gate.js): ответ сервера на верный код или null, если окно закрыли
+  // gate.js подгружает шапка; если он ещё не приехал (или не загрузился), берём его сами: иначе вход молча не шёл
+  const loadGate = () => (window.CasualGate ? Promise.resolve() : new Promise((done, fail) => {
+    const s = document.createElement('script');
+    s.src = '/gate.js';
+    s.onload = done;
+    s.onerror = () => { s.remove(); fail(new Error('Нет связи с сервером.')); };
+    document.head.append(s);
+  }));
+  // again — тот же запрос ещё раз: новое письмо и новый билет
+  const mailCode = (email, path, ticket, again) => loadGate().then(() => {
+    let t = ticket;
+    return window.CasualGate.code(email, (code) => api(path, 'POST', { ticket: t, code }, null),
+      again && (async () => { const r = await again().catch((e) => { if (e.ticket) return e; throw e; }); if (r && r.ticket) t = r.ticket; }));
+  }).catch((e) => { toast(e.message); return null; });
   function dropSession(failed) {
     if (state.user && readTokens()[state.user.id] === failed) setTokenFor(state.user.id, null);
     F.token = null;
@@ -432,6 +451,10 @@
     try {
       r = await api('/login', 'POST', { login: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) ? mail : nick, password: pass }, null);
     } catch (e) {
+      if (e.needDevice) {
+        r = await mailCode('', '/login/device', e.ticket, () => api('/login', 'POST', { login: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) ? mail : nick, password: pass }, null));
+        if (!r) return false;
+      } else {
       if (e.need2fa) { F.linkError = 'У аккаунта включена двухфакторная защита: выйди и войди заново кнопкой «Войти», с кодом из приложения.'; return false; }
       if (e.status !== 401) { F.linkError = e.message; return false; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) {
@@ -446,7 +469,10 @@
           : e2.message;
         return false;
       }
+      }
     }
+    if (r.needCode) r = await mailCode(r.email, '/register/confirm', r.ticket, () => api('/register', 'POST', { username: nick, handle: state.user.handle || undefined, password: pass, email: mail, invite: lsGet(INVITE_KEY) || undefined }, null));
+    if (!r) return false;
     dropInvite();
     if (!state.user || state.user.id !== localId) return false;
     setTokenFor(localId, r.token);
@@ -937,7 +963,7 @@
 <span class="rank">${rank}</span>
 <span class="e-main">${friendPhoto(r, 'thumb', uid)}<span class="e-text"><span class="e-name">${r.fav ? '<span class="fav-star-inline">★</span>' : ''}${window.CasualUtil.userText(r.name)}</span><span class="e-sub">${who ? `<span class="tag author-tag">${esc(who)}</span>` : ''}<span>${esc(meta)}</span><span class="rx-sum-slot">${rxSummary(reactsOf(uid, r.id))}</span>${r.catLabel ? `<span class="tag"${window.CasualUtil.noTr(r.catLabel)}>${esc(r.catLabel)}</span>` : ''}${r.status ? `<span class="tag status-tag">${esc(window.CasualUtil.status.label(r.status, r.catLabel || r.catName))}</span>` : ''}${r.meta ? `<span class="tag meta-tag">${esc(r.meta)}</span>` : ''}</span></span></span>
 <span class="spark" aria-hidden="true">${spark}</span>
-<span class="badge" data-tier="${tierT(t)}">${t != null ? fmt(t) : '—'}</span>
+${r.sealed ? window.CasualSeals.chip(r.sealed.until) : `<span class="badge" data-tier="${tierT(t)}">${t != null ? fmt(t) : '—'}</span>`}
 ${ICON.chev}
 </span></summary>
 <div class="e-body">${friendPhoto(r, 'body', uid)}${window.CasualRatingCard && typeof applyTake === 'function' && uid !== (F.me && F.me.id) ? `<div class="e-take">${window.CasualRatingCard.takeHTML(r)}</div>` : ''}<ul class="bd">${bd}</ul>${window.CasualListen ? window.CasualListen(r) : ''}${pc}${r.note ? `<div class="e-note"><span class="label">Заметки</span><p translate="no">${esc(r.note)}</p></div>` : ''}<div class="rx" data-rx="${esc(r.id || '')}">${rxBlock(uid, r.id)}</div><div class="cm-slot" data-cm-uid="${esc(uid)}" data-cm-rid="${esc(r.id || '')}"></div></div>
@@ -1143,7 +1169,7 @@ ${ICON.chev}
     folBox.innerHTML = `<div class="fol-head"><span class="label">Подписки</span><small>${esc(names.slice(0, 3).join(', '))}${names.length > 3 ? ` и ещё ${names.length - 3}` : ''}</small></div>`
       + (F.followFeed.length ? `<ul class="fol-list">${F.followFeed.map((x) => `<li><button type="button" class="fol-it${x.fresh ? ' fresh' : ''}" data-fol-uid="${esc(x.uid)}" data-fol-rid="${esc(x.r.id || '')}">
           <span class="fol-t"><span><b>${esc(x.who)}</b> оценил(а) <span class="fol-name">${esc(x.r.name)}</span></span><small>${esc([x.r.catLabel, when(x.t)].filter(Boolean).join(' · '))}</small></span>
-          <span class="badge" data-tier="${tierT(x.r.total)}">${x.r.total != null ? fmt(x.r.total) : '—'}</span></button></li>`).join('')}</ul>`
+          ${x.r.sealed ? window.CasualSeals.chip(x.r.sealed.until) : `<span class="badge" data-tier="${tierT(x.r.total)}">${x.r.total != null ? fmt(x.r.total) : '—'}</span>`}</button></li>`).join('')}</ul>`
         : '<p class="fr-muted">За последний месяц новых оценок нет.</p>');
   }
   folBox.addEventListener('click', (e) => {
@@ -1406,6 +1432,9 @@ ${ICON.chev}
         toast(e.status === 409 && /почт/.test(e.message) ? `${e.message} Если это твой аккаунт, войди на вкладке «Вход».` : e.message);
         return false;
       }
+      // аккаунт появится только после кода из письма
+      if (r.needCode) r = await mailCode(r.email, '/register/confirm', r.ticket, () => api('/register', 'POST', { username: nick, handle: h, password: pass, email: em, invite: lsGet(INVITE_KEY) || undefined }, null));
+      if (!r) return false;
       dropInvite();
       const ok = orig.register.call(this, nick, email, password, avatar, color, r.user.handle);
       if (ok && state.user) {
@@ -1422,6 +1451,8 @@ ${ICON.chev}
 
   // сервер впустил: r — { token, user }, как от /login. local — профиль этого устройства, в который входили по паролю
   async function signedIn(r, local) {
+    // привязать почту или посоветовать двухфакторную защиту (/gate.js) — когда вход уже сохранён
+    setTimeout(() => { if (window.CasualGate) window.CasualGate.check(); }, 800);
     let u = state.users.find((x) => x.serverId === r.user.id) || (local && (!local.serverId || local.serverId === r.user.id) ? local : null);
     if (!u) {
       // вход на новом устройстве: заводим профиль сайта из онлайн-аккаунта
@@ -1470,6 +1501,10 @@ ${ICON.chev}
         err = null;
         try { r = await api('/login', 'POST', { login: ident, password: pass, code }, null); }
         catch (e) { err = e; if (!e.need2fa) break; }
+      }
+      if (!r && err && err.needDevice) {
+        r = await mailCode('', '/login/device', err.ticket, () => api('/login', 'POST', { login: ident, password: pass }, null));
+        if (!r) return false;
       }
       if (r) return signedIn(r, local);
       // сервер недоступен: без него не входим

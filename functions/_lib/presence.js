@@ -3,6 +3,8 @@
 // поэтому счётчик «N на сайте» и «был(а) N мин назад» одинаковы и у страниц на сокете, и у страниц на опросе.
 // Папка _lib не становится адресом сайта.
 
+import { captureReturn } from './dust.js';
+
 export const ONLINE_MS = 150e3; // «в сети» — заходил за последние 2,5 минуты
 export const GUEST_RE = /^[a-z0-9]{12,40}$/;
 const CHUNK = 50; // столько id в одном IN (...) — D1 ограничивает число параметров запроса
@@ -47,6 +49,7 @@ export function spanMs(n, unit) {
 // пропускалась бы, и «в сети» обновлялось бы раз в два такта
 export const TOUCH_GAP = 45e3;
 export async function touchUsers(env, ids, now, gap = TOUCH_GAP) {
+  await captureReturn(env, ids, now); // до обновления last_seen
   const q = [];
   for (let i = 0; i < ids.length; i += CHUNK) {
     const part = ids.slice(i, i + CHUNK);

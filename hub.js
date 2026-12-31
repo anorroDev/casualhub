@@ -239,7 +239,7 @@
     return `<li><a class="fd" href="/opinion/#friend=${encodeURIComponent(it.user.id)}&r=${encodeURIComponent(r.id)}" title="Открыть оценку у ${who}" data-rc="${esc(it.user.id + '|' + r.id)}" data-rc-who="${who}" data-rc-handle="${esc(it.user.handle || '')}" data-rc-name="${esc(r.name)}" data-rc-cat="${esc(r.cat || '')}" data-rc-total="${r.total != null ? r.total : ''}">
       <span class="fd-pic" style="--fc:${colorOf(r.id || r.name)}"${window.CasualUtil.nsfw.attr(window.CasualUtil.nsfw.cat(r.cat))}${r.photo && r.photo.remote ? ` data-ph="${esc(it.user.id + '|' + r.id)}"` : ''}>${pic || esc(String(r.name).charAt(0))}</span>
       <span class="fd-text"><b>${r.fav ? '★ ' : ''}${window.CasualUtil.userText(r.name)}</b><span>${meta}</span></span>
-      ${r.total != null ? `<span class="fd-score" data-tier="${tierT(r.total)}">${fmt(r.total)}</span>` : '<span class="fd-score none">без оценки</span>'}</a></li>`;
+      ${r.sealed ? window.CasualSeals.chip(r.sealed.until) : r.total != null ? `<span class="fd-score" data-tier="${tierT(r.total)}">${fmt(r.total)}</span>` : '<span class="fd-score none">без оценки</span>'}</a></li>`;
   }
 
   // ник в ленте ведёт в профиль друга, сама строка открывает его оценку окном

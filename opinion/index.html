@@ -586,7 +586,7 @@ html.booting .layout, html.booting .mnav, html.booting .offline-bar { visibility
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Handjet:wght@400..800&family=Onest:wght@400..700&display=block">
 <link rel="stylesheet" href="/base.css">
-<link rel="stylesheet" href="/unslop.css"><link rel="stylesheet" href="/opinion/album.css">
+<link rel="stylesheet" href="/unslop.css"><link rel="stylesheet" href="/opinion/album.css"><link rel="stylesheet" href="/opinion/popup.css">
 <style id="unslop-page">
 /* Казуальный вид (unslop): действует, только когда в Настройках включён «Казуальный вид». Собрано из правок, которые убирают
    цветные пятна, свечения, пружинные и вечные анимации, заглавные подписи. Обычный вид выше не меняется */
@@ -1765,6 +1765,7 @@ html.intro .spark i:nth-child(3n) { animation-delay: .1s; }
           <p class="board-stat" id="boardStat">Загружаю рейтинг…</p>
           <a class="btn text" id="allRatingsLink" href="/profile/?all=1" title="Все оценки на отдельной странице: список, плитка, тир-лист, подробно">Все оценки →</a>
         </div>
+        <button type="button" class="btn primary" id="rateOpen">Оценить</button>
         <div class="filters" id="filters" role="group" aria-label="Категория в рейтинге" hidden></div>
         <div class="board-bar" id="subFilters" role="group" aria-label="Что показать">
           <div class="seg src-seg">
@@ -1975,7 +1976,8 @@ html.intro .spark i:nth-child(3n) { animation-delay: .1s; }
 <script src="/fx.js"></script>
 <script src="/comments.js"></script>
 <script src="/howto.js"></script>
-<script src="/photo-store.js"></script><script src="/opinion/app.js"></script>
+<script src="/rate-extras.js"></script>
+<script src="/photo-store.js"></script><script src="/opinion/popup.js"></script><script src="/opinion/app.js"></script>
 <script src="/opinion/album.js"></script><script src="/opinion/riddle.js"></script><script src="/opinion/guess.js"></script><script src="/opinion/lists.js"></script><script src="/opinion/letterboxd.js"></script><script src="/opinion/steam.js"></script><script src="/opinion/refresh.js"></script>
 <script src="/imdb.js"></script>
 <script src="/rating-card.js"></script>

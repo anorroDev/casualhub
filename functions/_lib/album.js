@@ -1,6 +1,7 @@
 // Казуал Хаб: «Разбор альбома» — треклист альбома с 30-секундными отрывками и разборы того же альбома у друзей.
 // Треклист берём у Deezer (там отрывки почти у всех треков), если не нашёлся — у Apple (iTunes). Ключи не нужны.
 // Ссылки на отрывки у Deezer подписаны и через какое-то время протухают, поэтому кэш короткий.
+import { sealReader } from './seals.js';
 import { clip, readShelf, MUSIC_LINK_RE } from './shelf.js';
 
 const UA = { 'user-agent': 'CasualHub/1.0 (+https://casualhub.pages.dev)', accept: 'application/json' };
@@ -114,9 +115,10 @@ export async function friendsAlbum(env, me, name) {
   const people = new Map(fr.map((x) => [x.id, { id: x.id, username: x.username, handle: x.uname }]));
   const { results: shelves } = await env.DB.prepare(`SELECT user_id, data FROM shelves WHERE user_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
   const out = [];
+  const unsealed = await sealReader(env, me.id, ids);
   for (const sh of shelves) {
     let list = [];
-    try { list = readShelf(sh).ratings; } catch (e) { continue; }
+    try { list = unsealed(sh.user_id, readShelf(sh).ratings); } catch (e) { continue; }
     const album = list.find((r) => r && r.vis !== 'private' && !r.albumOf && keyOf(r.name) === want);
     if (!album) continue;
     // баллы треков: записи внутри альбома (tracks) и отдельные оценки треков по 4+ критериям — они главнее

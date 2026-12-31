@@ -770,3 +770,23 @@ test('«Реакции и комментарии»: чужое на моём, б
   assert.equal((await list()).items.length, 0);
   assert.equal((await s.call('GET', '/activity')).status, 401);
 });
+
+test('защита: 2FA — 10 неверных кодов на аккаунт за сутки с любых адресов; фото — потолок объёма аккаунта и сайта за сутки', async () => {
+  const s = await site();
+  const u = await s.join('limits');
+  const start = await s.call('POST', '/2fa/start', { token: u.token });
+  assert.equal((await s.call('POST', '/2fa/enable', { token: u.token, body: { code: totp(start.data.secret), password: u.pass } })).status, 200);
+  const login = (code, i) => s.call('POST', '/login', { body: { login: u.handle, password: u.pass, code }, ip: '10.2.0.' + i });
+  for (let i = 0; i < 50; i++) assert.equal((await login('000000x', i)).status, 401);
+  assert.equal((await login('000000x', 51)).status, 429);
+
+  const put = () => s.call('PUT', '/photo/r2', { token: u.token, body: { data: PNG } });
+  // 150 млн символов уже занято
+  s.env.DB.raw.prepare("INSERT INTO photos (key, user_id, data, updated_at) VALUES (?, ?, printf('%.*c', 150000000, 'a'), 0)").run(u.id + ':big', u.id);
+  assert.equal((await put()).status, 413);
+  s.env.DB.raw.exec('DELETE FROM photos');
+  assert.equal((await put()).status, 200);
+  s.env.DB.raw.exec("UPDATE attempts SET count = 500000000 WHERE key = 'photoall'");
+  const r = await put();
+  assert.deepEqual([r.status, r.data.error], [429, 'Сайт сегодня принял слишком много фото. Остальные дойдут завтра сами.']);
+});

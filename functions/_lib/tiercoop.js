@@ -112,7 +112,7 @@ export function makeTierCoopRoutes(h) {
       if (h.lvGive && me.id !== r.owner_id && Object.keys(picks).length * 2 >= arr(r.items).length) { try { await h.lvGive(env, request, me, me.id, [{ kind: 'tier_coop', ref: code, peer: r.owner_id }]); } catch (e) {} }
       return json(await view(env, code, me));
     },
-    // ведущий закрывает голосование (итог остаётся виден по ссылке); опыт ведущему — если голосовали хотя бы трое
+    // ведущий закрывает голосование (итог остаётся виден по ссылке); опыт ведущему — если разложили хотя бы трое (пустая раскладка не в счёт)
     async 'POST /tiercoop/close'({ env, request, me }) {
       const code = String(((await h.readBody(request)) || {}).c || '');
       if (!CODE_RE.test(code)) return fail(404, 'Такой комнаты нет.');
@@ -122,7 +122,8 @@ export function makeTierCoopRoutes(h) {
       if (r.owner_id !== me.id) return fail(403, 'Это может только ведущий.');
       await env.DB.prepare("UPDATE tier_rooms SET status = 'closed', updated_at = ? WHERE id = ?").bind(Date.now(), code).run();
       const v = await view(env, code, me);
-      if (h.lvGive && v.voters >= 3) { try { await h.lvGive(env, request, me, me.id, [{ kind: 'tier_coop_host', ref: code }]); } catch (e) {} }
+      const real = +(((await env.DB.prepare("SELECT COUNT(*) AS n FROM tier_votes WHERE room_id = ? AND picks != '{}'").bind(code).first()) || {}).n) || 0;
+      if (h.lvGive && real >= 3) { try { await h.lvGive(env, request, me, me.id, [{ kind: 'tier_coop_host', ref: code }]); } catch (e) {} }
       return json(v);
     },
   };

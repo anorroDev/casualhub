@@ -206,7 +206,14 @@
     codeBusy = true;
     repaint();
     let r = null, err = '';
-    try { r = await api().post('/login/code', { login: codeIdent, code: codeOtp }); } catch (e) { err = (e && e.message) || 'Сервер не отвечает, попробуй ещё раз'; }
+    try { r = await api().post('/login/code', { login: codeIdent, code: codeOtp }); } catch (e) {
+      err = (e && e.message) || 'Сервер не отвечает, попробуй ещё раз';
+      // новое устройство: ещё код из письма
+      if (e && e.needDevice && window.CasualGate) {
+        const got = await window.CasualGate.code('', (code) => api().post('/login/device', { ticket: e.ticket, code }));
+        if (got) { r = got; err = ''; }
+      }
+    }
     if (my === codeSeq) codeBusy = false;
     // верный код — входим, даже если форму успели закрыть: сессия уже выдана, и человек сам её просил
     if (r && r.token) {

@@ -401,9 +401,12 @@ export function makeKingRoutes(h) {
     if (r.opened) await hook(env, { type: 'open', code, owner: row.owner_id, n: r.opened.n, a: who(r.opened.a), b: who(r.opened.b), opens: r.opened.opens, ends: r.opened.ends });
     await poke(env, code);
   }
-  // турнир доведён до конца: опыт ведущему (один раз на турнир, правило king_host в levels.js)
+  // турнир доведён до конца: опыт ведущему (один раз на турнир, правило king_host в levels.js) — если хотя бы в двух боях
+  // голосовал кто-то кроме него (зрители или чат): прокликать турнир в одиночку не в счёт
   async function hostXp(env, request, me, row, st) {
     if (st.status !== 'done' || st.p.length < KING.HOST_MIN || st.log.length < 2 || !h.lvGive) return;
+    const v = await env.DB.prepare("SELECT COUNT(DISTINCT bout) AS n FROM king_votes WHERE room_id = ? AND user_id != ? AND pick IN ('a', 'b')").bind(row.id, row.owner_id).first();
+    if (!v || +v.n < 2) return;
     try { await h.lvGive(env, request, me, row.owner_id, [{ kind: 'king_host', ref: row.id }]); } catch (e) { console.error('king xp', e && e.message); }
   }
   // таймер вышел: закрывает тот запрос, который первым это заметил (ведущего или зрителя)

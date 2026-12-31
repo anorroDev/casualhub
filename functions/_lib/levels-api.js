@@ -2,6 +2,7 @@
 // чтение, настройки, рейтинг недели, приглашения, итоги года и админка. Главный файл API подключает эти адреса
 // через makeLevelsRoutes(h), передавая свои помощники (ответы, проверки админа, журнал админки).
 // Папка _lib не становится адресом сайта.
+import { sealReader } from './seals.js';
 import {
   levelsMode, levelsOn, ensureLevels, readLevel, levelView, prefsOf, lookOf, unlockedAt, levelsOf, achievementsOf, questState,
   firstSteps, takeNews, dayKey, weekStart, shiftDay, cleanTz, backfillUser, grantSpecial, currentEvent, forgetEvent, RULES, awardMany, CAT_GROUPS, RATING_KINDS,
@@ -822,12 +823,13 @@ export async function recap(env, uid, year) {
   if (fids.length && year_.length) {
     const mine = new Map(year_.map((r) => [nameKey(r.name), r]));
     const sums = new Map();
-    const { results: shs } = await env.DB.prepare(`SELECT data FROM shelves WHERE user_id IN (${fids.map(() => '?').join(',')})`).bind(...fids).all();
+    const { results: shs } = await env.DB.prepare(`SELECT user_id, data FROM shelves WHERE user_id IN (${fids.map(() => '?').join(',')})`).bind(...fids).all();
+    const unsealed = await sealReader(env, uid, fids);
     for (const s of shs || []) {
       let list = [];
       try { const d = JSON.parse(s.data || '{}'); list = Array.isArray(d) ? d : d.ratings || []; } catch (e) { continue; }
       const once = new Set();
-      for (const r of list) {
+      for (const r of unsealed(s.user_id, list)) {
         if (!r || r.example || r.vis === 'private' || !isScored(r)) continue;
         const k = nameKey(r.name);
         if (!mine.has(k) || once.has(k)) continue;

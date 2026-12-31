@@ -57,7 +57,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
   const genresOf = (meta) => [...new Set(String(meta || '').split(/\s*[,;]\s*/).map((s) => s.trim().toLowerCase()).filter((s) => s && s.length <= 24 && !/^\d{4}$/.test(s)))];
   const norm = (r) => ({
     id: r.id, name: String(r.name || 'Без названия'), cat: r.catName || r.catLabel || r.cat || 'Без категории',
-    total: typeof r.total === 'number' ? r.total : null, scores: Array.isArray(r.scores) ? r.scores : [],
+    total: typeof r.total === 'number' ? r.total : null, sealed: r.sealed || null, scores: Array.isArray(r.scores) ? r.scores : [],
     status: r.status || '', fav: !!r.fav, meta: r.meta || '', photo: r.photo || null, note: !!String(r.note || '').trim(),
     link: /^https:\/\/(open\.spotify\.com|(www\.|music\.)?youtube\.com|youtu\.be|soundcloud\.com|music\.apple\.com|(www\.)?deezer\.com)\/[^\s"'<>()\\]{1,300}$/.test(String(r.link || '')) ? r.link : '',
     genres: genresOf(r.meta),
@@ -344,7 +344,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
 
   // ---------- отрисовка ----------
   const cells = (v) => `<span class="cells" data-tier="${tierT(v)}" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i${v != null && i < Math.round(v) ? ' class="on"' : ''}></i>`).join('')}</span>`;
-  const badge = (t, cls) => `<span class="badge${cls ? ' ' + cls : ''}" data-tier="${tierT(t)}">${t != null ? fmt(t) : '—'}</span>`;
+  const badge = (t, cls) => t && t.sealed ? window.CasualSeals.chip(t.sealed.until) : `<span class="badge${cls ? ' ' + cls : ''}" data-tier="${tierT(t)}">${t != null ? fmt(t) : '—'}</span>`;
   const letter = (s) => esc([...String(s).trim()][0] || '?');
   // значок Letterboxd на обложке у импортированных оценок
   const LB_MARK = '<span class="lb-mark" title="Импортировано из Letterboxd" aria-label="Из Letterboxd"><i></i><i></i><i></i></span>';
@@ -571,7 +571,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
   const podiumItems = (p) => scItems(p, { ...podiumCfg(p), n: 3 });
   const scItemHTML = (p, r, k) => `<a class="sc-it" href="${rateLink(p, r)}" title="${esc(r.name)}" data-tier="${tierT(r.total)}">
           <div class="pic" data-photo="${r.photo ? esc(r.id) : ''}"${adultAttr(r)}><span class="place">${k + 1}</span><span class="ltr">${letter(r.name)}</span>${lbm(r)}</div>
-          <strong>${esc(r.name)}</strong>${badge(r.total)}</a>`;
+          <strong>${esc(r.name)}</strong>${badge(r.sealed ? r : r.total)}</a>`;
   function showcaseHTML(p, sc, d) {
     const items = scItems(p, sc);
     if (!items.length && p.kind !== 'me') return '';
@@ -680,7 +680,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
     const pool = (p.allRatings || p.ratings).filter((r) => (!sc.cat || keyOf(r.cat) === sc.cat) && (!q || keyOf(r.name).includes(q)))
       .sort((a, b) => (b.total ?? -1) - (a.total ?? -1) || a.name.localeCompare(b.name, 'ru')).slice(0, 80);
     return pool.length ? pool.map((r) => { const i = sc.ids.indexOf(r.id); return `<button type="button" class="ly-it" data-pick="${esc(r.id)}" aria-pressed="${i >= 0}" data-tier="${tierT(r.total)}" title="${esc(r.name)}">
-        <span class="pic" data-photo="${r.photo ? esc(r.id) : ''}"${adultAttr(r)}><span class="ltr">${letter(r.name)}</span>${lbm(r)}</span><i class="ly-n">${i >= 0 ? i + 1 : ''}</i>${badge(r.total)}<span class="nm">${esc(r.name)}</span></button>`; }).join('')
+        <span class="pic" data-photo="${r.photo ? esc(r.id) : ''}"${adultAttr(r)}><span class="ltr">${letter(r.name)}</span>${lbm(r)}</span><i class="ly-n">${i >= 0 ? i + 1 : ''}</i>${badge(r.sealed ? r : r.total)}<span class="nm">${esc(r.name)}</span></button>`; }).join('')
       : '<p class="ly-hint">В этой теме ничего не нашлось.</p>';
   }
   // превью витрины прямо в окне: обложки по порядку, свободные места пунктиром; в «Выберу сам» нажатие на обложку убирает её
@@ -794,7 +794,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
   // «Совпадение вкусов»: что друг советует тебе (его 8.5+ без твоей оценки) и что ты можешь посоветовать ему
   function tasteRecs(p) {
     if (!p.forMe && !p.forThem) return '';
-    const list = (a, empty) => (a && a.length ? `<ul class="tst-list">${a.map((r) => `<li><span translate="no" title="${esc(r.name)}">${esc(r.name)}</span>${badge(r.total)}</li>`).join('')}</ul>` : `<p class="muted tst-empty">${empty}</p>`);
+    const list = (a, empty) => (a && a.length ? `<ul class="tst-list">${a.map((r) => `<li><span translate="no" title="${esc(r.name)}">${esc(r.name)}</span>${badge(r.sealed ? r : r.total)}</li>`).join('')}</ul>` : `<p class="muted tst-empty">${empty}</p>`);
     return `<div class="tst-recs"><div><h3 class="tst-h"><span>Тебе советует</span> ${window.CasualUtil.userText(p.name)}</h3>${list(p.forMe, 'Всё любимое друга у тебя уже оценено.')}</div><div><h3 class="tst-h"><span>Посоветуй другу</span></h3>${list(p.forThem, 'Твоё любимое уже есть у друга в оценках.')}</div></div>`;
   }
   const editBarHTML = (p) => `<div class="ed-bar" id="edBar" role="toolbar" aria-label="Редактирование профиля">
@@ -1395,17 +1395,17 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
       if (AST.view === 'list') {
         body.innerHTML = `<div class="list">${shown.map((r) => `<a class="item" href="${rateLink(p, r)}" title="Открыть оценку «${esc(r.name)}»" data-tier="${tierT(r.total)}">
           <span class="th" data-photo="${r.photo ? esc(r.id) : ''}"${adultAttr(r)}>${letter(r.name)}${lbm(r)}</span>
-          <span class="nm">${r.fav ? `<span class="fav">${ICON.star}</span> ` : ''}${esc(r.name)}</span>${badge(r.total)}
+          <span class="nm">${r.fav ? `<span class="fav">${ICON.star}</span> ` : ''}${esc(r.name)}</span>${badge(r.sealed ? r : r.total)}
           <span class="meta">${cells(r.total)}<span><span${window.CasualUtil.noTr(r.cat)}>${esc(r.cat)}</span>${r.status ? ' · ' + esc(stName(r)) : ''}</span></span></a>`).join('')}</div>`;
       } else if (AST.view === 'grid') {
         body.innerHTML = `<div class="tiles">${shown.map((r) => `<a class="tile" href="${rateLink(p, r)}" title="${esc(r.name)}" data-tier="${tierT(r.total)}">${pic(r)}
-          <strong>${r.fav ? `<span class="fav">${ICON.star}</span> ` : ''}${window.CasualUtil.userText(r.name)}</strong><div class="row"><small${window.CasualUtil.noTr(r.cat)}>${esc(r.cat)}</small>${badge(r.total)}</div></a>`).join('')}</div>`;
+          <strong>${r.fav ? `<span class="fav">${ICON.star}</span> ` : ''}${window.CasualUtil.userText(r.name)}</strong><div class="row"><small${window.CasualUtil.noTr(r.cat)}>${esc(r.cat)}</small>${badge(r.sealed ? r : r.total)}</div></a>`).join('')}</div>`;
       } else {
         body.innerHTML = `<div class="full">${shown.map((r) => {
           const pros = lines(r.pros), cons = lines(r.cons);
           return `<article class="fr-card" data-tier="${tierT(r.total)}">
             <header><div class="th" data-photo="${r.photo ? esc(r.id) : ''}"${adultAttr(r)}>${letter(r.name)}${lbm(r)}</div>
-              <div class="fr-t"><a href="${rateLink(p, r)}">${r.fav ? `<span class="fav">${ICON.star}</span> ` : ''}${esc(r.name)}</a><small>${esc([r.cat, stName(r), r.meta].filter(Boolean).join(' · '))}</small></div>${badge(r.total)}</header>
+              <div class="fr-t"><a href="${rateLink(p, r)}">${r.fav ? `<span class="fav">${ICON.star}</span> ` : ''}${esc(r.name)}</a><small>${esc([r.cat, stName(r), r.meta].filter(Boolean).join(' · '))}</small></div>${badge(r.sealed ? r : r.total)}</header>
             ${r.scores.length ? `<ul class="crit">${r.scores.map((s) => `<li><span>${window.CasualUtil.nameHTML(s.name)}${s.w && s.w !== 1 ? ` <small>×${String(s.w).replace('.', ',')}</small>` : ''}</span>${cellsV(+s.v || 0)}<b>${+s.v || '—'}</b>${s.note ? `<em translate="no">${esc(s.note)}</em>` : ''}</li>`).join('')}</ul>` : ''}
             ${pros.length || cons.length ? `<div class="fr-pc">${pros.length ? `<div><span class="label">Плюсы</span><ul>${pros.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}${cons.length ? `<div><span class="label">Минусы</span><ul>${cons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}</div>` : ''}
             ${r.text ? `<p class="fr-note">${esc(r.text)}</p>` : ''}
@@ -1743,7 +1743,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
             ${pod.length ? `<div class="podium n${pod.length}">${pod.map((r, k) => `<a class="pod p${k + 1}" href="${rateLink(p, r)}" title="Открыть оценку «${esc(r.name)}»" data-tier="${tierT(r.total)}">
               <div class="pic" data-photo="${r.photo ? esc(r.id) : ''}"${adultAttr(r)}><span class="place">${k + 1}</span><span class="ltr">${letter(r.name)}</span>${lbm(r)}</div>
               <strong>${esc(r.name)}</strong>
-              <div class="row"><small${window.CasualUtil.noTr(r.cat)}>${esc(r.cat)}</small>${badge(r.total)}</div></a>`).join('')}</div>` : '<p class="muted">Пока пусто: нет подходящих оценок. «Любимое» можно изменить в режиме редактирования профиля (кнопка с квадратиками).</p>'}
+              <div class="row"><small${window.CasualUtil.noTr(r.cat)}>${esc(r.cat)}</small>${badge(r.sealed ? r : r.total)}</div></a>`).join('')}</div>` : '<p class="muted">Пока пусто: нет подходящих оценок. «Любимое» можно изменить в режиме редактирования профиля (кнопка с квадратиками).</p>'}
           </section>`;
     W.all = `<section class="card rise" id="allSec" style="--d:${d++}">
             <div class="head"><h2 class="h2">Все оценки</h2><span class="label" id="listStat"></span>
@@ -1816,7 +1816,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
           <button type="button" class="btn ghost" id="banRemove"${p.banner ? '' : ' hidden'}>Убрать баннер</button>
           <p class="ban-msg" id="banMsg" role="status"></p>
         </div>` : ''}
-        <div class="ava-wrap${isMe && user ? ' can' : avaImg ? ' view' : ''}" id="avaWrap"${(isMe && user) || avaImg ? ` role="button" tabindex="0" aria-label="${avaImg ? 'Посмотреть аватар' : 'Поставить аватар'}" title="${avaImg ? 'Посмотреть аватар' : 'Поставить аватар'}"` : ''}><span class="ava-ring" aria-hidden="true"></span>${ava}${isMe && user ? `<button type="button" class="ava-edit" aria-label="Сменить аватар, можно и анимированный GIF" title="Сменить аватар"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M2 5.5h2.5L6 3.5h4l1.5 2H14v7H2z"/><circle cx="8" cy="9" r="2.3"/></svg></button><input type="file" id="avaFile" accept="image/*" class="vh">` : ''}</div>
+        <div class="ava-wrap${isMe && user ? ' can' : avaImg ? ' view' : ''}" id="avaWrap" data-uid="${esc(p.uid || '')}" data-me="${isMe ? 1 : 0}"${(isMe && user) || avaImg ? ` role="button" tabindex="0" aria-label="${avaImg ? 'Посмотреть аватар' : 'Поставить аватар'}" title="${avaImg ? 'Посмотреть аватар' : 'Поставить аватар'}"` : ''}><span class="ava-ring" aria-hidden="true"></span>${ava}${isMe && user ? `<button type="button" class="ava-edit" aria-label="Сменить аватар, можно и анимированный GIF" title="Сменить аватар"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M2 5.5h2.5L6 3.5h4l1.5 2H14v7H2z"/><circle cx="8" cy="9" r="2.3"/></svg></button><input type="file" id="avaFile" accept="image/*" class="vh">` : ''}</div>
         <div class="who">
           <div class="name-row">${isMe && p.editingName
             ? `<form class="name-edit" id="nameEditForm"><input id="profileNameInput" type="text" value="${esc(p.name)}" minlength="2" maxlength="24" aria-label="Ник"><button type="submit" class="btn primary">Сохранить</button><button type="button" class="btn ghost" id="profileNameCancel">Отмена</button></form>`
@@ -1947,7 +1947,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
       $('#list').innerHTML = shown.length ? shown.map((r) => `<a class="item" href="${rateLink(p, r)}" title="Открыть оценку «${esc(r.name)}»" data-tier="${tierT(r.total)}">
           <span class="th" data-photo="${r.photo ? esc(r.id) : ''}"${adultAttr(r)}>${letter(r.name)}${lbm(r)}</span>
           <span class="nm" translate="no" title="${esc(r.name)}">${r.fav ? `<span class="fav">${ICON.star}</span> ` : ''}${esc(r.name)}</span>
-          ${badge(r.total)}
+          ${badge(r.sealed ? r : r.total)}
           <span class="meta">${cells(r.total)}<span><span${window.CasualUtil.noTr(r.cat)}>${esc(r.cat)}</span>${r.status ? ' · ' + esc(stName(r)) : ''}</span></span>
         </a>`).join('') : '<p class="muted">Ничего не нашлось.</p>';
       $('#more').hidden = list.length <= lim;

@@ -2613,7 +2613,7 @@ function entryHTML(r, rank, showCat) {
 <span class="rank">${rank == null ? '—' : rank}</span>
 <span class="e-main">${pUrl ? `<img class="e-thumb" data-photo="thumb"${adultAttr(r)} src="${esc(pUrl)}" alt="" loading="lazy" decoding="async">` : aUrl ? `<img class="e-thumb ava" src="${esc(aUrl)}" alt="" loading="lazy" decoding="async">` : ''}<span class="e-text"><span class="e-name">${r.fav ? '<span class="fav-star-inline" title="В избранном">★</span>' : ''}${userText(r.name)}</span><span class="e-sub"><span>${esc(meta)}</span>${imdbSlot(r)}${showCat ? `<span class="tag"${noTr(catNameOf(r))}>${esc(catNameOf(r))}</span>` : ''}${r.status ? `<span class="tag status-tag">${esc(stLabel(r.status, ratingKind(r)))}</span>` : ''}${r.meta ? `<span class="tag meta-tag">${esc(r.meta)}</span>` : ''}${r.author && r.author.name && !ownRating(r) ? `<span class="tag author-tag" title="Автор: ${esc(r.author.name)}">${renderAuthorMini(r.author)} ${userText(r.author.name)}</span>` : ''}${r.example ? '<span class="tag ex">пример</span>' : ''}${notes ? `<span class="has-note" title="Есть заметки">${ICON.noteSm}<span class="vh">есть заметки</span></span>` : ''}</span></span></span>
 <span class="spark${trkBars ? ' trk' + (trkBars.length > 12 ? ' many' : '') : ''}" aria-hidden="true"${trkBars ? ` title="Треков оценено: ${trkBars.length}"` : ''}>${spark}</span>
-<span class="badge" data-tier="${tierT(t)}">${t != null ? fmt(t) : '—'}</span>
+${r.sealed ? window.CasualSeals.chip(r.sealed.until) : `<span class="badge" data-tier="${tierT(t)}">${t != null ? fmt(t) : '—'}</span>`}
 ${ICON.chev}
 </span></summary>
 <div class="e-body">
@@ -2908,6 +2908,7 @@ function resetForm(cat) {
   state.catDelConfirm = false;
   renderForm();
   saveDraft();
+  if (window.CasualPop) window.CasualPop.mark(); // отсюда считаются несохранённые правки
 }
 function loadIntoForm(r, opts) {
   revokeFormPhoto();
@@ -2951,9 +2952,8 @@ function loadIntoForm(r, opts) {
   state.catDelConfirm = false;
   renderForm();
   saveDraft();
-  if (isNarrow()) { setSection('rate'); scrollToSectionTop(); }
-  else el.rater.scrollIntoView({ behavior: smoothScroll(), block: 'start' });
-  toast(opts && opts.rate ? `Оцени: ${r.name}` : `Открыто для правки: ${r.name}`);
+  window.CasualPop.open();
+  if (window.CasualPop) window.CasualPop.mark(); // отсюда считаются несохранённые правки
 }
 // Раньше шаблон переписывал категорию вместе с её оценками: у оценок оставались старые критерии,
 // а категория становилась, например, «Музыкой». Такие оценки (ни одного общего критерия с категорией)
@@ -3259,9 +3259,10 @@ async function save(opts) {
     const oldId = target && target.photo ? target.photo.id : null;
     if (oldId && (!photo || photo.id !== oldId)) dropAsset(oldId);
     resetForm(form.cat);
-    if (breakdown && window.CasualAlbum) { window.CasualAlbum.open(id); return; }
+    if (breakdown && window.CasualAlbum) { window.CasualPop.close(true); window.CasualAlbum.open(id); return; }
     toast(`${target ? 'Оценка обновлена' : 'Сохранено'}: ${name}${t != null ? ', ' + fmt(t) : ''}`);
-    if (isNarrow()) showSaved(id);
+    window.CasualPop.close(true);
+    showSaved(id);
     setTimeout(() => { if (state.flashId === id) state.flashId = null; }, 2000);
   } catch (e) {
     state.flashId = null;
@@ -3361,8 +3362,7 @@ async function applyTake(t, stay) {
   if (photo) form.photo = Object.assign({ kind: 'saved' }, photo);
   renderForm();
   saveDraft();
-  if (isNarrow()) { setSection('rate'); scrollToSectionTop(); } else el.name.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  toast(`«${name}»: поставь баллы и сохрани`);
+  window.CasualPop.open();
   return true;
 }
 
@@ -3431,6 +3431,7 @@ function normalizeRating(id, d) {
     cons: str(d.cons).slice(0, 1000),
     note: str(d.note).slice(0, 4000), example: d.example === true,
     author: (d.author && typeof d.author === 'object') ? { id: str(d.author.id), name: str(d.author.name), avatar: str(d.author.avatar), color: str(d.author.color) } : null,
+    ...(d.sealed && +d.sealed.until ? { sealed: { until: +d.sealed.until } } : {}), // чужая запечатанная оценка
     photo: normPhoto(d.photo),
     ...(IMPORT_SRC.includes(d.src) ? { src: d.src } : {}), // откуда перенесена: опыт за неё — как за импорт
     ...(str(d.lbName).trim() ? { lbName: str(d.lbName).slice(0, 140) } : {}), // название в Letterboxd, если оценку переименовали
@@ -3994,6 +3995,7 @@ async function renderCardBlob(d) {
   cv.height = H;
   paintCard(cv.getContext('2d'), d, pal, true, bmp);
   if (bmp && typeof bmp.close === 'function') bmp.close();
+  window.CasualPop.frame(cv, d.id);
   return await new Promise((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('png'))), 'image/png'));
 }
 function fileNameFor(d) {
@@ -4462,7 +4464,7 @@ el.board.addEventListener('click', e => {
     // чуть новее (без сдвига в списке): при равном времени другое устройство со старой копией вернуло бы прежнее избранное
     case 'fav-card': r.fav = !r.fav; r.updatedAt = new Date((+new Date(r.updatedAt || r.createdAt || 0) || Date.now()) + 1000).toISOString(); saveLocalRatings(); renderBoard(); toast(r.fav ? `★ В избранном: ${r.name}` : `Убрано из избранного`); break;
     case 'cmp': toggleCompare(r.id); break;
-    case 'share': openShare(exportFromRating(r), b); break;
+    case 'share': openShare(Object.assign(exportFromRating(r), { id: r.id }), b); break;
     case 'link': shareLink(r, b); break;
     case 'unlink':
       b.disabled = true;
@@ -5371,6 +5373,7 @@ function syncNav() {
   el.mnav.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.section === state.section)));
 }
 function setSection(s) {
+  if (s === 'rate') { window.CasualPop.open(); requestAnimationFrame(() => autoGrow(el.note)); return; }
   state.section = ['rate', 'board', 'stats', 'log'].includes(s) ? s : 'rate';
   if (state.section === 'rate') { syncNav(); savePrefs(); requestAnimationFrame(() => autoGrow(el.note)); }
   else setView(state.section);
@@ -6268,7 +6271,7 @@ loadPrefs();
 syncSort();
 setView(state.view);
 setLogTab(state.logTab);
-setSection(state.section);
+setSection(state.section === 'rate' ? state.view : state.section);
 renderForm();
 renderNotice();
 renderBoard();

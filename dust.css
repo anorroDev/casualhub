@@ -1,0 +1,27 @@
+/* пыль и паутина на профиле (dust.js): чем выше стадия 1–5, тем гуще. Слой не мешает нажимать */
+[data-dust="1"] { --dust: .22; }
+[data-dust="2"] { --dust: .34; }
+[data-dust="3"] { --dust: .46; }
+[data-dust="4"] { --dust: .58; }
+[data-dust="5"] { --dust: .7; }
+.dust-veil {
+  position: absolute; inset: 0; z-index: 3; overflow: hidden; border-radius: inherit; pointer-events: none;
+  color: var(--ink-3, #888); opacity: calc(var(--dust, .3) + .25);
+}
+.dust-veil::before {
+  content: ''; position: absolute; inset: 0; opacity: var(--dust, .3);
+  background-image: radial-gradient(currentColor 1px, transparent 1.6px), radial-gradient(currentColor .8px, transparent 1.4px);
+  background-size: 13px 17px, 23px 19px; background-position: 0 0, 7px 5px;
+}
+.dust-veil svg { position: absolute; top: 0; left: 0; width: min(150px, 70%); height: auto; aspect-ratio: 1; }
+.dust-veil svg + svg { inset: auto 0 0 auto; transform: rotate(180deg); }
+#avaWrap > .dust-veil, .fp-ava > .dust-veil { border-radius: 50%; }
+#avaWrap > .dust-veil svg, .fp-ava > .dust-veil svg { width: 80%; }
+.dust-ban {
+  max-width: 1100px; margin: 0 auto 14px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 14px;
+  background: var(--panel); color: var(--ink); font-size: 14px; line-height: 1.45;
+}
+.dust-ban p { margin: 0 0 4px; }
+.dust-ban summary { cursor: pointer; color: var(--ink-3); }
+.dust-ban ul { margin: 6px 0 0; padding-left: 20px; }
+.dust-poke:disabled { opacity: .65; cursor: default; }

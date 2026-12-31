@@ -58,11 +58,12 @@ export function makeQrLoginRoutes(h) {
     //   • принимаются только текущий и прошлый код (2 из миллиона), один и тот же второй раз не пройдёт (t.last);
     //   • в час — 5 попыток на аккаунт (и на написанное, если такого аккаунта нет: по лимиту не узнать, есть ли он),
     //     20 с адреса (у IPv6 — с сети /64), 120 в минуту на всех.
-    async 'POST /login/code'({ env, request }) {
+    async 'POST /login/code'({ env, request, waitUntil }) {
       const { login, code } = await h.readBody(request);
       const ident = String(login || '').trim().slice(0, 120);
-      if (h.burst('code:all', 120, 60e3)) return fail(429, BUSY);
-      const waitIp = await h.bump(env, 'code-ip:' + netOf(h.clientIp(request)), 'codeIp');
+      const net = netOf(h.clientIp(request));
+      if (h.burst('codeip:' + net, 30, 60e3) || h.burst('code:all', 120, 60e3)) return fail(429, BUSY);
+      const waitIp = await h.bump(env, 'code-ip:' + net, 'codeIp');
       if (waitIp) return h.tooMany(waitIp);
       const u = ident ? await h.findLogin(env, ident) : null;
       const waitAcc = await h.bump(env, 'code-acc:' + (u ? u.id : 'x:' + ident.toLowerCase()), 'codeAcc');
@@ -83,6 +84,10 @@ export function makeQrLoginRoutes(h) {
         .bind(st, u.id).run();
       if (!(w.meta && w.meta.changes)) return fail(401, CODE_BAD);
       await env.DB.prepare('DELETE FROM attempts WHERE key = ?').bind('code-acc:' + u.id).run();
+      // с незнакомого устройства — ещё и код из письма
+      const asked = h.deviceGate && await h.deviceGate(env, u, request);
+      if (asked) return asked;
+      if (h.loggedIn) await h.loggedIn(env, u, request, waitUntil);
       return json({ token: await h.newSession(env, u.id, request), user: h.ownUser({ ...u, totp: JSON.stringify({ ...t, last: st, bad: 0 }) }) });
     },
     // Настройки → Безопасность: включить или выключить вход по коду без пароля. Нужен код из приложения (или запасной),
@@ -122,10 +127,10 @@ export function makeQrLoginRoutes(h) {
     },
     // компьютер: что с кодом. Разрешили — кто (confirm); take: true — сессия, один раз (вторая вкладка с тем же ключом
     // её уже не получит). Лимит — по адресу, а не по коду: иначе тот, кто видел QR, мог бы задушить опрос компьютера
-    async 'POST /qr/poll'({ env, request }) {
+    async 'POST /qr/poll'({ env, request, waitUntil }) {
       const { id, key, take } = await h.readBody(request);
       if (!ID_RE.test(String(id || '')) || !KEY_RE.test(String(key || ''))) return json({ state: 'gone' });
-      if (h.burst('qrpoll:' + h.clientIp(request), 120, 60e3)) return fail(429, BUSY);
+      if (h.burst('qrpoll:' + netOf(h.clientIp(request)), 120, 60e3)) return fail(429, BUSY);
       await ensure(env);
       const r = await row(env, id);
       if (!r || r.key_hash !== (await h.sha256(key))) return json({ state: 'gone' });
@@ -137,6 +142,7 @@ export function makeQrLoginRoutes(h) {
         if (take !== true) return json({ state: 'confirm', user: { name: u.username, handle: u.uname } });
         const w = await env.DB.prepare("UPDATE qr_logins SET state = 'used' WHERE id = ? AND state = 'ok'").bind(id).run();
         if (!(w.meta && w.meta.changes)) return json({ state: 'gone' });
+        if (h.loggedIn) await h.loggedIn(env, u, request, waitUntil);
         return json({ state: 'ok', token: await h.newSession(env, u.id, request), user: h.ownUser(u) });
       }
       if (r.state === 'used' || r.state === 'ok' || now > r.expires_at) return json({ state: 'gone' });

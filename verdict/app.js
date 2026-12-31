@@ -1,0 +1,165 @@
+// «Приговор Васяна»: дело дня, защита и досье друзей. Данные — /api/verdict… (functions/_lib/verdict.js),
+// обвинительную реплику подбирает эта страница: по баллу, разделу и оценке публики.
+(() => {
+  const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const token = () => { const u = read('ocenshik.user.v1'); return (u && (read('casualhub.tokens.v1') || {})[u.id]) || ''; };
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  const own = (tag, cls, text) => { const n = el(tag, cls, text); n.setAttribute('translate', 'no'); return n; }; // написанное людьми не переводится
+
+  async function api(path, body) {
+    const r = await fetch('/api' + path, {
+      method: body ? 'POST' : 'GET', cache: 'no-store',
+      headers: { authorization: 'Bearer ' + token(), ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(d.error || 'Не получилось. Попробуй ещё раз.'), { status: r.status });
+    return d;
+  }
+
+  const LINES = {
+    low: ['Подсудимый, такую оценку ставят только из мести.', 'Кот прочитал балл и уронил миску. Объясни.', 'Жестоко. Даже я не так строг к пустой миске.'],
+    mid: ['Ни рыба ни мясо. Где твоя позиция, подсудимый?', 'Подозрительно осторожный балл. Кого боишься обидеть?', 'Середнячок? Так оценивают, когда уснули на середине.'],
+    high: ['Хвалишь слишком охотно. Тебе за это заплатили?', 'Крепкий балл. А пересматривать будешь или только на словах?', 'Суд сомневается: не накинуто ли за настроение?'],
+    top: ['Почти идеально? Суд требует доказательств.', 'Шедевры на дороге не валяются. А у тебя валяются.', 'Такой восторг бывает только у кота при виде корма.'],
+  };
+  const KIND = {
+    film: 'Это кино, а не фон для ужина.', series: 'Досмотрел хоть все сезоны?', anime: 'Аниме, между прочим. Тут за баллы спрашивают строго.',
+    manga: 'Мангу листал или читал?', game: 'Игра пройдена или брошена на обучении?', book: 'Книгу. Ты. Прочитал. Проверим.',
+    other: 'Суд такого жанра не знает, но осуждает.',
+  };
+  const CONTRAST = {
+    over: 'Публика ставит заметно меньше. Ты против народа!',
+    under: 'Публика ставит заметно больше. Все не в ногу, один ты в ногу?',
+    same: 'Слово в слово с публикой. Своё мнение есть вообще?',
+  };
+  const kindOf = (cat) => {
+    const c = String(cat).toLowerCase();
+    return /аним|anime/.test(c) ? 'anime' : /манг|manga/.test(c) ? 'manga' : /сериал|series/.test(c) ? 'series'
+      : /фильм|кино|film|movie/.test(c) ? 'film' : /игр|game/.test(c) ? 'game' : /книг|book/.test(c) ? 'book' : 'other';
+  };
+  const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+  function cat() {
+    const box = $('vdCat'), V = window.CasualVasyan;
+    if (box && V && !box.firstChild) box.innerHTML = V.preview(V.skin(), 4); // svg из vasyan.js, вставляется один раз
+  }
+
+  async function contrast(c, out) {
+    const kind = kindOf(c.cat);
+    if (kind === 'other' || c.total == null) return;
+    try {
+      const d = await api('/ratings/public?' + new URLSearchParams({ kind, title: c.name }));
+      if (!(d.score > 0)) return;
+      const diff = c.total - d.score;
+      out.textContent = CONTRAST[diff >= 1.5 ? 'over' : diff <= -1.5 ? 'under' : 'same'];
+      if (Math.abs(diff) < 1.5 && Math.abs(diff) > 0.5) return;
+      out.hidden = false;
+      $('vdPub').textContent = d.score;
+      $('vdPubBox').hidden = false;
+    } catch (e) { /* без оценки публики обвинение остаётся как есть */ }
+  }
+
+  const score = (label, value, id, boxId) => {
+    const b = el('div', 'vd-score'), v = own('b', '', value);
+    if (id) v.id = id;
+    if (boxId) b.id = boxId;
+    b.append(el('span', '', label), v);
+    return b;
+  };
+
+  function showCase(c, day) {
+    const box = $('vdCase');
+    box.replaceChildren();
+    const catBox = el('div', 'vd-cat'); catBox.id = 'vdCat'; catBox.setAttribute('aria-hidden', 'true');
+    const band = c.total <= 3 ? 'low' : c.total <= 6 ? 'mid' : c.total <= 8 ? 'high' : 'top';
+    const lines = LINES[band];
+    const say = el('div', 'vd-say');
+    const extra = el('p', 'vd-line'); extra.hidden = true;
+    say.append(el('p', 'vd-line vd-main', lines[hash(day + c.rid) % lines.length]), el('p', 'vd-line', KIND[kindOf(c.cat)]), extra);
+    const head = el('div', 'vd-top');
+    head.append(catBox, say);
+    const scores = el('div', 'vd-scores');
+    const pub = score('Публика', '', 'vdPub', 'vdPubBox'); pub.hidden = true;
+    scores.append(score('Твой балл', c.total), pub);
+    box.append(head, own('h2', 'vd-title', c.name), own('p', 'vd-sub', c.cat), scores);
+
+    const msg = el('p', 'vd-msg'); msg.setAttribute('role', 'status');
+    const re = el('a', 'btn', 'Переоценить');
+    re.href = '/opinion/#r=' + encodeURIComponent(c.rid);
+    re.dataset.go = '/opinion/#r=' + encodeURIComponent(c.rid);
+    const acts = el('div', 'vd-acts');
+    if (c.plea) {
+      const p = el('div', 'vd-plea');
+      p.append(el('span', '', 'Твоя защита'), own('p', '', c.plea));
+      acts.append(re);
+      box.append(p, acts);
+    } else {
+      const form = el('form', 'vd-form'), ta = el('textarea'), btn = el('button', 'btn primary', 'Защищаться');
+      ta.maxLength = 280; ta.rows = 3; ta.required = true;
+      ta.placeholder = 'Почему такая оценка? Одна попытка.';
+      ta.setAttribute('aria-label', 'Текст защиты');
+      btn.type = 'submit';
+      acts.append(btn, re);
+      form.append(ta, acts);
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        btn.disabled = true;
+        try { const d = await api('/verdict/plea', { text: ta.value }); showCase({ ...c, plea: d.plea }, day); }
+        catch (x) { msg.textContent = x.message; btn.disabled = false; }
+      });
+      box.append(form);
+    }
+    box.append(msg);
+    cat();
+    contrast(c, extra);
+  }
+
+  async function dossier(id, btn) {
+    for (const b of $('vdFriends').children) b.setAttribute('aria-pressed', String(b === btn));
+    const out = $('vdDossier');
+    out.replaceChildren(el('p', 'vd-msg', 'Загружаю…'));
+    try {
+      const d = await api('/verdict/dossier?u=' + encodeURIComponent(id));
+      if (btn.getAttribute('aria-pressed') !== 'true') return;
+      out.replaceChildren(...(d.cases.length ? d.cases.map((c) => {
+        const row = el('article', 'vd-row'), top = el('div', 'vd-rowtop');
+        top.append(own('b', '', c.name), c.sealed ? el('em', '', 'Запечатано') : own('em', '', c.total));
+        row.append(top, own('small', '', c.day + ' · ' + c.cat));
+        if (c.plea) row.append(own('p', '', c.plea));
+        return row;
+      }) : [el('p', 'vd-msg', 'Досье пустое: кот до этого человека ещё не добрался.')]));
+    } catch (x) { out.replaceChildren(el('p', 'vd-msg', x.message)); }
+  }
+
+  const note = (text, href, label) => {
+    const a = el('a', 'btn primary', label);
+    a.href = href;
+    $('vdCase').replaceChildren(el('p', 'vd-msg', text), a);
+  };
+
+  async function load() {
+    if (!token()) { note('Войди, чтобы предстать перед судом.', '/opinion/', 'Войти'); $('vdDos').hidden = true; return; }
+    try {
+      const d = await api('/verdict');
+      if (d.case) showCase(d.case, d.day);
+      else if (d.empty) note('Кот не нашёл ни одной оценки. Сначала оцени что-нибудь.', '/opinion/', 'Оценить');
+      else note('Сегодняшнюю улику ты убрал. Новое дело завтра.', '/opinion/', 'Мнение');
+      $('vdDos').hidden = false;
+      $('vdDossier').replaceChildren();
+      $('vdFriends').replaceChildren(...d.friends.map((f) => {
+        const b = own('button', 'btn', f.username);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', 'false');
+        b.addEventListener('click', () => dossier(f.id, b));
+        return b;
+      }));
+      $('vdNoFriends').hidden = d.friends.length > 0;
+    } catch (x) { $('vdCase').replaceChildren(el('p', 'vd-msg', x.message)); $('vdDos').hidden = true; }
+  }
+
+  addEventListener('load', cat);
+  addEventListener('storage', (e) => { if (e.key === null || e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') load(); });
+  load();
+})();

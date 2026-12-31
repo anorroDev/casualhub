@@ -1,5 +1,6 @@
 // Казуал Хаб: «Итоги недели» — карточка вверху «Почты»: что за последние 7 дней оценили друзья, самая спорная оценка и лидер
 // недели по опыту. Данные — полки друзей (без «только я» и примеров) и журнал xp_log; ничего отдельно не хранится.
+import { sealReader } from './seals.js';
 import { isScored, nameKey, prefsOf } from './levels.js';
 
 export const WEEK_MS = 7 * 864e5, WEEK_FRIENDS = 30, WEEK_LIST = 8, SPREAD_MIN = 3;
@@ -20,8 +21,9 @@ export async function weeklyDigest(env, uid, now) {
   ]);
   const name = new Map((us.results || []).map((u) => [u.id, u.username || '']));
   const mine = [], theirs = [];
+  const unsealed = await sealReader(env, uid, all, now);
   for (const s of sh.results || []) {
-    const list = listOf(s.data).filter(shown);
+    const list = unsealed(s.user_id, listOf(s.data)).filter(shown);
     (s.user_id === uid ? mine : theirs).push(...list.map((r) => ({ who: s.user_id, r })));
   }
   // кто что оценил за неделю

@@ -23,10 +23,15 @@ import { cleanLive, liveTx, settledLive, liveWake, liveLots, liveView, spinLive,
 import { ONLINE_MS, GUEST_RE, onlineCount, friendsAndIncoming, friendIds, readAnnounce, touchUsers, touchGuests } from '../functions/_lib/presence.js';
 import { levelsOn, currentSeason, onSeasonClose } from '../functions/_lib/levels.js';
 import { mailOn, mailoutStep } from '../functions/_lib/mailout.js';
+import { dustCron } from '../functions/_lib/dust.js';
+import { netOf } from '../functions/_lib/qr-login.js';
 export { BackupDO } from './backup.js';
 
 const ROLES = ['viewer', 'host', 'admin'];
 const MAX_MSG = 2048, RATE_N = 10, RATE_MS = 1000; // не больше 10 сообщений в секунду с сокета, каждое до 2 КБ
+// сокеты в комнате сбора или чата: всего и с одной сети (netOf; за одним адресом бывает много зрителей).
+// Ведущий и админ не в счёт и место для них есть всегда. Кому отказано, тот спрашивает сервер по-старому
+const ROOM_MAX = 5000, ROOM_NET = 500; // за одним адресом (NAT, вуз, провайдер) бывает много зрителей
 
 export class LotRoomDO {
   constructor(ctx, env) {
@@ -64,8 +69,10 @@ export class LotRoomDO {
     if (await this.room()) return new Response('not a chat room', { status: 400 });
     if (url.pathname === '/chat/ws') {
       if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('websocket only', { status: 426 });
+      const tags = this.seat('chat', request);
+      if (!tags) return new Response('room is full', { status: 429 });
       const [client, server] = Object.values(new WebSocketPair());
-      this.ctx.acceptWebSocket(server, ['chat']);
+      this.ctx.acceptWebSocket(server, tags);
       server.serializeAttachment({ role: 'chat' });
       const proto = request.headers.get('x-rt-proto');
       return new Response(null, { status: 101, webSocket: client, headers: proto ? { 'sec-websocket-protocol': proto } : {} });
@@ -84,14 +91,23 @@ export class LotRoomDO {
   async connect(request) {
     if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('websocket only', { status: 426 });
     const role = ROLES.includes(request.headers.get('x-rt-role')) ? request.headers.get('x-rt-role') : 'viewer';
+    const tags = role === 'viewer' ? this.seat(role, request) : [role];
+    if (!tags) return new Response('room is full', { status: 429 });
     const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(server, [role]);
+    this.ctx.acceptWebSocket(server, tags);
     server.serializeAttachment({ role, uid: request.headers.get('x-rt-uid') || '', ip: request.headers.get('x-rt-ip') || '' });
     const st = await this.load();
     if (!st) { server.send(JSON.stringify({ t: 'gone' })); server.close(4404, 'gone'); }
     else { server.send(this.stateText(st.live, st.ver, role === 'admin')); await this.schedule(st.live); }
     const proto = request.headers.get('x-rt-proto');
     return new Response(null, { status: 101, webSocket: client, headers: proto ? { 'sec-websocket-protocol': proto } : {} });
+  }
+  // метки нового зрителя или читателя чата; null — мест нет
+  seat(role, request) {
+    const ip = request.headers.get('x-rt-ip'), net = ip ? 'n:' + netOf(ip) : '';
+    const count = (tag) => this.ctx.getWebSockets(tag).filter((w) => !this.dead.has(w)).length;
+    if (count(role) >= ROOM_MAX || (net && count(net) >= ROOM_NET)) return null;
+    return net ? [role, net] : [role];
   }
   // снимок из D1, доведённый до текущего момента (итог прокрутки, следующая прокрутка)
   async load() {
@@ -229,6 +245,10 @@ const BEAT_MS = 45000, SOON_MS = 3000, CACHE_MS = 5000;
 // на такте отметка «заходил» пишется, если прошлой больше BEAT_GAP: меньше такта, иначе каждая вторая пропускалась бы
 const BEAT_GAP = BEAT_MS - 10e3;
 const UID_RE = /^[0-9a-f]{24}$/;
+// сколько сокетов держим: на аккаунт, на сеть (netOf) и отдельно для гостей — гости не занимают места вошедших
+const USER_MAX = 30, NET_MAX = 200, NET_GUESTS = 40, GUESTS_MAX = 5000;
+// сколько разных гостей одной сети за час отмечаются в базе: id гостя придумывает клиент
+const NEW_GUESTS = 200, HOUR = 3600e3;
 const short = (v, n) => String(v == null ? '' : v).slice(0, n);
 export class PresenceDO {
   constructor(ctx, env) {
@@ -239,6 +259,7 @@ export class PresenceDO {
     this.friends = new Map(); // id → id друзей; после сна читается заново
     this.cnt = { n: 0, at: 0 };
     this.ann = { v: null, at: 0 };
+    this.fresh = new Map(); // сеть → гости, которых за этот час пустили в счётчик
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
   // живые сокеты: без закрытых и без отозванных (метка во вложении переживает сон комнаты)
@@ -260,6 +281,15 @@ export class PresenceDO {
     this.drop(ws, 4401, 'session');
   }
   broadcast(text) { for (const w of this.live()) this.send(w, text); }
+  countGuest(net, id, now) {
+    if (!net) return true;
+    let g = this.fresh.get(net);
+    if (!g || now - g.at > HOUR) { if (this.fresh.size > 5000) this.fresh.clear(); g = { at: now, ids: new Set() }; this.fresh.set(net, g); }
+    if (g.ids.has(id)) return true;
+    if (g.ids.size >= NEW_GUESTS) return false;
+    g.ids.add(id);
+    return true;
+  }
   isOn(id) { return this.live('u:' + id).some((w) => !(w.deserializeAttachment() || {}).hide); }
   async online(now) {
     if (now - this.cnt.at > CACHE_MS) this.cnt = { n: await onlineCount(this.env, now), at: now };
@@ -279,18 +309,27 @@ export class PresenceDO {
     if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return new Response('websocket only', { status: 426 });
     const h = (k) => request.headers.get(k) || '';
     const uid = UID_RE.test(h('x-rt-uid')) ? h('x-rt-uid') : '';
-    const guest = !uid && GUEST_RE.test(h('x-rt-guest')) ? h('x-rt-guest') : '';
+    const net = h('x-rt-ip') ? netOf(h('x-rt-ip')) : '';
+    const full = (net && this.live('n:' + net).length >= NET_MAX) || (uid ? this.live('u:' + uid).length >= USER_MAX
+      : this.live('guests').length >= GUESTS_MAX || (!!net && this.live('gn:' + net).length >= NET_GUESTS));
+    if (full) return new Response('too many sockets', { status: 429 });
+    let guest = !uid && GUEST_RE.test(h('x-rt-guest')) ? h('x-rt-guest') : '';
+    if (guest && !this.countGuest(net, guest, Date.now())) guest = '';
     const hide = !!uid && h('x-rt-hide') === '1', bearer = h('x-rt-bearer') === '1';
     const first = !!uid && !this.live('u:' + uid).length;
     const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(server, [uid ? 'u:' + uid : guest ? 'g:' + guest : 'anon']);
+    const tags = uid ? ['u:' + uid] : [guest ? 'g:' + guest : 'anon', 'guests'];
+    if (net) tags.push('n:' + net, ...(uid ? [] : ['gn:' + net]));
+    this.ctx.acceptWebSocket(server, tags);
     server.serializeAttachment({ uid, guest, hide, bearer });
     const now = Date.now();
     try {
       if (uid) await touchUsers(this.env, [uid], now);
-      else if (guest) await touchGuests(this.env, [guest], now);
-      if (uid || guest) this.cnt.at = 0; // счётчик пересчитать: пришёл кто-то новый
-      this.send(server, JSON.stringify(await this.stateFor(uid, bearer)));
+      // гостя в базу здесь не пишем: его отметит пачкой будильник (soon), а ушедшие сразу не стоят ни одной записи
+      if (uid) this.cnt.at = 0; // счётчик пересчитать: пришёл кто-то новый
+      const state = await this.stateFor(uid, bearer);
+      if (guest) state.online = Math.max(state.online, 1);
+      this.send(server, JSON.stringify(state));
       if (first && !hide) await this.tellFriends(uid, true, now);
     } catch (e) { console.error('presence connect', e && e.message); }
     await this.soon();
@@ -428,6 +467,11 @@ export default {
   // раз в сутки (triggers в rt/wrangler.toml): начать копию базы. Сам cron только будит комнату — на бесплатном плане
   // у него 10 мс процессора, а у будильников комнаты по 30 секунд
   async scheduled(event, env, ctx) {
+    // вечерний запуск — только напоминания и письма «профиль пылится»
+    if (event && event.cron === '0 17 * * *') {
+      if (env.DB) ctx.waitUntil(dustCron(env).catch((e) => console.error('dust cron', e && e.message)));
+      return;
+    }
     // сезон званий: срок сброса прошёл, а на сайт никто не заходил — закрыть его здесь (обычно его закрывает
     // первый же запрос после срока; повторное закрытие ничего не делает). Процессора тут почти не нужно: ждём базу
     if (env.DB && levelsOn(env)) ctx.waitUntil(currentSeason(env).catch((e) => console.error('season cron', e && e.message)));

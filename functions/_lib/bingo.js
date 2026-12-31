@@ -143,8 +143,10 @@ export function makeBingoRoutes(h) {
         const writes = [env.DB.prepare('UPDATE bingo_games SET marked = ?, winners = ? WHERE room_id = ?').bind(JSON.stringify([...marked]), JSON.stringify(all), arg)];
         if (fresh.length) writes.push(env.DB.prepare('UPDATE bingo_cards SET won_at = ? WHERE room_id = ? AND won_at IS NULL AND user_id IN (SELECT value FROM json_each(?))').bind(now, arg, JSON.stringify(fresh.map((x) => x.id))));
         await env.DB.batch(writes);
-        // опыт — первым трём победителям игры
-        if (h.lvGive) for (const w of fresh) if (all.indexOf(w) < 3) { try { await h.lvGive(env, request, me, w.id, [{ kind: 'bingo_win', ref: `${arg}:${w.id}`, peer: me.id }]); } catch (e) { console.error('bingo xp', e && e.message); } }
+        // опыт — первым трём победителям игры, если карточки взяли хотя бы трое кроме ведущего; самому ведущему — нет
+        // (клише отмечает он сам)
+        const players = h.lvGive && fresh.length ? +(((await env.DB.prepare('SELECT COUNT(*) AS n FROM bingo_cards WHERE room_id = ? AND user_id != ?').bind(arg, me.id).first()) || {}).n) || 0 : 0;
+        if (players >= 3) for (const w of fresh) if (w.id !== me.id && all.indexOf(w) < 3) { try { await h.lvGive(env, request, me, w.id, [{ kind: 'bingo_win', ref: `${arg}:${w.id}`, peer: me.id }]); } catch (e) { console.error('bingo xp', e && e.message); } }
       } else return fail(400, 'Неизвестное действие.');
       await stamp(env, arg);
       return json(await view(env, arg, me));

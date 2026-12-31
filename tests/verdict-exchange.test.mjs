@@ -1,0 +1,184 @@
+// «Приговор Васяна» и «Биржа мнений»: приватность досье, защита один раз; сделки без двойных трат и накруток
+// node --test tests/verdict-exchange.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { onRequest as sharePage } from '../functions/r/%5Bid%5D.js';
+
+function fakeD1() {
+  const db = new DatabaseSync(':memory:');
+  const isRead = (sql) => /^\s*(SELECT|PRAGMA)/i.test(sql) || /\bRETURNING\b/i.test(sql);
+  const stmt = (sql, args = []) => ({
+    sql,
+    bind: (...a) => stmt(sql, a),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
+    exec() {
+      const p = db.prepare(sql);
+      if (isRead(sql)) return { results: p.all(...args), meta: { changes: 0 } };
+      return { results: [], meta: { changes: Number(p.run(...args).changes) } };
+    },
+  });
+  return {
+    raw: db,
+    prepare: (sql) => stmt(sql),
+    async batch(list) {
+      db.exec('BEGIN');
+      try { const out = list.map((s) => s.exec()); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; }
+    },
+  };
+}
+
+// свежий модуль API на каждый тест: у модуля свои кэши (схема уже создана, лимиты в памяти)
+let gen = 0;
+async function site(extra = {}) {
+  const mod = await import(new URL(`../functions/api/%5B%5Bpath%5D%5D.js?t=${++gen}`, import.meta.url).href);
+  const env = { DB: fakeD1(), ...extra };
+  const call = async (method, path, { token, body, ip = '10.0.0.1' } = {}) => {
+    const headers = { 'CF-Connecting-IP': ip };
+    if (token) headers.authorization = 'Bearer ' + token;
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    const request = new Request('https://casualhub.test/api' + path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+    const res = await mod.onRequest({ request, env, params: { path: path.split('?')[0].split('/').filter(Boolean) }, waitUntil: () => {} });
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (e) {}
+    return { status: res.status, data, res };
+  };
+  const q = (sql, ...a) => env.DB.raw.prepare(sql).all(...a);
+  const one = (sql, ...a) => env.DB.raw.prepare(sql).get(...a);
+  // новый аккаунт через /register: { id, token, pass }
+  let n = 0;
+  const join = async (handle, pass = 'пароль-' + handle + '-1') => {
+    const r = await call('POST', '/register', { body: { username: handle, handle, password: pass, email: handle + '@mail.test' }, ip: '10.1.0.' + (++n) });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    return { id: r.data.user.id, token: r.data.token, pass, handle };
+  };
+  const friends = async (a, b) => {
+    assert.equal((await call('POST', '/friends/request', { token: a.token, body: { handle: b.handle } })).status, 200);
+    assert.equal((await call('POST', '/friends/accept', { token: b.token, body: { userId: a.id } })).status, 200);
+  };
+  const shelf = (u, ratings, deleted = []) => call('PUT', '/shelf', { token: u.token, body: { ratings, deleted } });
+  return { env, call, q, one, join, friends, shelf };
+}
+const rating = (id, name, total, extra = {}) => ({ id, name, cat: 'films', catName: 'Фильмы', total, status: 'Завершено',
+  scores: [{ id: 's', name: 'Сюжет', v: 9 }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...extra });
+
+async function world() {
+  const s = await site({ LEVELS: '1' });
+  const a = await s.join('anna'), b = await s.join('boris'), c = await s.join('vera');
+  const age = () => s.env.DB.raw.prepare('UPDATE users SET created_at = ?').run(Date.now() - 8 * 864e5);
+  s.env.DB.raw.prepare('UPDATE users SET email_ok = 1').run();
+  age();
+  const put = async (u, list, deleted) => assert.equal((await s.shelf(u, list, deleted)).status, 200);
+  // свои прочие оценки, без которых голос не считается
+  const extra = (p) => [1, 2, 3].map((i) => rating(p + 'x' + i, `Прочее ${p} ${i}`, 5, { vis: 'private' }));
+  const get = (u, path) => s.call('GET', path, { token: u.token });
+  const post = (u, path, body) => s.call('POST', path, { token: u.token, body });
+  return { ...s, a, b, c, put, get, post, age, extra };
+}
+
+test('приговор: дело дня одно, защита одна, досье — только друзьям, без «только я» и без запечатанных баллов', async () => {
+  const w = await world();
+  await w.put(w.a, [rating('r1', 'Дюна', 7, { vis: 'private' })]);
+  await w.friends(w.a, w.b);
+  const first = (await w.get(w.a, '/verdict')).data;
+  assert.equal(first.case.rid, 'r1');
+  assert.equal((await w.post(w.a, '/verdict/plea', { text: 'так вышло' })).status, 200);
+  assert.equal((await w.post(w.a, '/verdict/plea', { text: 'ещё раз' })).status, 409);
+  assert.deepEqual((await w.get(w.b, '/verdict/dossier?u=' + w.a.id)).data.cases, []);
+  assert.equal((await w.get(w.c, '/verdict/dossier?u=' + w.a.id)).status, 403);
+  // новая «только для друзей» запечатана: друг видит тайтл, но не балл и не защиту
+  await w.put(w.a, [rating('r1', 'Дюна', 7, { vis: 'private' }), rating('r2', 'Чужой', 7.3, { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })]);
+  w.env.DB.raw.prepare("UPDATE verdicts SET rid = 'r2'").run();
+  const d = (await w.get(w.b, '/verdict/dossier?u=' + w.a.id)).data.cases[0];
+  assert.equal(d.total, null);
+  assert.equal(d.plea, '');
+  assert.ok(d.sealed);
+});
+
+test('биржа: цена без приватных и неподтверждённых, своё не купить, без двойных трат, продать не в тот же день', async () => {
+  const w = await world();
+  const d = await w.join('gleb'), e = await w.join('dina'), f = await w.join('egor'), g = await w.join('zhora');
+  w.env.DB.raw.prepare('UPDATE users SET email_ok = 1 WHERE id IN (?, ?, ?)').run(d.id, f.id, g.id);
+  w.age();
+  w.env.DB.raw.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(Date.now(), f.id);
+  const x = w.extra;
+  await w.put(w.b, [rating('b1', 'Дюна', 8, { vis: 'public' }), rating('b2', 'Тайна', 9, { vis: 'private' }), ...x('b')]);
+  await w.put(w.c, [rating('c1', 'дюна', 6, { vis: 'public' }), rating('c2', 'Тайна', 9, { vis: 'public' }), ...x('c')]);
+  await w.put(d, [rating('d1', 'Дюна', 7, { vis: 'public' }), ...x('d')]);
+  await w.put(e, [rating('e1', 'Дюна', 10, { vis: 'public' }), ...x('e')]); // почта не подтверждена
+  await w.put(f, [rating('f1', 'Дюна', 10, { vis: 'public' }), ...x('f')]); // аккаунт моложе недели
+  await w.put(g, [rating('g1', 'Дюна', 10, { vis: 'public' })]); // других своих оценок нет
+  w.env.DB.raw.prepare('DELETE FROM seals').run();
+  const st = (await w.get(w.a, '/exchange')).data;
+  assert.equal(st.market.length, 1);
+  assert.equal(st.market[0].price, 70);
+  const k = st.market[0].k;
+  const buy = { k, side: 'buy', qty: 2, rid: 'req00001', price: 70 };
+  assert.equal((await w.post(w.a, '/exchange/trade', buy)).status, 409, 'нет рофланов');
+  w.env.DB.raw.prepare("INSERT INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) VALUES ('g', ?, 'gift', 200, 'gift', NULL, NULL, 1)").run(w.a.id);
+  const bought = await Promise.all([w.post(w.a, '/exchange/trade', buy), w.post(w.a, '/exchange/trade', buy)]);
+  assert.deepEqual(bought.map((r) => r.status), [200, 200]);
+  assert.equal(w.one("SELECT SUM(delta) AS n FROM shop_log WHERE user_id = ? AND reason = 'trade'", w.a.id).n, -140);
+  assert.equal(w.one('SELECT qty FROM exchange_pos').qty, 2);
+  assert.equal((await w.post(w.a, '/exchange/trade', { ...buy, side: 'sell', rid: 'req00002' })).status, 409, 'в день покупки');
+  assert.equal((await w.post(w.b, '/exchange/trade', { ...buy, rid: 'req00003' })).status, 403, 'свой тайтл');
+  w.env.DB.raw.prepare("UPDATE exchange_pos SET day = '2000-01-01'").run();
+  assert.equal((await w.post(w.a, '/exchange/trade', { ...buy, side: 'sell', qty: 1, rid: 'req00004' })).status, 200);
+  // оценил купленное, когда цена упала с 70 до 50, — вернулась нынешняя, ровно один раз
+  w.env.DB.raw.prepare('UPDATE exchange_prices SET price = 50').run();
+  await w.put(w.a, [rating('a1', 'Дюна', 10)]);
+  await w.put(w.a, [rating('a1', 'Дюна', 9, { updatedAt: '2026-02-01T00:00:00Z' })]);
+  assert.equal(w.one('SELECT COUNT(*) AS n FROM exchange_pos').n, 0);
+  assert.equal(w.one("SELECT SUM(delta) AS n FROM shop_log WHERE user_id = ? AND reason = 'trade'", w.a.id).n, -20);
+});
+
+test('биржа: оценки «только друзьям» входят в цену лишь втроём', async () => {
+  const w = await world();
+  const f = await w.join('egor'), g = await w.join('zhora'), h = await w.join('yana');
+  w.env.DB.raw.prepare('UPDATE users SET email_ok = 1').run();
+  w.age();
+  for (const [u, id, total, vis] of [[f, 'f1', 5, 'public'], [g, 'g1', 5, 'public'], [h, 'h1', 5, 'public'], [w.b, 'b1', 2], [w.c, 'c1', 2]]) await w.put(u, [rating(id, 'Дюна', total, { vis }), ...w.extra(id)]);
+  w.env.DB.raw.prepare('DELETE FROM seals').run();
+  const market = async () => (await w.get(w.a, '/exchange')).data.market;
+  assert.equal((await market())[0].price, 50);
+  const d = await w.join('gleb');
+  w.env.DB.raw.prepare('UPDATE users SET email_ok = 1').run();
+  w.age();
+  await w.put(d, [rating('d1', 'Дюна', 2), ...w.extra('d')]);
+  w.env.DB.raw.prepare('DELETE FROM seals').run();
+  w.env.DB.raw.prepare('DELETE FROM exchange_days').run();
+  w.env.DB.raw.prepare('DELETE FROM exchange_prices').run();
+  assert.equal((await market())[0].price, 35); // (5+5+5+2+2+2)/6
+});
+
+test('биржа: за день не больше 20%, прибыль с позиции ограничена, снимок копится кусками', async () => {
+  const w = await world();
+  const d = await w.join('gleb');
+  w.env.DB.raw.prepare('UPDATE users SET email_ok = 1').run();
+  w.age();
+  const fill = 'я'.repeat(400);
+  const vote = async (total) => { for (const [u, p] of [[w.b, 'b'], [w.c, 'c'], [d, 'd']]) await w.put(u, [rating(p + '1', 'Дюна', total, { vis: 'public', updatedAt: new Date().toISOString() }), ...w.extra(p)]); w.env.DB.raw.prepare('DELETE FROM seals').run(); };
+  await vote(1);
+  const market = async () => (await w.get(w.a, '/exchange')).data.market;
+  assert.equal((await market())[0].price, 10);
+  w.env.DB.raw.prepare("INSERT INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) VALUES ('g', ?, 'gift', 200, 'gift', NULL, NULL, 1)").run(w.a.id);
+  const k = (await market())[0].k;
+  assert.equal((await w.post(w.a, '/exchange/trade', { k, side: 'buy', qty: 10, rid: 'req00001', price: 10 })).status, 200);
+  await vote(10);
+  w.env.DB.raw.prepare("UPDATE exchange_prices SET day = '2999-01-01'").run();
+  w.env.DB.raw.prepare("UPDATE exchange_prices SET day = date('now', '-1 day')").run();
+  w.env.DB.raw.prepare("UPDATE exchange_days SET day = date('now', '-1 day')").run();
+  // полки не влезают в один кусок: пока обход не закончен, действует вчерашняя цена
+  w.env.DB.raw.prepare("UPDATE shelves SET data = json_set(data, '$.fill', ?)").run(fill.repeat(2000));
+  assert.equal((await market())[0].price, 10);
+  assert.ok(w.one('SELECT after FROM exchange_scan').after);
+  for (let i = 0; i < 5; i++) await market();
+  assert.equal((await market())[0].price, 12);
+  w.env.DB.raw.prepare('UPDATE exchange_prices SET price = 100').run();
+  w.env.DB.raw.prepare("UPDATE exchange_pos SET day = '2000-01-01'").run();
+  for (const [qty, rid] of [[3, 'req00002'], [7, 'req00003']]) assert.equal((await w.post(w.a, '/exchange/trade', { k, side: 'sell', qty, rid, price: 100 })).status, 200);
+  assert.equal(w.one("SELECT SUM(delta) AS n FROM shop_log WHERE user_id = ? AND reason = 'trade'", w.a.id).n, 50); // купил на 100, больше 150 не вернуть
+});

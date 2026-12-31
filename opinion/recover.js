@@ -99,12 +99,21 @@ html.mail-on [data-forgot] { display: inline-flex !important; }
 
   // ссылки из писем
   function fromHash() {
-    const m = location.hash.match(/^#(reset|verify)=([0-9a-f]{64})$/);
+    const m = location.hash.match(/^#(reset|verify|notme)=([0-9a-f]{64})$/);
     if (!m) return;
     // ссылка с токеном не остаётся в адресной строке и истории
     history.replaceState(null, '', location.pathname + location.search);
     const token = m[2];
-    if (m[1] === 'reset') {
+    if (m[1] === 'notme') {
+      // «Это не я» из письма о входе: все сеансы закрываются, дальше — новый пароль
+      let reset = '';
+      dialog({
+        title: 'Это был не ты?',
+        text: 'Закроем все входы в аккаунт, и ты задашь новый пароль.',
+        ok: 'Закрыть входы',
+        onOk: async () => { reset = (await post('/login/notme', { token })).reset; },
+      }).then((v) => { if (v && reset) location.hash = 'reset=' + reset; });
+    } else if (m[1] === 'reset') {
       dialog({
         title: 'Новый пароль',
         text: 'Придумай новый пароль: от 8 символов и не из самых простых. После смены все входы на других устройствах закроются.',

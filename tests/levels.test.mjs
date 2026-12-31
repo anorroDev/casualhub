@@ -611,7 +611,7 @@ test('оформление, купленное в магазине раньше 
 test('приглашения: 3-й уровень — опыт обоим, 10-й — «Наставник», награды за друзей, «Вербовщик» только у позвавшего', async () => {
   const { acceptInvite } = await import('../functions/_lib/levels-api.js');
   const env = envOf();
-  env.DB.raw.exec(`INSERT INTO users (id, username, uname, created_at, email_ok) VALUES ('host', 'Хозяин', 'host', 1, 0), ('n1', 'Новичок', 'n1', 2, 0)`);
+  env.DB.raw.exec(`INSERT INTO users (id, username, uname, created_at, email_ok) VALUES ('host', 'Хозяин', 'host', 1, 0), ('n1', 'Новичок', 'n1', 2, 1)`);
   const { routes } = await levelRoutes();
   const inv = await routes['GET /levels/invite']({ env, request: { url: 'https://x/api/levels/invite' }, me: { id: 'host' } });
   assert.match(inv.url, /\/\?invite=[a-z0-9]{8}$/);
@@ -665,7 +665,8 @@ test('достижения дают опыт: за каждую ступень �
   const env = envOf();
   env.DB.raw.exec("INSERT INTO users (id, username, uname, created_at, email_ok) VALUES ('u1', 'Аня', 'anya', 1, 0)");
   // «Критик» сразу серебро (100 оценок): бронза 50 + серебро 150
-  await awardMany(env, 'u1', rates('r', 99), { now: NOON, ...bare });
+  // по дням: сверх 28 в день опыта нет, а такие строки в достижения не идут
+  for (let d = 0; d < 4; d++) await awardMany(env, 'u1', rates('r', 99).slice(d * 25, (d + 1) * 25), { now: NOON + d * DAY, ...bare });
   await award(env, 'u1', 'rate', 'last', { now: NOON + DAY });
   const log = q(env, "SELECT ref, xp FROM xp_log WHERE user_id = 'u1' AND kind = 'ach' ORDER BY ref");
   assert.deepEqual(log.map((x) => [x.ref, x.xp]), [['critic:1', 50], ['critic:2', 150]]);
@@ -1360,7 +1361,7 @@ test('заморозки: недельная прибавка — с прошл�
 test('приглашение: +100 новичку довели до нового уровня — плашка «Новый уровень»', async () => {
   const env = envOf();
   await L.ensureLevels(env);
-  env.DB.raw.exec("INSERT INTO users (id, username, uname, created_at, email_ok) VALUES ('host', 'Хозяин', 'host', 1, 0), ('n1', 'Новичок', 'n1', 2, 0)");
+  env.DB.raw.exec("INSERT INTO users (id, username, uname, created_at, email_ok) VALUES ('host', 'Хозяин', 'host', 1, 1), ('n1', 'Новичок', 'n1', 2, 1)");
   env.DB.raw.exec("INSERT INTO invited (user_id, by_id, at) VALUES ('n1', 'host', 1)");
   await awardMany(env, 'n1', [{ kind: 'gift', ref: 'g', xp: 360 }], { now: NOON, ...bare }); // 3-й уровень (от 270), до 4-го (450) — 90
   await takeNews(env, 'n1');

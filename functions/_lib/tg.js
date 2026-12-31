@@ -9,7 +9,8 @@
 // Заблокировал бота (Telegram ответил 403) — привязка снимается. Отправка не задерживает ответ: API зовёт tgNotify
 // через waitUntil. Таблицы tg_codes и tg_sent в копию не идут (rt/backup.js → SKIP).
 
-export const TG_KINDS = ['friend', 'react', 'comment'];
+export const TG_KINDS = ['friend', 'react', 'comment', 'poke', 'dust', 'streak', 'seal', 'quests', 'login'];
+const REMIND_GAP = 20 * 36e5, REMIND_MAX = 35; // напоминаний за один запуск cron (лимит обращений Worker'а)
 const CODE_TTL = 15 * 60e3;
 const GAP = 60e3;
 export const tgOn = (env) => !!(env && env.TG_TOKEN && env.TG_BOT);
@@ -50,6 +51,12 @@ const T = {
     accepted: '{name} и ты теперь друзья.',
     react: 'Реакция на твою оценку от {name}: {x}',
     comment: 'Комментарий от {name}: «{x}»',
+    poke: '{name} потыкал тебя: твой профиль пылится.',
+    dust: 'Тебя не было уже {n} дн. Профиль покрывается пылью.',
+    streak: 'Серия {n} дн. сгорит сегодня, если ничего не сделать.',
+    seal: 'Конверты друзей вскроются меньше чем через сутки: {n}. Успей оценить и угадать.',
+    quests: 'Задания дня ещё не все выполнены.',
+    login: 'В твой аккаунт вошли: {x}. Если это был не ты — нажми «Это не я» в письме или смени пароль.',
     open: 'Открыть Казуал Хаб',
   },
   uk: {
@@ -61,6 +68,12 @@ const T = {
     accepted: '{name} і ти тепер друзі.',
     react: 'Реакція на твою оцінку від {name}: {x}',
     comment: 'Коментар від {name}: «{x}»',
+    poke: '{name} потикав тебе: твій профіль припадає пилом.',
+    dust: 'Тебе не було вже {n} дн. Профіль вкривається пилом.',
+    streak: 'Серія {n} дн. згорить сьогодні, якщо нічого не зробити.',
+    seal: 'Конверти друзів відкриються менш ніж за добу: {n}. Встигни оцінити й вгадати.',
+    quests: 'Завдання дня ще не всі виконані.',
+    login: 'У твій акаунт увійшли: {x}. Якщо це був не ти — натисни «Це не я» в листі або зміни пароль.',
     open: 'Відкрити Казуал Хаб',
   },
   en: {
@@ -72,6 +85,12 @@ const T = {
     accepted: 'You and {name} are friends now.',
     react: 'Reaction to your rating from {name}: {x}',
     comment: 'Comment from {name}: “{x}”',
+    poke: '{name} poked you: your profile is gathering dust.',
+    dust: 'You’ve been away for {n} days. Your profile is gathering dust.',
+    streak: 'Your {n}-day streak ends today unless you do something.',
+    seal: 'Friends’ envelopes open in less than a day: {n}. Rate now and guess.',
+    quests: 'Today’s quests aren’t all done yet.',
+    login: 'Someone signed in to your account: {x}. If it wasn’t you, press “It wasn’t me” in the email or change your password.',
     open: 'Open Casual Hub',
   },
 };
@@ -103,12 +122,42 @@ export async function tgNotify(env, uid, kind, data, origin) {
     const name = nameOf(data && data.from);
     const text = kind === 'friend' ? fill(data && data.t === 'accepted' ? L.accepted : L.request, { name })
       : kind === 'react' ? fill(L.react, { name, x: [EMO[data && data.emoji] || '', data && data.text ? `«${clipText(data.text, 140)}»` : ''].filter(Boolean).join(' ') || '👀' })
+      : kind === 'poke' ? fill(L.poke, { name })
+      : kind === 'login' ? fill(L.login, { x: clipText(data && data.where, 80) })
       : fill(L.comment, { name, x: clipText(data && data.text, 200) });
     const url = /^https:\/\//.test(String(origin || '')) ? `${origin}/opinion/` : null;
     const r = await tgCall(env, 'sendMessage', { chat_id: link.chat_id, text, disable_web_page_preview: true, ...(url ? { reply_markup: { inline_keyboard: [[{ text: L.open, url }]] } } : {}) });
     if (!r.ok && r.status === 403) await env.DB.prepare('DELETE FROM tg_links WHERE user_id = ?').bind(uid).run(); // бот заблокирован
     return r.ok;
   } catch (e) { console.error('tg notify', e && e.message); return false; }
+}
+
+// кому сегодня ещё можно напомнить: привязанные, без напоминания за последние 20 часов
+export async function tgLinked(env, now = Date.now()) {
+  await ensure(env);
+  const { results } = await env.DB.prepare("SELECT l.user_id, l.prefs FROM tg_links l LEFT JOIN tg_sent s ON s.user_id = l.user_id AND s.kind = 'remind' WHERE s.at IS NULL OR s.at <= ? ORDER BY COALESCE(s.at, 0) LIMIT 450").bind(now - REMIND_GAP).all();
+  return (results || []).map((r) => ({ uid: r.user_id, prefs: prefsOf(r.prefs) }));
+}
+// напоминания пачкой: list [{ uid, kind: dust|streak|seal|quests, data: { n } }] → Set тех, кому дошло
+export async function tgSendReminders(env, list, origin, now = Date.now()) {
+  const sent = new Set(), take = list.slice(0, REMIND_MAX);
+  if (!tgOn(env) || !take.length) return sent;
+  await ensure(env);
+  const claims = await env.DB.batch(take.map((x) => env.DB.prepare("INSERT INTO tg_sent (user_id, kind, at) VALUES (?1, 'remind', ?2) ON CONFLICT(user_id, kind) DO UPDATE SET at = ?2 WHERE tg_sent.at <= ?3").bind(x.uid, now, now - REMIND_GAP)));
+  const won = take.filter((x, i) => claims[i].meta && claims[i].meta.changes);
+  if (!won.length) return sent;
+  const { results } = await env.DB.prepare(`SELECT l.user_id, l.chat_id, COALESCE(p.lang_pick, p.lang) AS lang FROM tg_links l LEFT JOIN mail_prefs p ON p.user_id = l.user_id WHERE l.user_id IN (${won.map(() => '?').join(', ')})`).bind(...won.map((x) => x.uid)).all();
+  const links = new Map((results || []).map((r) => [r.user_id, r]));
+  const url = /^https:\/\//.test(String(origin || '')) ? `${origin}/` : null;
+  for (const x of won) {
+    const link = links.get(x.uid);
+    if (!link) continue;
+    const L = T[link.lang] || T.ru;
+    const r = await tgCall(env, 'sendMessage', { chat_id: link.chat_id, text: fill(L[x.kind], x.data), disable_web_page_preview: true, ...(url ? { reply_markup: { inline_keyboard: [[{ text: L.open, url }]] } } : {}) });
+    if (r.ok) sent.add(x.uid);
+    else if (r.status === 403) await env.DB.prepare('DELETE FROM tg_links WHERE user_id = ?').bind(x.uid).run();
+  }
+  return sent;
 }
 
 export function makeTgRoutes(h) {

@@ -91,6 +91,7 @@ export function fmtKyiv(t) {
 // ---------- за что сколько опыта ----------
 // xp — опыт; day — сколько раз в день полным опытом; tail — после дневного лимита ещё столько раз по tail.xp;
 // pair — сколько раз в день с одним и тем же человеком (peer); ever — сколько раз за всё время;
+// week — сколько раз за неделю (с понедельника; своя строка новичка 'joined' не в счёт);
 // given — опыт передаёт тот, кто начисляет (серии, первые шаги, задания, опыт за прошлое).
 // kyiv — ref начинается с дня по Киеву («2026-11-20», у рекорда — «день:счёт»): у игр и загадок дня «раз в день» считается
 // по этому дню, а не по местному. Иначе в одну местную ночь попадали два киевских дня, и второй получал 0 опыта навсегда
@@ -116,8 +117,8 @@ export const RULES = {
   lot_win: { xp: 15, day: 3, pair: 2 }, // твой лот победил в чужом сборе (от 3 участников; раз за сбор в день, peer — ведущий)
   riddle: { xp: 25, day: 1, kyiv: 1 }, // отгадал загадку дня (opinion/riddle.js)
   guess: { xp: 10, day: 1, kyiv: 1 }, // сыграл в «Угадай оценку друга» (opinion/guess.js, functions/_lib/guess.js); ref — день
-  predict_win: { xp: 20, day: 5 },
-  bingo_win: { xp: 25, day: 3 },
+  predict_win: { xp: 20, day: 5, pair: 2 },
+  bingo_win: { xp: 25, day: 3, pair: 2 },
   king_host: { xp: 30, day: 2 }, // довёл турнир «Царь Горы» до конца (от 4 участников и 2 боёв)
   king_vote: { xp: 2, day: 20, pair: 5 },
   tier_coop: { xp: 5, day: 5 }, // разложил тир-лист вместе с компанией (хотя бы половину элементов)
@@ -165,7 +166,7 @@ export const RULES = {
   snake_play: { xp: 10, day: 1, kyiv: 1 },
   mines_win: { xp: 15, day: 1, kyiv: 1 },
   visit: { xp: 5, day: 1 }, // зашёл на сайт сегодня
-  invite: { xp: 100 }, // друг пришёл по ссылке и дошёл до 3-го уровня (обоим; у новичка ref 'joined')
+  invite: { xp: 100, week: 5 }, // друг пришёл по ссылке, подтвердил почту и дошёл до 3-го уровня (обоим; у новичка ref 'joined')
   mentor: { xp: 150 }, // друг, пришедший по твоей ссылке, дошёл до 10-го уровня (пригласившему)
   quest: { xp: 15 }, // задание дня
   quest_all: { xp: 20 }, // все три задания дня
@@ -597,6 +598,40 @@ function priceOf(rule, c) {
 }
 const CHUNK = 12; // строк в одном INSERT: у D1 не больше 100 параметров на запрос, у строки их 7
 const inList = (n) => Array(n).fill('?').join(', ');
+// Лимиты ещё раз — в той же пачке, что и вставка: прочитанное до неё могло устареть, когда запросы пришли разом, и каждый
+// счёл себя первым. Пачка — транзакция, поэтому место строки среди записанных раньше (rowid) окончательное: сверх лимита
+// опыт только уменьшается. Ответ каждой команды — строки с тем опытом, что остался
+function capWrites(env, uid, rows, today) {
+  const groups = new Map();
+  for (const r of rows) {
+    if (r.cap == null) continue;
+    const k = r.kind + '\n' + r.cap;
+    if (!groups.has(k)) groups.set(k, { kind: r.kind, tail: r.cap, refs: [] });
+    groups.get(k).refs.push(r.ref);
+  }
+  const out = [];
+  for (const g of groups.values()) {
+    const rule = RULES[g.kind];
+    const before = 'SELECT COUNT(*) FROM xp_log y WHERE y.user_id = x.user_id AND y.kind = x.kind AND y.rowid < x.rowid';
+    const sameDay = rule.kyiv ? 'substr(y.ref, 1, 10) = substr(x.ref, 1, 10)' : 'y.day = x.day';
+    const when = [], binds = [];
+    if (rule.ever != null) { when.push(`WHEN (${before}) >= ? THEN 0`); binds.push(rule.ever); }
+    if (rule.pair != null) { when.push(`WHEN (${before} AND ${sameDay} AND y.peer = x.peer) >= ? THEN 0`); binds.push(rule.pair); }
+    if (rule.week != null) { when.push(`WHEN (${before} AND y.ref != 'joined' AND y.day >= ?) >= ? THEN 0`); binds.push(weekStart(today), rule.week); }
+    if (rule.day != null) {
+      const nth = `(${before} AND ${sameDay} AND (y.peer IS NULL OR y.peer NOT LIKE '${EV_PEER}%'))`;
+      when.push(`WHEN ${nth} < ? THEN x.xp`, `WHEN ${nth} < ? THEN MIN(x.xp, ?)`);
+      binds.push(rule.day, rule.day + (rule.tail ? rule.tail.day : 0), g.tail);
+    }
+    const rest = rule.day != null ? '0' : 'x.xp';
+    for (let i = 0; i < g.refs.length; i += 80) {
+      const part = g.refs.slice(i, i + 80);
+      out.push(env.DB.prepare(`UPDATE xp_log AS x SET xp = CASE ${when.join(' ')} ELSE ${rest} END WHERE x.user_id = ? AND x.kind = ? AND x.ref IN (${inList(part.length)}) RETURNING kind, ref, xp`)
+        .bind(...binds, uid, g.kind, ...part));
+    }
+  }
+  return out;
+}
 const n0 = (r) => +((r && r.results || [])[0] || {}).n || 0;
 const parse = (s, d) => { try { const v = s ? JSON.parse(s) : null; return v == null ? d : v; } catch (e) { return d; } };
 
@@ -684,11 +719,16 @@ async function doAward(env, uid, items, opts) {
       xp = free ? rule.xp : priceOf(rule, { day: dayN[dk] || 0, pair: it.peer ? (pairN[dk] || {})[it.peer] || 0 : 0, ever: everN[it.kind] || 0 });
       if (xp && eventHits(event, it)) xp = Math.round(xp * Math.min(3, Math.max(1, +event.mult || 2)));
     }
+    // cap — опыт строки под лимитом: её перепроверит capWrites (значение — опыт «сверх дневного», tail)
+    let cap = null;
+    if (!opts.past && !rule.given && !free && xp && [rule.day, rule.pair, rule.ever, rule.week].some((v) => v != null)) {
+      cap = rule.tail ? Math.round(rule.tail.xp * (eventHits(event, it) ? Math.min(3, Math.max(1, +event.mult || 2)) : 1)) : 0;
+    }
     if (free) it = { ...it, peer: (EV_PEER + event.id).slice(0, 64) };
     else dayN[dk] = (dayN[dk] || 0) + 1;
     if (it.peer) { pairN[dk] = pairN[dk] || {}; pairN[dk][it.peer] = (pairN[dk][it.peer] || 0) + 1; }
     everN[it.kind] = (everN[it.kind] || 0) + 1;
-    rows.push({ ...it, xp, day: opts.past && it.day ? it.day : today, at: opts.past && it.at ? +it.at : now, ev: event && xp && eventHits(event, it) ? event.id : null });
+    rows.push({ ...it, xp, cap, day: opts.past && it.day ? it.day : today, at: opts.past && it.at ? +it.at : now, ev: event && xp && eventHits(event, it) ? event.id : null });
   }
   if (!rows.length) return null;
   const writes = [];
@@ -697,14 +737,19 @@ async function doAward(env, uid, items, opts) {
     writes.push(env.DB.prepare(`INSERT OR IGNORE INTO xp_log (user_id, kind, ref, xp, day, peer, at) VALUES ${part.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ')}`)
       .bind(...part.flatMap((r) => [uid, r.kind, r.ref, r.xp, r.day, r.peer, r.at])));
   }
+  const inserts = writes.length;
+  const caps = capWrites(env, uid, rows, today);
+  writes.push(...caps);
   // участие в тематической неделе: отметка на каждое событие, по ней ачивка «Участник события»
   const evIds = [...new Set(rows.map((r) => r.ev).filter(Boolean))];
   for (const id of evIds) writes.push(env.DB.prepare('INSERT OR IGNORE INTO xp_log (user_id, kind, ref, xp, day, peer, at) VALUES (?, ?, ?, 0, ?, NULL, ?)').bind(uid, 'event', String(id).slice(0, 60), today, now));
   if (tzIn && !(known && known.tz)) writes.push(env.DB.prepare('INSERT INTO user_level (user_id, tz, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET tz = excluded.tz').bind(uid, tzIn, now));
   const season = await currentSeason(env, now);
   const s = await settle(env, uid, now, writes, season);
-  const inserted = s.res.slice(0, Math.ceil(rows.length / CHUNK)).reduce((a, r) => a + ((r.meta && r.meta.changes) || 0), 0);
+  const inserted = s.res.slice(0, inserts).reduce((a, r) => a + ((r.meta && r.meta.changes) || 0), 0);
   if (!inserted) return null;
+  const left = new Map(s.res.slice(inserts, inserts + caps.length).flatMap((r) => r.results || []).map((x) => [x.kind + '\n' + x.ref, +x.xp || 0]));
+  for (const r of rows) if (left.has(r.kind + '\n' + r.ref)) r.xp = left.get(r.kind + '\n' + r.ref);
   const gained = rows.reduce((a, r) => a + r.xp, 0);
   // звание сезона до и после: перешёл порог — «Новое звание» (опыт за прошлое званий не объявляет)
   const inSeason = season ? rows.reduce((a, r) => a + (r.at >= season.start ? r.xp : 0), 0) : 0;
@@ -826,7 +871,8 @@ async function extras(env, uid, c) {
   // приглашённый дошёл до 3-го уровня — опыт обоим; до 10-го — ещё опыт пригласившему («Наставник»)
   const lvNow = Math.max(c.level, res.level || 0);
   if (lvNow >= 3) {
-    const inv = await env.DB.prepare('UPDATE invited SET rewarded = 1 WHERE user_id = ? AND rewarded = 0 RETURNING by_id').bind(uid).first().catch(() => null);
+    // без подтверждённой почты друг не засчитывается: иначе опыт пригласившему приносили бы пустые аккаунты
+    const inv = await env.DB.prepare('UPDATE invited SET rewarded = 1 WHERE user_id = ?1 AND rewarded = 0 AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND email_ok = 1) RETURNING by_id').bind(uid).first().catch(() => null);
     if (inv && inv.by_id) {
       const me = await doAward(env, uid, [{ kind: 'invite', ref: 'joined' }], { now, noExtras: true, silent: true });
       if (me) {
@@ -842,7 +888,9 @@ async function extras(env, uid, c) {
       // засчитанных стало ровно столько, сколько нужно для награды, — плашка «Открыта награда за друзей»
       const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM invited WHERE by_id = ? AND rewarded > 0').bind(inv.by_id).first().catch(() => null);
       const rw = INVITE_REWARDS.find((r) => r.n === +(n && n.n));
-      await pushNews(env, inv.by_id, [{ t: 'invite', xp: RULES.invite.xp }, ...(rw ? [{ t: 'invite_rw', title: rw.title, n: rw.n }] : [])], now);
+      // сверх недельного лимита опыта нет — и плашки «+100» тоже
+      const paid = await env.DB.prepare("SELECT xp FROM xp_log WHERE user_id = ? AND kind = 'invite' AND ref = ?").bind(inv.by_id, uid).first();
+      await pushNews(env, inv.by_id, [...(paid && +paid.xp ? [{ t: 'invite', xp: +paid.xp }] : []), ...(rw ? [{ t: 'invite_rw', title: rw.title, n: rw.n }] : [])], now);
     }
   }
   if (lvNow >= 10) {
@@ -973,7 +1021,12 @@ async function firstStepsDue(env, uid) {
 // ---------- достижения ----------
 // сколько строк журнала каждого вида — для достижений. Своя строка новичка за приглашение (invite, ref 'joined')
 // считается отдельно, как 'invited': иначе пришедший по ссылке получал бы «Вербовщика», никого не позвав
-const KIND_COUNT_SQL = "SELECT CASE WHEN kind = 'invite' AND ref = 'joined' THEN 'invited' ELSE kind END AS kind, COUNT(*) AS n FROM xp_log WHERE user_id = ? AND gone = 0 GROUP BY 1";
+// Строки с 0 опыта (сверх лимитов) в достижения не идут у того, что можно набить в одиночку (оценки, отзывы, комментарии,
+// реакции, тир-листы). Остальное считается и с нулём: импорт (опыт только за первые 100), событие, сборы лотов, друзья,
+// приглашения. Выданное раньше не отнимается
+const PAID_ONLY = ['rate', 'review', 'rate_full', 'plan_done', 'album_full', 'comment', 'react', 'tier'];
+const PAID_SINCE = Date.UTC(2027, 0, 2); // набранное раньше считается как было: прогресс достижений не убывает
+const KIND_COUNT_SQL = "SELECT CASE WHEN kind = 'invite' AND ref = 'joined' THEN 'invited' ELSE kind END AS kind, COUNT(*) AS n FROM xp_log WHERE user_id = ? AND gone = 0 AND (xp > 0 OR at < " + PAID_SINCE + " OR kind NOT IN ('" + PAID_ONLY.join("', '") + "')) GROUP BY 1";
 // мерки: строки журнала по видам, лучшая серия и особые мерки, которые передаёт вызывающий
 // noPay — новые ступени только записать, опыт за них начислит вызывающий (backfillUser — одной пачкой в конце)
 export async function checkAchievements(env, uid, { now, metrics, news, row, quiet, noPay }) {

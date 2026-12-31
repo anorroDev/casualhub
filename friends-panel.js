@@ -6,6 +6,12 @@
 (() => {
   const profUrl = (id, h) => (typeof h === 'string' && /^[a-z0-9_][a-z0-9_.]{1,18}[a-z0-9_]$/.test(h) ? '/profile/' + h : '/profile/?id=' + encodeURIComponent(id));
   const read = window.CasualUtil.read; // общий, /util.js
+  // почта и вход: окно кода, экран «привяжи почту», совет про защиту (/gate.js) — на каждой странице
+  if (typeof document !== 'undefined' && document.head && !window.CasualGate) {
+    const s = document.createElement('script');
+    s.src = '/gate.js';
+    document.head.appendChild(s);
+  }
   const esc = window.CasualUtil.esc; // общий, /util.js
   const COLORS = ['#3550E8', '#2EAD60', '#EAA92C', '#E4553F', '#9333EA', '#06B6D4', '#EC4899', '#F97316'];
   const colorOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.codePointAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
@@ -421,4 +427,9 @@ a.fr-who:hover b { text-decoration: underline; }
     if (window.CasualFriends && typeof window.CasualFriends.openSheet === 'function') { window.CasualFriends.openSheet(); return; }
     open();
   });
+
+  // пыль на профиле и «Потыкать» — отдельным файлом
+  const dust = document.createElement('script');
+  dust.src = '/dust.js';
+  document.head.appendChild(dust);
 })();

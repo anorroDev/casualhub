@@ -246,7 +246,7 @@ export function makeChatRoutes(h) {
       const room = await roomOf(env, scope, code);
       if (!room || room.banned) return fail(404, NO_ROOM);
       const protos = (request.headers.get('sec-websocket-protocol') || '').split(',').map((x) => x.trim());
-      const headers = new Headers({ upgrade: 'websocket', 'x-rt-chat': `${scope}:${code}`, 'x-rt-proto': protos.includes('casualhub') ? 'casualhub' : '' });
+      const headers = new Headers({ upgrade: 'websocket', 'x-rt-chat': `${scope}:${code}`, 'x-rt-ip': ipOf(request), 'x-rt-proto': protos.includes('casualhub') ? 'casualhub' : '' });
       for (const k of ['sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions']) { const v = request.headers.get(k); if (v) headers.set(k, v); }
       return chatRoom(env, scope, code).fetch('https://rt/chat/ws', { headers });
     },
