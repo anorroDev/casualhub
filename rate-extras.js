@@ -87,6 +87,9 @@
 .seal-scandal{justify-self:start;margin:0;padding:2px 10px;background:var(--bad);color:var(--on-tier,#fff);font-weight:800;letter-spacing:.08em;transform:rotate(-2deg);animation:seal-in .5s ease-out}
 @keyframes seal-in{from{transform:scale(1.8) rotate(-8deg);opacity:0}}
 @media (prefers-reduced-motion:reduce){.seal-scandal{animation:none}}
+@keyframes seal-wiggle{25%{rotate:-7deg}60%{rotate:5deg}}
+@media (prefers-reduced-motion:no-preference){.seal-box[open] li{animation:m-rise .36s cubic-bezier(.2,.8,.2,1) backwards}.seal-box li:nth-child(2){animation-delay:.07s}.seal-box li:nth-child(n+3){animation-delay:.14s}
+.seal-box li:hover .seal-chip,.board-list li:hover .seal-chip{animation:seal-wiggle .5s ease-in-out}.seal-count{animation:m-pop .4s cubic-bezier(.2,1.6,.4,1) .3s backwards}}
 .pub-line{margin:8px 0}.pub-line>summary{cursor:pointer;min-height:28px}.pub-line ul{list-style:none;margin:6px 0 0;padding:0}
 .pub-line li{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;padding:3px 0}.pub-line small{color:var(--ink-3)}`;
   document.head.append(css);

@@ -1312,6 +1312,11 @@ button.lg-ref:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .vis-pic { position: relative; display: block; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 35%, transparent), color-mix(in srgb, var(--ink) 10%, transparent)); }
 .vis-pic::before { content: attr(data-letter); position: absolute; inset: 0; display: grid; place-items: center; font: 800 30px/1 var(--font-display, inherit); text-transform: uppercase; color: color-mix(in srgb, var(--ink) 55%, transparent); }
 @media (max-width: 420px) { .vis-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: no-preference) {
+  .vis-tile { transition: scale .14s, border-color .18s, background-color .18s; }
+  .vis-tile:active { scale: .95; }
+  .vis-tile[aria-pressed="true"] .vis-pic::after { animation: m-pop .3s cubic-bezier(.2, 1.8, .4, 1); }
+}
 .vis-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .vis-tile[aria-pressed="true"] .vis-pic::after { content: "✓"; position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--bg); font-weight: 800; line-height: 22px; text-align: center; }
 .vis-tile .vr-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }

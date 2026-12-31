@@ -27,6 +27,7 @@
     const h = hist.length > 1 ? hist : [hist[0] || 0, hist[0] || 0];
     const min = Math.min(...h), span = Math.max(...h) - min;
     const p = document.createElementNS(SVG, 'polyline');
+    p.setAttribute('pathLength', '1'); // чтобы линию можно было «нарисовать»
     p.setAttribute('points', h.map((v, i) => `${(2 + (i * 76) / (h.length - 1)).toFixed(1)},${(span ? 25 - ((v - min) / span) * 22 : 14).toFixed(1)}`).join(' '));
     s.append(p);
     return s;
@@ -66,9 +67,19 @@
     return b;
   };
 
+  // число «докручивается» до нового и подпрыгивает
+  function count(node, to) {
+    const from = parseInt(node.textContent, 10);
+    if (!Number.isFinite(from) || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { node.textContent = to; return; }
+    const t0 = performance.now();
+    node.classList.remove('bump'); void node.offsetWidth; node.classList.add('bump');
+    const step = (t) => { const k = Math.min(1, (t - t0) / 500); node.textContent = Math.round(from + (to - from) * k); if (k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }
+
   function render(d) {
-    $('exBalance').textContent = d.balance;
-    $('exLeft').textContent = d.tradesLeft;
+    count($('exBalance'), d.balance);
+    count($('exLeft'), d.tradesLeft);
     const none = d.tradesLeft <= 0;
     $('exMine').replaceChildren(...(d.portfolio.length ? d.portfolio.map((p) => {
       const row = el('article', 'ex-row'), name = el('div', 'ex-name');

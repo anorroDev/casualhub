@@ -244,6 +244,16 @@ svg { flex: none; }
 .ex-spark { width: 80px; height: 28px; }
 .ex-spark polyline { fill: none; stroke: var(--good); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .ex-spark.down polyline { stroke: var(--bad); }
+@keyframes ex-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ex-flash { 30% { scale: 1.25; color: var(--accent); } }
+.ex-cell b { display: inline-block; justify-self: start; transform-origin: 0 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .ex-row { animation: m-rise .34s cubic-bezier(.2, .8, .2, 1) backwards; }
+  .ex-row:nth-child(2) { animation-delay: .05s; } .ex-row:nth-child(3) { animation-delay: .1s; } .ex-row:nth-child(n+4) { animation-delay: .15s; }
+  .ex-spark polyline { stroke-dasharray: 1; animation: ex-draw .9s ease-out .15s backwards; }
+  .ex-cell b.bump { animation: ex-flash .5s ease-out; }
+  .ex-msg:not(:empty) { animation: m-pop .3s ease-out; }
+}
 .ex-how { grid-column: 1 / -1; color: var(--ink-3); font-size: 13px; }
 .ex-how summary { cursor: pointer; font-weight: 700; }
 .ex-how .ex-rules { margin-top: 8px; }

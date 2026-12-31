@@ -98,3 +98,31 @@ header :is(.user-bar, .hm-left) { transition: opacity .14s ease-out; }
 /* подсказка «Новое: уровни» не лезет поверх открытых окон и карточки оценки */
 body.pop-open :is(.lv-spot, .lv-spot-tip), body:has(.sheet:not([hidden]), .gt-sheet) :is(.lv-spot, .lv-spot-tip) { display: none !important; }
 body.pop-open .lv-spot-btn, body:has(.sheet:not([hidden]), .gt-sheet) .lv-spot-btn { z-index: auto !important; box-shadow: none !important; }
+/* ===== движение всего сайта. Селекторы в :where() — без веса: где у страницы своя анимация, работает она.
+   Двигаем только translate, scale и opacity, чтобы не сбить чужой transform. «Меньше движения» — ничего не играет. ===== */
+@keyframes m-rise { from { opacity: 0; translate: 0 14px; } }
+@keyframes m-pop { from { opacity: 0; scale: .94; translate: 0 8px; } }
+@keyframes m-drop { from { opacity: 0; translate: 0 -6px; } }
+@keyframes m-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  :root { --m-ease: cubic-bezier(.2, .8, .2, 1); }
+  /* блоки страницы появляются по очереди */
+  :where(.card, .mk-card, .cg-panel) { animation: m-rise .42s var(--m-ease, ease) backwards; }
+  :where(.card, .mk-card, .cg-panel):where(:nth-child(2)) { animation-delay: .06s; }
+  :where(.card, .mk-card, .cg-panel):where(:nth-child(3)) { animation-delay: .12s; }
+  :where(.card, .mk-card, .cg-panel):where(:nth-child(n+4)) { animation-delay: .18s; }
+  /* окна и меню: фон проявляется, само окно подпрыгивает на место */
+  :where(.sheet:not([hidden]), .howto-modal, .wn-sheet, .st-sheet, .fp-sheet, .rv-sheet, .tm-sheet, .lv-ov, .sh-ov, .gt-sheet) { animation: m-fade .2s ease-out backwards; }
+  :where(.sheet:not([hidden]) > .sheet-card, .gt-card) { animation: m-pop .28s var(--m-ease, ease) backwards; }
+  :where(.hm-panel:not([hidden]), .gt-note, .dust-ban) { animation: m-drop .22s var(--m-ease, ease) backwards; }
+  /* раскрывающиеся блоки и вкладки */
+  :where(details[open]) > :where(:not(summary)) { animation: m-drop .24s var(--m-ease, ease) backwards; }
+  :where([role="tabpanel"]:not([hidden])) { animation: m-rise .28s var(--m-ease, ease) backwards; }
+  /* кнопки отзываются на нажатие */
+  :where(button, .btn, .theme-btn, a.app-go) { transition: scale .14s var(--m-ease, ease), translate .14s var(--m-ease, ease), background-color .14s, border-color .14s, color .14s; }
+  :where(button, .btn, .theme-btn):where(:active:not(:disabled)) { scale: .95; }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  :where(.btn, .theme-btn, .status-chip):where(:hover:not(:disabled)) { translate: 0 -1px; }
+}
+html.ui-still :is(.mk-card, .cg-panel) { animation-duration: 0s !important; animation-delay: 0s !important; }

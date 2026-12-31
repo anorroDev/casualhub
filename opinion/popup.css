@@ -107,3 +107,9 @@ body.pop-open .rater .rater-head { box-shadow: 0 -30px 0 var(--bg, Canvas), -30p
   #panelBoard #layoutGroup button { width: 32px; min-width: 0; padding-inline: 0; }
   #panelBoard .board-tools > :not(#layoutGroup) button, #panelBoard .board-tools > :not(#layoutGroup) summary, #panelBoard .board-tools > button { font-size: 11.5px; padding-inline: 5px; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  body.pop-open .pop-shade { animation: m-fade .2s ease-out; }
+  body.pop-open .layout > .rater.card { animation: m-pop .3s cubic-bezier(.2, .8, .2, 1) backwards; }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 559px) { body.pop-open .layout > .rater.card { animation-name: m-sheet; } }
+@keyframes m-sheet { from { translate: 0 60px; opacity: 0; } }

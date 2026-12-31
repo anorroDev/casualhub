@@ -25,3 +25,4 @@
 .dust-ban summary { cursor: pointer; color: var(--ink-3); }
 .dust-ban ul { margin: 6px 0 0; padding-left: 20px; }
 .dust-poke:disabled { opacity: .65; cursor: default; }
+@media (prefers-reduced-motion: no-preference) { .dust-veil { animation: m-fade 1.2s ease-out backwards; } }
