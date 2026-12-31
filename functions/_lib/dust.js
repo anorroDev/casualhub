@@ -72,19 +72,20 @@ export function makeDustRoutes(h) {
       const origin = new URL(request.url).origin, now = Date.now();
       // cron в rt сам адреса сайта не знает
       if (/^https:/.test(origin)) await env.DB.prepare("INSERT INTO meta (k, v) VALUES ('site_origin', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1 WHERE meta.v IS NOT ?1").bind(origin).run();
-      const cols = `u.id, u.username, u.uname, u.last_seen, u.hide_online, CASE WHEN d.user_id IS NULL THEN 0 ELSE ${leftSql('d')} END AS rest`;
+      const cols = `u.id, u.username, u.uname, u.last_seen, u.hide_online, CASE WHEN d.user_id IS NULL OR d.back_at < ${now - DAY} THEN 0 ELSE ${leftSql('d')} END AS rest`;
       const [mine, friends] = await env.DB.batch([
         env.DB.prepare(`SELECT ${cols} FROM users u LEFT JOIN dust d ON d.user_id = u.id WHERE u.id = ?1`).bind(me.id),
         env.DB.prepare(`SELECT ${cols} FROM friendships f JOIN users u ON u.id = (CASE WHEN f.a = ?1 THEN f.b ELSE f.a END) LEFT JOIN dust d ON d.user_id = u.id
           WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' AND COALESCE(u.banned, 0) = 0`).bind(me.id),
       ]);
+      // остаток пыли после возвращения видит только сам вернувшийся и только первые сутки: кто заходит, тот чистый
       const stage = (u) => Math.max(+u.rest || 0, stageOf(u.last_seen, now));
       const self = (mine.results || [])[0];
       return json({
         on: true, stage: self ? stage(self) : 0,
         // кто скрыл «в сети», тот не выдаёт и давность захода
         friends: (friends.results || []).map((u) => ({ id: u.id, username: u.username, handle: u.uname,
-          stage: u.hide_online ? 0 : stage(u), canPoke: !u.hide_online && stageOf(u.last_seen, now) > 0 })),
+          stage: u.hide_online ? 0 : stageOf(u.last_seen, now), canPoke: !u.hide_online && stageOf(u.last_seen, now) > 0 })),
       });
     },
     async 'POST /dust/poke'({ env, request, me }) {

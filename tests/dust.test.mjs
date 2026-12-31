@@ -81,6 +81,15 @@ test('вернулся — пыль остаётся, каждое серьёз�
   assert.equal((await call('GET /dust', 'u2')).stage, 0);
 });
 
+test('вернулся и заходит: друзья пыли не видят, сам — только первые сутки', async () => {
+  const { env, now, call } = await setup();
+  await touchUsers(env, ['u2'], now);
+  assert.equal((await call('GET /dust', 'u1')).friends.find((f) => f.id === 'u2').stage, 0);
+  assert.equal((await call('GET /dust', 'u2')).stage, 2);
+  env.DB.raw.prepare("UPDATE dust SET back_at = ? WHERE user_id = 'u2'").run(now - DAY - 1000);
+  assert.equal((await call('GET /dust', 'u2')).stage, 0);
+});
+
 test('тычок: только друга, которого нет неделю, и раз в сутки; отписавшемуся письмо не идёт', async () => {
   const { env, mails, call } = await setup();
   const list = (await call('GET /dust', 'u1')).friends;
