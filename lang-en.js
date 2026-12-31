@@ -5559,6 +5559,17 @@ window.CasualLangPack = {
 "Доигранная партия в любой мини-игре":"A finished game in any mini-game",
 "Заполненный альбом кадров":"A completed frame album",
 "Когда кто-то входит под твоим именем":"When someone signs in as you",
+"Присяжные":"Jury",
+"Друзья ещё не голосовали. Приговор вынесет большинство":"Friends haven't voted yet. The majority decides the verdict",
+"Виновен":"Guilty",
+"Оправдан":"Acquitted",
+"Ничья":"Tie",
+"Оправдать":"Acquit",
+"Виновен: {}, оправдать: {}":"Guilty: {}, acquit: {}",
+"Оправдан: {}, виновен: {}":"Acquitted: {}, guilty: {}",
+"Судить могут только друзья":"Only friends can judge",
+"По этому делу голосование закрыто":"Voting on this case is closed",
+"Такого дела нет":"No such case",
 },
   // слово после числа: 1 оценка, 5 оценок. [все русские формы, одна штука, несколько]
   nouns: [
