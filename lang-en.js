@@ -5337,7 +5337,7 @@ window.CasualLangPack = {
 "8 карточек, почти год за годом, 15 с":"8 cards, almost year after year, 15 s",
 "Цифра в клетке":"Number in a cell",
 "огурцы рядом":"cucumbers nearby",
-"В любое время":"Any time",
+"Без ограничений":"Unlimited",
 "Расставь вещи так, чтобы Васян всё съел и дошёл до лежанки":"Place items so that Vasyan eats everything and reaches his bed",
 "Одна обложка в день, крупными пикселями. Шесть попыток её узнать":"One cover a day in big pixels. Six tries to recognise it",
 "Расставь игры, фильмы и аниме по году выхода. Одна попытка в день":"Put games, films and anime in order of release. One try a day",
