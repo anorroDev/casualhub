@@ -23,6 +23,7 @@
     s.setAttribute('viewBox', '0 0 80 28');
     s.setAttribute('class', 'ex-spark' + (hist.length > 1 && hist[hist.length - 1] < hist[0] ? ' down' : ''));
     s.setAttribute('aria-hidden', 'true');
+    if (hist.length < 2) s.style.display = 'none'; // по одной цене графика нет
     const h = hist.length > 1 ? hist : [hist[0] || 0, hist[0] || 0];
     const min = Math.min(...h), span = Math.max(...h) - min;
     const p = document.createElementNS(SVG, 'polyline');
@@ -32,22 +33,27 @@
   }
 
   // id сделки держится, пока сервер не ответил: повтор после обрыва связи не купит дважды
-  const pending = new Map();
+  const RIDS = 'casualhub.exchange.rid.v1'; // в sessionStorage: переживает и перезагрузку страницы
+  const pending = new Map((() => { try { return JSON.parse(sessionStorage.getItem(RIDS)) || []; } catch (e) { return []; } })());
+  const keep = () => { try { sessionStorage.setItem(RIDS, JSON.stringify([...pending])); } catch (e) {} };
   const newRid = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
   async function trade(k, side, price) {
     const qty = +$('exQty').value, key = JSON.stringify([k, side, qty, price]);
-    if (!pending.has(key)) pending.set(key, newRid());
-    for (const b of document.querySelectorAll('.ex-list button')) b.disabled = true;
+    if (!pending.has(key)) { pending.set(key, newRid()); keep(); }
+    const locked = [...document.querySelectorAll('.ex-list button:not([disabled])')];
+    for (const b of locked) b.disabled = true;
     try {
       const d = await api('/exchange/trade', { k, side, qty, price, rid: pending.get(key) });
-      pending.delete(key);
+      pending.delete(key); keep();
       render(d);
       $('exMsg').textContent = side === 'buy' ? 'Куплено.' : 'Продано.';
     } catch (e) {
-      if (e.status >= 400 && e.status < 500) pending.delete(key); // после 5xx или обрыва повтор идёт с тем же rid: сделка не пройдёт дважды
+      if (e.status >= 400 && e.status < 500) { pending.delete(key); keep(); } // после 5xx или обрыва повтор идёт с тем же rid: сделка не пройдёт дважды
       await load();
-      $('exMsg').textContent = e.message;
+      $('exMsg').textContent = e.status ? e.message : 'Не получилось. Попробуй ещё раз.';
+    } finally {
+      for (const b of locked) b.disabled = false; // список не перерисовался (нет связи) — кнопки снова нажимаются
     }
   }
 
@@ -66,12 +72,16 @@
     const none = d.tradesLeft <= 0;
     $('exMine').replaceChildren(...(d.portfolio.length ? d.portfolio.map((p) => {
       const row = el('article', 'ex-row'), name = el('div', 'ex-name');
-      const diff = p.price == null ? 0 : p.price * p.qty - p.cost;
+      // сколько реально придёт: прибыль не больше половины вложенного и 10 рофланов на акцию (как на сервере)
+      const diff = p.price == null ? 0 : Math.min(p.price * p.qty - p.cost, Math.floor(p.cost / 2), 10 * p.qty);
       name.append(own('b', '', p.name), el('small', '', p.today ? 'Продать можно с завтрашнего дня' : ''));
       const gain = cell('Итог', (diff > 0 ? '+' : '') + diff);
       gain.classList.add(diff < 0 ? 'bad' : diff > 0 ? 'good' : 'flat');
-      row.append(name, spark(p.hist), cell('Штук', p.qty), cell('Цена', p.price == null ? '—' : p.price), gain,
-        button('Продать', '', () => trade(p.k, 'sell', p.price), none || p.today || p.price == null));
+      name.append(spark(p.hist));
+      const price = cell('Цена', p.price == null ? '—' : p.price);
+      price.classList.add('ex-price');
+      row.append(name, cell('Штук', p.qty), price, gain,
+        button('Продать', 'ghost', () => trade(p.k, 'sell', p.price), none || p.today || p.price == null));
       return row;
     }) : [el('p', 'ex-empty', 'Портфель пуст. Купи что-нибудь на рынке ниже.')]));
     $('exMarket').replaceChildren(...(d.market.length ? d.market.map((m) => {
@@ -81,7 +91,11 @@
       const move = m.price - prev;
       const diff = cell('За день', (move > 0 ? '+' : '') + move);
       diff.classList.add(move < 0 ? 'bad' : move > 0 ? 'good' : 'flat');
-      row.append(name, spark(m.hist), cell('Оценок', m.n), cell('Цена', m.price), diff,
+      name.append(spark(m.hist));
+      const price = cell('Цена', m.price);
+      price.classList.add('ex-price');
+      if (!m.rated && d.balance < m.price) name.append(el('small', '', 'Не хватает рофланов'));
+      row.append(name, cell('Оценок', m.n), price, diff,
         m.rated ? el('span', 'ex-tag', 'Твоя оценка') : button('Купить', 'primary', () => trade(m.k, 'buy', m.price), none || d.balance < m.price));
       return row;
     }) : [el('p', 'ex-empty', 'Рынок пока пуст: нужен тайтл, который открыто оценили хотя бы трое.')]));

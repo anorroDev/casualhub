@@ -121,6 +121,7 @@ body.pop-open .gt-note { display: none; }`;
       try { await api('/logout', {}); } catch (e) {}
       const u = read('ocenshik.user.v1'), t = read('casualhub.tokens.v1') || {};
       if (u) { delete t[u.id]; try { localStorage.setItem('casualhub.tokens.v1', JSON.stringify(t)); } catch (e) {} }
+      try { localStorage.removeItem('ocenshik.user.v1'); } catch (e) {}
       location.reload();
     });
   }

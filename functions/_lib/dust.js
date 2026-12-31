@@ -89,7 +89,7 @@ export function makeDustRoutes(h) {
     },
     async 'POST /dust/poke'({ env, request, me }) {
       if (!dustOn(env)) return fail(404, 'Нет такого адреса.');
-      if (h.burst('poke:' + me.id, 10, 60e3)) return h.tooMany();
+      if (h.burst('poke:' + me.id, 10, 60e3)) return h.tooMany(1);
       const { friend } = await h.readBody(request);
       await ensureDust(env);
       const now = Date.now(), id = String(friend || '');

@@ -64,8 +64,26 @@
   let base = null;
   const snap = () => JSON.stringify([form.editingId || '', form.name, form.artist, form.note, !!form.fav, form.status, form.vis, form.meta, form.link, form.pros, form.cons, form.scores, form.notes, form.weights, form.extra, form.photo ? [form.photo.kind, form.photo.id] : 0]);
   const filled = () => !!(form.name.trim() || form.note.trim() || (form.pros || '').trim() || (form.cons || '').trim() || Object.keys(form.scores).length || form.photo);
+  // черновик правки из прошлого визита: исходного снимка нет — сравниваем с самой сохранённой оценкой
+  function differs() {
+    const r = state.ratings.find(it => it.id === form.editingId);
+    if (!r) return filled();
+    const one = v => String(v || '').trim().replace(/\s+/g, ' ');
+    const rows = r.scores.filter(s => s.id !== ALB_AVG);
+    const set = o => JSON.stringify(Object.entries(o).filter(([, v]) => v).sort());
+    const was = get => set(Object.fromEntries(rows.map(s => [s.id, get(s)])));
+    const pic = p => (p ? p.data || p.ref || p.id : '');
+    return composeName(one(form.artist), one(form.name)) !== one(r.name) || form.cat !== r.cat
+      || ['note', 'pros', 'cons', 'meta'].some(k => one(form[k]) !== one(r[k]))
+      || !!form.fav !== !!r.fav || form.vis !== visOf(r) || form.status !== fitStatus(r.status || '') || form.link !== musicLinkOk(r.link)
+      || set(form.scores) !== was(s => (s.v > 0 ? Math.round(s.v) : 0))
+      || set(form.notes) !== was(s => s.note)
+      || set(form.weights) !== was(s => (s.w !== 1 ? s.w : 0))
+      || form.extra.some(x => !rows.some(s => s.id === x.id))
+      || pic(form.photo) !== pic(r.photo);
+  }
   function dirty() {
-    if (form.editingId) return base === null || snap() !== base;
+    if (form.editingId) return base === null ? differs() : snap() !== base;
     return filled() && snap() !== base;
   }
   const mayDrop = () => !dirty() || confirm('Несохранённые изменения пропадут. Продолжить?');
@@ -108,8 +126,20 @@
   x.addEventListener('click', () => close());
   shade.addEventListener('click', () => close());
   window.addEventListener('popstate', hide);
-  // другие окна (экспорт, вход, сравнение) лежат выше и закрываются своими обработчиками
-  const above = () => document.querySelector('.sheet:not([hidden])');
+  // разбор по трекам: на главной карточка живёт в iframe, поэтому закрываем его только вместе с разбором
+  function toAlbum(id) {
+    if (!embed) { close(true); window.CasualAlbum.open(id); return; }
+    saved = true;
+    window.CasualAlbum.open(id);
+    if (!document.querySelector('.alb-ov')) { close(); return; }
+    new MutationObserver((_, o) => {
+      if (document.querySelector('.alb-ov')) return;
+      o.disconnect();
+      if (!form.editingId) close(); // из разбора открыли правку — карточка остаётся
+    }).observe(document.body, { childList: true });
+  }
+  // другие окна (экспорт, вход, сравнение, разбор альбома) лежат выше и закрываются своими обработчиками
+  const above = () => document.querySelector('.sheet:not([hidden]), .alb-ov');
   document.addEventListener('keydown', e => {
     if (!isOpen() || e.defaultPrevented || above()) return;
     if (e.key === 'Escape') { close(); return; }
@@ -152,7 +182,7 @@
   const place = () => { if (phone.matches) document.body.append(rate); else home.after(rate); };
   phone.addEventListener('change', place); place();
 
-  window.CasualPop = { open, close, frame, edit, dirty, mayDrop, mark: () => { base = snap(); } };
+  window.CasualPop = { open, close, toAlbum, frame,edit, dirty, mayDrop, mark: () => { base = snap(); } };
 
   if (embed) {
     document.documentElement.classList.add('pop-embed');

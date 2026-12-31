@@ -2611,7 +2611,7 @@ function entryHTML(r, rank, showCat) {
 <details${state.open.has(r.id) ? ' open' : ''}>
 <summary><span class="sum">
 <span class="rank">${rank == null ? '—' : rank}</span>
-<span class="e-main">${pUrl ? `<img class="e-thumb" data-photo="thumb"${adultAttr(r)} src="${esc(pUrl)}" alt="" loading="lazy" decoding="async">` : aUrl ? `<img class="e-thumb ava" src="${esc(aUrl)}" alt="" loading="lazy" decoding="async">` : ''}<span class="e-text"><span class="e-name">${r.fav ? '<span class="fav-star-inline" title="В избранном">★</span>' : ''}${userText(r.name)}</span><span class="e-sub"><span>${esc(meta)}</span>${imdbSlot(r)}${showCat ? `<span class="tag"${noTr(catNameOf(r))}>${esc(catNameOf(r))}</span>` : ''}${r.status ? `<span class="tag status-tag">${esc(stLabel(r.status, ratingKind(r)))}</span>` : ''}${r.meta ? `<span class="tag meta-tag">${esc(r.meta)}</span>` : ''}${r.author && r.author.name && !ownRating(r) ? `<span class="tag author-tag" title="Автор: ${esc(r.author.name)}">${renderAuthorMini(r.author)} ${userText(r.author.name)}</span>` : ''}${r.example ? '<span class="tag ex">пример</span>' : ''}${notes ? `<span class="has-note" title="Есть заметки">${ICON.noteSm}<span class="vh">есть заметки</span></span>` : ''}</span></span></span>
+<span class="e-main" data-letter="${esc(Array.from(r.name || '')[0] || '')}">${pUrl ? `<img class="e-thumb" data-photo="thumb"${adultAttr(r)} src="${esc(pUrl)}" alt="" loading="lazy" decoding="async">` : aUrl ? `<img class="e-thumb ava" src="${esc(aUrl)}" alt="" loading="lazy" decoding="async">` : ''}<span class="e-text"><span class="e-name">${r.fav ? '<span class="fav-star-inline" title="В избранном">★</span>' : ''}${userText(r.name)}</span><span class="e-sub"><span>${esc(meta)}</span>${imdbSlot(r)}${showCat ? `<span class="tag"${noTr(catNameOf(r))}>${esc(catNameOf(r))}</span>` : ''}${r.status ? `<span class="tag status-tag">${esc(stLabel(r.status, ratingKind(r)))}</span>` : ''}${r.meta ? `<span class="tag meta-tag">${esc(r.meta)}</span>` : ''}${r.author && r.author.name && !ownRating(r) ? `<span class="tag author-tag" title="Автор: ${esc(r.author.name)}">${renderAuthorMini(r.author)} ${userText(r.author.name)}</span>` : ''}${r.example ? '<span class="tag ex">пример</span>' : ''}${notes ? `<span class="has-note" title="Есть заметки">${ICON.noteSm}<span class="vh">есть заметки</span></span>` : ''}</span></span></span>
 <span class="spark${trkBars ? ' trk' + (trkBars.length > 12 ? ' many' : '') : ''}" aria-hidden="true"${trkBars ? ` title="Треков оценено: ${trkBars.length}"` : ''}>${spark}</span>
 ${r.sealed ? window.CasualSeals.chip(r.sealed.until) : `<span class="badge" data-tier="${tierT(t)}">${t != null ? fmt(t) : '—'}</span>`}
 ${ICON.chev}
@@ -3259,7 +3259,7 @@ async function save(opts) {
     const oldId = target && target.photo ? target.photo.id : null;
     if (oldId && (!photo || photo.id !== oldId)) dropAsset(oldId);
     resetForm(form.cat);
-    if (breakdown && window.CasualAlbum) { window.CasualPop.close(true); window.CasualAlbum.open(id); return; }
+    if (breakdown && window.CasualAlbum) { window.CasualPop.toAlbum(id); return; }
     toast(`${target ? 'Оценка обновлена' : 'Сохранено'}: ${name}${t != null ? ', ' + fmt(t) : ''}`);
     window.CasualPop.close(true);
     showSaved(id);
@@ -3305,6 +3305,7 @@ function takeCat(t) {
 }
 // обложка друга, загруженная файлом: скачиваем её картинкой (как в rating-card.js)
 async function takePhoto(f) {
+  if (typeof f === 'string') return f.startsWith('data:image/') ? f : ''; // обложка уже картинкой (конверты)
   try {
     const u = JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null');
     const tk = u && (JSON.parse(localStorage.getItem('casualhub.tokens.v1') || '{}') || {})[u.id];
@@ -5882,17 +5883,26 @@ function visShown() {
   const q = keyOf(vb.q);
   return visMine().filter(r => !q || [r.nameKey, keyOf(catNameOf(r)), keyOf(r.status)].join(' ').includes(q));
 }
-function renderVisModal() {
+// плитка с той же обложкой, что на доске
+function visTileHTML(r) {
+  const pUrl = resolvePhotoUrl(r.photo);
+  const aUrl = pUrl ? '' : artistAvaUrl(r);
+  return `<li><button type="button" class="vis-tile" data-vid="${esc(r.id)}" aria-pressed="${vb.picked.has(r.id)}">
+    <span class="vis-pic" data-letter="${esc(Array.from(r.name || '')[0] || '')}">${pUrl ? `<img data-photo="thumb"${adultAttr(r)} src="${esc(pUrl)}" alt="" loading="lazy" decoding="async">` : aUrl ? `<img src="${esc(aUrl)}" alt="" loading="lazy" decoding="async">` : ''}</span>
+    <span class="vr-name">${userText(r.name)}</span>
+    <span class="vr-vis">${VIS_LABEL[visOf(r)]}</span>
+  </button></li>`;
+}
+// keepList — плитки не перерисовываем, чтобы фокус клавиатуры остался на нажатой
+function renderVisModal(keepList) {
   const $v = id => document.getElementById(id);
   $v('visScope').querySelectorAll('[data-scope]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scope === vb.scope)));
   $v('visPick').hidden = vb.scope !== 'pick';
   if (vb.scope === 'pick') {
-    const shown = visShown();
-    $v('visList').innerHTML = shown.length ? shown.map(r => `<li><label class="vis-row">
-      <input type="checkbox" data-vid="${esc(r.id)}"${vb.picked.has(r.id) ? ' checked' : ''}>
-      <span class="vr-name">${userText(r.name)}<small${noTr(catNameOf(r))}>${esc(catNameOf(r))}</small></span>
-      <span class="vr-vis">${VIS_LABEL[visOf(r)]}</span>
-    </label></li>`).join('') : '<li class="vis-none">Ничего не нашлось</li>';
+    if (keepList !== true) {
+      const shown = visShown();
+      $v('visList').innerHTML = shown.length ? shown.map(visTileHTML).join('') : '<li class="vis-none">Ничего не нашлось</li>';
+    }
     $v('visPicked').textContent = `Выбрано: ${vb.picked.size}`;
   }
   $v('visBulkChips').querySelectorAll('[data-vis]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vis === vb.vis)));
@@ -5961,11 +5971,13 @@ async function applyVis() {
     if (vb.scope === 'pick') document.getElementById('visSearch').focus({ preventScroll: true });
   });
   document.getElementById('visSearch').addEventListener('input', e => { vb.q = e.target.value; renderVisModal(); });
-  document.getElementById('visList').addEventListener('change', e => {
+  document.getElementById('visList').addEventListener('click', e => {
     const c = e.target.closest('[data-vid]');
     if (!c) return;
-    if (c.checked) vb.picked.add(c.dataset.vid); else vb.picked.delete(c.dataset.vid);
-    renderVisModal();
+    const on = !vb.picked.has(c.dataset.vid);
+    if (on) vb.picked.add(c.dataset.vid); else vb.picked.delete(c.dataset.vid);
+    c.setAttribute('aria-pressed', String(on));
+    renderVisModal(true);
   });
   // «Отметить все» и «Снять все» — только то, что сейчас видно в списке (с учётом поиска)
   document.getElementById('visAllOn').addEventListener('click', () => { visShown().forEach(r => vb.picked.add(r.id)); renderVisModal(); });

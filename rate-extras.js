@@ -70,7 +70,7 @@
       if (!b || typeof applyTake !== 'function') return;
       const i = +b.dataset.seal, it = sealed[i], src = imgs[i].getAttribute('src') || '';
       if (window.CasualPop && !window.CasualPop.mayDrop()) return window.CasualPop.open();
-      applyTake({ name: it.title, catName: it.cat, ...(/^https:/.test(src) ? { photoUrl: src } : src.startsWith('data:') ? { photoFrom: src } : {}) }, true);
+      applyTake({ name: it.title, catName: it.cat, ...(/^https:/.test(src) ? { photoUrl: src } : src.startsWith('data:') ? { photoFrom: src } : it.cover && it.cover.remote ? { photoFrom: { uid: it.owner.id, rid: it.rid } } : {}) }, true);
     });
   }
 
@@ -80,9 +80,9 @@
 .seal-box{margin:0 0 10px;padding:10px 14px}
 .seal-box>summary{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:700;min-height:32px}
 .seal-count{min-width:22px;padding:0 6px;border-radius:11px;background:var(--accent);color:var(--bg);text-align:center;font-size:13px}
-.seal-box ul{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
-.seal-box li{display:flex;gap:10px;min-width:0}.seal-box li>div{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
-.seal-box img{width:48px;height:72px;object-fit:cover;border-radius:8px}.seal-box img[hidden]{display:none}
+.seal-box ul{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}
+.seal-box li{display:flex;gap:12px;min-width:0;padding:10px;border-radius:14px;background:color-mix(in srgb,var(--ink) 5%,transparent)}.seal-box li>div{display:grid;gap:4px;align-content:center;min-width:0;overflow-wrap:anywhere}
+.seal-box img{width:56px;height:84px;object-fit:cover;border-radius:8px}.seal-box img[hidden]{display:none}
 .seal-act{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.seal-res{margin:0}
 .seal-scandal{justify-self:start;margin:0;padding:2px 10px;background:var(--bad);color:var(--on-tier,#fff);font-weight:800;letter-spacing:.08em;transform:rotate(-2deg);animation:seal-in .5s ease-out}
 @keyframes seal-in{from{transform:scale(1.8) rotate(-8deg);opacity:0}}

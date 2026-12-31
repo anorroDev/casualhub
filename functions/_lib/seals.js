@@ -67,7 +67,7 @@ function hide(r, until) {
 // (owner, ratings) → те же оценки, но запечатанные для viewer — без баллов и отзыва
 export async function sealReader(env, viewer, owners, now = Date.now()) {
   const seals = await sealsOf(env, owners.filter((id) => id !== viewer), now);
-  const mine = seals.size ? new Set((await shelfRatings(env, viewer)).filter(scored).map(titleOf)) : null;
+  const mine = seals.size ? new Set((await shelfRatings(env, viewer)).filter((r) => scored(r) && r.vis !== 'private').map(titleOf)) : null;
   return (owner, ratings) => {
     const s = owner !== viewer && seals.get(owner);
     if (!s) return ratings;
@@ -172,7 +172,7 @@ export async function sealList(env, uid, now = Date.now()) {
   if ((rows || []).length && await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE name = 'shop_log'").first()) {
     for (const x of await inChunks(rows.map(keyOf), async (part) => (await env.DB.prepare(`SELECT id, delta FROM shop_log WHERE id IN (${marks(part)})`).bind(...part).all()).results)) paid.set(x.id, x.delta);
   }
-  const mine = new Set(seals.size ? shelf(uid).filter(scored).map(titleOf) : []);
+  const mine = new Set(seals.size ? shelf(uid).filter((r) => scored(r) && r.vis !== 'private').map(titleOf) : []);
   const sealed = [];
   for (const [owner, s] of seals) {
     for (const r of shelf(owner)) {

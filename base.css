@@ -95,3 +95,6 @@ header :is(.user-bar, .hm-left) { transition: opacity .14s ease-out; }
    на случай, если этот файл не загрузился. В размерах шрифта (clamp с vw) делить не нужно */
 :root { --uiz: 1; --vh: calc(1vh / var(--uiz)); --vw: calc(1vw / var(--uiz)); --dvh: var(--vh); }
 @supports (height: 1dvh) { :root { --dvh: calc(1dvh / var(--uiz)); } }
+/* подсказка «Новое: уровни» не лезет поверх открытых окон и карточки оценки */
+body.pop-open :is(.lv-spot, .lv-spot-tip), body:has(.sheet:not([hidden]), .gt-sheet) :is(.lv-spot, .lv-spot-tip) { display: none !important; }
+body.pop-open .lv-spot-btn, body:has(.sheet:not([hidden]), .gt-sheet) .lv-spot-btn { z-index: auto !important; box-shadow: none !important; }

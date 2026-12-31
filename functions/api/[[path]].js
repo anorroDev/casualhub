@@ -710,7 +710,8 @@ const routes = {
       if (!code) return json({ error: 'Нужен код из приложения-аутентификатора.', need2fa: true }, 401);
       // счёт по сети: чужие неверные коды не должны запирать хозяина; общий потолок — от перебора с многих сетей
       const tfaKey = '2fa:' + u.id + ':' + netOf(clientIp(request)), tfaAll = '2fa:' + u.id;
-      const waitCode = Math.max(await bump(env, tfaKey, 'tfaDay'), await bump(env, tfaAll, 'tfaAll'));
+      // сеть, упёршаяся в свой потолок, общий не растит: одна сеть не запрёт хозяина отовсюду
+      const waitCode = await bump(env, tfaKey, 'tfaDay') || await bump(env, tfaAll, 'tfaAll');
       if (waitCode) return tooMany(waitCode);
       if (!(await secondFactor(env, u, code))) return json({ error: BAD_CODE, need2fa: true }, 401);
       await env.DB.prepare('UPDATE attempts SET count = MAX(0, count - 1) WHERE key IN (?, ?)').bind(tfaKey, tfaAll).run(); // верный код не в счёт
@@ -1569,7 +1570,8 @@ const routes = {
       ).bind(me.id, data, updated, pubIds, privIds);
       await env.DB.batch([put, ...sealing]);
       // оценил тайтл, купленный на бирже, — позиция закрывается по цене входа
-      if (!sameRatings) await exchangeCloseRated(env, me.id, merged);
+      // полка уже сохранена: сбой биржи не должен отнимать опыт и уборку фото (позиции закроет ночной снимок)
+      if (!sameRatings) await exchangeCloseRated(env, me.id, merged).catch((e) => console.error('exchange close', e && e.message));
     }
     // фото стираем только у оценок, удалённых в этот раз, а не у всех прежних
     const oldDel = new Set(old.deleted.map((d) => d.id));

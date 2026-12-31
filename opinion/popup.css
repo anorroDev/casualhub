@@ -29,7 +29,7 @@ body.pop-open .rater .rater-head { position: sticky; top: 0; z-index: 6; backgro
 .board-list details:not([open]) .spark { display: none; }
 .board-list details:not([open]) .e-main { display: flex; flex-direction: column; align-items: stretch; min-width: 0; gap: 3px; overflow-wrap: anywhere; font-size: 13px; }
 .board-list details:not([open]) .e-thumb { width: 100%; height: auto; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; margin: 0; }
-.board-list details:not([open]) .e-main:not(:has(.e-thumb))::before { content: ""; aspect-ratio: 2 / 3; border-radius: 10px; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 35%, transparent), color-mix(in srgb, var(--ink) 10%, transparent)); }
+.board-list details:not([open]) .e-main:not(:has(.e-thumb))::before { content: attr(data-letter); display: grid; place-items: center; font: 800 44px/1 var(--font-display, inherit); text-transform: uppercase; color: color-mix(in srgb, var(--ink) 55%, transparent); aspect-ratio: 2 / 3; border-radius: 10px; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 35%, transparent), color-mix(in srgb, var(--ink) 10%, transparent)); }
 .board-list details:not([open]) .badge { position: absolute; top: 6px; right: 6px; }
 .board-list details:not([open]) .rank { position: absolute; top: 6px; left: 6px; z-index: 1; padding: 0 6px; border-radius: 8px; background: var(--card, Canvas); }
 .board-list details:not([open]) .sum > svg:last-child { align-self: flex-end; width: 28px; height: 28px; padding: 6px; }

@@ -247,6 +247,27 @@ svg { flex: none; }
 .vd-plea p, .vd-row p { overflow-wrap: anywhere; }
 .vd-msg { color: var(--ink-3); }
 .vd-msg:empty { display: none; }
+#vdCase { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 12px; padding: 22px; }
+#vdCase > * { grid-column: 1 / -1; }
+#vdCase .vd-top { align-items: center; gap: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+#vdCase .vd-cat { width: 148px; align-self: flex-end; margin-bottom: -18px; }
+#vdCase .vd-say { position: relative; border-radius: var(--r-sm); }
+#vdCase .vd-say::before { content: ""; position: absolute; left: -7px; top: 50%; width: 12px; height: 12px; margin-top: -6px; transform: rotate(45deg); background: var(--panel-2); border: 1px solid var(--line); border-right: 0; border-top: 0; }
+#vdCase .vd-title { grid-column: 1; grid-row: 2; align-self: end; margin-top: 4px; }
+#vdCase .vd-sub { grid-column: 1; grid-row: 3; margin-top: -8px; align-self: start; }
+#vdCase .vd-scores { grid-column: 2; grid-row: 2 / span 2; align-self: center; flex-wrap: nowrap; }
+#vdCase .vd-score { min-width: 76px; justify-items: center; text-align: center; border: 0; border-radius: var(--r-sm); background: var(--panel-2); }
+#vdCase .vd-score b { font-size: 28px; }
+#vdCase .vd-score[data-tone="good"] { background: color-mix(in srgb, var(--good) 18%, transparent); }
+#vdCase .vd-score[data-tone="mid"] { background: color-mix(in srgb, #eaa92c 20%, transparent); }
+#vdCase .vd-score[data-tone="bad"] { background: color-mix(in srgb, var(--bad) 20%, transparent); }
+@media (max-width: 559px) {
+  #vdCase { padding: 16px; }
+  #vdCase .vd-top { gap: 14px; }
+  #vdCase .vd-cat { width: 92px; }
+  #vdCase .vd-scores { grid-column: 1 / -1; grid-row: auto; }
+  #vdCase .vd-title, #vdCase .vd-sub { grid-column: 1 / -1; grid-row: auto; }
+}
 .vd-list { display: grid; gap: 8px; }
 .vd-row { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); }
 .vd-rowtop { display: flex; justify-content: space-between; gap: 10px; overflow-wrap: anywhere; }

@@ -195,7 +195,7 @@ export async function sendNotice(env, list, { origin, now = Date.now() }) {
   if (!mailOn(env) || !origin || !list.length) return [];
   await ensureMailout(env);
   const used = await env.DB.prepare("SELECT COUNT(*) AS n FROM mailout_queue WHERE status = 'sent' AND sent_at > ?").bind(now - DAY).first();
-  const take = list.slice(0, Math.max(0, Math.min(90, batchSize(env), dailyCap(env) - (+used.n || 0))));
+  const take = list.slice(0, Math.max(0, Math.min(90, batchSize(env), dailyCap(env) - (+used.n || 0), await mailRoom(env))));
   if (!take.length) return [];
   const ids = take.map((x) => x.uid), inIds = `u.id IN (${ids.map(() => '?').join(', ')})`;
   const [, found] = await env.DB.batch([

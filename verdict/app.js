@@ -66,6 +66,8 @@
     if (id) v.id = id;
     if (boxId) b.id = boxId;
     b.append(el('span', '', label), v);
+    const n = parseFloat(String(value).replace(',', '.'));
+    if (n >= 0) b.dataset.tone = n >= 7.5 ? 'good' : n >= 5 ? 'mid' : 'bad'; // тот же цвет балла, что на сайте
     return b;
   };
 

@@ -1305,14 +1305,18 @@ button.lg-ref:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .vis-pick .search { margin-top: 0; }
 .vis-pick-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; font-size: 13px; color: var(--ink-2); }
 .vis-pick-bar .btn.text { height: 30px; padding: 0 8px; }
-.vis-list { list-style: none; margin: 0; padding: 0 4px 0 0; max-height: min(42 * var(--vh, 1vh), 360px); overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.vis-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 2px; cursor: pointer; }
-li + li > .vis-row { border-top: 1px solid var(--line); }
-.vis-row input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
-.vis-row .vr-name { min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-.vis-row .vr-name small { display: block; font-size: 12px; font-weight: 500; color: var(--ink-3); }
-.vis-row .vr-vis { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
-.vis-none { padding: 14px 2px; font-size: 13.5px; color: var(--ink-3); }
+.vis-list { list-style: none; margin: 0; padding: 6px 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); grid-auto-rows: max-content; gap: 8px; max-height: min(42 * var(--vh, 1vh), 360px); overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.vis-list li { min-width: 0; }
+.vis-tile { display: grid; align-content: start; gap: 3px; width: 100%; height: 100%; padding: 4px; border: 2px solid transparent; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.vis-tile[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.vis-pic { position: relative; display: block; aspect-ratio: 2 / 3; border-radius: 8px; overflow: hidden; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 35%, transparent), color-mix(in srgb, var(--ink) 10%, transparent)); }
+.vis-pic::before { content: attr(data-letter); position: absolute; inset: 0; display: grid; place-items: center; font: 800 30px/1 var(--font-display, inherit); text-transform: uppercase; color: color-mix(in srgb, var(--ink) 55%, transparent); }
+@media (max-width: 420px) { .vis-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.vis-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.vis-tile[aria-pressed="true"] .vis-pic::after { content: "✓"; position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--bg); font-weight: 800; line-height: 22px; text-align: center; }
+.vis-tile .vr-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.vis-tile .vr-vis { font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.vis-none { grid-column: 1 / -1; padding: 14px 2px; font-size: 13.5px; color: var(--ink-3); }
 .vis-bulk-hint { margin-top: 8px; font-size: 12.5px; color: var(--ink-2); text-wrap: pretty; }
 .vis-bulk-hint:empty { display: none; }
 .sheet-actions .btn { flex: 1 1 auto; }
