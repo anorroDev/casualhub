@@ -71,6 +71,24 @@
     return b;
   };
 
+  let meId = ''; // своё загруженное фото для плитки берётся из своего аккаунта
+  const tileFor = (c, uid) => window.CasualRateTile({ ...c, id: c.rid, total: c.sealed ? null : c.total }, { uid, api });
+
+  // приговор — большинство голосов присяжных
+  const ruling = (j) => (!j || !j.n ? null : j.guilty * 2 > j.n ? 'guilty' : j.guilty * 2 < j.n ? 'free' : 'split');
+  const RULING = { guilty: 'Виновен', free: 'Оправдан', split: 'Ничья' };
+  function juryBox(j) {
+    const box = el('div', 'vd-jury'), r = ruling(j);
+    box.append(el('h3', '', 'Присяжные'));
+    if (!r) { box.append(el('p', 'vd-msg', 'Друзья ещё не голосовали. Приговор вынесет большинство.')); return box; }
+    box.dataset.ruling = r;
+    const bar = el('div', 'vd-bar'), fill = el('i');
+    fill.style.width = Math.round((j.guilty / j.n) * 100) + '%';
+    bar.append(fill);
+    box.append(el('strong', 'vd-stamp', RULING[r]), bar, el('p', 'vd-msg', `Виновен: ${j.guilty}, оправдать: ${j.n - j.guilty}`));
+    return box;
+  }
+
   function showCase(c, day) {
     const box = $('vdCase');
     box.replaceChildren();
@@ -82,10 +100,13 @@
     say.append(el('p', 'vd-line vd-main', lines[hash(day + c.rid) % lines.length]), el('p', 'vd-line', KIND[kindOf(c.cat)]), extra);
     const head = el('div', 'vd-top');
     head.append(catBox, say);
+    const file = el('div', 'vd-file'), about = el('div', 'vd-about');
+    file.append(tileFor(c, meId), about);
     const scores = el('div', 'vd-scores');
     const pub = score('Публика', '', 'vdPub', 'vdPubBox'); pub.hidden = true;
     scores.append(score('Твой балл', c.total), pub);
-    box.append(head, own('h2', 'vd-title', c.name), own('p', 'vd-sub', c.cat), scores);
+    about.append(own('h2', 'vd-title', c.name), own('p', 'vd-sub', c.cat), scores, juryBox(c.jury));
+    box.append(head, file);
 
     const msg = el('p', 'vd-msg'); msg.setAttribute('role', 'status');
     const re = el('a', 'btn', 'Переоценить');
@@ -118,6 +139,36 @@
     contrast(c, extra);
   }
 
+  function dossierRow(c, uid) {
+    const row = el('article', 'vd-row'), body = el('div', 'vd-rowbody'), top = el('div', 'vd-rowtop');
+    top.append(own('b', '', c.name), c.sealed ? el('em', '', 'Запечатано') : own('em', '', c.total));
+    body.append(top, own('small', '', c.day + ' · ' + c.cat));
+    if (c.plea) body.append(own('p', '', c.plea));
+    let jury = juryBox(c.jury);
+    body.append(jury);
+    if (c.open) {
+      const vote = el('div', 'vd-vote');
+      const buttons = [['Виновен', true], ['Оправдать', false]].map(([label, guilty]) => {
+        const b = el('button', 'btn', label);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(c.jury.my === guilty));
+        b.addEventListener('click', async () => {
+          try {
+            const d = await api('/verdict/vote', { u: uid, day: c.day, guilty });
+            const next = juryBox(d.jury);
+            jury.replaceWith(next); jury = next;
+            for (const x of buttons) x.setAttribute('aria-pressed', String(x === b));
+          } catch (e) { jury.append(el('p', 'vd-msg', e.message)); }
+        });
+        return b;
+      });
+      vote.append(...buttons);
+      body.append(vote);
+    }
+    row.append(tileFor(c, uid), body);
+    return row;
+  }
+
   async function dossier(id, btn) {
     for (const b of $('vdFriends').children) b.setAttribute('aria-pressed', String(b === btn));
     const out = $('vdDossier');
@@ -125,13 +176,7 @@
     try {
       const d = await api('/verdict/dossier?u=' + encodeURIComponent(id));
       if (btn.getAttribute('aria-pressed') !== 'true') return;
-      out.replaceChildren(...(d.cases.length ? d.cases.map((c) => {
-        const row = el('article', 'vd-row'), top = el('div', 'vd-rowtop');
-        top.append(own('b', '', c.name), c.sealed ? el('em', '', 'Запечатано') : own('em', '', c.total));
-        row.append(top, own('small', '', c.day + ' · ' + c.cat));
-        if (c.plea) row.append(own('p', '', c.plea));
-        return row;
-      }) : [el('p', 'vd-msg', 'Досье пустое: кот до этого человека ещё не добрался.')]));
+      out.replaceChildren(...(d.cases.length ? d.cases.map((c) => dossierRow(c, id)) : [el('p', 'vd-msg', 'Досье пустое: кот до этого человека ещё не добрался.')]));
     } catch (x) { out.replaceChildren(el('p', 'vd-msg', x.message)); }
   }
 
@@ -145,6 +190,10 @@
     if (!token()) { note('Войди, чтобы предстать перед судом.', '/opinion/', 'Войти'); $('vdDos').hidden = true; return; }
     try {
       const d = await api('/verdict');
+      meId = d.me;
+      const rec = d.record || { guilty: 0, free: 0 };
+      $('vdRecord').textContent = `Оправдан: ${rec.free}, виновен: ${rec.guilty}`;
+      $('vdRecord').hidden = !(rec.guilty + rec.free);
       if (d.case) showCase(d.case, d.day);
       else if (d.empty) note('Кот не нашёл ни одной оценки. Сначала оцени что-нибудь.', '/opinion/', 'Оценить');
       else note('Сегодняшнюю улику ты убрал. Новое дело завтра.', '/opinion/', 'Мнение');

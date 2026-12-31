@@ -88,6 +88,10 @@ test('приговор: дело дня одно, защита одна, дос�
   assert.equal((await w.post(w.a, '/verdict/plea', { text: 'так вышло' })).status, 200);
   assert.equal((await w.post(w.a, '/verdict/plea', { text: 'ещё раз' })).status, 409);
   assert.deepEqual((await w.get(w.b, '/verdict/dossier?u=' + w.a.id)).data.cases, []);
+  const day = first.day, vote = (who, guilty, d = day) => w.post(who, '/verdict/vote', { u: w.a.id, day: d, guilty });
+  assert.equal((await vote(w.b, true)).status, 404, 'закрытое дело не судят');
+  assert.equal((await vote(w.c, true)).status, 403, 'чужой не судит');
+  assert.equal((await vote(w.b, true, '2020-01-01')).status, 409);
   assert.equal((await w.get(w.c, '/verdict/dossier?u=' + w.a.id)).status, 403);
   // новая «только для друзей» запечатана: друг видит тайтл, но не балл и не защиту
   await w.put(w.a, [rating('r1', 'Дюна', 7, { vis: 'private' }), rating('r2', 'Чужой', 7.3, { createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })]);
@@ -96,6 +100,15 @@ test('приговор: дело дня одно, защита одна, дос�
   assert.equal(d.total, null);
   assert.equal(d.plea, '');
   assert.ok(d.sealed);
+  assert.equal(d.open, false);
+  assert.equal((await vote(w.b, true)).status, 404, 'запечатанное дело не судят');
+  await w.put(w.a, [rating('r3', 'Открытый', 6)]);
+  w.env.DB.raw.prepare("UPDATE verdicts SET rid = 'r3'").run();
+  assert.deepEqual((await vote(w.b, true)).data.jury, { n: 1, guilty: 1, my: true });
+  assert.deepEqual((await vote(w.b, false)).data.jury, { n: 1, guilty: 0, my: false }, 'голос можно сменить');
+  const mine = (await w.get(w.a, '/verdict')).data;
+  assert.deepEqual(mine.record, { guilty: 0, free: 1 });
+  assert.equal(mine.case.jury.n, 1);
 });
 
 test('биржа: цена без приватных и неподтверждённых, своё не купить, без двойных трат, продать не в тот же день', async () => {

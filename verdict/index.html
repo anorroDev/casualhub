@@ -286,6 +286,28 @@ svg { flex: none; }
 .vd-rowtop { display: flex; justify-content: space-between; gap: 10px; overflow-wrap: anywhere; }
 .vd-rowtop em { font-style: normal; font-weight: 700; color: var(--accent); }
 .vd-row small { color: var(--ink-3); }
+/* дело с плиткой оценки, присяжные и штамп приговора */
+.vd-file { display: grid; grid-template-columns: minmax(108px, 168px) minmax(0, 1fr); gap: 16px; align-items: start; margin-top: 16px; }
+.vd-file .rtile-name, .vd-file .rtile-cat, .vd-row .rtile-name, .vd-row .rtile-cat { display: none; }
+.vd-about { min-width: 0; }
+#vdCase .vd-about .vd-title { margin: 0; }
+#vdCase .vd-about .vd-sub { margin: 4px 0 10px; }
+#vdCase .vd-about .vd-scores { flex-wrap: wrap; }
+.vd-jury { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
+.vd-jury h3 { margin: 0 0 6px; font-size: 14px; color: var(--ink-2); }
+.vd-jury .vd-msg { margin: 6px 0 0; }
+.vd-stamp { display: inline-block; padding: 4px 14px; border: 3px solid currentColor; border-radius: 10px; font-size: 24px; font-weight: 800; rotate: -3deg; }
+.vd-jury[data-ruling="guilty"] .vd-stamp { color: var(--bad, #e5484d); }
+.vd-jury[data-ruling="free"] .vd-stamp { color: var(--good, #30a46c); }
+.vd-jury[data-ruling="split"] .vd-stamp { color: var(--mid, #e2a336); }
+.vd-bar { height: 8px; margin-top: 10px; overflow: hidden; border-radius: 99px; background: var(--good, #30a46c); }
+.vd-bar i { display: block; height: 100%; background: var(--bad, #e5484d); }
+.vd-list .vd-row { display: grid; gap: 14px; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; align-items: start; }
+.vd-rowbody { min-width: 0; }
+.vd-vote { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.vd-vote .btn[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.vd-record { margin: 0 0 12px; font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) { .vd-stamp { animation: vd-stamp .45s cubic-bezier(.2, 1.4, .4, 1) .2s backwards; } }
 </style>
 <script src="/whatsnew.js"></script>
 <script src="/online.js" defer></script><script src="/friends-panel.js" defer></script><script src="/header-menu.js" defer></script>
@@ -325,6 +347,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
     <section class="mk-card" id="vdCase" aria-label="Дело дня"><p class="vd-msg">Загружаю…</p></section>
     <section class="mk-card" id="vdDos" aria-labelledby="vdDosT" hidden>
       <h2 class="mk-h" id="vdDosT">Досье друзей</h2>
+      <p class="vd-record" id="vdRecord" hidden></p>
       <div class="vd-friends" id="vdFriends"></div>
       <p class="vd-msg" id="vdNoFriends" hidden>Досье открываются, когда у тебя есть друзья.</p>
       <div class="vd-list" id="vdDossier"></div>
@@ -335,6 +358,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
 <script src="/themes.js"></script>
 <script src="/vasyan.js"></script>
 <script src="/opinion/pop-host.js"></script>
+<script src="/rate-tile.js"></script>
 <script src="/verdict/app.js"></script>
 </body>
 </html>
