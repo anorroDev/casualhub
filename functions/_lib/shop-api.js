@@ -5,6 +5,7 @@ import { levelsMode } from './levels.js';
 import { shopOn, shopState, shopView, buy, grant, shopLog, shopTotals, wear, looksOf, readSale, forgetSale, SALE_SECS, markVasyanGone, vasyanBack, vasyanGive, vasyanTake, vasyanClaimFor, vasyanBondSet, vasyanAdminView } from './shop.js';
 import { spanMs } from './presence.js';
 import { adminStuff, adminTake } from './market.js';
+import { treasuryView } from './treasury.js';
 
 // не чаще 30 покупок в минуту на человека (в этом экземпляре функции): кнопку «Купить» не задолбить скриптом
 const hits = new Map();
@@ -98,7 +99,7 @@ export function makeShopRoutes(h) {
         const st = await shopState(env, u.id);
         return json({ on: true, user: { id: u.id, username: u.username, handle: u.uname }, ...shopView(st), stuff: await adminStuff(env, u.id), log: await shopLog(env, { uid: u.id, limit: 100 }) });
       }
-      return json({ on: true, totals: await shopTotals(env), log: await shopLog(env, { limit: 60 }), sale: await readSale(env), saleSecs: SALE_SECS });
+      return json({ on: true, totals: await shopTotals(env), treasury: await treasuryView(env).catch((e) => (console.error('treasury', e && e.message), null)), log: await shopLog(env, { limit: 60 }), sale: await readSale(env), saleSecs: SALE_SECS });
     },
     // Васян человека для админки: { user: юзернейм или id } → { user, vasyan: { has, gone, given, mail, bond, bondName, bondAt } }
     async 'GET /admin/vasyan'({ env, request, me }) {

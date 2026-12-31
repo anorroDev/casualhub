@@ -92,3 +92,15 @@ button.mr-item { cursor: pointer; }
 .mr-rich th, .mr-rich td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: anywhere; }
 .mr-rich th:nth-child(n+3), .mr-rich td:nth-child(n+3) { text-align: right; }
 .mr-rich tr.me td { font-weight: 700; color: var(--accent); }
+.kz-demo-box { display: flex; flex-wrap: wrap; gap: 8px; }
+.kz-demo-box [aria-pressed="true"] { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.kz-demo-box [hidden] { display: none; }
+.bk-new input { width: 110px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: inherit; font: inherit; }
+.bk-list { display: grid; gap: 8px; width: 100%; }
+.bk-row { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.bk-row .btn { margin-left: auto; }
+#kzBank[hidden] { display: none; }
+.bk-row .kz-cell { display: grid; gap: 2px; }
+.bk-row small { color: var(--ink-3); }
+.bk-row b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.bk-ripe { font-weight: 600; }

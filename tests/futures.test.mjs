@@ -104,6 +104,22 @@ test('открыть и закрыть: списание, повтор, лими
   for (const bad of [{ margin: 0 }, { margin: 201 }, { lev: 0 }, { lev: 101 }, { lev: 2.5 }, { side: 0 }, { sym: 'BTC' }]) assert.equal((await w.post('/futures/open', { ...body, ...bad, rid: rid() })).status, 400);
 });
 
+test('свою валюту можно переименовать и удалить: позиции закрываются по цене, а не возвратом залога', async () => {
+  const w = await world();
+  const coin = (await w.post('/futures/coin', { name: 'Старое' })).data;
+  let d = (await w.post('/futures/coin/rename', { name: 'Новое' })).data;
+  assert.deepEqual(d.pairs.map((p) => [p.sym, p.name]), [[coin.mine, 'Новое']]);
+  assert.equal((await w.post('/futures/coin/rename', { name: 'x' })).status, 400);
+  const before = d.balance;
+  d = (await w.post('/futures/open', { sym: coin.mine, side: 1, margin: 100, lev: 100, rid: crypto.randomUUID() })).data;
+  assert.equal(d.positions.length, 1);
+  d = (await w.post('/futures/coin/delete', {})).data;
+  assert.equal(d.mine, '');
+  assert.equal(d.positions.length, 0);
+  assert.ok(d.balance < before, 'спред и движение цены не отменяются удалением');
+  assert.equal(w.env.DB.raw.prepare('SELECT COUNT(*) AS n FROM futures_pos').get().n, 0);
+});
+
 test('акций больше нет: потраченное на них возвращается один раз, купить новые нельзя', async () => {
   const w = await world();
   const start = (await w.call('GET', '/futures', w.t)).data.balance;

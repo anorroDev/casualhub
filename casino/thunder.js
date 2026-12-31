@@ -429,7 +429,7 @@
         freeBox.textContent = --left;
         await spinShow(s, total, bet);
         total += s.win;
-        if (s.scatters >= 3) say('+3 бесплатных спина', null, 'good');
+        if (s.scatters) say('Храм даёт ещё спин: +' + s.scatters, null, 'good');
         left = s.free;
         freeBox.textContent = left;
         await wait(250);
@@ -655,6 +655,14 @@
     }
     // картинки поз, молний и экранов — заранее, чтобы не мигали в первом спине
     for (const n of ['vasyan-wind', 'vasyan-throw', 'vasyan-win', 'orb-blue', 'orb-green', 'orb-orange', 'orb-red', 'sky-storm', 'god']) new Image().src = ART + n + '.webp';
+  });
+  // переключили демо-счёт: серия прошлого счёта дальше не идёт
+  document.addEventListener('casino:demo', () => {
+    auto = 0;
+    series++;
+    balance = C.data()?.balance ?? null;
+    if (balance == null) $('thBalance').textContent = '';
+    paint();
   });
   document.addEventListener('casualhub:auth', () => { auto = 0; series++; setTimeout(() => { balance = C.data()?.balance ?? null; paint(); }, 800); });
   paint();

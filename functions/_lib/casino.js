@@ -3,6 +3,7 @@
 // Выпавшее решает сервер. Раунд — одна строка shop_log (reason 'casino', delta = выигрыш − ставка), по rid не задвоится.
 import { ensureShop, shopState } from './shop.js';
 import * as thunder from './thunder.js';
+import * as wheel from './wheel.js';
 
 export const MAX_BET = 100; // стол: не больше за один раунд, всеми фишками вместе
 export const HISTORY = 12;
@@ -48,6 +49,21 @@ export function readRound(b) {
         const { tenths, ...script } = thunder.play(rand, mode);
         const win = thunder.coinsOf(tenths, bet, rand);
         return { win, show: { bet, mode, bonus: script.bonus }, script };
+      },
+    };
+  }
+  if (b.game === 'wheel') {
+    const list = Array.isArray(b.bets) ? b.bets : [], pick = b.pick === undefined ? 0 : b.pick;
+    if (!list.length || list.length > wheel.KEYS.length || !Number.isInteger(pick) || pick < 0 || pick >= wheel.TILES) return null;
+    if (list.some((x) => !x || !wheel.KEYS.includes(x.t) || !isStake(x.amount))) return null;
+    const bets = list.map((x) => ({ t: x.t, amount: x.amount }));
+    const stake = bets.reduce((s, x) => s + x.amount, 0);
+    if (stake > MAX_BET) return null;
+    return {
+      stake,
+      play: () => {
+        const { win, ...script } = wheel.play(rand, bets, pick);
+        return { win, show: { n: script.n, mult: script.mult }, script };
       },
     };
   }
@@ -99,9 +115,11 @@ export function makeCasinoRoutes(h) {
       if (b.game === 'thunder' ? burst('thunder:' + me.id, 90, 60e3) : burst('casino:' + me.id, 40, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
       const round = RID.test(String(b.rid || '')) ? readRound(b) : null;
       if (!round) return fail(400, 'Неверная ставка.');
-      const now = Date.now(), uid = me.id, id = `cas:${uid}:${b.rid}`;
       const { win, show, script } = round.play();
       const rec = { game: b.game, stake: round.stake, win, ...show };
+      // демо-счёт: тот же расчёт, но в базе ничего не меняется — рофланы не списываются и не начисляются, счёт ведёт страница
+      if (b.demo === true) return json({ demo: true, round: rec, script });
+      const now = Date.now(), uid = me.id, id = `cas:${uid}:${b.rid}`;
       const done = await debit(env, uid, id, win - round.stake, rec, now, round.stake);
       if (done.meta.changes) return json({ ...(await state(env, uid, now)), round: rec, script });
       const old = await env.DB.prepare('SELECT note FROM shop_log WHERE id = ?').bind(id).first();

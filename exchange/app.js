@@ -73,6 +73,7 @@
     data = d;
     $('exBalance').textContent = d.balance;
     $('fxNew').hidden = !!d.mine;
+    $('fxOwn').hidden = !d.mine;
     $('fxNone').hidden = !!d.pairs.length;
     $('fxBoard').hidden = $('fxOrder').hidden = !d.pairs.length;
     const pair = d.pairs.find((p) => p.sym === d.sym);
@@ -86,7 +87,7 @@
       $('fxMargin').max = d.max;
       $('fxLev').max = d.maxLev;
     }
-    const names = d.pairs.map((p) => p.sym).join();
+    const names = d.pairs.map((p) => p.sym + p.name).join();
     if ($('fxPairs').dataset.names !== names) {
       $('fxPairs').dataset.names = names;
       $('fxPairs').replaceChildren(...d.pairs.map((p) => { const b = own('button', '', p.name); b.type = 'button'; b.dataset.sym = p.sym; b.title = p.by ? '@' + p.by : ''; return b; }));
@@ -151,6 +152,17 @@
   $('fxForm').addEventListener('submit', (e) => {
     e.preventDefault();
     act('/futures/coin', { name: $('fxName').value }, 'Валюта выпущена.').then(() => { if (data?.mine) { cfg.sym = data.mine; save(); } });
+  });
+  const mineName = () => data?.pairs.find((p) => p.sym === data.mine)?.name || '';
+  $('fxRename').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = $('fxNewName').value.trim();
+    if (name.length < 2 || !confirm(window.CasualLang?.t?.('Переименовать валюту?') || 'Переименовать валюту?')) return;
+    act('/futures/coin/rename', { name }, 'Название изменено.').then(() => { if (mineName() === name) $('fxNewName').value = ''; });
+  });
+  $('fxDelete').addEventListener('click', () => {
+    const text = 'Удалить валюту? Все открытые позиции на неё закроются по нынешней цене. Вернуть нельзя.';
+    if (confirm(window.CasualLang?.t?.(text) || text)) act('/futures/coin/delete', {}, 'Валюта удалена.');
   });
   $('fxLong').addEventListener('click', () => open(1));
   $('fxShort').addEventListener('click', () => open(-1));

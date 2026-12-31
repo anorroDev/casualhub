@@ -2,6 +2,7 @@
 // чтение, настройки, рейтинг недели, приглашения, итоги года и админка. Главный файл API подключает эти адреса
 // через makeLevelsRoutes(h), передавая свои помощники (ответы, проверки админа, журнал админки).
 // Папка _lib не становится адресом сайта.
+import { payTreasury } from './treasury.js';
 import { sealReader } from './seals.js';
 import {
   levelsMode, levelsOn, ensureLevels, readLevel, levelView, prefsOf, lookOf, unlockedAt, levelsOf, achievementsOf, questState,
@@ -166,6 +167,7 @@ export function makeLevelsRoutes(h) {
       // опыт за достижения, полученные до того, как за них стали его давать, — письмом в «Почту», забирается кнопкой
       if (!past) try { await achBackLetter(env, me.id, now); } catch (e) { console.error('levels ach letter', e && e.message); }
       if (!past) try { await newYearLetter(env, now); } catch (e) { console.error('levels new year', e && e.message); }
+      if (!past) try { await payTreasury(env, now); } catch (e) { console.error('levels treasury', e && e.message); }
       // неделя закончилась: топ-5 сайта получают рофланы письмом (weektop.js; разложится один раз)
       if (!past) try { await settleWeekTop(env, now); } catch (e) { console.error('levels week top', e && e.message); }
       // и «Неделя игр»: топ-3 сайта по очкам Игр Казуала — рофланы письмом, первому — «Король игр» (games-week.js)

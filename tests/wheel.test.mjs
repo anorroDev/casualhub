@@ -1,0 +1,51 @@
+// «Колесо Васяна»: точный возврат каждой ставки, секторы и розыгрыш
+// node --test tests/wheel.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as W from '../functions/_lib/wheel.js';
+import { readRound, rand, MAX_BET } from '../functions/_lib/casino.js';
+
+const mean = (list) => list.reduce((s, [v, w]) => s + v * w, 0) / list.reduce((s, [, w]) => s + w, 0);
+// средний множитель «Васян-Тайма» с удвоениями
+function wildMean() {
+  const nums = W.WILD.filter((v) => v !== 'x2'), p = (W.WILD.length - nums.length) / W.WILD.length;
+  const avg = nums.reduce((s, v) => s + v, 0) / nums.length;
+  let out = 0;
+  for (let d = 0; d < W.WILD_DOUBLES; d++) out += p ** d * (1 - p) * 2 ** d * avg;
+  return out + p ** W.WILD_DOUBLES * 2 ** W.WILD_DOUBLES * avg;
+}
+
+export const rtp = (k) => {
+  const { n, q } = W.SPOTS[k];
+  const base = W.NUMBERS.includes(k) ? +k : k === 'wild' ? wildMean() : mean({ coin: W.COIN, yarn: W.YARN, hunt: W.HUNT }[k]);
+  return (n / W.SEGMENTS.length) * (base * (1 + q * (mean(W.TOP) - 1)) + 1);
+};
+
+test('возврат каждой ставки — от 94 до 97,5 %', () => {
+  for (const k of W.KEYS) assert.ok(rtp(k) > 0.94 && rtp(k) < 0.975, `${k}: ${rtp(k).toFixed(4)}`);
+});
+
+test('колесо: 54 сектора, у каждой ставки своё число, выплата — ставка × (множитель + 1)', () => {
+  assert.equal(W.SEGMENTS.length, 54);
+  for (const k of W.KEYS) assert.equal(W.SEGMENTS.filter((x) => x === k).length, W.SPOTS[k].n);
+  const bets = W.KEYS.map((t) => ({ t, amount: 3 }));
+  const seen = new Set();
+  for (let i = 0; i < 4000; i++) {
+    const r = W.play(rand, bets, i % W.TILES), k = W.SEGMENTS[r.n];
+    seen.add(k);
+    assert.equal(r.win, 3 * (r.mult + 1));
+    assert.ok(Number.isInteger(r.win) && r.mult <= W.MAX_MULT);
+    assert.equal(!!r.bonus, !W.NUMBERS.includes(k));
+    if (r.bonus) assert.equal(r.mult, Math.min(W.MAX_MULT, r.bonus.mult * (r.top.t === k ? r.top.m : 1)));
+  }
+  assert.equal(seen.size, W.KEYS.length);
+});
+
+test('ставки колеса: стол общий с рулеткой, лишнее не принимается', () => {
+  const ok = { game: 'wheel', bets: [{ t: '1', amount: 5 }, { t: 'wild', amount: 1 }], pick: 3 };
+  assert.equal(readRound(ok).stake, 6);
+  for (const bad of [{ bets: [] }, { bets: [{ t: '3', amount: 1 }] }, { bets: [{ t: '__proto__', amount: 1 }] }, { bets: [{ t: '1', amount: 0 }] },
+    { bets: [{ t: '1', amount: MAX_BET }, { t: '2', amount: 1 }] }, { bets: [{ t: '1', amount: 1 }], pick: 12 }, { bets: [{ t: '1', amount: 1 }], pick: -1 }]) {
+    assert.equal(readRound({ game: 'wheel', ...bad }), null, JSON.stringify(bad));
+  }
+});

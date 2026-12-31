@@ -312,9 +312,10 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
     <section class="mk-card" id="kzGuest" hidden><p>Войди, чтобы играть.</p><p><a class="btn primary" href="/opinion/">Войти</a></p></section>
     <div class="mk-main" id="kzBody" hidden>
       <section class="mk-card kz-sum">
-        <span class="kz-cell"><small>Рофланы</small><b id="kzBalance" translate="no">—</b></span>
+        <span class="kz-cell"><small id="kzCoinName">Рофланы</small><b id="kzBalance" translate="no">—</b></span>
         <span class="kz-cell" id="kzLimit"><small>Лимит стола</small><b id="kzMax" translate="no">—</b></span>
-        <span class="kz-tabs" role="tablist"><button type="button" class="btn ghost" role="tab" aria-selected="true" data-tab="roulette">Рулетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="thunder">Слоты</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rocket">Ракетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="upgrade">Апгрейдер</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="market">Маркет</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rich">Богачи</button></span>
+        <span class="kz-demo-box"><button type="button" class="btn ghost" id="kzDemo" aria-pressed="false">Демо-счёт</button><button type="button" class="btn ghost" id="kzDemoFill" hidden>Пополнить демо</button></span>
+        <span class="kz-tabs" role="tablist"><button type="button" class="btn ghost" role="tab" aria-selected="true" data-tab="roulette">Рулетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="thunder">Слоты</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rocket">Ракетка</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="upgrade">Апгрейдер</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="market">Маркет</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="rich">Богачи</button><button type="button" class="btn ghost" role="tab" aria-selected="false" data-tab="bank">Банк</button></span>
       </section>
       <p class="kz-msg" id="kzMsg" role="status"></p>
       <section class="mk-card kz-stage" id="kzRoulette" aria-label="Рулетка">
@@ -331,11 +332,17 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
         </div>
         <div class="kz-acts"><label><span>Ставка</span> <select id="kzRocketBet"><option>1</option><option selected>5</option><option>10</option><option>25</option><option>50</option><option>100</option></select></label><button type="button" class="btn primary" id="kzGo">Запустить</button><button type="button" class="btn primary" id="kzCash" hidden><span>Забрать</span> <b id="kzCashSum" translate="no"></b></button></div>
       </section>
+      <section class="mk-card kz-stage" id="kzBank" aria-label="Банк" hidden>
+        <h2 class="mk-h">Банк Васяна</h2>
+        <p class="muted">Положи рофланы на срок и получи проценты. Заберёшь раньше срока: вернётся только то, что положил.</p>
+        <div class="kz-acts bk-new"><label><span>Сколько</span> <input id="bkSum" type="number" min="50" max="5000" value="100" inputmode="numeric"></label><button type="button" class="btn primary" data-bank-days="7">7 дней, +2 %</button><button type="button" class="btn primary" data-bank-days="30">30 дней, +10 %</button></div>
+        <div class="bk-list" id="bkList"></div>
+      </section>
       <section class="kz-stage" id="kzThunder" aria-labelledby="thTitle" hidden>
         <div class="th-game" id="thGame">
           <div class="th-top" id="thTop">
             <h2 class="th-title" id="thTitle">Гром Васяна</h2>
-            <span class="th-money"><small>Рофланы</small><b id="thBalance" translate="no">—</b></span>
+            <span class="th-money"><small id="thCoinName">Рофланы</small><b id="thBalance" translate="no">—</b></span>
             <span class="th-tools">
               <button type="button" class="th-ico" id="thHelp" aria-label="Гайд" title="Гайд">?</button>
               <button type="button" class="th-ico" id="thGear" aria-label="Настройки слота" title="Настройки слота"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.4"/><circle cx="9" cy="17" r="2.4"/></svg></button>
@@ -414,7 +421,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
                 <p>Все молнии на поле складываются и умножают выигрыш спина. Без выигрыша они ничего не дают.</p>
                 <p class="th-row"><img src="/art/v3/casino/temple.webp" alt="" loading="lazy"><span>4 храма дают бесплатные спины, 5 и больше сразу «Гнев Олимпа». Оба по 10 спинов.</span></p>
                 <p><span>Сами храмы платят:</span> <b translate="no">4 = ×2, 5 = ×5, 6 = ×50</b></p>
-                <p>В бонусах молнии свои, крупнее обычных, и копятся в общий множитель. В «Гневе Олимпа» они начинаются с ×5. 3 храма в бонусе добавляют ещё 3 спина.</p>
+                <p>В бонусах молнии свои, крупнее обычных, и копятся в общий множитель. В «Гневе Олимпа» они начинаются с ×5. Каждый храм, выпавший в бонусе, даёт ещё 1 спин.</p>
               </div>
               <div class="th-page" hidden>
                 <h4>Кнопки и счётчики</h4>
@@ -512,5 +519,6 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
 <script src="/casino/app.js"></script>
 <script src="/casino/thunder.js"></script>
 <script src="/casino/market.js"></script>
+<script src="/casino/bank.js"></script>
 </body>
 </html>

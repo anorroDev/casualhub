@@ -48,6 +48,19 @@ test('спин: выигрывают 8 и больше, выигравшие и�
   }
 });
 
+test('бонус: каждый храм даёт ещё один спин', () => {
+  const rand = seeded(9);
+  let extra = 0;
+  for (let k = 0; k < 300; k++) {
+    const r = T.play(rand, 'buy');
+    if (r.max) continue;
+    const got = r.spins.slice(1).reduce((s, x) => s + x.scatters, 0);
+    assert.equal(r.spins.length - 1, T.FREE_SPINS + got);
+    extra += got;
+  }
+  assert.ok(extra > 0, 'храмы в бонусе вообще выпадают');
+});
+
 test('игра: сумма сходится со спинами, купленные бонусы начинаются, потолок держится', () => {
   const rand = seeded(2);
   for (const [mode, kind, temples] of [['buy', 1, 4], ['super', 2, 5]]) {
@@ -70,10 +83,10 @@ test('возврат около 96 % у спина, анте и обоих бо�
   };
   const spin = rtp('spin', 400000, 11), ante = rtp('ante', 400000, 12), buy = rtp('buy', 60000, 13), sup = rtp('super', 60000, 14);
   // разброс большой, поэтому и коридор широкий
-  assert.ok(spin.rtp > 0.9 && spin.rtp < 1.02, `спин ${spin.rtp}`);
-  assert.ok(ante.rtp > 0.89 && ante.rtp < 1.02, `анте ${ante.rtp}`);
-  assert.ok(buy.rtp > 0.91 && buy.rtp < 1.0, `бонус ${buy.rtp}`);
-  assert.ok(sup.rtp > 0.91 && sup.rtp < 1.0, `гнев ${sup.rtp}`);
+  assert.ok(spin.rtp > 0.9 && spin.rtp < 0.99, `спин ${spin.rtp}`);
+  assert.ok(ante.rtp > 0.89 && ante.rtp < 0.99, `анте ${ante.rtp}`);
+  assert.ok(buy.rtp > 0.91 && buy.rtp < 0.99, `бонус ${buy.rtp}`);
+  assert.ok(sup.rtp > 0.91 && sup.rtp < 0.99, `гнев ${sup.rtp}`);
   assert.ok(spin.every > 43 && spin.every < 60, `бонус раз в ${spin.every}`);
   assert.ok(ante.every > 24 && ante.every < 37, `с анте раз в ${ante.every}`);
 });

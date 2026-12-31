@@ -9,7 +9,7 @@
   const svg = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  async function api(path, body) {
+  async function send(path, body) {
     const r = await fetch('/api' + path, {
       method: body ? 'POST' : 'GET', cache: 'no-store',
       headers: { authorization: 'Bearer ' + token(), ...(body ? { 'content-type': 'application/json' } : {}) },
@@ -18,6 +18,54 @@
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(d.error || 'Не получилось. Попробуй ещё раз.'), { status: r.status });
     return d;
+  }
+
+  // ---------- демо-счёт ----------
+  // Ненастоящие фишки: живут только в этом браузере, в рофланы не превращаются. Игры считает тот же сервер (demo: true),
+  // «Ракетка» летит прямо на странице. Маркет и апгрейдер демо не касается — они всегда на настоящие рофланы.
+  const DEMO_KEY = 'casualhub.casino.demo.v1', DEMO_START = 1000, GAME_TABS = ['roulette', 'thunder', 'rocket', 'wheel'];
+  const demo = Object.assign({ on: false, balance: DEMO_START, history: [] }, read(DEMO_KEY));
+  let real = null; // что сервер говорил в последний раз: лимит стола
+  let pretend = null; // летящая демо-ракета
+  const saveDemo = () => { try { localStorage.setItem(DEMO_KEY, JSON.stringify(demo)); } catch (e) {} };
+  const refuse = (text) => { throw Object.assign(new Error(text), { status: 409 }); };
+  const demoState = (more) => ({ balance: demo.balance, max: real?.max || 100, history: demo.history, ...more });
+  function demoRound(round, more) {
+    demo.balance += round.win;
+    demo.history = [round, ...demo.history].slice(0, 12);
+    saveDemo();
+    return demoState({ round, ...more });
+  }
+  function demoRocket(path, body) {
+    const now = Date.now();
+    if (path === '/casino/rocket') {
+      if (body.amount > demo.balance) refuse('Не хватает фишек на демо-счёте');
+      demo.balance -= body.amount;
+      saveDemo();
+      // те же правила, что на сервере: дожить до ×m шанс 0,97 / m
+      pretend = { rid: body.rid, stake: body.amount, at: now, x: Math.min(100, Math.max(1, Math.floor(97 / (1 - Math.random())) / 100)) };
+      return demoState({ rid: body.rid });
+    }
+    if (!pretend || pretend.rid !== body.rid) refuse('Неверная ставка.');
+    const f = pretend, cur = Math.floor(Math.exp(K * (now - f.at)) * 100) / 100;
+    const over = (win, extra) => { pretend = null; return demoRound({ game: 'rocket', stake: f.stake, win, x: f.x, ...extra }); };
+    if (cur >= f.x) return over(0);
+    if (path === '/casino/rocket/check') return { flying: true };
+    const m = Math.min(cur, Math.floor((+body.at || 0) * 100) / 100);
+    if (!(m >= 1.01)) refuse('Ещё рано забирать.');
+    return over(Math.floor(f.stake * m), { out: m });
+  }
+  async function api(path, body) {
+    if (path === '/casino') {
+      real = await send(path);
+      return demo.on ? demoState() : real;
+    }
+    if (path.startsWith('/casino/rocket') && (path === '/casino/rocket' ? demo.on : body.rid === pretend?.rid)) return demoRocket(path, body);
+    if (path !== '/casino/play' || !demo.on) return send(path, body);
+    const d = await send(path, { ...body, demo: true });
+    if (d.round.stake > demo.balance) refuse('Не хватает фишек на демо-счёте');
+    demo.balance -= d.round.stake;
+    return demoRound(d.round, { script: d.script });
   }
 
   const RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
@@ -252,9 +300,44 @@
   function render() {
     $('kzBalance').textContent = data.balance;
     $('kzMax').textContent = data.max;
+    paintDemo();
     history();
     paintBets();
   }
+
+  function paintDemo() {
+    const tab = document.querySelector('.kz-tabs [aria-selected="true"]')?.dataset.tab;
+    const game = GAME_TABS.includes(tab), on = demo.on && game;
+    $('kzDemo').hidden = !game;
+    $('kzDemo').setAttribute('aria-pressed', demo.on);
+    $('kzDemoFill').hidden = !on;
+    for (const id of ['kzCoinName', 'thCoinName']) {
+      const n = $(id), text = on ? 'Демо-счёт' : 'Рофланы';
+      if (n.dataset.text !== text) { n.textContent = text; n.dataset.text = text; }
+    }
+    document.body.classList.toggle('kz-demo', on);
+  }
+  // сменить счёт можно только между раундами; слот по событию останавливает автоспин, чтобы тот не пошёл на настоящие
+  $('kzDemo').addEventListener('click', async () => {
+    if (busy) return;
+    demo.on = !demo.on;
+    saveDemo();
+    data = null;
+    bets.clear();
+    last = [];
+    say(demo.on ? 'Демо-счёт: фишки ненастоящие, выигрыш в рофланы не идёт.' : '');
+    document.dispatchEvent(new CustomEvent('casino:demo'));
+    await load();
+    document.dispatchEvent(new CustomEvent('casino:demo'));
+  });
+  $('kzDemoFill').addEventListener('click', () => {
+    if (busy || !data) return;
+    demo.balance = DEMO_START;
+    saveDemo();
+    data = demoState();
+    render();
+    document.dispatchEvent(new CustomEvent('casino:demo'));
+  });
 
   function result(round) {
     const m = $('kzMsg'), net = round.win - round.stake;
@@ -315,11 +398,14 @@
     $('kzRoulette').hidden = b.dataset.tab !== 'roulette';
     $('kzRocket').hidden = b.dataset.tab !== 'rocket';
     $('kzThunder').hidden = b.dataset.tab !== 'thunder';
-    for (const [tab, id] of [['upgrade', 'kzUpgrade'], ['market', 'kzMarket'], ['rich', 'kzRich']]) $(id).hidden = b.dataset.tab !== tab;
+    for (const [tab, id] of [['upgrade', 'kzUpgrade'], ['market', 'kzMarket'], ['rich', 'kzRich'], ['bank', 'kzBank']]) $(id).hidden = b.dataset.tab !== tab;
     $('kzLimit').hidden = b.dataset.tab !== 'roulette' && b.dataset.tab !== 'rocket';
     window.CasualSound?.theme(b.dataset.tab === 'thunder' ? 'thunder' : 'casino');
     say('');
     document.dispatchEvent(new CustomEvent('casino:tab', { detail: b.dataset.tab }));
+    paintDemo();
+    // из маркета баланс в шапке остаётся настоящим: возвращаясь к играм, перечитываем свой счёт
+    if (GAME_TABS.includes(b.dataset.tab)) load();
   }));
   window.CasualSound?.bgm(true);
 

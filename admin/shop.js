@@ -117,7 +117,7 @@
       if (!d.on) { body.innerHTML = '<p class="muted">Магазин выключен вместе с уровнями (LEVELS = "0").</p>'; return; }
       if (d.user) { body.innerHTML = userHTML(d); wireGrant(body, d); return; }
       const t = d.totals || {};
-      body.innerHTML = saleBoxHTML(d) + `<div class="ash-box"><h3>Всего</h3><div class="ash-nums"><span>Покупок: <b>${nf(t.buys)}</b></span><span>Потрачено: <b>${coins(t.spent)}</b></span><span>Покупателей: <b>${nf(t.people)}</b></span></div>
+      body.innerHTML = saleBoxHTML(d) + treasuryHTML(d.treasury) + `<div class="ash-box"><h3>Всего</h3><div class="ash-nums"><span>Покупок: <b>${nf(t.buys)}</b></span><span>Потрачено: <b>${coins(t.spent)}</b></span><span>Покупателей: <b>${nf(t.people)}</b></span></div>
         ${(t.top || []).length ? `<div class="ash-chips">${t.top.map((x) => `<span>${esc(x.title)} · ${nf(x.n)}</span>`).join('')}</div>` : ''}</div>
         <div class="ash-box"><h3>Последние операции</h3>${logHTML(d.log || [], true)}</div>`;
       wireSale(body, q);
@@ -127,6 +127,13 @@
   }
   // ---------- скидка: процент, раздел, срок; идёт — что и до когда, «Закончить» ----------
   const UNITS = [['min', 'минут'], ['hour', 'часов'], ['day', 'дней'], ['week', 'недель']];
+  // казна: всё потраченное на сайте минус выигранное; людям о ней не говорим
+  function treasuryHTML(x) {
+    if (!x) return '';
+    const date = new Date(x.at + 36e5).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    return `<div class="ash-box"><h3>Казна</h3><div class="ash-nums"><span>Накоплено: <b>${coins(x.sum)}</b></span><span>Активных: <b>${nf(x.active)}</b></span><span>Каждому сейчас: <b>${coins(x.share)}</b></span></div>
+      <p class="muted">Всё, что потратили в казино, на Бирже, в Маркете и магазине, минус выигранное. Разделится поровну между теми, кто заходил за последние 30 дней, в полночь на ${date}. Видят только админы.</p></div>`;
+  }
   function saleBoxHTML(d) {
     const s = d.sale, secs = d.saleSecs || {};
     if (s && s.until > Date.now()) {

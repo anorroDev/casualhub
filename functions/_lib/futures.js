@@ -187,7 +187,7 @@ export function makeFuturesRoutes(h) {
       return json({ ...(await state(env, me.id, q.get('sym'), +q.get('tf'))), refund });
     },
 
-    // своя валюта: одна на человека, название не повторяется и не меняется
+    // своя валюта: одна на человека, название не повторяется
     'POST /futures/coin': async ({ env, me, request }) => {
       if (burst('futures-act:' + me.id, 30, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
       const b = (await readBody(request)) || {};
@@ -200,6 +200,32 @@ export function makeFuturesRoutes(h) {
         return fail(409, own ? 'Своя валюта у тебя уже есть.' : 'Такое название уже занято.');
       }
       return json(await state(env, me.id, 'c:' + me.id, +b.tf));
+    },
+
+    // переименовать свою: цена считается по хозяину, а не по названию, поэтому график и позиции остаются
+    'POST /futures/coin/rename': async ({ env, me, request }) => {
+      if (burst('futures-act:' + me.id, 30, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
+      const b = (await readBody(request)) || {};
+      const name = clean(b.name).trim();
+      if (name.length < 2 || name.length > NAME_MAX) return fail(400, 'Название — от 2 до 20 знаков.');
+      await ensure(env);
+      const done = await env.DB.prepare('UPDATE OR IGNORE futures_coins SET name = ?1, key = ?2 WHERE user_id = ?3').bind(name, name.toLowerCase(), me.id).run();
+      if (!done.meta.changes) return fail(409, 'Такое название уже занято.');
+      return json(await state(env, me.id, b.sym, +b.tf));
+    },
+
+    // удалить свою: все позиции на неё (и чужие) закрываются по нынешней цене, а не возвратом залога —
+    // иначе проигрышную ставку на свою валюту можно было бы отменить удалением
+    'POST /futures/coin/delete': async ({ env, me, request }) => {
+      if (burst('futures-act:' + me.id, 30, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
+      const b = (await readBody(request)) || {};
+      await ensure(env);
+      const now = Date.now(), { day, sec } = clock(now), sym = 'c:' + me.id;
+      const its = (await coins(env)).find((c) => c.sym === sym) || { ...COIN, sym };
+      const { results } = await env.DB.prepare('SELECT id, user_id, sym, day, side, margin, lev, entry, sec FROM futures_pos WHERE sym = ?').bind(sym).all();
+      for (const p of results) await settle(env, p.user_id, p, valueOf(its, await walkOf(env, p.day, p.sym), p, p.day === day ? sec : DAY - 1).pay, now);
+      await env.DB.prepare('DELETE FROM futures_coins WHERE user_id = ?').bind(me.id).run();
+      return json(await state(env, me.id, b.sym, +b.tf));
     },
 
     'POST /futures/open': async ({ env, me, request }) => {

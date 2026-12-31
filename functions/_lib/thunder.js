@@ -56,14 +56,14 @@ export const BETS = [1, 2, 4, 8, 12, 20, 40, 80, 100, 200, 300, 500];
 export const anteOk = (bet) => bet % 4 === 0; // «анте» — ставка и ещё четверть: только где четверть выходит целой
 // выплата считается в десятых ставки: хвост меньше рофлана доплачивается с такой же вероятностью — возврат не зависит от ставки
 export const coinsOf = (tenths, bet, rand) => Math.floor(tenths * bet / 10) + (rand(10) < (tenths * bet) % 10 ? 1 : 0);
-export const FREE_SPINS = 10, MORE_SPINS = 3, MAX_SPINS = 100;
+export const FREE_SPINS = 10, MORE_SPINS = 1, MAX_SPINS = 100;
 // два бонуса: обычный (4 храма) и «Гнев Олимпа» (5 и больше) — молнии в нём крупнее; купить можно оба
 export const BUY = 10, SUPER = 50; // цена в ставках
 export const MAX_WIN = 5000; // потолок выигрыша за спин, ставок
 
 // веса клетки: восемь символов, храм, молния. ante и free — свои веса храма и молнии
 export const WEIGHTS = [350, 450, 550, 650, 800, 900, 1000, 1100];
-export const RATE = { spin: { scatter: 171, orb: 30 }, ante: { scatter: 208, orb: 30 }, free: { scatter: 90, orb: 6 }, super: { scatter: 90, orb: 22 } };
+export const RATE = { spin: { scatter: 171, orb: 30 }, ante: { scatter: 204, orb: 30 }, free: { scatter: 20, orb: 4 }, super: { scatter: 20, orb: 17 } };
 export const ORBS = [[2, 260], [3, 200], [4, 150], [5, 110], [6, 80], [8, 60], [10, 45], [12, 30], [15, 25], [20, 16], [25, 12], [50, 7], [100, 3], [250, 1], [500, 1]];
 
 // в бонусах свои молнии: их мало, но крупные не редкость
@@ -138,7 +138,7 @@ export function play(rand, mode) {
       mult = 1;
       if (s.pay && s.orbs) { bank += s.orbs; mult = bank; }
       const win = s.pay * mult + scatterPay(s.scatters);
-      if (s.scatters >= 3) left += MORE_SPINS;
+      left += s.scatters * MORE_SPINS;
       tenths += win;
       spins.push({ steps: s.steps, win, mult, bank, free: left, scatters: s.scatters });
     }
