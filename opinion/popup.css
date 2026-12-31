@@ -26,15 +26,15 @@ body.pop-open .rater .rater-head { position: sticky; top: 0; z-index: 6; backgro
 
 .board-list:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; align-items: start; }
 .board-list > li { min-width: 0; margin: 0; }
-.board-list > li:has(details[open]) { grid-column: 1 / -1; }
-.board-list details:not([open]) .sum { display: flex; flex-direction: column; align-items: stretch; gap: 4px; position: relative; padding: 0; }
-.board-list details:not([open]) .spark { display: none; }
-.board-list details:not([open]) .e-main { display: flex; flex-direction: column; align-items: stretch; min-width: 0; gap: 3px; overflow-wrap: anywhere; font-size: 13px; }
-.board-list details:not([open]) .e-thumb { width: 100%; height: auto; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; margin: 0; }
-.board-list details:not([open]) .e-main:not(:has(.e-thumb))::before { content: attr(data-letter); display: grid; place-items: center; font: 800 44px/1 var(--font-display, inherit); text-transform: uppercase; color: color-mix(in srgb, var(--ink) 55%, transparent); aspect-ratio: 2 / 3; border-radius: 10px; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 35%, transparent), color-mix(in srgb, var(--ink) 10%, transparent)); }
-.board-list details:not([open]) .badge { position: absolute; top: 6px; right: 6px; }
-.board-list details:not([open]) .rank { position: absolute; top: 6px; left: 6px; z-index: 1; padding: 0 6px; border-radius: 8px; background: var(--card, Canvas); }
-.board-list details:not([open]) .sum > svg:last-child { align-self: flex-end; width: 28px; height: 28px; padding: 6px; }
+.board-list > li:has(details[open]:not(.pop)) { grid-column: 1 / -1; }
+.board-list details:is(:not([open]), .pop) > summary .sum { display: flex; flex-direction: column; align-items: stretch; gap: 4px; position: relative; padding: 0; }
+.board-list details:is(:not([open]), .pop) > summary .spark { display: none; }
+.board-list details:is(:not([open]), .pop) > summary .e-main { display: flex; flex-direction: column; align-items: stretch; min-width: 0; gap: 3px; overflow-wrap: anywhere; font-size: 13px; }
+.board-list details:is(:not([open]), .pop) > summary .e-thumb { width: 100%; height: auto; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; margin: 0; }
+.board-list details:is(:not([open]), .pop) > summary .e-main:not(:has(.e-thumb))::before { content: attr(data-letter); display: grid; place-items: center; font: 800 44px/1 var(--font-display, inherit); text-transform: uppercase; color: color-mix(in srgb, var(--ink) 55%, transparent); aspect-ratio: 2 / 3; border-radius: 10px; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 35%, transparent), color-mix(in srgb, var(--ink) 10%, transparent)); }
+.board-list details:is(:not([open]), .pop) > summary .badge { position: absolute; top: 6px; right: 6px; }
+.board-list details:is(:not([open]), .pop) > summary .rank { position: absolute; top: 6px; left: 6px; z-index: 1; padding: 0 6px; border-radius: 8px; background: var(--card, Canvas); }
+.board-list details:is(:not([open]), .pop) > summary .sum > svg:last-child { align-self: flex-end; width: 28px; height: 28px; padding: 6px; }
 
 html.pop-embed, html.pop-embed body { background: transparent !important; }
 /* окно поверх другой страницы: своих звёзд, снега и Васяна не рисует — под ним видна та страница */
@@ -47,12 +47,12 @@ html.pop-embed .page > :not(main), html.pop-embed .layout > :not(.rater):not(.po
 .page > .masthead .title { font-size: clamp(30px, 6vw, 48px); margin: 0; }
 .board .board-list:not([hidden]) { max-height: none; overflow: visible; }
 @media (min-width: 560px) { #rateOpen { width: auto; min-width: 180px; } }
-.board .board-list > li, .board .board-list details:not([open]) { border: 0; padding: 0; background: none; box-shadow: none; }
-.board-list details:not([open]) .e-sub { display: none; }
-.board-list details:not([open]) .e-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; }
+.board .board-list > li, .board .board-list details:is(:not([open]), .pop) { border: 0; padding: 0; background: none; box-shadow: none; }
+.board-list details:is(:not([open]), .pop) > summary .e-sub { display: none; }
+.board-list details:is(:not([open]), .pop) > summary .e-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.25; }
 .board .board-list:not([hidden]) { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 .board .board-list > li { container-type: inline-size; }
-.board-list details:not([open]) .sum > svg:last-child { position: absolute; top: calc(150cqw - 40px); right: 6px; border-radius: 8px; background: var(--card, Canvas); opacity: .85; }
+.board-list details:is(:not([open]), .pop) > summary .sum > svg:last-child { position: absolute; top: calc(150cqw - 40px); right: 6px; border-radius: 8px; background: var(--card, Canvas); opacity: .85; }
 body.pop-open .layout > .rater { background-color: var(--bg, Canvas) !important; -webkit-backdrop-filter: none; backdrop-filter: none; opacity: 1; }
 .pop-png { display: flex; margin: 12px auto 0; }
 /* телефон: «Оценить» плавает в углу и не занимает первый экран */
@@ -87,8 +87,8 @@ body.pop-open .rater :has(> #saveBtn) { background-color: var(--bg, Canvas); }
   .board .board-list:not([hidden]) { margin-top: 10px; row-gap: 8px; }
 }
 
-.board-list details:not([open]) .badge { font-size: 16px; top: 5px; right: 5px; padding: 3px 5px; min-width: 0; }
-.board-list details:not([open]) .rank { font-size: 14px; top: 5px; left: 5px; padding: 0 4px; min-width: 0; width: auto; }
+.board-list details:is(:not([open]), .pop) > summary .badge { font-size: 16px; top: 5px; right: 5px; padding: 3px 5px; min-width: 0; }
+.board-list details:is(:not([open]), .pop) > summary .rank { font-size: 14px; top: 5px; left: 5px; padding: 0 4px; min-width: 0; width: auto; }
 @media (max-width: 559px) {
   .page > .masthead > div:first-child { gap: 8px; }
   .page > .masthead > div:first-child > div:first-of-type, .page > .masthead .title { flex: 0 0 100%; }
@@ -96,7 +96,7 @@ body.pop-open .rater :has(> #saveBtn) { background-color: var(--bg, Canvas); }
   .board .board-list:not([hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   #panelBoard .board-head + * ~ * button { font-size: 12.5px; padding-inline: 8px; }
 }
-.board-list details:not([open]) .badge { height: auto; line-height: 1.5; }
+.board-list details:is(:not([open]), .pop) > summary .badge { height: auto; line-height: 1.5; }
 body.pop-open .layout > .rater[data-bg=""] { background-image: none !important; }
 body.pop-open .rater .rater-head { box-shadow: 0 -30px 0 var(--bg, Canvas), -30px 0 0 var(--bg, Canvas), 30px 0 0 var(--bg, Canvas), -30px -30px 0 var(--bg, Canvas), 30px -30px 0 var(--bg, Canvas); }
 @media (max-width: 559px) {
@@ -122,3 +122,19 @@ body.pop-open .rater .rater-head { box-shadow: 0 -30px 0 var(--bg, Canvas), -30p
 body.pop-open .layout > .rater.card.pop-flip { animation: none; }
 .pop-ghost { position: fixed; z-index: 42; border-radius: 12px; pointer-events: none; background: var(--panel-2, #23252d) center / cover no-repeat; display: grid; place-items: center; overflow: hidden; font: 700 40px 'Casual Digits', Handjet, sans-serif; color: var(--ink-3, #8b8f9a); }
 body.pop-open .howto-fab { display: none; }
+
+/* подробности оценки — плиткой поверх страницы (entry-pop.js) */
+.entry .e-body:popover-open { display: block; position: fixed; inset: 0; margin: auto; width: min(560px, calc(100% - 24px)); height: fit-content; max-height: calc(92 * var(--dvh, 1vh)); overflow: auto; overscroll-behavior: contain; padding: 0 16px 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg, Canvas); color: var(--ink, CanvasText); box-shadow: 0 30px 80px -20px rgb(0 0 0 / .6); }
+.entry .e-body:popover-open::backdrop { background: rgb(0 0 0 / .55); }
+.entry details[open] .e-body:popover-open { animation: none; }
+html.entry-popping { overflow: hidden; }
+.entry details.pop > summary { background: none; border-radius: 12px; }
+.entry details.pop > summary .chev { transform: none; }
+.e-pop-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; margin: 0 -16px 12px; padding: 12px 16px; background: var(--bg, Canvas); border-bottom: 1px solid var(--line); }
+.e-pop-head .e-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; font-size: 17px; }
+.e-pop-head .badge { flex: none; }
+.e-pop-x { flex: none; margin-left: auto; min-width: 36px; min-height: 36px; font-size: 20px; }
+@media (prefers-reduced-motion: no-preference) {
+  .entry details[open] .e-body:popover-open { animation: e-pop-in .24s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes e-pop-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+}

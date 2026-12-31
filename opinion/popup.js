@@ -225,7 +225,7 @@
   // клик по своей карточке в сетке открывает её целиком; уголок-стрелка раскрывает разбор, как раньше
   document.getElementById('board').addEventListener('click', e => {
     const s = e.target.closest('summary');
-    if (!s || !s.querySelector('.badge') || e.target.closest('svg:last-child, a, button') || !state.canWrite) return;
+    if (!s || e.target.closest('.chev, a, button') || !state.canWrite) return;
     const host = s.closest('[data-id]');
     const r = host && state.ratings.find(it => it.id === host.dataset.id);
     if (!r || r.example) return;

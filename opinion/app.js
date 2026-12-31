@@ -5433,7 +5433,7 @@ function goToRating(id, quiet, noPin) {
   if (!hasGenres(r)) state.genres = [];
   if (!recentOk(r)) { state.recent = 0; savePrefs(); }
   if (!mfilterOk(r)) state.mfilter = 'all'; // «только альбомы» прятали бы трек, «только треки» — альбом
-  state.open.add(id);
+  if (!quiet) state.open.add(id);
   state.flashId = id;
   if (!noPin) state.pinId = id; // открытая по ссылке оценка стоит первой в списке, пока не сменят сортировку
   renderBoard();
