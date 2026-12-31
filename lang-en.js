@@ -5574,6 +5574,10 @@ window.CasualLangPack = {
 "Отменить ответ":"Cancel reply",
 "ответил на твой комментарий":"replied to your comment",
 "Комментарий уже удалён":"That comment has been deleted",
+"Описание профиля":"Profile description",
+"Пара слов о себе":"A few words about yourself",
+"Добавить описание":"Add a description",
+"Не получилось сохранить описание":"Couldn't save the description",
 },
   // слово после числа: 1 оценка, 5 оценок. [все русские формы, одна штука, несколько]
   nouns: [

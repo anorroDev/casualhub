@@ -480,6 +480,20 @@ test('ответ на комментарий: ветка в один урове�
   assert.deepEqual(items.map((x) => x.parent || ''), ['', top, top]);
 });
 
+test('описание профиля: сохраняется без пароля, обрезается, видно друзьям', async () => {
+  const s = await site();
+  const a = await s.join('selfie'), b = await s.join('looker');
+  await s.friends(a, b);
+  const put = async (bio) => (await s.call('PUT', '/account', { token: a.token, body: { bio } })).data.user;
+  assert.equal((await put('  Люблю   кино\n\n\n\nи котов  ')).bio, 'Люблю кино\n\nи котов', 'сервер отдаёт сохранённое');
+  const seen = async () => (await s.call('GET', `/shelf/${a.id}`, { token: b.token })).data.user.bio;
+  assert.equal(await seen(), 'Люблю кино\n\nи котов');
+  await put('я'.repeat(500));
+  assert.equal((await seen()).length, 200);
+  await put('');
+  assert.equal(await seen(), '');
+});
+
 test('комментарии: опыт хозяину — тоже от 10 знаков; удалил оценку или тир-лист — опыт за реакции и комментарии под ними снят', async () => {
   const s = await site({ LEVELS: '1' });
   const a = await s.join('writer'), b = await s.join('author');

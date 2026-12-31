@@ -1709,6 +1709,14 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
     openRating(curP, r);
   });
 
+  // описание под ником: своё правится прямо здесь, чужое только читается
+  function bioHTML(p) {
+    const mine = p.kind === 'me' && !!token;
+    if (mine && p.editingBio) return `<form class="bio-edit" id="bioForm"><textarea id="bioInput" maxlength="200" rows="3" aria-label="Описание профиля" placeholder="Пара слов о себе">${esc(p.bio || '')}</textarea><div class="bio-acts"><button type="submit" class="btn primary">Сохранить</button><button type="button" class="btn ghost" id="bioCancel">Отмена</button></div></form>`;
+    const text = p.bio ? `<p class="bio" translate="no">${esc(p.bio)}</p>` : '';
+    return text + (mine ? `<button type="button" class="bio-btn" id="bioBtn">${p.bio ? 'Изменить описание' : 'Добавить описание'}</button>` : '');
+  }
+
   function render(p) {
     curP = p;
     if (ALL) return renderAll(p);
@@ -1822,6 +1830,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
             ? `<form class="name-edit" id="nameEditForm"><input id="profileNameInput" type="text" value="${esc(p.name)}" minlength="2" maxlength="24" aria-label="Ник"><button type="submit" class="btn primary">Сохранить</button><button type="button" class="btn ghost" id="profileNameCancel">Отмена</button></form>`
             : `<h1 class="name" id="profileName" aria-label="${esc(p.name)}"${isMe ? ' role="button" tabindex="0" title="Нажми, чтобы изменить ник"' : ''}>${nameHTML}</h1>`}${!isMe && p.uid && token && !p.limited ? bellHTML(p.followed) : ''}${stickerSlot(p)}</div>
           <p class="sub">${esc(p.sub)}</p>
+          ${bioHTML(p)}
           ${!isMe && p.uid ? `<p class="sub" data-seen="${esc(p.uid)}" data-last="${+p.lastSeen || ''}"></p>` : ''}
           ${titlesRowHTML(p, rs)}
           <div class="hero-acts">${isMe
@@ -2452,6 +2461,24 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
   }
 
   function wireProfileName(p) {
+    const bioForm = $('#bioForm'), bioBtn = $('#bioBtn');
+    if (bioBtn) bioBtn.addEventListener('click', () => { p.editingBio = true; render(p); });
+    if (bioForm) {
+      const input = $('#bioInput');
+      bioForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const sb = bioForm.querySelector('[type="submit"]'); if (sb.disabled) return; sb.disabled = true;
+        try {
+          const d = await send('PUT', '/account', { bio: input.value });
+          p.bio = (d.user && d.user.bio) || '';
+          p.editingBio = false;
+          render(p);
+          toast('Описание сохранено');
+        } catch (err) { toast(err && err.error ? err.error : 'Не получилось сохранить описание'); sb.disabled = false; }
+      });
+      $('#bioCancel').addEventListener('click', () => { p.editingBio = false; render(p); });
+      input.focus({ preventScroll: true });
+    }
     const form = $('#nameEditForm'), name = $('#profileName');
     if (form) {
       const input = $('#profileNameInput');
@@ -2524,6 +2551,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
       // оценки из аккаунта: здесь могут быть не все (например, музыку оценили на другом устройстве, а Мнение здесь не открывали)
       api(`/shelf/${encodeURIComponent(meServer.id)}`).then((s) => {
         let changed = false;
+        if (s.user && (s.user.bio || '') !== (p.bio || '')) { p.bio = s.user.bio || ''; changed = true; }
         // удалённые на другом устройстве: пропадают и здесь, как в Мнении
         const gone = new Map((s.deleted || []).filter((d) => d && d.id).map((d) => [d.id, +d.at || 0]));
         if (gone.size) {
@@ -2633,7 +2661,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
       const forThem = pickTop([...mine.values()].filter((r) => r.total >= 8.5 && !theirs.has(keyOf(r.name))));
       // баннер и аватар приходят отдельно и пишутся и в профиль: иначе перерисовка (категория, «шедевры», сортировка) их теряла
       const fp = {
-        kind: 'friend', limited: !!s.limited, name: s.user.username, sub: [s.user.handle ? '@' + s.user.handle : '', s.limited ? 'видны оценки, открытые всем' : s.updatedAt ? 'оценки обновлены ' + ago(s.updatedAt) : 'оценок пока нет'].filter(Boolean).join(' · '),
+        kind: 'friend', limited: !!s.limited, name: s.user.username, bio: s.user.bio || '', sub: [s.user.handle ? '@' + s.user.handle : '', s.limited ? 'видны оценки, открытые всем' : s.updatedAt ? 'оценки обновлены ' + ago(s.updatedAt) : 'оценок пока нет'].filter(Boolean).join(' · '),
         ratings, uid: s.user.id, handle: s.user.handle || '', common, match, forMe, forThem, layout: s.layout || null, followed: (fol.ids || []).includes(s.user.id), isAdmin: !!s.user.admin,
         friends: fr && !fr.hidden ? fr.friends || [] : null, createdAt: s.user.createdAt, lastSeen: s.user.lastSeen, sticker: s.sticker && s.sticker.src, friendCount: s.user.friends != null ? s.user.friends : null,
       };

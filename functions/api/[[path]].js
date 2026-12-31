@@ -79,6 +79,7 @@ async function freeHandle(env, base, selfId) {
   return 'user_' + randHex(6);
 }
 // что отдаём о человеке: друзьям — ник и юзернейм, себе — ещё почту и дату регистрации
+const BIO_MAX = 200;
 const pubUser = (u) => ({ id: u.id, username: u.username, handle: u.handle || u.uname });
 // таблица советов создаётся при первом обращении
 let recsMade = false;
@@ -95,7 +96,7 @@ function recsView(d, hidden, ratings) {
 }
 // двухфакторная защита: { s: секрет base32, last: последний принятый 30-секундный шаг, codes: [sha256 запасных кодов], at }
 const totpOf = (u) => { try { const t = u && u.totp ? JSON.parse(u.totp) : null; return t && t.s ? t : null; } catch (e) { return null; } };
-const ownUser = (u) => { const t = totpOf(u); return { ...pubUser(u), email: u.email || '', createdAt: u.created_at || u.createdAt || null, hideOnline: !!u.hide_online, emailOk: !!u.email_ok, twoFactor: !!t, backupLeft: t ? (t.codes || []).length : 0, codeLogin: !!(t && t.free) }; };
+const ownUser = (u) => { const t = totpOf(u); return { ...pubUser(u), bio: u.bio || '', email: u.email || '', createdAt: u.created_at || u.createdAt || null, hideOnline: !!u.hide_online, emailOk: !!u.email_ok, twoFactor: !!t, backupLeft: t ? (t.codes || []).length : 0, codeLogin: !!(t && t.free) }; };
 
 // Таблицы создаются и обновляются сами при первом запросе,
 // чтобы новые поля вроде email не требовали ручной миграции.
@@ -154,6 +155,8 @@ async function ensureScheme(env) {
   // ответы на комментарии появились позже самой таблицы: parent — id верхнего комментария ветки
   const { results: cm } = await env.DB.prepare('PRAGMA table_info(comments)').all();
   if (!cm.some((x) => x.name === 'parent')) await env.DB.prepare('ALTER TABLE comments ADD COLUMN parent TEXT').run();
+  // описание профиля
+  if (!(await env.DB.prepare('PRAGMA table_info(users)').all()).results.some((x) => x.name === 'bio')) await env.DB.prepare('ALTER TABLE users ADD COLUMN bio TEXT').run();
   // сеансы для «Настройки → Безопасность»: когда вошли, когда заходили, с какого браузера и из какой страны
   const { results: sc } = await env.DB.prepare('PRAGMA table_info(sessions)').all();
   for (const [c, t] of [['created_at', 'INTEGER'], ['seen_at', 'INTEGER'], ['ua', 'TEXT'], ['country', 'TEXT']]) {
@@ -1058,7 +1061,7 @@ const routes = {
 
   // смена ника и/или пароля из профиля на сайте
   async 'PUT /account'({ env, request, me }) {
-    const { username, handle, password, email, current, hideOnline } = await readBody(request);
+    const { username, handle, password, email, current, hideOnline, bio } = await readBody(request);
     const out = { ...me };
     const mail = email != null && email !== '' ? cleanEmail(email) : null;
     const mailChange = mail != null && mail !== (me.email || '');
@@ -1112,6 +1115,12 @@ const routes = {
     if (nameChange) {
       await env.DB.prepare('UPDATE users SET username = ?, nkey = ? WHERE id = ?').bind(name, name.toLowerCase(), me.id).run();
       out.username = name;
+    }
+    if (bio != null) {
+      // описание профиля: без невидимых и «переворачивающих» символов, переносы — не больше двух подряд
+      const text = String(bio).replace(SPOOF_RE, '').replace(/\r\n?/g, '\n').replace(/[ \t\f\v]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, BIO_MAX);
+      await env.DB.prepare('UPDATE users SET bio = ? WHERE id = ?').bind(text, me.id).run();
+      out.bio = text;
     }
     if (pass) {
       const salt = randHex(16);
@@ -1622,13 +1631,13 @@ const routes = {
     const seen = await canSee(env, me, arg), adm = !seen && !!me && (await adminActiveCached(env, request, me)); // админ видит и «только я»
     const friend = seen || adm;
     if (!friend && !(await publicOf(env, arg)).ids.length) return fail(403, 'Оценки видны только друзьям.');
-    const row = await env.DB.prepare('SELECT id, username, uname, created_at, last_seen, hide_online, banned FROM users WHERE id = ?').bind(arg).first();
+    const row = await env.DB.prepare('SELECT id, username, uname, created_at, last_seen, hide_online, banned, bio FROM users WHERE id = ?').bind(arg).first();
     // заблокированного администрацией не показываем никому, кроме админа (как его тир-листы, /r/ и комнаты);
     // adm выше считается только для не-друзей, поэтому админа-друга проверяем здесь отдельно
     if (!row || (row.banned && !(me && arg === me.id) && !adm && !(me && (await adminActiveCached(env, request, me))))) return fail(404, 'Пользователь не найден.');
     // число друзей — для значка «Душа компании»
     const fc = await env.DB.prepare("SELECT COUNT(*) AS n FROM friendships WHERE (a = ?1 OR b = ?1) AND status = 'accepted'").bind(arg).first();
-    const user = { ...pubUser(row), createdAt: row.created_at || null, friends: fc ? fc.n : 0, lastSeen: row.hide_online || !friend ? null : row.last_seen || null };
+    const user = { ...pubUser(row), bio: row.bio || '', createdAt: row.created_at || null, friends: fc ? fc.n : 0, lastSeen: row.hide_online || !friend ? null : row.last_seen || null };
     if (await env.DB.prepare('SELECT 1 FROM admins WHERE user_id = ?').bind(row.id).first()) user.admin = true;
     const shelf = await env.DB.prepare('SELECT data, updated_at FROM shelves WHERE user_id = ?').bind(arg).first();
     const s = readShelf(shelf);
