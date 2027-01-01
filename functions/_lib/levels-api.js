@@ -60,12 +60,21 @@ const randCode = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) =>
 // 50 — поэтому ping в таком запросе не зовёт «зашёл сегодня», а /levels/me откладывает письма и топ недели до следующего.
 // Пересчёт занимает один запрос (claimPast): ping и /levels/me, пришедшие разом, вдвоём его не ведут; оборванный
 // (осталась только отметка «начат») через минуту запускается заново
+// что уже сделано навсегда — помним в изоляте (по базе: в тестах их несколько), чтобы не спрашивать базу на каждом заходе
+const memo = () => {
+  const m = new WeakMap();
+  return { has: (env, k) => !!m.get(env.DB)?.has(k), add: (env, k) => { if (!m.has(env.DB)) m.set(env.DB, new Set()); m.get(env.DB).add(k); } };
+};
+const pastDone = memo(), achBackDone = memo(), nyDone = memo(), vasyanDone = memo();
 export async function ensurePast(env, uid, now = Date.now()) {
   if (!levelsOn(env) || !uid) return false;
   let ran = false;
   try {
+    if (pastDone.has(env, uid)) return false;
     await ensureLevels(env);
-    if ((await claimPast(env, uid, now)) !== 'run') return false;
+    const st = await claimPast(env, uid, now);
+    if (st === 'done') pastDone.add(env, uid);
+    if (st !== 'run') return false;
     ran = true;
     await backfillUser(env, uid, { now, founderBefore: FOUNDERS_BEFORE, claimed: true });
   } catch (e) { console.error('levels past', e && e.message); }
@@ -102,16 +111,17 @@ async function firstTen(env) {
 }
 async function ensureFirst(env, uid) {
   try {
-    if (!(await firstTen(env)).has(uid)) return;
+    if (vasyanDone.has(env, uid) || !(await firstTen(env)).has(uid)) return;
     const gid = 'vasyan:' + uid;
     if (await env.DB.prepare('SELECT 1 FROM gifts WHERE id = ?').bind(gid).first()) {
       // письмо уже есть, а котика не забрали — отдаём сами: первой десятке он положен, письмо только сообщает об этом.
       // Кто подарил его другу (vasyan_given), назад его так не получит
       const got = await env.DB.prepare('SELECT 1 AS ok FROM gift_box WHERE gift_id = ? AND user_id = ? AND claimed = 1').bind(gid, uid).first();
-      if (got) return;
+      if (got) return vasyanDone.add(env, uid);
       let given = null;
       try { given = await env.DB.prepare('SELECT 1 AS ok FROM vasyan_given WHERE user_id = ?').bind(uid).first(); } catch (e) {} // таблицы нет — не дарил
       if (!given) await env.DB.prepare('INSERT INTO gift_box (gift_id, user_id, read, claimed, at) VALUES (?1, ?2, 1, 1, ?3) ON CONFLICT(gift_id, user_id) DO UPDATE SET claimed = 1, read = 1').bind(gid, uid, Date.now()).run();
+      vasyanDone.add(env, uid);
       return;
     }
     await grantSpecial(env, uid, 'first10');
@@ -129,10 +139,9 @@ export async function newYearLetter(env, now = Date.now()) {
     .bind(NY_GIFT.id, 'С Новым годом!', 'Казуал Хаб поздравляет с Новым годом и дарит каждому по 500 рофланов. Забери их кнопкой до 10 января.', NY_GIFT.sum, now, NY_GIFT.until).run();
 }
 export async function mailUnread(env, uid) {
-  const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM (${MAIL_SQL}) WHERE read = 0 OR ((xp > 0 OR kind = 'vasyan') AND claimed = 0)`).bind(uid, Date.now()).first();
+  const count = env.DB.prepare(`SELECT COUNT(*) AS n FROM (${MAIL_SQL}) WHERE read = 0 OR ((xp > 0 OR kind = 'vasyan') AND claimed = 0)`).bind(uid, Date.now()).first();
   // в декабре — ещё подарок дня новогоднего календаря, пока его не забрали (advent.js)
-  let pend = false;
-  try { pend = await adventPending(env, uid); } catch (e) { console.error('advent unread', e && e.message); }
+  const [r, pend] = await Promise.all([count, adventPending(env, uid).catch((e) => { console.error('advent unread', e && e.message); return false; })]);
   return (+(r && r.n) || 0) + (pend ? 1 : 0);
 }
 
@@ -168,8 +177,9 @@ export function makeLevelsRoutes(h) {
       // «Первая десятка»), придёт со следующим: иначе запрос выйдет за лимит обращений к базе
       const past = await ensurePast(env, me.id, now);
       // опыт за достижения, полученные до того, как за них стали его давать, — письмом в «Почту», забирается кнопкой
-      if (!past) try { await achBackLetter(env, me.id, now); } catch (e) { console.error('levels ach letter', e && e.message); }
-      if (!past) try { await newYearLetter(env, now); } catch (e) { console.error('levels new year', e && e.message); }
+      // письмо проверено после законченного пересчёта — дальше старых неоплаченных ступеней не появится
+      if (!past && !achBackDone.has(env, me.id)) try { await achBackLetter(env, me.id, now); if (pastDone.has(env, me.id)) achBackDone.add(env, me.id); } catch (e) { console.error('levels ach letter', e && e.message); }
+      if (!past && !nyDone.has(env, NY_GIFT.id)) try { await newYearLetter(env, now); nyDone.add(env, NY_GIFT.id); } catch (e) { console.error('levels new year', e && e.message); }
       if (!past) try { await payTreasury(env, now); } catch (e) { console.error('levels treasury', e && e.message); }
       // неделя закончилась: топ-5 сайта получают рофланы письмом (weektop.js; разложится один раз)
       if (!past) try { await settleWeekTop(env, now); } catch (e) { console.error('levels week top', e && e.message); }
@@ -180,17 +190,22 @@ export function makeLevelsRoutes(h) {
       const today = dayKey(now, tz);
       const lv = levelView(+row.xp || 0, +row.level || 1);
       const prefs = prefsOf(row);
-      const admin = !!(h.adminCandidate(me, env) || (await h.isAdmin(env, me)));
-      const bought = (await boughtLooks(env, [me.id])).get(me.id) || null; // оформление, купленное в магазине раньше уровня
-      if (!past) await ensureFirst(env, me.id);
-      // сезон первым: если срок вышел, этот же запрос его закроет, и опыт сезона будет уже нового
-      const season = await seasonOf(env, me.id, await currentSeason(env, now));
+      // независимые чтения — разом. «Первая десятка» до сезона: особое достижение может дать опыт
+      const [isAdm, looks, season] = await Promise.all([
+        h.adminCandidate(me, env) || h.isAdmin(env, me),
+        boughtLooks(env, [me.id]),
+        // сезон: если срок вышел, этот же запрос его закроет, и опыт сезона будет уже нового
+        (past ? Promise.resolve() : ensureFirst(env, me.id)).then(async () => seasonOf(env, me.id, await currentSeason(env, now))),
+      ]);
+      const admin = !!isAdm;
+      const bought = looks.get(me.id) || null; // оформление, купленное в магазине раньше уровня
       const [quests, steps, ev] = await Promise.all([questState(env, me.id, { now, today, row }), firstSteps(env, me.id), currentEvent(env, now)]);
       const freezes = freezesNow(row, weekStart(today)).freezes; // с недельной, которая придёт с первым действием недели
       const alive = row.streak_day === today || row.streak_day === shiftDay(today, -1) || (row.streak_day === shiftDay(today, -2) && freezes > 0);
       // одной пачкой (одно обращение к базе): «забрал Васяна из письма», «Васян ушёл навсегда» и когда его вернули;
       // таблицы ухода может ещё не быть
-      const vy = await env.DB.batch([vasyanClaim(env, me.id), vasyanGone(env, me.id)]).catch(() => null);
+      // письма считаем после заданий и первых шагов: новый уровень от них кладёт письмо
+      const [vy, mail] = await Promise.all([env.DB.batch([vasyanClaim(env, me.id), vasyanGone(env, me.id)]).catch(() => null), mailUnread(env, me.id)]);
       const vyClaim = vy ? (vy[0].results || [])[0] : await vasyanClaim(env, me.id).first(), vyRow = (vy && (vy[1].results || [])[0]) || {};
       return json({
         on: true, mode: levelsMode(env), ...lv, ...rankFields(season.xp), season, prefs, look: lookOf(row, season.xp, bought), unlocked: unlockedAt(lv.level, false, bought, invitesOf(row)), admin,
@@ -201,7 +216,7 @@ export function makeLevelsRoutes(h) {
         xpRules: xpRules(), streakBonus: STREAK_BONUS, firstXp: FIRST_STEPS.map((f) => f.xp), achXp: { tiers: ACH_TIER_XP, one: ACH_ONE_XP },
         recap: recapOpen(now) || admin ? 2026 : null, // админ видит итоги заранее, чтобы проверить их до декабря
         advent: adventDay(now) ? { day: adventDay(now), frameAt: ADVENT.frameAt } : null, evRewards: EVENT_REWARDS, // новогодний календарь и награды за ивенты
-        mail: await mailUnread(env, me.id),
+        mail,
         // котик внизу экрана (vasyan.js) — по тому же правилу, что у магазина, и с тем же уровнем (сохранённым)
         vasyan: !vyRow.gone && hasVasyan(vyClaim, +row.level || 1, !!(bought && bought.has('pet'))),
         // когда Васяна в последний раз вернули (магазин, письмо с извинениями): levels-ui.js кладёт в casualhub.vasyan.back,

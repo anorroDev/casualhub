@@ -17,7 +17,7 @@ import { sealReader, sealWrites, sealList } from '../_lib/seals.js';
 import { NOTES } from '../_lib/admin-changes.js';
 import { LOT_NAME, MAX_LOTS, STICKER_RE, cleanLive, LIVE_OWNER, liveBusy, liveLots, spinLive, resetLive, stopAuto, settledLive, liveTx, liveView, LIVE_LEAD, LIVE_LEAD_RT } from '../_lib/lots-live.js';
 import { ONLINE_MS, GUEST_RE, onlineCount, friendsAndIncoming, touchUsers, touchGuests, spanMs } from '../_lib/presence.js';
-import { awardMany as lvAwardMany, revokeMany as lvRevokeMany, revokeAcross as lvRevokeAcross, visit as lvVisit, shelfDiff, tierDone, nightNow, levelsOn, onSeasonClose, currentEvent, CAT_GROUPS, socialMetrics, friendRatings } from '../_lib/levels.js';
+import { awardMany as lvAwardMany, revokeMany as lvRevokeMany, revokeAcross as lvRevokeAcross, visit as lvVisit, shelfDiff, tierDone, nightNow, levelsOn, dayKey, onSeasonClose, currentEvent, CAT_GROUPS, socialMetrics, friendRatings } from '../_lib/levels.js';
 import { makeLevelsRoutes, acceptInvite, tzOf, ensurePast, KIND_LABEL } from '../_lib/levels-api.js';
 import { makeShopRoutes } from '../_lib/shop-api.js';
 import { makeMailoutRoutes, rememberLang, mailRoom, countMail } from '../_lib/mailout.js';
@@ -104,98 +104,122 @@ const ownUser = (u) => { const t = totpOf(u); return { ...pubUser(u), bio: u.bio
 
 // Таблицы создаются и обновляются сами при первом запросе,
 // чтобы новые поля вроде email не требовали ручной миграции.
-let schemeReady = false;
-async function ensureScheme(env) {
-  if (schemeReady) return;
-  await env.DB.batch([
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT NOT NULL, uname TEXT NOT NULL UNIQUE, pass_hash TEXT NOT NULL, salt TEXT NOT NULL, created_at INTEGER NOT NULL, email TEXT)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS friendships (a TEXT NOT NULL, b TEXT NOT NULL, status TEXT NOT NULL, requested_by TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (a, b))'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS friendships_b ON friendships(b)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS shelves (user_id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS photos (key TEXT PRIMARY KEY, user_id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS reactions (owner_id TEXT NOT NULL, rid TEXT NOT NULL, from_id TEXT NOT NULL, emoji TEXT, text TEXT, at INTEGER NOT NULL, PRIMARY KEY (owner_id, rid, from_id))'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS reactions_from ON reactions(from_id)'),
-    // ссылки на отзыв: случайный код → чья оценка; одна ссылка на оценку
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, rid TEXT NOT NULL, created_at INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS shares_owner_rid ON shares(owner_id, rid)'),
-    // комментарии: на стене профиля (target = 'wall') и под оценкой (target = 'r.<id оценки>')
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS activity_seen (user_id TEXT PRIMARY KEY, at INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS comments (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, target TEXT NOT NULL, from_id TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS comments_owner ON comments(owner_id, target, at)'),
-    // тир-листы: data пустая — тир-лист удалён (отметка нужна, чтобы его не вернуло другое устройство)
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS lot_rooms (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'game', per_user INTEGER NOT NULL, ends_at INTEGER, closed INTEGER NOT NULL DEFAULT 0, ver INTEGER NOT NULL DEFAULT 1, live TEXT, created_at INTEGER NOT NULL)"),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS lot_rooms_owner ON lot_rooms(owner_id)'),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS lots (room_id TEXT NOT NULL, id TEXT NOT NULL, user_id TEXT NOT NULL, ref TEXT NOT NULL, name TEXT NOT NULL, img TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, PRIMARY KEY (room_id, id), UNIQUE (room_id, ref))"),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS lots_user ON lots(room_id, user_id)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS tierlists (user_id TEXT NOT NULL, id TEXT NOT NULL, data TEXT, meta TEXT, private INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, id))'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS comments_from ON comments(from_id)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS admins (user_id TEXT PRIMARY KEY, handle TEXT NOT NULL, at INTEGER NOT NULL, pin_hash TEXT, pin_salt TEXT, pin_until INTEGER)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, until INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS admin_log (at INTEGER NOT NULL, user_id TEXT NOT NULL, ip TEXT, action TEXT NOT NULL, ok INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS admin_log_at ON admin_log(at)'),
-    // без него подсчёт фото человека и история аватарок читали всю таблицу на каждую загрузку
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS photos_user ON photos(user_id)'),
-  ]);
+// Весь DDL — только в этих списках: по ним считается отпечаток схемы, поэтому новая таблица или колонка не пропустится.
+const SCHEMA_TABLES = [
+  'CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, username TEXT NOT NULL, uname TEXT NOT NULL UNIQUE, pass_hash TEXT NOT NULL, salt TEXT NOT NULL, created_at INTEGER NOT NULL, email TEXT)',
+  'CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)',
+  'CREATE TABLE IF NOT EXISTS friendships (a TEXT NOT NULL, b TEXT NOT NULL, status TEXT NOT NULL, requested_by TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (a, b))',
+  'CREATE INDEX IF NOT EXISTS friendships_b ON friendships(b)',
+  'CREATE TABLE IF NOT EXISTS shelves (user_id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS photos (key TEXT PRIMARY KEY, user_id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, count INTEGER NOT NULL, reset_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS reactions (owner_id TEXT NOT NULL, rid TEXT NOT NULL, from_id TEXT NOT NULL, emoji TEXT, text TEXT, at INTEGER NOT NULL, PRIMARY KEY (owner_id, rid, from_id))',
+  'CREATE INDEX IF NOT EXISTS reactions_from ON reactions(from_id)',
+  // ссылки на отзыв: случайный код → чья оценка; одна ссылка на оценку
+  'CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, rid TEXT NOT NULL, created_at INTEGER NOT NULL)',
+  'CREATE UNIQUE INDEX IF NOT EXISTS shares_owner_rid ON shares(owner_id, rid)',
+  // комментарии: на стене профиля (target = 'wall') и под оценкой (target = 'r.<id оценки>')
+  'CREATE TABLE IF NOT EXISTS activity_seen (user_id TEXT PRIMARY KEY, at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS comments (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, target TEXT NOT NULL, from_id TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS comments_owner ON comments(owner_id, target, at)',
+  // тир-листы: data пустая — тир-лист удалён (отметка нужна, чтобы его не вернуло другое устройство)
+  "CREATE TABLE IF NOT EXISTS lot_rooms (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'game', per_user INTEGER NOT NULL, ends_at INTEGER, closed INTEGER NOT NULL DEFAULT 0, ver INTEGER NOT NULL DEFAULT 1, live TEXT, created_at INTEGER NOT NULL)",
+  'CREATE INDEX IF NOT EXISTS lot_rooms_owner ON lot_rooms(owner_id)',
+  "CREATE TABLE IF NOT EXISTS lots (room_id TEXT NOT NULL, id TEXT NOT NULL, user_id TEXT NOT NULL, ref TEXT NOT NULL, name TEXT NOT NULL, img TEXT NOT NULL, link TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, PRIMARY KEY (room_id, id), UNIQUE (room_id, ref))",
+  'CREATE INDEX IF NOT EXISTS lots_user ON lots(room_id, user_id)',
+  'CREATE TABLE IF NOT EXISTS tierlists (user_id TEXT NOT NULL, id TEXT NOT NULL, data TEXT, meta TEXT, private INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (user_id, id))',
+  'CREATE INDEX IF NOT EXISTS comments_from ON comments(from_id)',
+  'CREATE TABLE IF NOT EXISTS admins (user_id TEXT PRIMARY KEY, handle TEXT NOT NULL, at INTEGER NOT NULL, pin_hash TEXT, pin_salt TEXT, pin_until INTEGER)',
+  'CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, until INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS admin_log (at INTEGER NOT NULL, user_id TEXT NOT NULL, ip TEXT, action TEXT NOT NULL, ok INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS admin_log_at ON admin_log(at)',
+  // без него подсчёт фото человека и история аватарок читали всю таблицу на каждую загрузку
+  'CREATE INDEX IF NOT EXISTS photos_user ON photos(user_id)',
+  'CREATE INDEX IF NOT EXISTS sessions_expires ON sessions(expires_at)',
+  'CREATE INDEX IF NOT EXISTS reactions_owner_at ON reactions(owner_id, at)',
+  'CREATE INDEX IF NOT EXISTS comments_owner_at ON comments(owner_id, at)',
+  'CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)',
+];
+// колонки, появившиеся позже самих таблиц
+const SCHEMA_COLUMNS = {
   // настройки сбора, которые ведущий меняет вживую: можно ли зрителям убирать и менять свои лоты, одна игра — один лот, похожие названия
-  const { results: lr } = await env.DB.prepare('PRAGMA table_info(lot_rooms)').all();
-  for (const [c, d] of [['edit_own', 'INTEGER NOT NULL DEFAULT 0'], ['uniq', 'INTEGER NOT NULL DEFAULT 1'], ['fuzzy', 'INTEGER NOT NULL DEFAULT 1']]) {
-    if (!lr.some((x) => x.name === c)) await env.DB.prepare(`ALTER TABLE lot_rooms ADD COLUMN ${c} ${d}`).run();
-  }
+  lot_rooms: [['edit_own', 'INTEGER NOT NULL DEFAULT 0'], ['uniq', 'INTEGER NOT NULL DEFAULT 1'], ['fuzzy', 'INTEGER NOT NULL DEFAULT 1']],
   // лоты из чата Twitch: via — 'tw:<ник>' (кто прислал «!лот»), via_name — как он виден в чате; строка — от ведущего
-  const { results: lc } = await env.DB.prepare('PRAGMA table_info(lots)').all();
-  for (const c of ['via', 'via_name']) if (!lc.some((x) => x.name === c)) await env.DB.prepare(`ALTER TABLE lots ADD COLUMN ${c} TEXT`).run();
-  // видимость оценок и тир-листов появилась позже самих таблиц
-  try {
-    const shelves = (await env.DB.prepare('PRAGMA table_info(shelves)').all()).results;
-    if (!shelves.some((c) => c.name === 'pub')) await env.DB.prepare('ALTER TABLE shelves ADD COLUMN pub TEXT').run();
-    // priv — id оценок «только я» (как pub — открытых всем): фото друзьям отдаётся без разбора всей полки
-    if (!shelves.some((c) => c.name === 'priv')) await env.DB.prepare('ALTER TABLE shelves ADD COLUMN priv TEXT').run();
-    const tiers = (await env.DB.prepare('PRAGMA table_info(tierlists)').all()).results;
-    if (!tiers.some((c) => c.name === 'pub')) await env.DB.prepare('ALTER TABLE tierlists ADD COLUMN pub INTEGER NOT NULL DEFAULT 0').run();
-  } catch (e) {}
-  // ответы на комментарии появились позже самой таблицы: parent — id верхнего комментария ветки
-  const { results: cm } = await env.DB.prepare('PRAGMA table_info(comments)').all();
-  if (!cm.some((x) => x.name === 'parent')) await env.DB.prepare('ALTER TABLE comments ADD COLUMN parent TEXT').run();
-  // описание профиля
-  if (!(await env.DB.prepare('PRAGMA table_info(users)').all()).results.some((x) => x.name === 'bio')) await env.DB.prepare('ALTER TABLE users ADD COLUMN bio TEXT').run();
+  lots: [['via', 'TEXT'], ['via_name', 'TEXT']],
+  // priv — id оценок «только я» (как pub — открытых всем): фото друзьям отдаётся без разбора всей полки
+  shelves: [['pub', 'TEXT'], ['priv', 'TEXT']],
+  tierlists: [['pub', 'INTEGER NOT NULL DEFAULT 0']],
+  // ответы на комментарии: parent — id верхнего комментария ветки
+  comments: [['parent', 'TEXT']],
   // сеансы для «Настройки → Безопасность»: когда вошли, когда заходили, с какого браузера и из какой страны
-  const { results: sc } = await env.DB.prepare('PRAGMA table_info(sessions)').all();
-  for (const [c, t] of [['created_at', 'INTEGER'], ['seen_at', 'INTEGER'], ['ua', 'TEXT'], ['country', 'TEXT']]) {
-    if (!sc.some((x) => x.name === c)) await env.DB.prepare(`ALTER TABLE sessions ADD COLUMN ${c} ${t}`).run();
-  }
-  const { results } = await env.DB.prepare('PRAGMA table_info(users)').all();
-  if (!results.some((c) => c.name === 'email')) await env.DB.prepare('ALTER TABLE users ADD COLUMN email TEXT').run();
-  await env.DB.prepare('CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email)').run();
-  if (!results.some((c) => c.name === 'nkey')) await env.DB.prepare('ALTER TABLE users ADD COLUMN nkey TEXT').run();
-  if (!results.some((c) => c.name === 'last_seen')) await env.DB.prepare('ALTER TABLE users ADD COLUMN last_seen INTEGER').run();
-  if (!results.some((c) => c.name === 'hide_online')) await env.DB.prepare('ALTER TABLE users ADD COLUMN hide_online INTEGER').run();
-  if (!results.some((c) => c.name === 'banned')) await env.DB.prepare('ALTER TABLE users ADD COLUMN banned INTEGER').run();
-  if (!results.some((c) => c.name === 'ban_reason')) await env.DB.prepare('ALTER TABLE users ADD COLUMN ban_reason TEXT').run();
-  // безопасность: двухфакторная защита (и её подключение, пока не подтверждено кодом) и подтверждённая почта
-  for (const [c, t] of [['totp', 'TEXT'], ['totp_pending', 'TEXT'], ['email_ok', 'INTEGER']]) {
-    if (!results.some((x) => x.name === c)) await env.DB.prepare(`ALTER TABLE users ADD COLUMN ${c} ${t}`).run();
-  }
+  sessions: [['created_at', 'INTEGER'], ['seen_at', 'INTEGER'], ['ua', 'TEXT'], ['country', 'TEXT']],
+  // bio — описание профиля; totp и email_ok — двухфакторная защита и подтверждённая почта
+  users: [['bio', 'TEXT'], ['email', 'TEXT'], ['nkey', 'TEXT'], ['last_seen', 'INTEGER'], ['hide_online', 'INTEGER'], ['banned', 'INTEGER'], ['ban_reason', 'TEXT'], ['totp', 'TEXT'], ['totp_pending', 'TEXT'], ['email_ok', 'INTEGER']],
+  admins: [['pin_hash', 'TEXT'], ['pin_salt', 'TEXT'], ['pin_until', 'INTEGER']],
+};
+// то, что ставится после колонок
+const SCHEMA_LATE = [
+  'CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email)',
   // одноразовые ссылки из писем: сброс пароля и подтверждение почты (хранится только хеш)
-  await env.DB.batch([
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS mail_tokens (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, email TEXT, expires_at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS mail_tokens_user ON mail_tokens(user_id)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS mail_codes (id TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id TEXT NOT NULL, email TEXT NOT NULL, code_hash TEXT NOT NULL, data TEXT, tries INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS devices (user_id TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, key))'),
-  ]);
-  await env.DB.batch([
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS users_seen ON users(last_seen)'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS users_nkey ON users(nkey)'),
-    env.DB.prepare('CREATE TABLE IF NOT EXISTS presence (id TEXT PRIMARY KEY, at INTEGER NOT NULL)'),
-    env.DB.prepare('CREATE INDEX IF NOT EXISTS presence_at ON presence(at)'),
-  ]);
-  const { results: ac } = await env.DB.prepare('PRAGMA table_info(admins)').all();
-  for (const [c, t] of [['pin_hash', 'TEXT'], ['pin_salt', 'TEXT'], ['pin_until', 'INTEGER']]) {
-    if (!ac.some((x) => x.name === c)) await env.DB.prepare(`ALTER TABLE admins ADD COLUMN ${c} ${t}`).run();
+  'CREATE TABLE IF NOT EXISTS mail_tokens (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, email TEXT, expires_at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)',
+  'CREATE INDEX IF NOT EXISTS mail_tokens_user ON mail_tokens(user_id)',
+  'CREATE TABLE IF NOT EXISTS mail_codes (id TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id TEXT NOT NULL, email TEXT NOT NULL, code_hash TEXT NOT NULL, data TEXT, tries INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS devices (user_id TEXT NOT NULL, key TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (user_id, key))',
+  'CREATE INDEX IF NOT EXISTS users_seen ON users(last_seen)',
+  'CREATE INDEX IF NOT EXISTS users_nkey ON users(nkey)',
+  'CREATE TABLE IF NOT EXISTS presence (id TEXT PRIMARY KEY, at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS presence_at ON presence(at)',
+];
+// индексы на таблицы, которые заводят другие модули: ставятся, когда таблица уже есть
+const SCHEMA_LAZY = [
+  ['shop_log', 'shop_log_casino', "CREATE INDEX IF NOT EXISTS shop_log_casino ON shop_log(user_id, at) WHERE reason = 'casino'"],
+  ['user_level', 'user_level_xp', 'CREATE INDEX IF NOT EXISTS user_level_xp ON user_level(xp)'],
+];
+const LAZY_SQL = `(SELECT group_concat(name) FROM sqlite_master WHERE name IN (${SCHEMA_LAZY.map(([t, i]) => `'${t}', '${i}'`).join(', ')}))`;
+
+// Параллельные запросы холодного старта ждут общую миграцию, но не вечно: начавший её запрос могли отменить,
+// и тогда его обещание не завершится никогда — через 5 с запрос прогоняет её сам.
+let schemeDone = false, schemeRun = null;
+async function ensureScheme(env) {
+  if (schemeDone) return;
+  if (schemeRun) {
+    let timer;
+    const ok = await Promise.race([schemeRun.then(() => true, () => false), new Promise((done) => { timer = setTimeout(done, 5000, false); })]);
+    clearTimeout(timer);
+    if (ok) return;
   }
-  await env.DB.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)').run();
+  await (schemeRun = prepareScheme(env));
+  schemeDone = true;
+}
+async function prepareScheme(env) {
+  const mark = await sha256(JSON.stringify([SCHEMA_TABLES, SCHEMA_COLUMNS, SCHEMA_LATE]));
+  let row = null;
+  try { row = await env.DB.prepare(`SELECT v, ${LAZY_SQL} AS have FROM meta WHERE k = 'schema'`).first(); } catch (e) {} // свежая база: таблицы meta ещё нет
+  const done = !!row && row.v === mark;
+  const stamp = done ? false : await migrateScheme(env);
+  const have = new Set(String((done ? row : await env.DB.prepare(`SELECT ${LAZY_SQL} AS have`).first()).have || '').split(','));
+  // индекс только ускоряет: не создался — запрос из-за него не валим, попробуем в следующем изоляте
+  for (const [table, index, sql] of SCHEMA_LAZY) {
+    if (have.has(table) && !have.has(index)) await env.DB.prepare(sql).run().catch((e) => console.error('schema index', index, e && e.message));
+  }
+  if (stamp) await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('schema', ?)").bind(mark).run();
+}
+// возвращает false, если что-то не удалось и отпечаток ставить рано
+async function migrateScheme(env) {
+  let ok = true;
+  await env.DB.batch(SCHEMA_TABLES.map((sql) => env.DB.prepare(sql)));
+  for (const [table, cols] of Object.entries(SCHEMA_COLUMNS)) {
+    try {
+      const { results: have } = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
+      for (const [c, t] of cols) if (!have.some((x) => x.name === c)) await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${c} ${t}`).run();
+    } catch (e) {
+      // видимость оценок и тир-листов: запрос из-за неё не валим, попробуем в следующем изоляте
+      if (table !== 'shelves' && table !== 'tierlists') throw e;
+      ok = false;
+    }
+  }
+  await env.DB.batch(SCHEMA_LATE.map((sql) => env.DB.prepare(sql)));
   if (!(await env.DB.prepare("SELECT 1 FROM meta WHERE k = 'handles'").first())) {
     const { results: all } = await env.DB.prepare('SELECT id, username, uname, nkey FROM users').all();
     for (const u of all) {
@@ -206,10 +230,12 @@ async function ensureScheme(env) {
     }
     await env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('handles', '1')").run();
   }
-  schemeReady = true;
+  return ok;
 }
 const cleanEmail = (s) => String(s || '').trim().toLowerCase();
 
+// толчок в комнату присутствия — после ответа: он ничего не решает и не должен задерживать запрос
+const later = (waitUntil, p) => (waitUntil ? waitUntil(p) : p);
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
@@ -675,6 +701,34 @@ async function invited(env, uid, invite) {
 }
 // без подтверждённой почты ничего не сохраняется; админ и сайт без настроенной почты — вне ограничения
 const gated = (env, me) => !!(me && mailOn(env) && !me.email_ok && !adminCandidate(me, env));
+
+async function refreshOnline(env, now) {
+  onlineCache.n = await onlineCount(env, now);
+  onlineCache.at = now;
+  if (Math.random() < 0.05) await env.DB.prepare('DELETE FROM presence WHERE at < ?').bind(now - 864e5).run();
+}
+// Повторный ping в тот же день узнаётся одним запросом: опыт за прошлое начислен и «зашёл сегодня» уже записан —
+// остаётся только посмотреть, не лежат ли плашки. Всё остальное идёт обычным путём.
+async function pingLevels(env, request, uid, now) {
+  if (!levelsOn(env)) return;
+  let row = null;
+  try {
+    row = await env.DB.prepare(`SELECT l.tz, l.news IS NOT NULL AS pending,
+        EXISTS(SELECT 1 FROM xp_log WHERE user_id = ?1 AND kind = 'past' AND ref = 'backfill') AS past,
+        (SELECT MAX(ref) FROM xp_log WHERE user_id = ?1 AND kind = 'visit') AS last
+      FROM user_level l WHERE l.user_id = ?1`).bind(uid).first();
+  } catch (e) {} // таблиц уровней ещё нет — их заведёт обычный путь
+  if (row && row.past && row.tz && row.last === dayKey(now, row.tz)) {
+    if (+row.pending) lvNews.set(request, true);
+    return;
+  }
+  // Опыт за прошлое прошёл в этом запросе — «зашёл сегодня» придёт со следующим ping: вместе они не укладываются
+  // в лимит обращений к базе за запрос
+  if (await ensurePast(env, uid, now)) return;
+  const v = await lvVisit(env, uid, tzOf(request), now);
+  // новые плашки или уже лежащие (например, «Новый сезон», пока вкладка была без сокета) — страница их заберёт
+  if (v && ((v.news && v.news.length) || v.pending)) lvNews.set(request, true);
+}
 
 const routes = {
   async 'POST /register'({ env, request }) {
@@ -1397,29 +1451,26 @@ const routes = {
       await touchUsers(env, [me.id], now);
       // язык писем об обновлениях — тот, на котором человек смотрит сайт (пишется, только когда поменялся)
       await rememberLang(env, me.id, langOf(request));
-      // уровни: опыт за прошлое при первом заходе после запуска, потом «зашёл сегодня» (раз в день по его часовому поясу)
-      // Опыт за прошлое прошёл в этом запросе — «зашёл сегодня» придёт со следующим ping: вместе они не укладываются
-      // в лимит обращений к базе за запрос
-      const past = await ensurePast(env, me.id, now);
-      const v = past ? null : await lvVisit(env, me.id, tzOf(request), now);
-      // новые плашки или уже лежащие (например, «Новый сезон», пока вкладка была без сокета) — страница их заберёт
-      if (v && ((v.news && v.news.length) || v.pending)) lvNews.set(request, true);
     }
     else {
       const { guest } = await readBody(request);
       if (typeof guest === 'string' && GUEST_RE.test(guest) && !burst('pingw:' + ip, 60, 60e3) && !burst('pingw:all', 400, 60e3)) await touchGuests(env, [guest], now);
     }
-    // число на сайте считается не чаще раза в 20 секунд на сервер
-    if (onlineCache.at < now - 20e3) {
-      onlineCache.n = await onlineCount(env, now);
-      onlineCache.at = now;
-      if (Math.random() < 0.05) await env.DB.prepare('DELETE FROM presence WHERE at < ?').bind(now - 864e5).run();
-    }
-    // друзья в сети и заявки в друзья, которые ждут ответа (красная цифра на кнопке «Друзья»)
-    const { friends, incoming } = me ? await friendsAndIncoming(env, me.id, now) : { friends: [], incoming: 0 };
+    // дальше всё друг от друга не зависит — идёт параллельно
+    const [, , mine, announce, event] = await Promise.all([
+      // уровни: опыт за прошлое при первом заходе после запуска, потом «зашёл сегодня» (раз в день по его часовому поясу)
+      me ? pingLevels(env, request, me.id, now) : null,
+      // число на сайте считается не чаще раза в 20 секунд на сервер
+      onlineCache.at < now - 20e3 ? refreshOnline(env, now) : null,
+      // друзья в сети и заявки в друзья, которые ждут ответа (красная цифра на кнопке «Друзья»)
+      me ? friendsAndIncoming(env, me.id, now) : { friends: [], incoming: 0 },
+      currentAnnounce(env),
+      eventPub(env),
+    ]);
+    const { friends, incoming } = mine;
     const sentToken = /^Bearer /.test(request.headers.get('authorization') || '');
     // rt — страница может подключить комнату присутствия (WebSocket) и больше не спрашивать раз в минуту
-    return json({ online: Math.max(onlineCache.n, me ? 1 : 0), friends, incoming, window: ONLINE_MS, announce: await currentAnnounce(env), event: await eventPub(env), rt: presenceOn(env), ...(sentToken ? { authed: !!me } : {}) });
+    return json({ online: Math.max(onlineCache.n, me ? 1 : 0), friends, incoming, window: ONLINE_MS, announce, event, rt: presenceOn(env), ...(sentToken ? { authed: !!me } : {}) });
   },
 
   async 'GET /friends'({ env, me }) {
@@ -1481,7 +1532,7 @@ const routes = {
     ).bind(arg).all();
     return json({ friends: (results || []).map(pubUser) });
   },
-  async 'POST /friends/request'({ env, request, me }) {
+  async 'POST /friends/request'({ env, request, me, waitUntil }) {
     const wait = await overLimit(env, 'freq:' + me.id, 'friendReq');
     if (wait) return tooMany(wait);
     await hit(env, 'freq:' + me.id, 'friendReq');
@@ -1498,7 +1549,7 @@ const routes = {
       if (row.requested_by === me.id) return fail(409, 'Заявка уже отправлена.');
       // встречная заявка: просто принимаем — и опыт за нового друга обоим, как в /friends/accept
       await env.DB.prepare("UPDATE friendships SET status = 'accepted', created_at = ? WHERE a = ? AND b = ?").bind(Date.now(), a, b).run();
-      await pokePresence(env, { what: 'users', ids: [me.id, other.id] });
+      await later(waitUntil, pokePresence(env, { what: 'users', ids: [me.id, other.id] }));
       tgLater(env, request, other.id, 'friend', { t: 'accepted', from: pubUser(me) });
       await lvGive(env, request, me, me.id, [{ kind: 'friend', ref: other.id }]);
       await lvGive(env, request, me, other.id, [{ kind: 'friend', ref: me.id }]);
@@ -1506,18 +1557,18 @@ const routes = {
     }
     await env.DB.prepare("INSERT INTO friendships (a, b, status, requested_by, created_at) VALUES (?, ?, 'pending', ?, ?)")
       .bind(a, b, me.id, Date.now()).run();
-    await pokePresence(env, { what: 'users', ids: [other.id] });
+    await later(waitUntil, pokePresence(env, { what: 'users', ids: [other.id] }));
     tgLater(env, request, other.id, 'friend', { t: 'request', from: pubUser(me) });
     return json({ status: 'pending', user: other });
   },
 
-  async 'POST /friends/accept'({ env, request, me }) {
+  async 'POST /friends/accept'({ env, request, me, waitUntil }) {
     const { userId } = await readBody(request);
     const row = await link(env, me.id, String(userId || ''));
     if (!row || row.status !== 'pending' || row.requested_by === me.id) return fail(404, 'Заявка не найдена.');
     const [a, b] = pair(me.id, String(userId));
     await env.DB.prepare("UPDATE friendships SET status = 'accepted', created_at = ? WHERE a = ? AND b = ?").bind(Date.now(), a, b).run();
-    await pokePresence(env, { what: 'users', ids: [me.id, String(userId)] });
+    await later(waitUntil, pokePresence(env, { what: 'users', ids: [me.id, String(userId)] }));
     tgLater(env, request, String(userId), 'friend', { t: 'accepted', from: pubUser(me) });
     await lvGive(env, request, me, me.id, [{ kind: 'friend', ref: String(userId) }]);
     await lvGive(env, request, me, String(userId), [{ kind: 'friend', ref: me.id }]);
@@ -1525,7 +1576,7 @@ const routes = {
   },
 
   // убрать из друзей, отклонить входящую или отменить свою заявку
-  async 'POST /friends/remove'({ env, request, me }) {
+  async 'POST /friends/remove'({ env, request, me, waitUntil }) {
     const { userId } = await readBody(request);
     const [a, b] = pair(me.id, String(userId || ''));
     const was = levelsOn(env) ? await env.DB.prepare('SELECT status, created_at FROM friendships WHERE a = ? AND b = ?').bind(a, b).first() : null;
@@ -1539,7 +1590,7 @@ const routes = {
     if (was && was.status === 'accepted') {
       try { await treeUnfriended(env, me.id, String(userId)); } catch (e) { console.error('tree unfriend', e && e.message); }
     }
-    await pokePresence(env, { what: 'users', ids: [me.id, String(userId || '')] });
+    await later(waitUntil, pokePresence(env, { what: 'users', ids: [me.id, String(userId || '')] }));
     return json({ ok: true });
   },
 
@@ -1676,15 +1727,19 @@ const routes = {
     const seen = await canSee(env, me, arg), adm = !seen && !!me && (await adminActiveCached(env, request, me)); // админ видит и «только я»
     const friend = seen || adm;
     if (!friend && !(await publicOf(env, arg)).ids.length) return fail(403, 'Оценки видны только друзьям.');
-    const row = await env.DB.prepare('SELECT id, username, uname, created_at, last_seen, hide_online, banned, bio FROM users WHERE id = ?').bind(arg).first();
+    // всё про хозяина — одной пачкой; отдаётся только после проверки блокировки ниже
+    const [row, fc, adminRow, shelf] = (await env.DB.batch([
+      env.DB.prepare('SELECT id, username, uname, created_at, last_seen, hide_online, banned, bio FROM users WHERE id = ?').bind(arg),
+      // число друзей — для значка «Душа компании»
+      env.DB.prepare("SELECT COUNT(*) AS n FROM friendships WHERE (a = ?1 OR b = ?1) AND status = 'accepted'").bind(arg),
+      env.DB.prepare('SELECT 1 FROM admins WHERE user_id = ?').bind(arg),
+      env.DB.prepare('SELECT data, updated_at FROM shelves WHERE user_id = ?').bind(arg),
+    ])).map((x) => (x.results || [])[0] || null);
     // заблокированного администрацией не показываем никому, кроме админа (как его тир-листы, /r/ и комнаты);
     // adm выше считается только для не-друзей, поэтому админа-друга проверяем здесь отдельно
     if (!row || (row.banned && !(me && arg === me.id) && !adm && !(me && (await adminActiveCached(env, request, me))))) return fail(404, 'Пользователь не найден.');
-    // число друзей — для значка «Душа компании»
-    const fc = await env.DB.prepare("SELECT COUNT(*) AS n FROM friendships WHERE (a = ?1 OR b = ?1) AND status = 'accepted'").bind(arg).first();
     const user = { ...pubUser(row), bio: row.bio || '', createdAt: row.created_at || null, friends: fc ? fc.n : 0, lastSeen: row.hide_online || !friend ? null : row.last_seen || null };
-    if (await env.DB.prepare('SELECT 1 FROM admins WHERE user_id = ?').bind(row.id).first()) user.admin = true;
-    const shelf = await env.DB.prepare('SELECT data, updated_at FROM shelves WHERE user_id = ?').bind(arg).first();
+    if (adminRow) user.admin = true;
     const s = readShelf(shelf);
     // свои категории видит только хозяин
     // друзьям — только очищенные оценки (вдруг в базе лежит что-то записанное до проверки типов)
@@ -2417,7 +2472,7 @@ const routes = {
     return json({ items: await friendsAlbum(env, me, name) });
   },
   // ---------- реакции: друг ставит 🔥 / 💀 / «не согласен» и может оставить короткий комментарий ----------
-  async 'PUT /react/:uid/:rid'({ env, request, me, arg }) {
+  async 'PUT /react/:uid/:rid'({ env, request, me, arg, waitUntil }) {
     const [uid, rid] = arg;
     if (uid === me.id) return fail(400, 'На свои оценки реакции не ставятся.');
     if (!(await canSee(env, me, uid))) return fail(403, 'Реагировать можно только на оценки друзей.');
@@ -2440,7 +2495,7 @@ const routes = {
     await env.DB.prepare(
       'INSERT INTO reactions (owner_id, rid, from_id, emoji, text, at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(owner_id, rid, from_id) DO UPDATE SET emoji = excluded.emoji, text = excluded.text, at = excluded.at'
     ).bind(uid, rid, me.id, emoji, text || null, now).run();
-    await pokePresence(env, { what: 'notify', to: uid, n: { kind: 'react', from: pubUser(me), rid, emoji, text } });
+    await later(waitUntil, pokePresence(env, { what: 'notify', to: uid, n: { kind: 'react', from: pubUser(me), rid, emoji, text } }));
     if (uid !== me.id) tgLater(env, request, uid, 'react', { from: pubUser(me), emoji, text });
     if (levelsOn(env)) {
       const [nope, tr] = await env.DB.batch([
@@ -2594,7 +2649,23 @@ const routes = {
     const people = new Map(fr.map((x) => [x.id, pubUser(x)]));
     const marks = ids.map(() => '?').join(',');
     const items = [];
-    const { results: shelves } = await env.DB.prepare(`SELECT user_id, data FROM shelves WHERE user_id IN (${marks})`).bind(...ids).all();
+    // одной пачкой; печати читаются после полок, чтобы запечатанное между двумя чтениями не проскочило открытым
+    const [shelves, rx, mineRx, tl, myTl, mineCm] = (await env.DB.batch([
+      env.DB.prepare(`SELECT user_id, data FROM shelves WHERE user_id IN (${marks})`).bind(...ids),
+      // реакции на оценки друзей
+      env.DB.prepare(`SELECT owner_id, rid, emoji, text FROM reactions WHERE owner_id IN (${marks})`).bind(...ids),
+      // друзья отреагировали на мои оценки
+      env.DB.prepare(`SELECT rid, from_id, emoji, text, at FROM reactions WHERE owner_id = ? AND from_id IN (${marks}) ORDER BY at DESC LIMIT 15`).bind(me.id, ...ids),
+      // тир-листы друзей и мои (названия для того, что под ними написали)
+      env.DB.prepare(`SELECT user_id, id, meta, at FROM tierlists WHERE user_id IN (${marks}) AND data IS NOT NULL AND private = 0 ORDER BY at DESC LIMIT 10`).bind(...ids),
+      env.DB.prepare('SELECT id, meta FROM tierlists WHERE user_id = ? AND data IS NOT NULL').bind(me.id),
+      // друзья написали мне: на стене профиля или под моей оценкой
+      env.DB.prepare(`SELECT target, from_id, text, at FROM comments WHERE owner_id = ? AND from_id IN (${marks}) ORDER BY at DESC LIMIT 15`).bind(me.id, ...ids),
+    ])).map((x) => x.results || []);
+    // моя полка нужна только за названиями — читается не больше раза
+    const myNames = mineRx.length || mineCm.length
+      ? new Map(readShelf(await env.DB.prepare('SELECT data FROM shelves WHERE user_id = ?').bind(me.id).first()).ratings.map((r) => [r.id, r.name]))
+      : new Map();
     const unsealed = await sealReader(env, me.id, ids);
     for (const sh of shelves) {
       let list = [];
@@ -2611,7 +2682,6 @@ const routes = {
     // реакции на эти оценки друзей: счётчики у строк ленты
     const rids = items.filter((x) => x.kind === 'rating').map((x) => x.user.id + ':' + x.rating.id);
     if (rids.length) {
-      const { results: rx } = await env.DB.prepare(`SELECT owner_id, rid, emoji, text FROM reactions WHERE owner_id IN (${marks})`).bind(...ids).all();
       const sum = new Map();
       for (const x of rx) {
         const k = x.owner_id + ':' + x.rid;
@@ -2622,43 +2692,29 @@ const routes = {
       }
       items.forEach((x) => { if (x.kind === 'rating') { const o = sum.get(x.user.id + ':' + x.rating.id); if (o) x.reacts = o; } });
     }
-    // друзья отреагировали на мои оценки
-    const { results: mineRx } = await env.DB.prepare(`SELECT rid, from_id, emoji, text, at FROM reactions WHERE owner_id = ? AND from_id IN (${marks}) ORDER BY at DESC LIMIT 15`).bind(me.id, ...ids).all();
-    if (mineRx.length) {
-      const myShelf = readShelf(await env.DB.prepare('SELECT data FROM shelves WHERE user_id = ?').bind(me.id).first());
-      const nameOf = new Map(myShelf.ratings.map((r) => [r.id, r.name]));
-      for (const x of mineRx) {
-        if (!nameOf.has(x.rid)) continue;
-        items.push({ kind: 'react', at: x.at, user: people.get(x.from_id), react: { rid: x.rid, name: String(nameOf.get(x.rid)).slice(0, 120), emoji: x.emoji || null, text: x.text || '' } });
-      }
+    for (const x of mineRx) {
+      if (!myNames.has(x.rid)) continue;
+      items.push({ kind: 'react', at: x.at, user: people.get(x.from_id), react: { rid: x.rid, name: String(myNames.get(x.rid)).slice(0, 120), emoji: x.emoji || null, text: x.text || '' } });
     }
     // тир-листы друзей и то, что друзья написали под моими
-    const { results: tl } = await env.DB.prepare(`SELECT user_id, id, meta, at FROM tierlists WHERE user_id IN (${marks}) AND data IS NOT NULL AND private = 0 ORDER BY at DESC LIMIT 10`).bind(...ids).all();
     for (const x of tl) {
       try { const m = JSON.parse(x.meta); items.push({ kind: 'tier', at: x.at, user: people.get(x.user_id), tier: { id: x.id, title: clip(m.title, 120), count: +m.count || 0 } }); } catch (e) {}
     }
-    const { results: myTl } = await env.DB.prepare('SELECT id, meta FROM tierlists WHERE user_id = ? AND data IS NOT NULL').bind(me.id).all();
     const tierName = new Map();
     for (const x of myTl) { try { tierName.set(x.id, clip(JSON.parse(x.meta).title, 120) || 'Без названия'); } catch (e) {} }
     for (const x of mineRx) {
       if (!x.rid.startsWith('t.') || !tierName.has(x.rid.slice(2))) continue;
       items.push({ kind: 'react', at: x.at, user: people.get(x.from_id), react: { rid: x.rid, tier: x.rid.slice(2), name: tierName.get(x.rid.slice(2)), emoji: x.emoji || null, text: x.text || '' } });
     }
-    // друзья написали мне: на стене профиля или под моей оценкой
-    const { results: mineCm } = await env.DB.prepare(`SELECT target, from_id, text, at FROM comments WHERE owner_id = ? AND from_id IN (${marks}) ORDER BY at DESC LIMIT 15`).bind(me.id, ...ids).all();
-    if (mineCm.length) {
-      const myShelf = readShelf(await env.DB.prepare('SELECT data FROM shelves WHERE user_id = ?').bind(me.id).first());
-      const nameOf = new Map(myShelf.ratings.map((r) => [r.id, r.name]));
-      for (const x of mineCm) {
-        if (x.target.startsWith('t.')) {
-          const t = x.target.slice(2);
-          if (tierName.has(t)) items.push({ kind: 'comment', at: x.at, user: people.get(x.from_id), comment: { rid: null, tier: t, name: tierName.get(t), text: String(x.text).slice(0, 200) } });
-          continue;
-        }
-        const rid = x.target === 'wall' ? null : x.target.slice(2);
-        if (rid && !nameOf.has(rid)) continue;
-        items.push({ kind: 'comment', at: x.at, user: people.get(x.from_id), comment: { rid, name: rid ? String(nameOf.get(rid)).slice(0, 120) : '', text: String(x.text).slice(0, 200) } });
+    for (const x of mineCm) {
+      if (x.target.startsWith('t.')) {
+        const t = x.target.slice(2);
+        if (tierName.has(t)) items.push({ kind: 'comment', at: x.at, user: people.get(x.from_id), comment: { rid: null, tier: t, name: tierName.get(t), text: String(x.text).slice(0, 200) } });
+        continue;
       }
+      const rid = x.target === 'wall' ? null : x.target.slice(2);
+      if (rid && !myNames.has(rid)) continue;
+      items.push({ kind: 'comment', at: x.at, user: people.get(x.from_id), comment: { rid, name: rid ? String(myNames.get(rid)).slice(0, 120) : '', text: String(x.text).slice(0, 200) } });
     }
     items.sort((a, b) => b.at - a.at);
     return json({ friends: fr.length, items: items.slice(0, 40) });
@@ -2732,7 +2788,7 @@ const routes = {
       })),
     });
   },
-  async 'POST /comments/:uid/:target'({ env, request, me, arg }) {
+  async 'POST /comments/:uid/:target'({ env, request, me, arg, waitUntil }) {
     const [uid, target] = arg;
     if (!(await canSee(env, me, uid))) return fail(403, 'Писать можно только себе и друзьям.');
     if (uid !== me.id && !(await talkOpen(env, uid, target))) return fail(404, target.startsWith('t.') ? 'Нет такого тир-листа.' : 'Нет такой оценки.');
@@ -2761,7 +2817,7 @@ const routes = {
     if (uid !== me.id) told.push([uid, replyTo === uid ? 'reply' : 'comment']);
     if (replyTo && replyTo !== me.id && replyTo !== uid && (await canSee(env, { id: replyTo }, uid)) && (await talkOpen(env, uid, target))) told.push([replyTo, 'reply']);
     for (const [to, kind] of told) {
-      await pokePresence(env, { what: 'notify', to, n: { kind, from: pubUser(me), target, owner: uid, text: text.slice(0, 140) } });
+      await later(waitUntil, pokePresence(env, { what: 'notify', to, n: { kind, from: pubUser(me), target, owner: uid, text: text.slice(0, 140) } }));
       tgLater(env, request, to, 'comment', { from: pubUser(me), text });
     }
     // опыт — за комментарий от 10 знаков, и автору, и тому, кому написали: иначе «+» на стене приносил бы опыт хозяину
@@ -3214,7 +3270,7 @@ async function lvGive(env, request, me, uid, items, opts = {}) {
   const res = await lvAwardMany(env, uid, items, { ...opts, tz: mine ? tzOf(request) : undefined });
   if (res && res.news && res.news.length) {
     if (mine) lvNews.set(request, true);
-    else await pokePresence(env, { what: 'notify', to: uid, n: { kind: 'award' } });
+    else await later(laterOf.get(request), pokePresence(env, { what: 'notify', to: uid, n: { kind: 'award' } }));
   }
   return res;
 }
