@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { makeTgRoutes, tgNotify, tgOn, TG_KINDS } from '../functions/_lib/tg.js';
+import { makeTgRoutes, tgNotify, tgOn, TG_KINDS, tgDrop } from '../functions/_lib/tg.js';
 
 function fakeD1() {
   const db = new DatabaseSync(':memory:');
@@ -20,6 +20,7 @@ function fakeD1() {
     },
   });
   db.exec(`CREATE TABLE users (id TEXT PRIMARY KEY, username TEXT, uname TEXT);
+    CREATE TABLE attempts (key TEXT PRIMARY KEY, n INTEGER, until INTEGER);
     CREATE TABLE mail_prefs (user_id TEXT PRIMARY KEY, news INTEGER, lang TEXT, lang_pick TEXT);`);
   return {
     raw: db,
@@ -44,11 +45,12 @@ function setup(extra = TG) {
   const routes = makeTgRoutes({
     json: (o, status) => (status ? { ...o, status } : o), fail: (status, error) => ({ status, error }), readBody: async (req) => (req && req.body) || {},
     publicRoutes: new Set(), adminActive: async () => true,
+    passOk: async (e, uid, p) => p === 'пароль', bump: async () => 0, tooMany: () => ({ status: 429 }),
   });
   const hook = (body, secret = TG.TG_SECRET) => routes['POST /tg/hook']({ env, request: { url: 'https://casualhub.test/api/tg/hook', headers: new Headers(secret ? { 'x-telegram-bot-api-secret-token': secret } : {}), body } });
   return { env, routes, sent, hook, setReply: (f) => { reply = f; } };
 }
-const req = { url: 'https://casualhub.test/api/tg/link', headers: new Headers() };
+const req = { url: 'https://casualhub.test/api/tg/link', headers: new Headers(), body: { password: 'пароль' } };
 const msg = (chat, text) => ({ update_id: 1, message: { message_id: 1, chat: { id: chat, type: 'private' }, from: { id: chat }, text } });
 
 test('без токена всё выключено', async () => {
@@ -136,4 +138,16 @@ test('админ: вебхук ставится с секретом и адре�
   assert.equal(r.ok, true);
   const w = sent.find((s) => s.method === 'setWebhook');
   assert.deepEqual({ url: w.body.url, secret: w.body.secret_token }, { url: 'https://casualhub.test/api/tg/hook', secret: 's3cret' });
+});
+
+test('привязка без текущего пароля не проходит; tgDrop снимает чат и коды', async () => {
+  const { env, routes, hook } = setup(), me = { id: 'u1' };
+  const link = (body) => routes['POST /tg/link']({ env, request: { ...req, body }, me });
+  assert.equal((await link({})).status, 409);
+  assert.equal((await link({ password: 'не тот' })).status, 403);
+  await hook(msg(555, '/start ' + new URL((await link(req.body)).url).searchParams.get('start')));
+  await link(req.body);
+  await tgDrop(env, 'u1');
+  assert.equal((await routes['GET /tg/me']({ env, me })).linked, false);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) AS n FROM tg_codes').get().n, 0);
 });

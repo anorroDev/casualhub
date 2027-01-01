@@ -503,7 +503,28 @@
   const anteOn = () => ante && bet() % 4 === 0;
   const stakeNow = (mode) => (mode === 'buy' ? bet() * BUY : mode === 'super' ? bet() * SUPER : mode === 'ante' ? bet() * 5 / 4 : bet());
 
+  const peekLine = document.createElement('p');
+  peekLine.className = 'kzw-peek';
+  peekLine.hidden = true;
+  $('thMsg').before(peekLine);
+  let peekKey = '', peekSeq = 0;
+  async function adminLine() {
+    if (!C.canPeek() || $('kzThunder').hidden) { peekLine.hidden = true; peekKey = ''; return; }
+    const ante = anteOn(), amount = bet(), key = amount + '|' + ante + '|' + peekSeq;
+    if (key === peekKey || playing) return;
+    peekKey = key;
+    try {
+      const { wins } = await C.api('/casino/peek', { game: 'thunder', amount });
+      if (key !== peekKey) return;
+      const part = (label, value) => { const s = document.createElement('span'), t = document.createElement('span'), n = document.createElement('b'); t.textContent = label; n.textContent = value; n.translate = false; s.append(t, ' ', n); return s; };
+      peekLine.replaceChildren(part('Админ: выпадет', wins[ante ? 'ante' : 'spin']), ' · ', part('бонус', wins.buy), ' · ', part('супер', wins.super));
+      peekLine.hidden = false;
+    } catch (e) { peekLine.hidden = true; }
+  }
+  document.addEventListener('casino:ready', () => adminLine());
+  document.addEventListener('casino:tab', () => setTimeout(adminLine));
   function paint() {
+    adminLine();
     const at = BETS.indexOf(bet()), lock = playing || auto > 0;
     $('thBet').textContent = bet();
     $('thLess').disabled = lock || at === 0;
@@ -556,6 +577,7 @@
       lines.replaceChildren();
       banner.hidden = true;
       playing = false;
+      peekSeq++;
       C.lock(false);
       paint();
     }

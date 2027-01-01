@@ -666,6 +666,12 @@
   function auth() {
     const t = X.token();
     if (t === seenToken) return;
+    if (seenToken !== null) { // рекорды прошлого аккаунта не остаются, пока идёт ответ про новый
+      best = 0; status = null;
+      $('nvToday').textContent = '—'; $('nvAll').textContent = '—';
+      $('nvTodayN').textContent = ''; $('nvWins').textContent = '';
+      $('nvBoard').innerHTML = ''; $('nvFriends').hidden = true;
+    }
     seenToken = t;
     $('nvGuest').hidden = !!t;
     $('nvRecs').hidden = !t;

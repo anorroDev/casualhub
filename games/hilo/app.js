@@ -312,8 +312,10 @@
     S.phase = 'loading'; S.err = ''; S.a = S.b = null;
     renderBoard();
     let d;
+    const t = token();
     try { d = await api('POST', '/start', { diff: S.diff }); }
     catch (e) { S.phase = 'intro'; S.err = e.message; renderBoard(); return; }
+    if (token() !== t) { S.phase = 'intro'; renderBoard(); return; } // пока ждали, сменили аккаунт
     // сложность и срок хода — те, что записал сервер (страница со старым ответом — «Дефолтный»)
     const runDiff = Number.isInteger(d.diff) ? d.diff : 1;
     Object.assign(S, { run: d.run, a: d.a, b: d.b, ms: d.ms || 15000, runDiff, streak: 0, xp: 0, over: null, reveal: null, next: null, busy: false, phase: 'play', live: true });
@@ -383,8 +385,11 @@
 
   // ---------- данные ----------
   async function loadInfo() {
-    try { S.info = await api('GET', ''); }
-    catch (e) { if (!S.info) S.info = { signed: false, round: 15, srcs: ['Steam', 'AniList'] }; }
+    const t = token();
+    let info = null;
+    try { info = await api('GET', ''); } catch (e) {}
+    if (token() !== t) return; // ответ про прошлый аккаунт
+    S.info = info || S.info || { signed: false, round: 15, srcs: ['Steam', 'AniList'] };
     renderSide();
     if (S.phase === 'intro') renderBoard();
   }
@@ -430,7 +435,20 @@
     im.replaceWith(em);
   }, true);
   // вошли или вышли (в этой вкладке или в соседней) — рекорды под нового человека, но не посреди игры
-  const authChanged = () => { if (!S.live) loadInfo(); };
+  let owner = token();
+  const authChanged = () => {
+    if (token() !== owner) { // цифры и итог прошлого аккаунта не остаются
+      owner = token();
+      S.info = null; S.best = 0; S.xp = 0;
+      if (!S.live) {
+        S.over = null; S.err = '';
+        if (S.phase === 'over') S.phase = 'intro';
+        renderSide();
+        renderBoard();
+      }
+    }
+    if (!S.live) loadInfo();
+  };
   document.addEventListener('casualhub:auth', authChanged);
   addEventListener('storage', (e) => { if (e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') authChanged(); });
 

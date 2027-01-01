@@ -73,6 +73,8 @@
 .mr-ring { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p) * 360deg), var(--line) 0); -webkit-mask: radial-gradient(closest-side, transparent 76%, #000 77%); mask: radial-gradient(closest-side, transparent 76%, #000 77%); }
 .mr-needle { position: absolute; inset: 0; pointer-events: none; }
 .mr-needle i { position: absolute; left: 50%; top: -4px; width: 16px; height: 30px; margin-left: -8px; background: var(--ink); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.mr-ghost[hidden] { display: none; }
+.mr-ghost i { background: light-dark(#b26a00, #ffd34d); }
 .mr-mid { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; }
 .mr-mid b { font-size: 32px; font-variant-numeric: tabular-nums; }
 .mr-dial.win .mr-mid b { color: var(--good); }
@@ -107,6 +109,20 @@ button.mr-item { cursor: pointer; }
 .bk-row b { font-size: 18px; font-variant-numeric: tabular-nums; }
 .bk-ripe { font-weight: 600; }
 #kzWheelTab[hidden], .kzw-bonus[hidden], .kzw-pickbox[hidden], .kzw-spot .kz-chip[hidden] { display: none; }
+.kzw-timer { margin: 0; display: flex; justify-content: center; align-items: baseline; gap: 8px; font-weight: 600; color: var(--ink); }
+.kzw-timer b { font-size: 22px; font-variant-numeric: tabular-nums; min-width: 2ch; }
+.kzw-timer.closed { color: var(--ink-3); }
+.kzw-histbox { display: grid; justify-items: center; gap: 6px; font-size: 13px; color: var(--ink-3); }
+.kzw-hist { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.kzw-past { display: grid; place-items: center; min-width: 28px; padding: 0 4px; height: 28px; border-radius: 8px; background: var(--k); color: #fff; font-size: 13px; font-weight: 600; }
+.kzw-past:first-child { outline: 2px solid #f2ba44; outline-offset: 1px; }
+.kzw-past img { width: 22px; height: 22px; object-fit: contain; }
+.kzw-sum { align-self: center; color: var(--ink); }
+.kzw-peek { margin: 0; justify-self: center; align-self: center; padding: 4px 12px; border: 1px dashed var(--ink-3); border-radius: 8px; font-size: 13px; color: var(--ink); }
+.kzw-past.kz-red { background: #b9352b; }
+.kzw-past.kz-black { background: #22222a; }
+.kzw-past.kz-green { background: #1f8a5b; }
+.kz-sky ~ .orb-console #kzGo[aria-pressed="true"] { filter: saturate(.4); }
 .kzw-top { margin: 0; min-height: 1.5em; text-align: center; color: var(--ink-3); }
 .kzw-top b { color: var(--ink); }
 .kzw-top.hit { color: var(--ink); outline: 3px solid #f2ba44; outline-offset: 4px; border-radius: 6px; }

@@ -185,23 +185,28 @@
     });
   }
   // свои оценки из аккаунта; без входа ничего не делаем
-  let plansPulling = null, plansPulledAt = 0;
+  let plansPulling = null, plansPulledAt = 0, plansFor = ''; // чьим токеном тянули plansRemote
   function pullPlans() {
     const user = readLS(PLAN_USER_KEY, null);
     const token = user && user.id && (readLS(PLAN_TOKENS_KEY, {}) || {})[user.id];
-    if (!token) { if (plansRemote) { plansRemote = null; renderPlans(); } return; }
+    if ((token || '') !== plansFor) { // другой вход: чужие оценки убираем, ответ на прошлый запрос не нужен
+      const had = plansRemote;
+      plansFor = token || ''; plansRemote = null; planSid = ''; plansPulling = null; plansPulledAt = 0;
+      if (had) renderPlans();
+    }
+    if (!token) return;
     if (plansPulling || Date.now() - plansPulledAt < 20e3) return;
     const get = (url) => fetch(url, { headers: { authorization: 'Bearer ' + token }, cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
     plansPulling = (user.serverId ? Promise.resolve(user.serverId) : get('/api/me').then((d) => d && d.user && d.user.id))
-      .then((sid) => { planSid = sid || ''; return sid && get('/api/shelf/' + encodeURIComponent(sid)); })
+      .then((sid) => { if (token !== plansFor) return null; planSid = sid || ''; return sid && get('/api/shelf/' + encodeURIComponent(sid)); })
       .then((d) => {
-        if (!d || !Array.isArray(d.ratings)) return;
+        if (token !== plansFor || !d || !Array.isArray(d.ratings)) return;
         plansRemote = { ratings: d.ratings, deleted: Array.isArray(d.deleted) ? d.deleted : [] };
         plansPulledAt = Date.now();
         renderPlans();
       })
       .catch(() => {})
-      .finally(() => { plansPulling = null; });
+      .finally(() => { if (token === plansFor) plansPulling = null; });
   }
   // категория и год — отдельными кусками текста, чтобы английский словарь узнал название категории; у фильмов рядом рейтинг IMDb
   function planSub(r) {

@@ -516,7 +516,8 @@ export async function vasyanGive(env, uid, toId, now = Date.now(), admin = false
   const limbo = admin && st.vasyanGiven;
   if (!st.vasyan && !limbo) return { err: [403, 'У тебя нет Васяна, которого можно подарить.'] };
   const back = !!(await env.DB.prepare('SELECT 1 AS ok FROM vasyan_given WHERE user_id = ?').bind(toId).first());
-  if (rs.vasyan || (rs.vasyanGone && !back)) return { err: [409, `У ${to.username} уже есть Васян.`] };
+  // письмо с Васяном ещё в «Почте»: передача поверх него пропала бы впустую
+  if (rs.vasyan || rs.vasyanMail || (rs.vasyanGone && !back)) return { err: [409, `У ${to.username} уже есть Васян.`] };
   // котик уходит от отдавшего первым: двойной клик не подарит его дважды
   const gone = await env.DB.prepare('INSERT OR IGNORE INTO vasyan_gone (user_id, at) VALUES (?, ?)').bind(uid, now).run();
   const mineGone = !!(gone.meta && gone.meta.changes); // строку ухода поставил этот вызов (у забранного она уже была)

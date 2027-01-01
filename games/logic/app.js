@@ -567,6 +567,19 @@
     const t = X.token();
     if (t === seenToken) return;
     seenToken = t;
+    // звёзды и попытки в браузере — того, кто вошёл: вышел или вошёл другой — стираем (у аккаунта они на сервере)
+    let uid = '';
+    try { uid = String((JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null') || {}).id || ''); } catch (e) {}
+    // у каждого аккаунта своё: прошлое откладываем, а не стираем (в нём может быть то, что ещё не дошло до сервера)
+    if (store.owner && store.owner !== uid) {
+      store.byUid = store.byUid || {};
+      store.byUid[store.owner] = { stars: store.stars, day: store.day };
+      const own = store.byUid[uid] || {};
+      store.stars = own.stars || {}; store.day = own.day || {};
+      delete store.owner; g.guestTries = 0;
+    }
+    if (uid) store.owner = uid;
+    keep();
     // вход сменился: всё серверное — прошлого аккаунта (и закрытая первой попыткой сложность тоже)
     g.day = null; g.levels = {}; g.pend = null; g.srv = null;
     loadDay();

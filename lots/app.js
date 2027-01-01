@@ -1084,7 +1084,6 @@
   // раньше здесь лежали и списки «Настройки лотов»: теперь они только на сервере
   if ('keep' in hostSaved || 'kick' in hostSaved) keepHost();
   // «Настройка лотов» админа: списки приходят с сервера только админу
-  // «Настройка лотов»: по id лота (keepIds/kickIds); keep/kick по названиям — отметки прежних вкладок
   let F = { keep: [], kick: [], keepIds: [], kickIds: [] };
   const inList = (arr, name) => Array.isArray(arr) && arr.some((x) => low(x) === low(name));
   let hostRes = null, hostT = 0, hostArmT = 0, hostPushing = false;
@@ -1212,7 +1211,6 @@
     else S.forceReady = S.forceReady || false;
     if (live) for (const k of ['keep', 'kick', 'keepIds', 'kickIds']) if (Array.isArray(live[k])) F[k] = live[k];
   }
-  // как отмечен лот: по id, а у отметок прежних вкладок — по названию. '' — «как выпадет»
   function forceOf(l) {
     if (F.keepIds.includes(l.id)) return 'keep';
     if (F.kickIds.includes(l.id)) return 'kick';
@@ -1560,8 +1558,6 @@
       if (!isHost()) return;
       hostPush(hostBody({ pics: e.target.checked }));
     });
-    // «Настройка лотов»: сервер принимает списки только от админа и учитывает их на следующей прокрутке
-    // нажатие на карточку: как выпадет → остаётся → вылетает → как выпадет. Удалённые лоты из списков уходят сами
     $('#hostForceWrap')?.addEventListener('click', (e) => {
       if (!S.admin) return;
       if (e.target.closest('[data-force-clear]')) { forcePush(forceNext(null)); return; }

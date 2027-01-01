@@ -4,7 +4,7 @@
   if (!C || !$('kzUpgrade')) return;
   const esc = window.CasualUtil.esc;
   const TABS = ['upgrade', 'market', 'rich'];
-  const TURNS = 5;
+  const TURNS = 9;
   let data = null, picked = new Set(), target = null, spinning = false, angle = 0, filter = 'col';
 
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -101,9 +101,10 @@
     $('mrDial').className = 'mr-dial';
     try {
       const d = await C.api('/market/upgrade', { inputs: [...picked], target, rid: crypto.randomUUID() });
+      peekLine.hidden = ghost.hidden = true;
       const won = d.round.win, title = d.items.find((x) => x.id === d.round.target)?.title || '';
       const next = Math.ceil(angle / 360) * 360 + TURNS * 360 + d.round.roll * 360;
-      const ms = still() ? 0 : 4200;
+      const ms = still() ? 0 : 9000;
       const needle = $('mrNeedle');
       needle.style.transition = ms ? `transform ${ms}ms cubic-bezier(.12,.7,.1,1)` : 'none';
       needle.style.transform = `rotate(${next}deg)`;
@@ -149,6 +150,34 @@
     $(b.closest('#mrGoals') ? 'mrGoals' : 'mrMine').querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
   });
   $('mrGo').addEventListener('click', upgrade);
+  const peekLine = document.createElement('p');
+  peekLine.className = 'kzw-peek';
+  peekLine.hidden = true;
+  $('mrGo').parentNode.before(peekLine);
+  // и там, где встанет стрелка, — бледная стрелка-метка на круге
+  const ghost = document.createElement('span');
+  ghost.className = 'mr-needle mr-ghost';
+  ghost.hidden = true;
+  ghost.append(document.createElement('i'));
+  $('mrNeedle').before(ghost);
+  let peeking = false;
+  async function adminLine() {
+    if (!C.canPeek()) { peekLine.hidden = ghost.hidden = true; return; }
+    if (peeking || !peekLine.hidden) return;
+    peeking = true;
+    try {
+      const { roll } = await C.api('/casino/peek', { game: 'upgrade' });
+      const t = document.createElement('span'), n = document.createElement('b');
+      t.textContent = 'Админ: апгрейд удастся при шансе выше';
+      n.textContent = (roll * 100).toFixed(2) + ' %';
+      n.translate = false;
+      peekLine.replaceChildren(t, ' ', n);
+      ghost.style.transform = `rotate(${roll * 360}deg)`;
+      peekLine.hidden = ghost.hidden = false;
+    } catch (e) {} finally { peeking = false; }
+  }
+  $('kzUpgrade').addEventListener('click', () => adminLine());
+  document.addEventListener('casino:tab', () => setTimeout(adminLine));
   $('kzMarket').addEventListener('click', (e) => {
     const f = e.target.closest('[data-filter]');
     if (f) { filter = f.dataset.filter; return paintMarket(); }

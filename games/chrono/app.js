@@ -408,7 +408,7 @@
     }, 250);
   }
   async function start() {
-    if (busy || loading || !S || S.result || S.live) return;
+    if (busy || leaving || loading || !S || S.result || S.live) return;
     busy = true; msg = ''; msgCls = '';
     paintActs();
     const my = loadN;
@@ -437,22 +437,27 @@
     if (r.top < 0 || r.bottom > innerHeight) b.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
   }
   // ушёл со страницы, свернул вкладку, потерял фокус (на компьютере), снял экран — набор проигран
+  let leaving = false;
   function leave() {
     if (!running()) return;
     const t = token();
     if (!t) return;
-    try { fetch('/api/games/chrono/leave', { method: 'POST', keepalive: true, headers: { authorization: 'Bearer ' + t } }); } catch (e) {}
+    let sent = null;
+    try { sent = fetch('/api/games/chrono/leave', { method: 'POST', keepalive: true, headers: { authorization: 'Bearer ' + t } }); } catch (e) {}
     clearInterval(tickT); tickT = null;
     S.ms = 0; S.live = false; S.lost = true;
     msg = ''; msgCls = '';
     bgm(false);
-    load(true);
+    // перечитываем только после ответа: раньше сервер ещё показал бы проигранную игру живой
+    leaving = true;
+    paint();
+    Promise.resolve(sent).catch(() => {}).then(() => { leaving = false; load(true); });
   }
-  const comeBack = () => { if (S && !S.live && !S.result && !loading) load(true); };
+  const comeBack = () => { if (S && !S.live && !S.result && !loading && !busy && !leaving) load(true); };
   const shot = (e) => { if (!running()) return; const k = String(e.key || ''); if (k === 'PrintScreen' || (k.toLowerCase() === 's' && e.shiftKey && e.metaKey)) { try { navigator.clipboard.writeText(''); } catch (x) {} leave(); } };
   addEventListener('keydown', shot);
   addEventListener('keyup', shot);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else comeBack(); });
   addEventListener('pagehide', leave);
   const touch = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
   addEventListener('blur', () => { if (!touch()) leave(); }); // потеря фокуса ловит «ножницы», но только на компьютере: на телефоне фокус прыгает сам

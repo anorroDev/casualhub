@@ -3,6 +3,8 @@
 // Знают о ней только админы (блок в админке «Магазина»): людям приходит просто подарок, без слова о казне.
 // Отдельного счётчика нет: сумма считается по shop_log. Демо-счёт казино туда не пишет.
 
+import { COLLECT, SELL } from './market.js';
+
 export const ACTIVE_DAYS = 30; // активный — заходил за последние 30 дней до раздачи, с подтверждённой почтой и не заблокирован
 export const FIRST_YEAR = 2027; // первая раздача — в ночь на 1 января 2028 (подарок на 2027 год уже выдан отдельно)
 export const payAt = (year) => Date.UTC(year, 11, 31, 22); // 00:00 по Киеву 1 января следующего года
@@ -31,7 +33,15 @@ async function grossOf(env, year, until) {
   const carried = year > FIRST_YEAR ? await one(env, "SELECT v FROM meta WHERE k = 'treasury_reserve'") : 0;
   return raw - margin - flying + carried;
 }
-const promisedOf = (env) => one(env, 'SELECT COALESCE(SUM(interest), 0) AS s FROM bank_deps');
+// должен отдать: проценты по вкладам и выкуп предметов «Маркета», которые ещё на руках (продать можно в любой день за 90 %).
+// Без этого купленный и потом проданный предмет делился бы между людьми, а банк занимал бы под эти деньги
+const buyback = async (env) => {
+  try {
+    const { results } = await env.DB.prepare('SELECT item, COUNT(*) AS n FROM market_items GROUP BY item').all();
+    return (results || []).reduce((s, r) => s + r.n * Math.floor((COLLECT.find((c) => c.id === r.item)?.price || 0) * SELL), 0);
+  } catch (e) { return 0; } // «Маркет» ещё не открывали
+};
+const promisedOf = async (env) => (await one(env, 'SELECT COALESCE(SUM(interest), 0) AS s FROM bank_deps')) + (await buyback(env));
 
 // для админки и банка: gross — вся, sum — свободная (без обещанных процентов), на скольких делить и когда раздача
 export async function treasuryView(env, now = Date.now()) {

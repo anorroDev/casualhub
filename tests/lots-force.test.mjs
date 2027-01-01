@@ -1,4 +1,4 @@
-// «Настройка лотов» (keep/kick): отметки по id лота и прежние — по названию. node --test tests/lots-force.test.mjs
+// пульт лотов. node --test tests/lots-force.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cleanLive, spinLive, advanceLive } from '../functions/_lib/lots-live.js';

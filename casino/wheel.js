@@ -65,9 +65,20 @@
     return to;
   }
 
+  // ---------- раунды ----------
+  let table = null; // общий цикл раундов (casino/app.js)
+  const closed = () => C.busy() || !!table?.closed();
+  function pastChip(k) {
+    const c = el('span', 'kzw-past');
+    c.style.setProperty('--k', COLORS[k]);
+    if (NAMES[k]) { c.append(img('', 'icon-' + k)); c.title = t(NAMES[k]); }
+    else { c.textContent = k; c.translate = false; }
+    return c;
+  }
+
   // ---------- ставки ----------
   const spots = new Map();
-  (function table() {
+  (function bowls() {
     for (const k of KEYS) {
       const b = el('button', 'kzw-spot');
       b.type = 'button';
@@ -83,12 +94,12 @@
       const b = el('button', 'kzw-bowl', String(i + 1));
       b.type = 'button';
       b.translate = false;
-      b.addEventListener('click', () => { pick = i; paint(); });
+      b.addEventListener('click', () => { pick = i; paint(); table?.peek(); });
       $('kzwPick').append(b);
     }
   })();
   function paint() {
-    const busy = C.busy();
+    const busy = closed();
     for (const [k, b] of spots) {
       const chipNode = b.querySelector('.kz-chip'), n = bets.get(k);
       chipNode.hidden = !n;
@@ -97,13 +108,13 @@
     [...$('kzwPick').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === pick)));
     $('kzwPickBox').hidden = !bets.has('hunt');
     $('kzwStake').textContent = staked();
-    $('kzwSpin').disabled = busy || !bets.size;
+    table?.paint();
     $('kzwClear').disabled = busy || !bets.size;
     $('kzwAgain').disabled = busy || bets.size > 0 || !last.size;
   }
   function place(k) {
     const data = C.data();
-    if (C.busy() || !data) return;
+    if (closed() || !data) return;
     if (staked() + chip > data.max) return C.say('Это больше лимита стола.', 'bad');
     if (staked() + chip > data.balance) return C.say('Не хватает рофланов', 'bad');
     bets.set(k, (bets.get(k) || 0) + chip);
@@ -247,7 +258,8 @@
     const boosted = script.top.t === k;
     if (boosted) { tag.classList.add('hit'); snd('coin'); await wait(700); }
     if (script.bonus) {
-      window.CasualSound?.theme(script.bonus.kind === 'wild' ? 'wild' : 'wheelbonus');
+      const music = (id) => { if (!$('kzWheelTab').hidden) window.CasualSound?.theme(id); };
+      music(script.bonus.kind === 'wild' ? 'wild' : 'wheelbonus');
       const out = await GAMES[script.bonus.kind](script.bonus);
       const line = [el('span', '', 'Множитель'), ' ', times(script.mult)];
       if (boosted) line.push(' ', el('span', '', 'вместе с верхним'));
@@ -255,47 +267,74 @@
       snd(hit ? 'win' : 'skip');
       boom(script.mult, hit);
       await wait(2200);
-      window.CasualSound?.theme('wheel');
+      music('wheel');
     } else if (hit && +k >= 5) {
       boom(script.mult, true);
     }
   }
 
-  async function spin() {
-    const data = C.data();
-    if (C.busy() || !data || !bets.size) return;
-    if (staked() > data.balance) return C.say('Не хватает рофланов', 'bad');
-    const list = [...bets].map(([k, amount]) => ({ t: k, amount }));
-    C.lock(true);
+  let pending = null, placedPick = null; // поставленное на текущий раунд
+  async function send(no) {
+    const data = C.data(), list = [...bets].map(([k, amount]) => ({ t: k, amount })), rid = crypto.randomUUID();
+    if (!data) return '';
+    last = new Map(bets);
+    if (staked() > data.balance) { bets.clear(); paint(); C.say('Не хватает рофланов', 'bad'); return ''; }
     C.say('');
+    placedPick = pick;
+    pending = { no, list, rid, pick };
+    if (C.demo()) return '';
+    try {
+      const d = await C.api('/casino/play', { game: 'wheel', bets: list, pick, rid, round: no });
+      C.apply(d);
+      return rid;
+    } catch (e) {
+      // ставки не остаются на столе: ответ мог потеряться после списания, а следующий раунд поставил бы их ещё раз
+      pending = null;
+      bets.clear();
+      await C.load();
+      C.say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.', 'bad');
+      paint();
+      return '';
+    }
+  }
+
+  // показ общего раунда: колесо и бонус видят все, выигрыш — только поставившие
+  async function reveal(st, same) {
+    const script = st.result;
+    let round = st.mine, after = st;
+    const staking = !!round || pending?.no === st.no;
+    if (staking) C.lock(true);
     stage.hidden = true;
     spots.forEach((b) => b.classList.remove('hit'));
     paint();
-    let d = null;
     try {
-      d = await C.api('/casino/play', { game: 'wheel', bets: list, pick, rid: crypto.randomUUID() });
-      const round = d.round, script = d.script;
-      C.balance(d.balance - round.win);
-      if (script) await show(script, round.win, round.win > 0).catch((e) => console.error(e));
-      C.apply(d);
-      C.say('', round.win > round.stake ? 'good' : round.win < round.stake ? 'bad' : '');
-      const m = $('kzMsg'), k = SEGMENTS[round.n];
-      m.append(el('span', '', 'Выпало'), ' ', Object.assign(el('b', '', label(k)), NAMES[k] ? {} : { translate: false }), ' · ');
-      if (round.win) m.append(el('span', '', 'Выигрыш'), ' ', Object.assign(el('b', '', '+' + round.win), { translate: false }));
-      else m.append(el('span', '', 'Мимо'));
-      if (round.win > round.stake) C.coins($('kzwWheel'), Math.min(60, 10 + Math.round(round.win / round.stake) * 4));
-      last = new Map(bets);
-      bets.clear();
+      if (C.demo() && pending?.no === st.no) {
+        after = await C.api('/casino/play', { game: 'wheel', bets: pending.list, pick: pending.pick, rid: pending.rid, round: pending.no });
+        round = after.round;
+      }
+      pending = null;
+      await show(script, round?.win || 0, round?.win > 0).catch((e) => console.error(e));
+      if (!same()) return;
+      if (staking) C.apply(C.demo() ? await C.api('/casino') : after);
+      // ушёл смотреть на другой стол — чужую строку итога туда не пишем
+      if (round) bets.clear();
+      if ($('kzWheelTab').hidden) return;
+      C.say('', round?.win > round?.stake ? 'good' : round?.win < round?.stake ? 'bad' : '');
+      const m = $('kzMsg'), k = SEGMENTS[script.n];
+      m.append(el('span', '', 'Выпало'), ' ', Object.assign(el('b', '', label(k)), NAMES[k] ? {} : { translate: false }));
+      if (round?.win) m.append(' · ', el('span', '', 'Выигрыш'), ' ', Object.assign(el('b', '', '+' + round.win), { translate: false }));
+      else if (round) m.append(' · ', el('span', '', 'Мимо'));
+      if (round?.win > round?.stake) C.coins($('kzwWheel'), Math.min(60, 10 + Math.round(round.win / round.stake) * 4));
     } catch (e) {
-      await C.load();
+      bets.clear();
       C.say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.', 'bad');
     } finally {
-      C.lock(false);
+      placedPick = null;
+      if (staking) C.lock(false);
       paint();
     }
   }
 
-  $('kzwSpin').addEventListener('click', spin);
   $('kzwClear').addEventListener('click', () => { bets.clear(); C.say(''); paint(); });
   $('kzwAgain').addEventListener('click', () => {
     const sum = [...last.values()].reduce((s, x) => s + x, 0);
@@ -308,9 +347,23 @@
     document.querySelectorAll('.kzw-pickchip').forEach((x) => x.setAttribute('aria-pressed', x === b));
   }));
   // сменили вкладку, счёт или вход: ставки прошлого не переносим
-  const reset = () => { if (C.busy()) return; bets.clear(); last = new Map(); stage.hidden = true; paint(); };
+  const reset = () => { if (table.busy()) return; bets.clear(); last = new Map(); pending = null; placedPick = null; stage.hidden = true; paint(); };
   document.addEventListener('casino:demo', reset);
   document.addEventListener('casualhub:auth', reset);
-  document.addEventListener('casino:tab', () => { if (!C.busy()) paint(); });
+  addEventListener('storage', (e) => { if (e.key === null || e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') reset(); });
+  table = C.rounds({
+    tab: 'wheel', panel: 'kzWheelTab',
+    chip: (h) => pastChip(SEGMENTS[h.n]),
+    queued: () => bets.size > 0,
+    args: () => ({ pick: placedPick ?? pick }),
+    show: (next) => {
+      const k = SEGMENTS[next.n];
+      return t(label(k)) + (NAMES[k] || next.top.t === k ? ' · ×' + next.mult : '');
+    },
+    repaint: () => paint(),
+    leave: () => { bets.clear(); pending = null; },
+    place: send,
+    reveal,
+  });
   paint();
 })();

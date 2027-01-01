@@ -467,3 +467,49 @@ test('обращений к D1: «Разослать всем» и шаг рас
     assert.equal(fr.calls.length, 2); // одна пачка — один вызов Resend
   } finally { fr.restore(); }
 });
+
+test('ответ на пачку потерян: повтор тем же ключом, через сутки — не повторяем', async () => {
+  const env = envOf();
+  for (let i = 0; i < 3; i++) user(env, 'u' + i);
+  let status = 502;
+  const fr = fakeResend(() => ({ status }));
+  try {
+    await M.createMailout(env, { content: CONTENT, origin: ORIGIN, now: T0 });
+    await M.mailoutStep(env, { now: T0 });
+    status = 429; // отказ на повторе не отменяет того, что первый раз письма могли уйти
+    await M.mailoutStep(env, { now: T0 + 10 * 60e3 });
+    status = 200;
+    const s = await M.mailoutStep(env, { now: T0 + 30 * 60e3 });
+    assert.equal(s.sentNow, 3);
+    assert.equal(new Set(fr.calls.map((c) => c.key)).size, 1);
+    assert.equal(fr.calls.length, 3);
+    status = 502;
+    await M.createMailout(env, { content: CONTENT, origin: ORIGIN, now: T0 + 2 * DAY });
+    await M.mailoutStep(env, { now: T0 + 2 * DAY });
+    const late = await M.mailoutStep(env, { now: T0 + 3 * DAY });
+    assert.equal(late.done, true);
+    assert.equal(fr.calls.length, 4);
+  } finally { fr.restore(); }
+});
+
+test('сезон перенесён или сброшен посреди рассылки: начатое напоминание снимается', async () => {
+  const env = envOf({ MAILOUT_DAILY: '1' });
+  user(env, 'a'); user(env, 'b');
+  const fr = fakeResend();
+  const plan = (end, whenText, now) => M.planSeasonReminder(env, { n: 1, end, whenText, origin: ORIGIN, remind: true, now });
+  try {
+    const end = T0 + 2 * DAY;
+    const p = await plan(end, 'старая', T0);
+    await M.mailoutStep(env, { now: T0 });
+    assert.equal((await plan(end, 'старая', T0 + 1000)).id, p.id);
+    const p2 = await plan(end + DAY, 'новая', T0 + 2000);
+    assert.notEqual(p2.id, p.id);
+    assert.equal(q(env, 'SELECT canceled FROM mailouts WHERE id = ?', p.id)[0].canceled, 1);
+    await M.mailoutStep(env, { now: T0 + DAY + 1000 });
+    assert.match(fr.calls.at(-1).body[0].text, /новая/);
+    await M.cancelSeasonReminder(env, 1);
+    const n = fr.calls.length;
+    assert.equal((await M.mailoutStep(env, { now: T0 + 3 * DAY })).idle, true);
+    assert.equal(fr.calls.length, n);
+  } finally { fr.restore(); }
+});

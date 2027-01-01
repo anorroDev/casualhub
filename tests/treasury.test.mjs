@@ -11,6 +11,7 @@ function fakeD1() {
     bind: (...a) => stmt(sql, a),
     first: async () => db.prepare(sql).get(...args) ?? null,
     run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } }),
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
   });
   return { raw: db, prepare: (sql) => stmt(sql), batch: async (list) => { for (const s of list) await s.run(); } };
 }
@@ -54,6 +55,10 @@ test('открытые позиции — не доход, обещанные б
   db.exec('INSERT INTO futures_pos VALUES (1, 200); INSERT INTO bank_deps VALUES (1, 100)');
   const view = await treasuryView(env, at - 500);
   assert.deepEqual([view.gross, view.sum], [500, 400]);
+  // предмет «Маркета» на руках: его выкуп (90 %) не раздаётся
+  db.exec("CREATE TABLE market_items (id TEXT, user_id TEXT, item TEXT, at INTEGER); INSERT INTO market_items VALUES ('m', 'a', 'col.crown', 1)");
+  assert.equal((await treasuryView(env, at - 500)).sum, 0);
+  db.exec('DELETE FROM market_items');
   assert.equal(await payTreasury(env, at + day), 400);
   // вклад созрел в новом году: проценты уже были отложены, казна не уходит в минус
   db.exec('DELETE FROM bank_deps; DELETE FROM futures_pos');

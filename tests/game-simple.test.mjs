@@ -131,14 +131,14 @@ test('сапёр: победа — все клетки открыты, врем�
   const seen = new Set(first.cells.map(([i]) => i));
   given.length = 0;
   const before = days()[0] || { games: 0 };
-  // пауза 100 с: клетки не открываются и время не идёт; повторные pause / resume ничего не портят
+  // пауза 55 с (из времени вычитается не больше минуты): клетки не открываются и время не идёт; повторные pause / resume ничего не портят
   assert.equal((await call('pause', NOW + 10e3, 'u1', { run, on: true })).ok, true);
   await call('pause', NOW + 50e3, 'u1', { run, on: true });
   await call('pause', NOW + 60e3, 'f1', { run, on: false }); // чужой игрок часы не трогает
   assert.equal((await call('open', NOW + 60e3, 'u1', { run, cells: [40] })).status, 409, 'на паузе не открыть');
-  await call('pause', NOW + 110e3, 'u1', { run, on: false });
-  await call('pause', NOW + 120e3, 'u1', { run, on: false });
-  const win = await clear('u1', run, NOW + 140e3, seen);
+  await call('pause', NOW + 65e3, 'u1', { run, on: false });
+  await call('pause', NOW + 70e3, 'u1', { run, on: false });
+  const win = await clear('u1', run, NOW + 95e3, seen);
   assert.deepEqual([win.won, win.ms, win.score, win.saved, win.mines.length, seen.size], [true, 40e3, WIN_BASE - 40, true, 10, 71]);
   assert.equal(win.today.best, Math.max(before.best || 0, WIN_BASE - 40));
   assert.deepEqual(given.pop(), [{ kind: 'mines_win', ref: '2026-12-02' }]);

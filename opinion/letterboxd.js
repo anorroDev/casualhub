@@ -166,7 +166,7 @@
         const cat = state.cats.find((c) => c.id === e.target.value);
         if (!cat) return;
         plan.cat = cat;
-        const have = new Set(state.ratings.filter((r) => !r.example && catKey(r) === keyOf(cat.name)).flatMap((r) => [r.nameKey, r.lbName ? keyOf(r.lbName) : ''].filter(Boolean)));
+        const have = new Set(state.ratings.filter((r) => !r.example && !foreignRating(r) && catKey(r) === keyOf(cat.name)).flatMap((r) => [r.nameKey, r.lbName ? keyOf(r.lbName) : ''].filter(Boolean)));
         plan.items.forEach((x) => { x.dup = have.has(keyOf(x.name)); });
         drawPlan();
       }
@@ -220,7 +220,7 @@
       const { rated, unrated } = collect(parts);
       if (!rated.length) return drawStart(unrated ? `Нашлось ${unrated} ${plural(unrated, 'фильм', 'фильма', 'фильмов')} без оценки: импортировать нечего. Нужны фильмы со звёздами.` : 'В файле не нашлось оценок.');
       const cat = filmCat();
-      const have = new Set(state.ratings.filter((r) => !r.example && catKey(r) === keyOf(cat.name)).flatMap((r) => [r.nameKey, r.lbName ? keyOf(r.lbName) : ''].filter(Boolean)));
+      const have = new Set(state.ratings.filter((r) => !r.example && !foreignRating(r) && catKey(r) === keyOf(cat.name)).flatMap((r) => [r.nameKey, r.lbName ? keyOf(r.lbName) : ''].filter(Boolean)));
       plan = { cat, items: rated.map((x) => ({ ...x, dup: have.has(keyOf(x.name)) })).sort((a, b) => (b.date || '').localeCompare(a.date || '')), unrated };
       drawPlan();
     } catch (e) {
@@ -287,7 +287,7 @@
   let filling = false;
   function posterTodo() {
     const tried = readTried(), now = Date.now();
-    return state.ratings.filter((r) => r && !r.example && !r.photo && (r.src === 'letterboxd' || r.scores.some((x) => x.id === SCORE_ID)) && !(tried[r.id] && now - tried[r.id] < 7 * 864e5));
+    return state.ratings.filter((r) => r && !r.example && !foreignRating(r) && !r.photo && (r.src === 'letterboxd' || r.scores.some((x) => x.id === SCORE_ID)) && !(tried[r.id] && now - tried[r.id] < 7 * 864e5));
   }
   function pickPoster(items, name, year) {
     const want = flat(name);

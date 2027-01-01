@@ -61,6 +61,11 @@ export function makeVerdictRoutes({ json, fail, readBody, burst, clean }) {
     "SELECT u.id, u.username FROM friendships f JOIN users u ON u.id = (CASE WHEN f.a = ?1 THEN f.b ELSE f.a END) WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' AND COALESCE(u.banned, 0) = 0 ORDER BY u.username LIMIT 90",
   ).bind(uid).all()).results || [];
 
+  // проверка одного человека — без потолка списка
+  const friendRow = async (env, uid, other) => env.DB.prepare(
+    "SELECT u.id, u.username FROM friendships f JOIN users u ON u.id = (CASE WHEN f.a = ?1 THEN f.b ELSE f.a END) WHERE ((f.a = ?1 AND f.b = ?2) OR (f.b = ?1 AND f.a = ?2)) AND f.status = 'accepted' AND COALESCE(u.banned, 0) = 0",
+  ).bind(uid, other).first();
+
   return {
     'GET /verdict': async ({ env, me }) => {
       const wait = slow(me);
@@ -85,7 +90,7 @@ export function makeVerdictRoutes({ json, fail, readBody, burst, clean }) {
     'GET /verdict/dossier': async ({ env, me, request }) => {
       if (slow(me)) return fail(429, 'Слишком много запросов, подожди немного.');
       const uid = new URL(request.url).searchParams.get('u') || '';
-      const friend = (await friendRows(env, me.id)).find((x) => String(x.id) === uid);
+      const friend = await friendRow(env, me.id, uid);
       if (!friend) return fail(403, 'Досье видят только друзья.');
       await ensureVerdicts(env);
       const rows = (await env.DB.prepare('SELECT day, rid, plea FROM verdicts WHERE user_id = ? ORDER BY day DESC LIMIT ?').bind(friend.id, DOSSIER).all()).results || [];
@@ -105,7 +110,7 @@ export function makeVerdictRoutes({ json, fail, readBody, burst, clean }) {
       if (slow(me)) return fail(429, 'Слишком много запросов, подожди немного.');
       const body = (await readBody(request)) || {};
       const uid = String(body.u || ''), day = String(body.day || '');
-      const friend = (await friendRows(env, me.id)).find((x) => String(x.id) === uid);
+      const friend = await friendRow(env, me.id, uid);
       if (!friend) return fail(403, 'Судить могут только друзья.');
       await ensureVerdicts(env);
       if (day < kyivDay(Date.now() - (VOTE_DAYS - 1) * 864e5)) return fail(409, 'По этому делу голосование закрыто.');

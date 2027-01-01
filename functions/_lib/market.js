@@ -2,7 +2,7 @@
 // Маркет — коллекционные предметы (можно продать за 90 % цены) и оформление из магазина сайта. Апгрейдер: ставишь свои
 // предметы на предмет дороже — шанс «твоё ÷ цель × 0,95», не выгорело — поставленное сгорает. Исход решает сервер.
 import { ensureShop, shopState, ITEMS, salePrice, buy, earnedFrom } from './shop.js';
-import { rand } from './casino.js';
+import { rand, seeded, takeNext } from './casino.js';
 
 export const SELL = 0.9;
 export const EDGE = 0.95;
@@ -74,7 +74,7 @@ export async function adminTake(env, uid, keys, now = Date.now()) {
 }
 
 export function makeMarketRoutes(h) {
-  const { json, fail, readBody, burst } = h;
+  const { json, fail, readBody, burst, isAdmin = async () => false } = h;
 
   // что есть на витрине и что своё: у оформления ставить на апгрейд можно только купленное (цена > 0)
   async function state(env, uid, now = Date.now()) {
@@ -188,7 +188,8 @@ export function makeMarketRoutes(h) {
       if (skin && (!before.items.some((x) => x.id === skin.id) || (await env.DB.prepare('SELECT 1 FROM shop_owned WHERE user_id = ? AND item = ?').bind(uid, skin.id).first()))) return fail(409, 'Это оформление у тебя уже есть.');
       const value = used.reduce((s, x) => s + x.value, 0), chance = chanceOf(value, target.price);
       if (chance > MAX_CHANCE) return fail(400, 'Цель должна быть дороже.');
-      const roll = rand(1e6) / 1e6;
+      const seed = (await isAdmin(env, request, me)) ? await takeNext(env, uid, 'upgrade') : null;
+      const roll = (seed ? seeded(seed) : rand)(1e6) / 1e6;
       const note = JSON.stringify({ target: target.id, value, chance, roll, win: roll < chance, nonce: rand(1e9) });
       // всё одной пачкой: запись пишется, только пока всё поставленное на месте; остальное — только если записала она
       const conds = keys.map((k) => (k.startsWith('skin:')

@@ -4,7 +4,7 @@
   box-shadow:0 12px 34px #040c191f; font-variant-numeric:tabular-nums;
 }
 #kzRocket [hidden],#kzRocket[hidden]{display:none!important}
-#kzRocket #kzSky { max-width:none; width:100%; aspect-ratio:2.4; background:#050c22 url(orbit.webp) center / cover; border-radius:0; isolation:isolate }
+#kzRocket #kzSky { max-width:none; width:100%; aspect-ratio:2.05; background:#050c22 url(orbit.webp) center / cover; border-radius:0; isolation:isolate }
 #kzRocket .orb-status,#kzRocket .orb-time {
   position:absolute; top:5%; z-index:3; display:flex; align-items:center; gap:8px;
   color:#f0f4ff; border:1px solid #a4bfe73d; background:#080f22d9; border-radius:100px;
@@ -57,7 +57,7 @@
 @media(hover:hover){#kzRocket button:enabled:hover {filter:brightness(1.16)}}
 #kzRocket button:enabled:active {translate:0 2px}
 @container(max-width:700px) {
-  #kzRocket #kzSky {aspect-ratio:1.42;background-size:100% 100%}
+  #kzRocket #kzSky {aspect-ratio:1.25;background-size:100% 100%}
   #kzRocket #kzX {font-size:14cqw;top:42%;left:46%}
   #kzRocket .orb-status,#kzRocket .orb-time {font-size:11px;padding:5px 9px;gap:5px}
   #kzRocket #kzShip {width:22%;left:14%;top:76%}

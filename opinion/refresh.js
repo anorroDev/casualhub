@@ -9,7 +9,7 @@
   let sheet = null;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const cats = () => state.cats.filter((c) => KINDS[catKind(c)]);
-  const items = () => state.ratings.filter((r) => r && !r.example && r.cat === S.cat).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  const items = () => state.ratings.filter((r) => r && !r.example && !foreignRating(r) && r.cat === S.cat).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
   const linkPhoto = (p) => !!p && ((typeof p.id === 'string' && /^https:\/\//.test(p.id)) || (typeof p.url === 'string' && /^https:\/\//.test(p.url)));
   const yearOf = (r) => (String(r.meta || '').match(/\b(18|19|20)\d{2}\b/) || [''])[0];
   const fromLb = (r) => r.src === 'letterboxd' || r.scores.some((s) => s.id === 'lb-score');
@@ -83,7 +83,7 @@
     const list = cats();
     if (!list.some((c) => c.id === S.cat)) {
       // по умолчанию — категория, где больше всего оценок без обложки
-      const miss = (c) => state.ratings.filter((r) => r && !r.example && r.cat === c.id && !r.photo).length;
+      const miss = (c) => state.ratings.filter((r) => r && !r.example && !foreignRating(r) && r.cat === c.id && !r.photo).length;
       S.cat = list.length ? list.slice().sort((a, b) => miss(b) - miss(a))[0].id : '';
       preselect();
     }
@@ -165,7 +165,7 @@
     }
     let touched = false;
     const ru = String(info.ru || '').trim().slice(0, 140);
-    if (S.opt.name && ru && ru !== r.name && !state.ratings.some((x) => x !== r && x.cat === r.cat && x.nameKey === keyOf(ru))) {
+    if (S.opt.name && ru && ru !== r.name && !state.ratings.some((x) => x !== r && !foreignRating(x) && x.cat === r.cat && x.nameKey === keyOf(ru))) {
       if (fromLb(r) && !r.lbName) r.lbName = r.name; // повторный импорт из Letterboxd узнает фильм и под новым названием
       r.name = ru;
       r.nameKey = keyOf(ru);

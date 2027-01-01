@@ -46,13 +46,19 @@ export function makeSimpleGame(cfg) {
       friends: n0(((fr.results || [])[0] || {}).n),
     };
   }
-  // результат игры: лучший за день и опыт. Вызывать один раз — после удаления строки игры
-  async function record(h, { env, request, me }, score, now) {
+  // результат игры: лучший за день и опыт. Запись и удаление строки игры — одним batch: сбой базы не теряет результат,
+  // а записывает только тот, кто застал строку (null — игру уже засчитали). extra — что удалить вместе с ней
+  async function record(h, { env, request, me }, score, now, run, extra = []) {
     const day = dayKey(now, SIMPLE_TZ);
-    await env.DB.prepare(`INSERT INTO ${T} (user_id, day, best, best_at, games, at, rated_best) VALUES (?1, ?2, ?3, ?4, 1, ?4, ?3)
+    const [, del] = await env.DB.batch([env.DB.prepare(`INSERT INTO ${T} (user_id, day, best, best_at, games, at, rated_best)
+      SELECT ?1, ?2, ?3, ?4, 1, ?4, ?3 WHERE EXISTS (SELECT 1 FROM ${R} WHERE id = ?5 AND user_id = ?1)
       ON CONFLICT(user_id, day) DO UPDATE SET games = games + 1, at = excluded.at,
         best_at = CASE WHEN excluded.best > best THEN excluded.best_at ELSE best_at END,
-        best = MAX(best, excluded.best), rated_best = MAX(rated_best, excluded.rated_best)`).bind(me.id, day, score, now).run();
+        best = MAX(best, excluded.best), rated_best = MAX(rated_best, excluded.rated_best)`).bind(me.id, day, score, now, run),
+      env.DB.prepare(`DELETE FROM ${R} WHERE id = ? AND user_id = ?`).bind(run, me.id),
+      ...extra,
+    ]);
+    if (!(del.meta && del.meta.changes)) return null;
     const items = [];
     if (score >= cfg.playMin) items.push({ kind: cfg.kind, ref: day });
     let xp = 0;
@@ -66,7 +72,7 @@ export function makeSimpleGame(cfg) {
   }
   return function routesOf(h) {
     const { json, fail } = h;
-    const kit = { ensure, record: (ctx, score, now) => record(h, ctx, score, now), runOf, BAD_RUN, RUN_TTL };
+    const kit = { ensure, record: (ctx, score, now, run, extra) => record(h, ctx, score, now, run, extra), runOf, BAD_RUN, RUN_TTL };
     return {
       async [`GET /games/${cfg.id}/top`]({ env, me }) { return json(await stateOf(env, me.id, Date.now())); },
       async [`POST /games/${cfg.id}/start`]({ env, me }) {
@@ -93,13 +99,15 @@ export function makeSimpleGame(cfg) {
         const now = Date.now();
         const r = await env.DB.prepare(`SELECT at FROM ${R} WHERE id = ? AND user_id = ?`).bind(run, me.id).first();
         if (!r) return fail(409, BAD_RUN);
-        const del = await env.DB.prepare(`DELETE FROM ${R} WHERE id = ? AND user_id = ?`).bind(run, me.id).run();
-        if (!(del.meta && del.meta.changes) || now - r.at > RUN_TTL) return fail(409, BAD_RUN);
-        if (ms > MAX_MS) return fail(400, 'Время игры не сходится с часами сервера.');
+        const old = now - r.at > RUN_TTL;
         // медленный /start: у игрока прошло чуть больше, чем у сервера, — срезаем до серверного времени, а очки проверяем по нему
-        const bad = cfg.check(score, Math.min(ms, now - r.at + SLACK_MS));
-        if (bad) return fail(400, bad);
-        return json(await record(h, { env, request, me }, score, now));
+        const bad = ms > MAX_MS ? 'Время игры не сходится с часами сервера.' : cfg.check(score, Math.min(ms, now - r.at + SLACK_MS));
+        if (old || bad) { // непринятый счёт тоже тратит игру
+          const del = await env.DB.prepare(`DELETE FROM ${R} WHERE id = ? AND user_id = ?`).bind(run, me.id).run();
+          return old || !(del.meta && del.meta.changes) ? fail(409, BAD_RUN) : fail(400, bad);
+        }
+        const state = await record(h, { env, request, me }, score, now, run);
+        return state ? json(state) : fail(409, BAD_RUN);
       },
       ...(cfg.routes ? cfg.routes(h, kit) : {}),
     };

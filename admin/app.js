@@ -609,7 +609,11 @@
         let n = 0;
         const ok = await dialog({ icon: '⭐', title: 'Начислить опыт за прошлое всем?', who: 'Уровни',
           text: 'Каждому досчитается опыт за то, что уже сделано на сайте: оценки, отзывы, тир-листы, друзей, реакции, комментарии и сборы лотов. Повторный запуск ничего не удваивает, но снять начисленное можно только вручную: «Опыт ±» у человека.',
-          button: 'Начислить', submit: async () => { n = (await call('POST', '/admin/levels/backfill')).users.length; } });
+          button: 'Начислить', submit: async () => {
+            let after = '';
+            n = 0;
+            do { const r = await call('POST', '/admin/levels/backfill', { after }); n += r.users.length; after = r.next; } while (after);
+          } });
         if (!ok) return;
         msg.textContent = `Готово: ${n} человек.`;
         setTimeout(levels, 1200);

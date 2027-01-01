@@ -8,6 +8,7 @@
 import { makeSimpleGame } from './game-simple.js';
 
 export const WIN_BASE = 300, WIN_MIN = 10, MIN_WIN_MS = 3000;
+const PAUSE_FREE = 60e3; // пауза — чтобы отойти, а не думать над открытым полем: больше из времени не вычитается
 export const winScore = (ms) => Math.max(WIN_MIN, WIN_BASE - Math.floor(ms / 1000));
 
 const W = 9, N = W * W, MINES = 10;
@@ -78,12 +79,12 @@ export const makeMinesRoutes = makeSimpleGame({
           }
           return json({ cells: out });
         }
-        // конец игры: кто удалил строку игры, тот и записывает результат — ровно один раз
-        const del = await env.DB.prepare('DELETE FROM mines_runs WHERE id = ? AND user_id = ?').bind(run, me.id).run();
-        if (!(del.meta && del.meta.changes)) return fail(409, BAD_RUN);
-        await env.DB.prepare('DELETE FROM mines_boards WHERE run = ?').bind(run).run();
-        const ms = Math.max(0, now - board.at - board.paused_ms);
-        const state = await record({ env, request, me }, won ? winScore(Math.max(ms, MIN_WIN_MS)) : 0, now);
+        // конец игры: результат и удаление строки игры — одним batch, записывается ровно один раз
+        // пауза — чтобы отойти, а не думать над открытым полем: из времени вычитается не больше PAUSE_FREE
+        const ms = Math.max(0, now - board.at - Math.min(board.paused_ms, PAUSE_FREE));
+        const state = await record({ env, request, me }, won ? winScore(Math.max(ms, MIN_WIN_MS)) : 0, now, run,
+          [env.DB.prepare('DELETE FROM mines_boards WHERE run = ?').bind(run)]);
+        if (!state) return fail(409, BAD_RUN);
         return json({ ...state, ...(won ? { won: true } : { boom }), cells: out, ms, mines: [...mines].flatMap((m, i) => (m === '1' ? [i] : [])) });
       },
       async 'POST /games/mines/pause'({ env, request, me }) {

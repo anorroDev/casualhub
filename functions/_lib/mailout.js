@@ -39,6 +39,7 @@ export async function mailRoom(env) {
 }
 export const batchSize = (env) => { const n = parseInt(env && env.MAILOUT_BATCH, 10); return n >= 1 && n <= 100 ? n : 100; };
 const STUCK_MS = 10 * 60e3; // пачка в sending дольше — Worker не дожил до ответа, шлём её снова тем же ключом
+const KEY_MS = 23 * 3600e3; // Resend хранит ключ 24 часа; с запасом
 const DAY = 864e5;
 const one = (r) => ((r && r.results) || [])[0] || {};
 const randHex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -258,13 +259,16 @@ export async function mailoutStep(env, { now = Date.now(), force = false } = {})
     await snapshot(env, m, now);
     m = await env.DB.prepare('SELECT * FROM mailouts WHERE id = ?').bind(m.id).first();
   }
-  const [win, stuck, tx] = await env.DB.batch([
+  const [, win, stuck, tx] = await env.DB.batch([
+    // Resend помнит Idempotency-Key сутки: пачку без ответа дольше этого повторять нельзя — письма могли уйти
+    env.DB.prepare("UPDATE mailout_queue SET status = 'skip', claim = NULL WHERE mailout = ? AND status = 'sending' AND claimed_at < ?").bind(m.id, now - KEY_MS),
     env.DB.prepare("SELECT COUNT(*) AS n, MIN(sent_at) AS first FROM mailout_queue WHERE status = 'sent' AND sent_at > ?").bind(now - DAY),
-    env.DB.prepare("SELECT claim FROM mailout_queue WHERE mailout = ? AND status = 'sending' AND claimed_at < ? LIMIT 1").bind(m.id, now - STUCK_MS),
+    env.DB.prepare("SELECT claim FROM mailout_queue WHERE mailout = ? AND status = 'sending' AND claimed_at <= ? LIMIT 1").bind(m.id, now - STUCK_MS),
     env.DB.prepare('SELECT v FROM meta WHERE k = ?').bind(mailKey()), // письма вне рассылки за сегодня: общий лимит Resend
   ]);
   const sent24 = +one(win).n || 0;
   let claim = one(stuck).claim || null;
+  const retry = !!claim;
   let rows;
   if (claim) {
     // застрявшая пачка: та же метка — тот же Idempotency-Key, Resend второй раз не отправит
@@ -314,12 +318,15 @@ export async function mailoutStep(env, { now = Date.now(), force = false } = {})
     ]);
   } else {
     // 429 — лимит Resend (в секунду или за день): ждём и продолжаем; другие 4xx — ошибка ключа, домена или письма:
-    // стоп, пока админ не нажмёт «Продолжить»; 5xx и обрыв связи — пробуем снова через 10 минут
+    // стоп, пока админ не нажмёт «Продолжить»; 5xx, 409 и обрыв связи — пробуем снова через 10 минут
     const limit = res.status === 429;
+    const refused = res.status >= 400 && res.status < 500 && res.status !== 409;
     const until = limit ? (res.retry ? now + res.retry * 1000 : /quota/i.test(res.name + res.msg) ? nextUtcMidnight(now) + 10 * 60e3 : now + 60e3)
-      : res.status >= 400 && res.status < 500 ? now + 365 * DAY : now + 10 * 60e3;
+      : refused ? now + 365 * DAY : now + 10 * 60e3;
+    // пачка возвращается в очередь, только если Resend точно её не принял. Ответ потерян (сейчас или в прошлый раз) —
+    // пачка остаётся за той же меткой и уйдёт снова тем же ключом, иначе письма могли бы прийти дважды
     await env.DB.batch([
-      env.DB.prepare("UPDATE mailout_queue SET status = 'wait', claim = NULL, claimed_at = NULL WHERE claim = ?1 AND status = 'sending'").bind(claim),
+      env.DB.prepare("UPDATE mailout_queue SET status = 'wait', claim = NULL, claimed_at = NULL WHERE claim = ?1 AND status = 'sending' AND ?2 = 1").bind(claim, refused && !retry ? 1 : 0),
       env.DB.prepare('UPDATE mailouts SET paused_until = ?2, pause_kind = ?3, last_error = ?4 WHERE id = ?1').bind(m.id, until, limit ? 'limit' : 'error', `${res.status || 'сеть'}: ${res.msg || res.name}`.slice(0, 300)),
     ]);
   }
@@ -375,11 +382,20 @@ export function seasonReminderContent(n, whenText, origin, end) {
 export async function planSeasonReminder(env, { n, end, whenText, origin, by, remind, now = Date.now() }) {
   await ensureMailout(env);
   const ref = `season:${n}`;
-  // прежнее, ещё не начатое напоминание этого сезона снимается в любом случае
-  await env.DB.prepare("UPDATE mailouts SET canceled = 1 WHERE kind = 'season' AND ref = ? AND queued_at IS NULL AND done_at IS NULL AND canceled = 0").bind(ref).run();
+  const content = seasonReminderContent(n, whenText, origin, end);
+  // то же самое письмо уже рассылается или разослано (сброс сохранили без переноса) — второй раз не начинаем
+  if (remind) {
+    const same = await env.DB.prepare("SELECT id, start_at FROM mailouts WHERE kind = 'season' AND ref = ? AND canceled = 0 AND queued_at IS NOT NULL AND content = ? ORDER BY id DESC LIMIT 1").bind(ref, JSON.stringify(content)).first();
+    if (same) {
+    await cancelSeasonReminder(env, n, +same.id);
+    return { id: +same.id, at: +same.start_at };
+  }
+  }
+  // прежнее напоминание этого сезона снимается в любом случае, и начатое тоже: в нём старая дата
+  await cancelSeasonReminder(env, n);
   if (!remind) return null;
   const startAt = Math.max(now, end - REMIND_BEFORE);
-  const id = await createMailout(env, { kind: 'season', ref, content: seasonReminderContent(n, whenText, origin, end), origin, startAt, by, now });
+  const id = await createMailout(env, { kind: 'season', ref, content, origin, startAt, by, now });
   return { id, at: startAt };
 }
 export async function seasonReminderOf(env, n) {
@@ -387,9 +403,13 @@ export async function seasonReminderOf(env, n) {
   const m = await env.DB.prepare("SELECT * FROM mailouts WHERE kind = 'season' AND ref = ? AND canceled = 0 ORDER BY id DESC LIMIT 1").bind(`season:${n}`).first();
   return view(m);
 }
-export async function cancelSeasonReminder(env, n) {
+export async function cancelSeasonReminder(env, n, keep = 0) {
   await ensureMailout(env);
-  await env.DB.prepare("UPDATE mailouts SET canceled = 1 WHERE kind = 'season' AND ref = ? AND queued_at IS NULL AND done_at IS NULL").bind(`season:${n}`).run();
+  const ref = `season:${n}`;
+  await env.DB.batch([
+    env.DB.prepare("UPDATE mailout_queue SET status = 'skip' WHERE status = 'wait' AND mailout IN (SELECT id FROM mailouts WHERE kind = 'season' AND ref = ? AND done_at IS NULL AND id <> ?)").bind(ref, keep),
+    env.DB.prepare("UPDATE mailouts SET canceled = 1 WHERE kind = 'season' AND ref = ? AND done_at IS NULL AND id <> ?").bind(ref, keep),
+  ]);
 }
 
 // ---------- страница «Отписаться» (из письма, без входа) ----------

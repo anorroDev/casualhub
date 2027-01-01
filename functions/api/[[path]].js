@@ -40,7 +40,7 @@ import { makeVasyanVisitRoutes } from '../_lib/vasyan-visit.js';
 import { makeTreeRoutes, unfriended as treeUnfriended } from '../_lib/tree.js';
 import { makeGuessRoutes } from '../_lib/guess.js';
 import { makeChronoRoutes } from '../_lib/game-chrono.js';
-import { makeTgRoutes, tgNotify } from '../_lib/tg.js';
+import { makeTgRoutes, tgNotify, tgDrop } from '../_lib/tg.js';
 import { cleanTwitchLots, twitchCounts } from '../_lib/lots-twitch.js';
 import { makeSteamRoutes } from '../_lib/steam.js';
 import { makeEveningRoutes } from '../_lib/lots-evening.js';
@@ -643,7 +643,7 @@ const USER_DROP = [
   // уровни, магазин, Telegram, письма, советы и режимы
   // траты и проигрыши удалённого остаются в «казне» без имени: иначе удаление аккаунта их стирало бы
   [['shop_log'], "UPDATE shop_log SET id = 'gone:' || lower(hex(randomblob(12))), user_id = '', note = NULL, by_id = NULL WHERE user_id = ?1 AND reason IN ('casino', 'trade', 'buy', 'interest')"],
-  ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear', 'market_items', 'futures_pos', 'futures_coins', 'bank_deps',
+  ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear', 'casino_next', 'market_items', 'futures_pos', 'futures_coins', 'bank_deps',
     'tg_links', 'tg_codes', 'tg_sent', 'mail_prefs', 'mailout_queue', 'recs', 'ann_seen', 'activity_seen', 'guess_days', 'riddle_tries',
     // мини-игры (/games/): рекорды, попытки и начатые игры
     'catch_days', 'catch_runs', 'pixel_tries', 'chrono_days', 'chrono_live', 'hilo_runs', 'hilo_best', 'arena_days', 'arena_runs', 'duel_days', 'duel_runs', 'tygydyk_days', 'tygydyk_runs', 'logic_days', 'logic_levels', 'night_days', 'night_runs', 'cukes_days', 'cukes_runs', 'snake_days', 'snake_runs', 'mines_days', 'mines_runs', 'mines_boards','vasyan_gone', 'vasyan_given', 'vasyan_bond', 'vasyan_look'].map((t) => [[t], `DELETE FROM ${t} WHERE user_id = ?1`]),
@@ -910,6 +910,8 @@ const routes = {
     const name = username != null && username !== '' ? cleanName(username) : null;
     const mail = email != null && email !== '' ? cleanEmail(email) : null;
     const mailChange = mail != null && mail !== (u.email || '');
+    // чужому админу почту не подменяют: через неё сбрасывают пароль
+    if (mailChange && u.id !== me.id && (await isAdminAccount(env, u))) return fail(400, 'Почту админа менять нельзя.');
     const handleChange = h != null && h !== u.uname;
     const nameChange = name != null && name !== u.username;
     // сначала все проверки, потом все записи: при ошибке в одном поле остальные не меняются наполовину
@@ -928,7 +930,7 @@ const routes = {
     if (nameChange && !NAME_RE.test(name)) return fail(400, NAME_HINT);
     const writes = [];
     // ссылки на сброс пароля, ушедшие на прежнюю почту, больше не работают
-    if (mailChange) writes.push(env.DB.prepare('UPDATE users SET email = ? WHERE id = ?').bind(mail, u.id), env.DB.prepare("UPDATE mail_tokens SET used = 1 WHERE user_id = ? AND kind = 'reset' AND used = 0").bind(u.id));
+    if (mailChange) writes.push(env.DB.prepare('UPDATE users SET email = ?, email_ok = 0 WHERE id = ?').bind(mail, u.id), env.DB.prepare("UPDATE mail_tokens SET used = 1 WHERE user_id = ? AND kind = 'reset' AND used = 0").bind(u.id));
     if (handleChange) writes.push(env.DB.prepare('UPDATE users SET uname = ? WHERE id = ?').bind(h, u.id));
     if (nameChange) writes.push(env.DB.prepare('UPDATE users SET username = ?, nkey = ? WHERE id = ?').bind(name, name.toLowerCase(), u.id));
     if (!writes.length) return json({ ok: true, handle: u.uname, username: u.username });
@@ -1307,6 +1309,7 @@ const routes = {
     ]);
     if (!(w.meta && w.meta.changes)) return fail(400, STALE); // почту сменили в ту же секунду: пароль прежний, входы не тронуты
     await dropQr(env, uid);
+    await tgDrop(env, uid);
     await pokePresence(env, { what: 'drop', ids: [uid] });
     return json({ ok: true });
   },
@@ -1345,15 +1348,20 @@ const routes = {
 
   // удалить свой аккаунт: текущий пароль и юзернейм, всё на сервере стирается сразу и навсегда
   async 'POST /account/delete'({ env, request, me }) {
-    const { password, confirm } = await readBody(request);
+    const body = await readBody(request);
+    const { password, confirm } = body;
     const u = await env.DB.prepare('SELECT id, uname, pass_hash, salt FROM users WHERE id = ?').bind(me.id).first();
     if (!u) return fail(404, 'Нет такого аккаунта.');
+    const { code } = body;
     if (await isAdminAccount(env, u)) return fail(400, 'Аккаунт администратора так удалить нельзя.');
     const wait = await bump(env, 'acc:' + me.id, 'loginAcc');
     if (wait) return tooMany(wait);
     const pass = String(password || '');
     if (pass.length > 200 || !sameHex(await hashPass(pass, u.salt), u.pass_hash)) return fail(403, 'Текущий пароль не подходит.');
     if (cleanHandle(confirm) !== u.uname) return fail(400, `Чтобы удалить, впиши свой юзернейм @${u.uname}.`);
+    if (totpOf(me) && !(code && (await secondFactorLimited(env, me, code)))) {
+      return json({ error: code ? BAD_CODE : 'Нужен код из приложения-аутентификатора.', need2fa: true }, 403);
+    }
     await dropUser(env, u.id);
     await pokePresence(env, { what: 'drop', ids: [me.id] });
     return json({ ok: true });
@@ -1486,7 +1494,7 @@ const routes = {
       if (row.status === 'accepted') return fail(409, `Вы с ${other.username} (@${other.handle}) уже друзья.`);
       if (row.requested_by === me.id) return fail(409, 'Заявка уже отправлена.');
       // встречная заявка: просто принимаем — и опыт за нового друга обоим, как в /friends/accept
-      await env.DB.prepare("UPDATE friendships SET status = 'accepted' WHERE a = ? AND b = ?").bind(a, b).run();
+      await env.DB.prepare("UPDATE friendships SET status = 'accepted', created_at = ? WHERE a = ? AND b = ?").bind(Date.now(), a, b).run();
       await pokePresence(env, { what: 'users', ids: [me.id, other.id] });
       tgLater(env, request, other.id, 'friend', { t: 'accepted', from: pubUser(me) });
       await lvGive(env, request, me, me.id, [{ kind: 'friend', ref: other.id }]);
@@ -1505,7 +1513,7 @@ const routes = {
     const row = await link(env, me.id, String(userId || ''));
     if (!row || row.status !== 'pending' || row.requested_by === me.id) return fail(404, 'Заявка не найдена.');
     const [a, b] = pair(me.id, String(userId));
-    await env.DB.prepare("UPDATE friendships SET status = 'accepted' WHERE a = ? AND b = ?").bind(a, b).run();
+    await env.DB.prepare("UPDATE friendships SET status = 'accepted', created_at = ? WHERE a = ? AND b = ?").bind(Date.now(), a, b).run();
     await pokePresence(env, { what: 'users', ids: [me.id, String(userId)] });
     tgLater(env, request, String(userId), 'friend', { t: 'accepted', from: pubUser(me) });
     await lvGive(env, request, me, me.id, [{ kind: 'friend', ref: String(userId) }]);
@@ -1881,7 +1889,7 @@ const routes = {
   async 'GET /tierlists-feed'({ env, me }) {
     if (burst('tierfeed:' + me.id, 60, 60e3)) return tooMany(1);
     const { results: fr } = await env.DB.prepare(
-      "SELECT CASE WHEN f.a = ?1 THEN f.b ELSE f.a END AS id, u.username, u.uname FROM friendships f JOIN users u ON u.id = (CASE WHEN f.a = ?1 THEN f.b ELSE f.a END) WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted'"
+      "SELECT CASE WHEN f.a = ?1 THEN f.b ELSE f.a END AS id, u.username, u.uname FROM friendships f JOIN users u ON u.id = (CASE WHEN f.a = ?1 THEN f.b ELSE f.a END) WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' AND COALESCE(u.banned, 0) = 0"
     ).bind(me.id).all();
     if (!fr.length) return json({ friends: 0, items: [] });
     const ids = fr.slice(0, 90).map((x) => x.id);
@@ -2009,11 +2017,11 @@ const routes = {
     const friend = !!me && (await canView(env, request, me, arg));
     const { keys } = await readBody(request);
     let list = (Array.isArray(keys) ? keys : []).filter((k) => typeof k === 'string' && TIER_IMG_RE.test(k)).slice(0, 40);
-    if (!friend) {
-      // не другу — только картинки из тир-листов, открытых всем
-      const { results: open } = await env.DB.prepare('SELECT data FROM tierlists WHERE user_id = ? AND pub = 1 AND private = 0 AND data IS NOT NULL').bind(arg).all();
-      const allowed = new Set(open.flatMap((x) => { try { return tierImgs(JSON.parse(x.data)); } catch (e) { return []; } }));
-      if (!allowed.size) return me ? fail(403, 'Картинки видны только друзьям.') : fail(401, 'Нужно войти в онлайн-аккаунт.');
+    // админ со входом в админку видит и «только я», и тир-листы забаненных (canView)
+    if (!(me && me.id === arg) && !(me && (await adminActiveCached(env, request, me)))) {
+      // другу — только картинки из тир-листов, не помеченных «только я»; не другу — из открытых всем
+      const allowed = await tierImgKeys(env, arg, !friend);
+      if (!friend && !allowed.size) return me ? fail(403, 'Картинки видны только друзьям.') : fail(401, 'Нужно войти в онлайн-аккаунт.');
       list = list.filter((k) => allowed.has(k));
     }
     if (!list.length) return json({ images: {} });
@@ -2298,8 +2306,6 @@ const routes = {
   // снимок колеса от ведущего: только то, что видно на его пульте (лоты на колесе, картинка в центре, музыка, обложки).
   // Прокрутку, вылеты и победителя пишет сервер (POST /lots/:code/spin), их отсюда не поменять.
   // reset — «Вернуть всех», auto: false — остановить «до победителя» (ведущий или админ).
-  // keep/kick («Настройка лотов») принимаются только от админа с открытым входом в админку; от админа, который
-  // не хозяин сбора, — только они, остальное остаётся как было
   async 'PUT /lots/:code/live'({ env, request, me, arg }) {
     if (burst('lotlive:' + me.id, 240, 60e3)) return tooMany(1);
     const b = await readBody(request);
@@ -2337,7 +2343,7 @@ const routes = {
     await pokeRoom(env, arg, 'live');
     return json(refused ? { ok: true, refused } : { ok: true });
   },
-  // прокрутка: цель выбирает сервер (равные шансы, но с правилами админа keep/kick), всем уходит одна и та же прокрутка.
+  // прокрутка: цель выбирает сервер, всем уходит одна и та же прокрутка.
   // Вылет и победу после остановки тоже записывает сервер: комната лотов (Durable Object) — по будильнику,
   // а без неё — первый же запрос к сбору, от ведущего или зрителя. auto: true — «до победителя», следующие прокрутки
   // сервер начинает сам, вкладка ведущего для этого не нужна
@@ -2367,14 +2373,16 @@ const routes = {
     const protos = (request.headers.get('sec-websocket-protocol') || '').split(',').map((x) => x.trim());
     const bearer = protos.find((x) => /^bearer\.[0-9a-f]{64}$/.test(x));
     let me = null;
+    let th = '';
     if (bearer) {
       const token = bearer.slice(7);
       try { me = await currentUser(env, request, token); } catch (e) {}
       if (me && me.banned) me = null;
+      if (me) th = await sha256(token); // комната перепроверяет по нему сеанс перед командами пульта
       if (me && adminCandidate(me, env) && (await adminActive(env, request, me, token))) me.rtRole = 'admin';
     }
     const role = me ? me.rtRole || (room.owner_id === me.id ? 'host' : 'viewer') : 'viewer';
-    const headers = new Headers({ upgrade: 'websocket', 'x-rt-code': arg, 'x-rt-role': role, 'x-rt-uid': me ? me.id : '', 'x-rt-ip': clientIp(request), 'x-rt-proto': protos.includes('casualhub') ? 'casualhub' : '' });
+    const headers = new Headers({ upgrade: 'websocket', 'x-rt-code': arg, 'x-rt-role': role, 'x-rt-uid': me ? me.id : '', 'x-rt-th': th, 'x-rt-ip': clientIp(request), 'x-rt-proto': protos.includes('casualhub') ? 'casualhub' : '' });
     for (const k of ['sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions']) { const v = request.headers.get(k); if (v) headers.set(k, v); }
     return rtRoom(env, arg).fetch('https://rt/ws', { headers });
   },
@@ -2576,7 +2584,7 @@ const routes = {
   // лента: свежие оценки друзей
   async 'GET /feed'({ env, me }) {
     const { results: fr } = await env.DB.prepare(
-      "SELECT CASE WHEN f.a = ?1 THEN f.b ELSE f.a END AS id, u.username, u.uname FROM friendships f JOIN users u ON u.id = (CASE WHEN f.a = ?1 THEN f.b ELSE f.a END) WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted'"
+      "SELECT CASE WHEN f.a = ?1 THEN f.b ELSE f.a END AS id, u.username, u.uname FROM friendships f JOIN users u ON u.id = (CASE WHEN f.a = ?1 THEN f.b ELSE f.a END) WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted' AND COALESCE(u.banned, 0) = 0"
     ).bind(me.id).all();
     if (!fr.length) return json({ friends: 0, items: [] });
     const ids = fr.slice(0, 90).map((x) => x.id);
@@ -2790,6 +2798,8 @@ const routes = {
       // другу — без фото оценок «только я»: ответ как у оценки без фото, по нему не понять, что она есть
       // (аватарку и баннер спрашивают чаще всего — у них не проверяем, это не оценки)
       return json(q.has('meta') ? { updatedAt: null } : { data: null });
+    } else if (!(me && uid === me.id) && !adm && TIER_IMG_RE.test(base) && !(await tierImgKeys(env, uid, false)).has(base)) {
+      return json(q.has('meta') ? { updatedAt: null } : { data: null }); // картинка тир-листа «только я» (или ничьего)
     }
     if (q.has('meta')) {
       const m = await env.DB.prepare('SELECT updated_at FROM photos WHERE key = ?').bind(`${uid}:${rid}`).first();
@@ -2964,6 +2974,11 @@ function cleanTierList(raw, id) {
   Object.keys(items).forEach((k) => { if (!seen.has(k)) { seen.add(k); pool.push(k); } });
   return { id, title: clip(raw.title, 80).trim(), rows, pool, items, captions: !!raw.captions, private: raw.vis === 'private' || (raw.vis !== 'public' && !!raw.private), vis: raw.vis === 'public' || raw.vis === 'private' ? raw.vis : undefined, fav: !!raw.fav, at: +raw.at || 0 };
 }
+// ключи картинок из тир-листов хозяина, которые видно другим (pubOnly — только открытые всем)
+const tierImgKeys = async (env, uid, pubOnly) => {
+  const { results } = await env.DB.prepare(`SELECT data FROM tierlists WHERE user_id = ? AND private = 0${pubOnly ? ' AND pub = 1' : ''} AND data IS NOT NULL AND EXISTS (SELECT 1 FROM users u WHERE u.id = tierlists.user_id AND COALESCE(u.banned, 0) = 0)`).bind(uid).all();
+  return new Set(results.flatMap((x) => { try { return tierImgs(JSON.parse(x.data)); } catch (e) { return []; } }));
+};
 const tierImgs = (l) => Object.values((l && l.items) || {}).map((it) => it && it.img).filter((k) => typeof k === 'string' && TIER_IMG_RE.test(k));
 // короткое описание для ленты друзей: разбирать сами тир-листы ради карточек в списке было бы дорого
 const tierMeta = (l) => ({
@@ -3864,7 +3879,7 @@ Object.assign(routes, makeTreeRoutes({ json, fail, readBody, burst, adminCandida
 Object.assign(routes, makeGuessRoutes({ json, fail, readBody, burst, lvGive }));
 // уведомления в Telegram (/api/tg…, вебхук /api/tg/hook — в PUBLIC) — functions/_lib/tg.js
 Object.assign(routes, makeDustRoutes({ json, fail, readBody, burst, tooMany }));
-Object.assign(routes, makeTgRoutes({ json, fail, readBody, adminActive }));
+Object.assign(routes, makeTgRoutes({ json, fail, readBody, adminActive, passOk, bump, tooMany }));
 // импорт игр из Steam в Мнение (/api/steam/…, ключ STEAM_KEY) — functions/_lib/steam.js
 Object.assign(routes, makeSteamRoutes({ json, fail, burst }));
 // «Вечер с друзьями»: вето в сборе лотов (/api/lots/:code/veto, /evening) — functions/_lib/lots-evening.js
@@ -3879,7 +3894,7 @@ Object.assign(routes, makeCollectionRoutes({ json, fail, readBody, burst, tooMan
 Object.assign(routes, makePublicRatingRoutes({ json, fail, burst, tooMany }));
 // описание и трейлер для карточки «В планах» на колесе (functions/_lib/plan-info.js)
 // «Приговор Васяна» и «Биржа рофланов» (/api/verdict…, /api/exchange…)
-Object.assign(routes, makeVerdictRoutes({ json, fail, readBody, burst, clean: (v) => String(v == null ? '' : v).replace(SPOOF_RE, '').replace(/\s+/g, ' ') }), makeExchangeRoutes({ json, fail, readBody, burst }), makeCasinoRoutes({ json, fail, readBody, burst }), makeMarketRoutes({ json, fail, readBody, burst }), makeBankRoutes({ json, fail, readBody, burst }), makeFuturesRoutes({ json, fail, readBody, burst, clean: (v) => String(v == null ? '' : v).replace(SPOOF_RE, '').replace(/\s+/g, ' ') }));
+Object.assign(routes, makeVerdictRoutes({ json, fail, readBody, burst, clean: (v) => String(v == null ? '' : v).replace(SPOOF_RE, '').replace(/\s+/g, ' ') }), makeExchangeRoutes({ json, fail, readBody, burst }), makeCasinoRoutes({ json, fail, readBody, burst, isAdmin: async (env, request, me) => adminCandidate(me, env) && adminActive(env, request, me) }), makeMarketRoutes({ json, fail, readBody, burst, isAdmin: async (env, request, me) => adminCandidate(me, env) && adminActive(env, request, me) }), makeBankRoutes({ json, fail, readBody, burst }), makeFuturesRoutes({ json, fail, readBody, burst, clean: (v) => String(v == null ? '' : v).replace(SPOOF_RE, '').replace(/\s+/g, ' ') }));
 Object.assign(routes, makePlanInfoRoutes({ json, fail, burst, clientIp }));
 // «Тир-лист вместе» (/api/tiercoop…) — functions/_lib/tiercoop.js, страница tierlist/coop.js
 Object.assign(routes, makeTierCoopRoutes({ json, fail, readBody, burst, currentUser, lvGive }));

@@ -326,6 +326,7 @@
       if (r.ok) {
         const d = await r.json();
         if (t && d.authed === false) sessionGone(t);
+        if (t !== token()) { setTimeout(ping, 0); return; } // пока ждали, сменили аккаунт: ответ не его
         // пока сокет жив, он главнее: ответ пинга, который был в пути, ничего не меняет
         if (rtLive()) return;
         apply(d, false);
@@ -451,7 +452,7 @@
     const t = token();
     if (t === authTok) return;
     authTok = t;
-    unread = 0; listGen++; render(); loadBadge(); // цифра прошлого аккаунта не остаётся
+    unread = 0; listGen++; st.friends = new Map(); st.on = new Set(); st.left = new Set(); st.incoming = 0; render(); loadBadge(); // цифра прошлого аккаунта не остаётся
     if (rt) { stopRT(); startRT(); } else ping();
   }
   document.addEventListener('casualhub:auth', authChanged);

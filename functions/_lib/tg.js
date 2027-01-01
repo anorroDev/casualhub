@@ -160,6 +160,15 @@ export async function tgSendReminders(env, list, origin, now = Date.now()) {
   return sent;
 }
 
+// сброс пароля и «это не я»: чужой привязанный чат и невыбранные коды привязки не переживают
+export async function tgDrop(env, uid) {
+  await ensure(env);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM tg_links WHERE user_id = ?').bind(uid),
+    env.DB.prepare('DELETE FROM tg_codes WHERE user_id = ?').bind(uid),
+  ]);
+}
+
 export function makeTgRoutes(h) {
   const { json, fail } = h;
   if (h.publicRoutes) h.publicRoutes.add('POST /tg/hook'); // вебхук Telegram — без входа, проверка по секрету
@@ -173,8 +182,15 @@ export function makeTgRoutes(h) {
       return json({ on: true, bot: env.TG_BOT, linked: !!link, prefs: prefsOf(link && link.prefs) });
     },
     // одноразовый код и ссылка на бота: «Старт» в Telegram привяжет чат к этому аккаунту
-    async 'POST /tg/link'({ env, me }) {
+    async 'POST /tg/link'({ env, request, me }) {
       if (!tgOn(env)) return off();
+      // привязать чат — только с текущим паролем: иначе укравший сеанс увёл бы уведомления о входах к себе
+      const { password } = (await h.readBody(request)) || {};
+      if (password === undefined) return fail(409, 'Страница устарела: обнови её и впиши текущий пароль.');
+      const wait = await h.bump(env, 'acc:' + me.id, 'loginAcc');
+      if (wait) return h.tooMany(wait);
+      if (!(await h.passOk(env, me.id, password))) return fail(403, 'Текущий пароль не подходит.');
+      await env.DB.prepare('DELETE FROM attempts WHERE key = ?').bind('acc:' + me.id).run();
       await ensure(env);
       const now = Date.now(), code = randCode();
       await env.DB.batch([

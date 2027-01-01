@@ -3809,7 +3809,23 @@
     } catch (e) { return false; }
   };
   // у хозяина: вернули, пока этой страницы не было, — возвращается; ушёл, а сервер об этом не узнал, — сказать ещё раз
-  const homeCheck = () => { if (!own()) return; checkBack(); if (st.gone && !st.goneSent) sendGone(); };
+  // уход и возвращение — дело аккаунта, а не браузера: вошёл другой — уход прошлого откладывается под его номер,
+  // иначе чужой «ушёл» ушёл бы на сервер с новым токеном и у вошедшего пропал бы котик
+  function ownerCheck() {
+    let uid = '';
+    try { const u = JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null'); uid = (u && (u.serverId || u.id)) || ''; } catch (e) {}
+    if (!uid || st.uid === uid) return;
+    st.goneBy = st.goneBy || {};
+    if (st.uid) {
+      st.goneBy[st.uid] = { gone: st.gone, goneSent: st.goneSent, backAt: st.backAt };
+      const mine = st.goneBy[uid] || {};
+      st.gone = mine.gone || 0; st.goneSent = mine.goneSent || 0; st.backAt = mine.backAt || 0;
+      leaving = false;
+    }
+    st.uid = uid;
+    save();
+  }
+  const homeCheck = () => { ownerCheck(); if (!own()) return; checkBack(); if (st.gone && !st.goneSent) sendGone(); };
   const start = () => { enforceOwned(); watchSkins(); homeCheck(); if (!st.off && own()) mount(); };
   document.addEventListener('casualhub:ui', loadRig);
   if (newLook()) loadRig();

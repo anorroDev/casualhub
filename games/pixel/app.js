@@ -42,7 +42,7 @@
   let S = null; // состояние с сервера
   let names = []; // все названия: { a, en, al }
   let pic = null; // { day, bmp, w, h, ww, wh, data, cache } — картинка дня и её уменьшенная копия для средних цветов
-  let picDay = '', shownN = null, anim = 0, busy = false, loadN = 0, retryT = 0, clockT = 0, dayT = 0, sugIdx = -1, sugList = [];
+  let picDay = '', shownN = null, anim = 0, busy = false, leaving = false, veiled = false, loadN = 0, retryT = 0, clockT = 0, dayT = 0, sugIdx = -1, sugList = [];
   let skew = 0; // часы сервера минус часы браузера
   let cur = CD ? CD.get('pixel') : DEF; // сложность, выбранная до первой попытки (помнится для игры в этом браузере)
 
@@ -318,9 +318,12 @@
     beginEl.hidden = !waiting;
     $('view').classList.toggle('px-idle', waiting && !pic);
     $('view').classList.toggle('px-live', live);
-    if (waiting && !pic) showWait('Картинка появится после старта', false, ICON.ask);
+    // пока часы не идут, картинки не видно: после промаха она уже резче, а рассматривать её до старта нельзя
+    cv.style.visibility = waiting ? 'hidden' : '';
+    if (waiting) { showWait('Картинка появится после старта', false, ICON.ask); veiled = true; }
+    else if (veiled) { veiled = false; if (pic && pic.day === S.day) wait.hidden = true; }
     beginText.textContent = T('На попытку — {} с. Картинка появится, когда нажмёшь «Начать попытку». Ушёл со страницы или сделал снимок экрана — проигрыш.').replace('{}', Math.round((S.limit || TIME[k] || 15e3) / 1000));
-    startBtn.disabled = busy;
+    startBtn.disabled = busy || leaving;
     game.hidden = over || waiting;
     go.disabled = busy;
     skipBtn.disabled = busy;
@@ -393,7 +396,7 @@
     }, 250);
   }
   async function begin() {
-    if (busy || !S || !S.ready || done() || S.live) return;
+    if (busy || leaving || !S || !S.ready || done() || S.live) return;
     busy = true; setMsg('');
     paint();
     const my = loadN;
@@ -425,13 +428,17 @@
     if (!running()) return;
     const t = token();
     if (!t) return;
-    try { fetch('/api/games/pixel/leave', { method: 'POST', keepalive: true, headers: { authorization: 'Bearer ' + t } }); } catch (e) {}
+    let sent = null;
+    try { sent = fetch('/api/games/pixel/leave', { method: 'POST', keepalive: true, headers: { authorization: 'Bearer ' + t } }); } catch (e) {}
     clearInterval(tickT); tickT = null;
     S.ms = 0; S.live = false; S.lost = true;
     bgm(false);
-    load('left');
+    // перечитываем только после ответа: раньше сервер ещё показал бы проигранную игру живой
+    leaving = true;
+    paint();
+    Promise.resolve(sent).catch(() => {}).then(() => { leaving = false; load('left'); });
   }
-  const comeBack = () => { if (S && S.ready && !S.live && S.lost && !busy) load('left'); };
+  const comeBack = () => { if (S && S.ready && !S.live && S.lost && !busy && !leaving) load('left'); };
   const shot = (e) => { if (!running()) return; const k = String(e.key || ''); if (k === 'PrintScreen' || (k.toLowerCase() === 's' && e.shiftKey && e.metaKey)) { try { navigator.clipboard.writeText(''); } catch (x) {} leave(); } };
   addEventListener('keydown', shot);
   addEventListener('keyup', shot);

@@ -9,9 +9,8 @@
 // или победы и запускает следующую в режиме «до победителя», даже если вкладка ведущего закрыта.
 //
 // Протокол (JSON). Клиент → комната: hello {id}, spin {mode, dur, auto}, stop (выключить «до победителя»), reset,
-// force {keep, kick} (только админ). Строка "ping" → "pong" без пробуждения комнаты.
-// Комната → клиент: state {live, ver, now, re?} (при подключении, после каждой перемены и в ответ на hello с re = id;
-// keep/kick — только админу),
+// force. Строка "ping" → "pong" без пробуждения комнаты.
+// Комната → клиент: state {live, ver, now, re?} (при подключении, после каждой перемены и в ответ на hello с re = id),
 // gone (сбор удалён), error {code, msg}
 //
 // Чат комнаты (functions/_lib/chat.js) живёт в том же классе, но в своём экземпляре: idFromName('chat:<scope>:<код>'),
@@ -40,6 +39,7 @@ export class LotRoomDO {
     this.code = '';
     this.rate = new Map(); // сокет → [начало окна, сколько сообщений]; после сна счётчики начинаются заново
     this.dead = new WeakSet(); // сокеты, которые уже закрыты
+    this.held = new WeakMap(); // сокет → [роль, до какого времени верить]
     this.sent = ''; // последний разосланный снимок: одинаковое повторно не шлём
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -95,7 +95,7 @@ export class LotRoomDO {
     if (!tags) return new Response('room is full', { status: 429 });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, tags);
-    server.serializeAttachment({ role, uid: request.headers.get('x-rt-uid') || '', ip: request.headers.get('x-rt-ip') || '' });
+    server.serializeAttachment({ role, uid: request.headers.get('x-rt-uid') || '', th: request.headers.get('x-rt-th') || '', ip: request.headers.get('x-rt-ip') || '' });
     const st = await this.load();
     if (!st) { server.send(JSON.stringify({ t: 'gone' })); server.close(4404, 'gone'); }
     else { server.send(this.stateText(st.live, st.ver, role === 'admin')); await this.schedule(st.live); }
@@ -119,7 +119,7 @@ export class LotRoomDO {
   stateText(live, ver, admin, re) {
     return JSON.stringify({ t: 'state', live: liveView(live, admin), ver, now: Date.now(), ...(re !== undefined ? { re } : {}) });
   }
-  // разослать снимок: зрителям и ведущему без keep/kick, админам — с ними
+  // разослать снимок
   broadcast(live, ver, force) {
     const sig = JSON.stringify([liveView(live, true), ver]);
     if (!force && sig === this.sent) return;
@@ -173,6 +173,22 @@ export class LotRoomDO {
     this.rate.set(ws, r);
     if (r[1] > RATE_N || typeof msg !== 'string' || msg.length > 256) this.drop(ws, 1008, 'unexpected');
   }
+  // роль сокета могла пропасть после подключения (выход, бан, «Замок» админки): сверяем с базой не чаще раза в 30 с
+  async heldRole(ws, code) {
+    const hit = this.held.get(ws), now = Date.now();
+    if (hit && hit[1] > now) return hit[0];
+    const { uid, th, role: joined } = ws.deserializeAttachment() || {};
+    // Pages ещё не обновлён и сеанс не передал — роль та, что при подключении
+    if (!th) return joined;
+    const row = th ? await this.env.DB.prepare('SELECT u.banned, (SELECT owner_id FROM lot_rooms WHERE id = ?1) AS owner, '
+      + '(SELECT 1 FROM admin_sessions a WHERE a.token_hash = s.token_hash AND a.user_id = s.user_id AND a.until > ?2) AS adm '
+      + 'FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?3 AND s.user_id = ?4 AND s.expires_at > ?2').bind(code, now, th, uid).first() : null;
+    const was = (ws.deserializeAttachment() || {}).role;
+    const role = !row || row.banned ? 'viewer' : was === 'admin' && row.adm ? 'admin' : row.owner === uid ? 'host' : 'viewer';
+    this.held.set(ws, [role, now + 30e3]);
+    return role;
+  }
+
   async webSocketMessage(ws, msg) {
     if (this.dead.has(ws)) return;
     if (this.ctx.getTags(ws).includes('chat')) return this.chatMessage(ws, msg);
@@ -194,12 +210,14 @@ export class LotRoomDO {
       this.send(ws, this.stateText(st.live, st.ver, role === 'admin', Number.isInteger(m.id) ? m.id : undefined));
       return;
     }
-    const control = role === 'host' || role === 'admin';
+    let held = role;
+    if (['spin', 'stop', 'reset', 'force'].includes(m.t) && (role === 'host' || role === 'admin')) held = await this.heldRole(ws, code);
+    const control = held === 'host' || held === 'admin';
     let change = null, log = '';
     if (m.t === 'spin' && control) change = async (live) => spinLive(live, await liveLots(this.env, code), m.mode, m.dur, Date.now(), m.auto === true, LIVE_LEAD_RT);
     else if (m.t === 'stop' && control) change = async (live) => stopAuto(live);
     else if (m.t === 'reset' && control) change = async (live) => resetLive(live, Date.now());
-    else if (m.t === 'force' && role === 'admin') {
+    else if (m.t === 'force' && held === 'admin') {
       // как PUT /lots/:code/live: по названиям — старые вкладки, по id лота — нынешний пульт
       const clean = cleanLive({ keep: m.keep, kick: m.kick, keepIds: m.keepIds, kickIds: m.kickIds });
       change = async (live) => {
@@ -470,6 +488,8 @@ export default {
     // вечерний запуск — только напоминания и письма «профиль пылится»
     if (event && event.cron === '0 17 * * *') {
       if (env.DB) ctx.waitUntil(dustCron(env).catch((e) => console.error('dust cron', e && e.message)));
+      // и рассылка: пачку без ответа нужно повторить, пока жив ключ идемпотентности (23 часа)
+      if (env.DB && mailOn(env)) ctx.waitUntil(mailoutStep(env).catch((e) => console.error('mailout cron', e && e.message)));
       return;
     }
     // сезон званий: срок сброса прошёл, а на сайт никто не заходил — закрыть его здесь (обычно его закрывает

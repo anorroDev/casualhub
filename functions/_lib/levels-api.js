@@ -522,18 +522,21 @@ export function makeLevelsRoutes(h) {
       const { results } = await env.DB.prepare('SELECT kind, ref, xp, day, peer, at, gone FROM xp_log WHERE user_id = ? ORDER BY at DESC, rowid DESC LIMIT 200').bind(id).all();
       return json({ items: (results || []).map((r) => ({ ...r, what: KIND_LABEL[r.kind] || r.kind })) });
     },
-    // опыт за прошлое всем (повторный запуск ничего не удваивает)
+    // опыт за прошлое всем (повторный запуск ничего не удваивает): { after } — по одному человеку за запрос (пересчёт —
+    // десятки обращений к D1, а на запрос их 50), админка зовёт, пока next не пустой
     async 'POST /admin/levels/backfill'({ env, request, me }) {
       if (!(await h.adminActive(env, request, me))) return fail(404, 'Нет такого адреса.');
       if (!levelsOn(env)) return fail(400, 'Уровни выключены (LEVELS = "0").');
-      const { results } = await env.DB.prepare('SELECT id FROM users ORDER BY created_at').all();
-      const out = [];
-      for (const u of results || []) {
-        const lv = await backfillUser(env, u.id, { founderBefore: FOUNDERS_BEFORE });
-        out.push({ id: u.id, xp: lv.xp, level: lv.level });
+      const b = (await h.readBody(request)) || {};
+      const after = String(b.after || '').slice(0, 64);
+      const { results } = await env.DB.prepare('SELECT id FROM users WHERE id > ? ORDER BY id LIMIT 2').bind(after).all();
+      const list = results || [], out = [];
+      if (list.length) {
+        const lv = await backfillUser(env, list[0].id, { founderBefore: FOUNDERS_BEFORE });
+        out.push({ id: list[0].id, xp: lv.xp, level: lv.level });
       }
-      await h.adminLog(env, request, me, `levels: backfill ${out.length}`, true);
-      return json({ ok: true, users: out });
+      if (!after) await h.adminLog(env, request, me, 'levels: backfill', true);
+      return json({ ok: true, users: out, next: list.length > 1 ? list[0].id : '' });
     },
     // пересчёт опыта по нынешним правилам (recalcUser в levels.js): { apply, after } — по 10 человек за запрос (разбор полки
     // и журнала каждого — время процессора), админка зовёт, пока next не пустой. apply: false — только показать, что изменится

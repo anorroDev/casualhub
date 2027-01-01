@@ -63,7 +63,7 @@ html.unslop:not([data-ui]) .ev-box { animation: none; }
     box.innerHTML = `<h3>Вечер с друзьями</h3><p>У каждого одно вето: убери чужой вариант, который точно не хочешь. Колесо крутится из оставшихся.</p>
       <ul class="ev-list">${rows}</ul><p class="ev-msg ${msg ? msgCls : ''}">${esc(note)}</p>`;
   }
-  async function load() { try { data = await api('GET'); } catch (e) { data = null; } paint(); }
+  async function load() { try { data = await api('GET'); } catch (e) { lastKey = ''; /* сбой опроса не убирает блок: остаётся прежнее, а следующее событие перечитает */ } paint(); }
   function schedule() {
     clearTimeout(timer);
     if (data && data.evening && data.open) timer = setTimeout(() => { if (!document.hidden) load().then(schedule); else schedule(); }, 10000);

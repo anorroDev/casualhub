@@ -1135,7 +1135,15 @@
     if (moved()) return;
     if (!run || !run.run) { say(`<span>${esc((run && run.error) || 'Нет связи с сервером. Счёт не сохранился')}</span>`, true); return; }
     try {
-      const d = await X.api('POST', '/games/arena/score', { run: run.run, ...res });
+      // связь моргнула — пробуем ещё: один забег дважды не засчитается
+      let d;
+      for (let i = 0; ; i++) {
+        try { d = await X.api('POST', '/games/arena/score', { run: run.run, ...res }); break; }
+        catch (e) {
+          // 409 на повторе — первый запрос дошёл, потерялся только ответ
+          if (e.status === 409 && i) { d = await X.api('GET', '/games/arena/top'); break; }
+          if (e.status || i >= 2) throw e; await new Promise((done) => setTimeout(done, 1500 * (i + 1))); }
+      }
       if (who() === tok) applyTop(d);
       say(`<span>Сохранено</span>${d.xp ? ` · <span class="xp">+${d.xp} опыта</span>` : ''}`);
     } catch (e) { say(`<span>${esc(e.message)}</span>`, true); }

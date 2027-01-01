@@ -578,6 +578,8 @@ export function eventHits(ev, it) {
 export const FREE_KINDS = new Set(['rate', 'review', 'rate_full', 'plan_done', 'album_track', 'album_full']);
 export const eventFree = (ev, it) => !!(ev && Array.isArray(ev.cats) && ev.cats.length && FREE_KINDS.has(it.kind) && !it.peer && eventHits(ev, it));
 export const EV_PEER = 'ev:';
+// щедрый потолок таких строк в сутки: иначе пачка выдуманных оценок через PUT /shelf даёт опыт и недельные призы без конца
+export const EV_DAY_CAP = 30;
 let eventCache = { at: 0, v: null };
 export async function currentEvent(env, now = Date.now()) {
   if (eventCache.at > now - 30e3 && eventCache.db === env.DB) return eventCache.v && eventCache.v.until > now ? eventCache.v : null;
@@ -695,6 +697,7 @@ async function doAward(env, uid, items, opts) {
     if (RULES[k].ever != null) reads.push({ t: 'ever', k, q: env.DB.prepare('SELECT COUNT(*) AS n FROM xp_log WHERE user_id = ? AND kind = ?').bind(uid, k) });
   }
   const got = await env.DB.batch(reads.map((r) => r.q));
+  let evN = null; // сколько «тематических» строк уже записано сегодня; читаем, только если понадобится
   const has = new Set(), dayN = {}, pairN = {}, everN = {};
   reads.forEach((r, i) => {
     const rows = got[i].results || [];
@@ -713,7 +716,12 @@ async function doAward(env, uid, items, opts) {
     if (has.has(it.kind + '\n' + it.ref)) continue;
     const rule = RULES[it.kind];
     const dk = it.kind + '\n' + dayOf(it);
-    const free = !opts.past && !rule.given && eventFree(event, it);
+    let free = !opts.past && !rule.given && eventFree(event, it);
+    if (free) {
+      if (evN == null) evN = +((await env.DB.prepare(`SELECT COUNT(*) AS n FROM xp_log WHERE user_id = ? AND day = ? AND peer LIKE '${EV_PEER}%'`).bind(uid, today).first()) || {}).n || 0;
+      free = evN < EV_DAY_CAP; // сверх потолка — обычная оценка под дневным лимитом
+      if (free) evN++;
+    }
     let xp;
     if (opts.past || rule.given) xp = Math.max(0, Math.floor(+it.xp || 0));
     else {

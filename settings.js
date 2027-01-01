@@ -390,6 +390,7 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
           <span class="st-hint">Аккаунт и всё, что лежит на сервере, удалятся сразу и навсегда: оценки в облаке, тир-листы, друзья, комментарии, реакции и сборы лотов. Вернуть нельзя. Оценки в этом браузере останутся гостевыми.</span>
           <label class="st-f"><span>Текущий пароль</span><input class="st-in" type="password" name="current" autocomplete="current-password" required></label>
           <label class="st-f"><span>Впиши свой юзернейм для подтверждения</span><span class="st-at"><span>@</span><input class="st-in" name="confirm" autocapitalize="none" autocorrect="off" spellcheck="false" required></span></label>
+          ${codeField()}
           <div class="st-acts"><button type="submit" class="st-btn bad pri">Удалить аккаунт навсегда</button><span class="st-msg" role="status"></span></div></form>` }), 'st-danger');
   };
   // двухфакторная защита: выключена — подключение по QR-коду, включена — запасные коды и выключение
@@ -560,7 +561,11 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
     g.innerHTML = grp('Telegram', s.linked
       ? TG_KINDS.map(([k, n, d]) => toggle({ name: n, desc: d, attr: `data-tg-kind="${k}"`, on: s.prefs[k] })).join('')
         + `<div class="st-row"><span class="st-t"><b>Бот @${esc(s.bot)}</b><small>Сообщения приходят от него. Отключить можно и командой /stop в боте</small></span><button type="button" class="st-btn" data-tg="unlink">Отключить</button></div>`
-      : `<div class="st-row"><span class="st-t"><b>Уведомления в Telegram</b><small>${waiting ? 'Открой бота и нажми «Старт» — подключится сразу' : 'Заявки в друзья, реакции и комментарии — сообщением от бота, даже когда сайт закрыт'}</small></span><button type="button" class="st-btn" data-tg="link">${waiting ? 'Открыть ещё раз' : 'Подключить'}</button></div>`);
+      : waiting
+        ? '<div class="st-row"><span class="st-t"><b>Уведомления в Telegram</b><small>Открой бота и нажми «Старт» — подключится сразу</small></span><button type="button" class="st-btn" data-tg="reopen">Открыть ещё раз</button></div>'
+        : fold({ name: 'Уведомления в Telegram', desc: 'Заявки в друзья, реакции и комментарии — сообщением от бота, даже когда сайт закрыт', btn: 'Подключить', form: `<form class="st-form" data-f="tg">
+          <label class="st-f"><span>Текущий пароль</span><input class="st-in" type="password" name="current" autocomplete="current-password" required></label>
+          <div class="st-acts"><button type="submit" class="st-btn pri">Подключить</button><span class="st-msg" role="status"></span></div></form>` }));
   }
   async function loadTg(waiting) {
     if (!$('[data-tg-grp]')) return;
@@ -570,18 +575,19 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
     paintTg(s, waiting && !s.linked);
     return s;
   }
-  async function tgLink() {
-    try {
-      const r = await api('/tg/link', 'POST', {});
-      window.open(r.url, '_blank', 'noopener');
-      clearInterval(tgPoll);
-      const t0 = Date.now();
-      await loadTg(true);
-      tgPoll = setInterval(async () => {
-        const s = await loadTg(Date.now() - t0 < 180e3);
-        if (!$('[data-tg-grp]') || (s && s.linked) || Date.now() - t0 > 180e3) { clearInterval(tgPoll); if (s && s.linked) toast('Telegram подключён'); }
-      }, 3000);
-    } catch (e) { toast(e.message); }
+  let tgUrl = '';
+  // привязка просит текущий пароль; ошибку показывает форма
+  async function tgLink(password) {
+    const r = await api('/tg/link', 'POST', { password });
+    tgUrl = r.url;
+    window.open(r.url, '_blank', 'noopener');
+    clearInterval(tgPoll);
+    const t0 = Date.now();
+    await loadTg(true);
+    tgPoll = setInterval(async () => {
+      const s = await loadTg(Date.now() - t0 < 180e3);
+      if (!$('[data-tg-grp]') || (s && s.linked) || Date.now() - t0 > 180e3) { clearInterval(tgPoll); if (s && s.linked) toast('Telegram подключён'); }
+    }, 3000);
   }
   // «Язык писем»: на каком языке письма придут (lang) и выбран ли он здесь (pick) или взят с языка сайта
   function paintMailLang(p) {
@@ -611,7 +617,7 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
       // Telegram: подключить (ссылка на бота) или отключить
       const tg = e.target.closest('[data-tg]');
       if (tg) {
-        if (tg.dataset.tg === 'link') { tgLink(); return; }
+        if (tg.dataset.tg === 'reopen') { window.open(tgUrl, '_blank', 'noopener'); return; }
         tg.disabled = true;
         try { await api('/tg/unlink', 'POST', {}); clearInterval(tgPoll); await loadTg(); toast('Telegram отключён'); } catch (er) { tg.disabled = false; toast(er.message); }
         return;
@@ -846,9 +852,13 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
           show('security');
           toast('Двухфакторная защита выключена');
           return;
+        } else if (f.dataset.f === 'tg') {
+          btn.disabled = true;
+          await tgLink(v.current);
+          return;
         } else if (f.dataset.f === 'delete') {
           btn.disabled = true;
-          await api('/account/delete', 'POST', { password: v.current, confirm: v.confirm });
+          await api('/account/delete', 'POST', { password: v.current, confirm: v.confirm, code: v.code });
           forgetAccount();
           location.href = '/';
           return;

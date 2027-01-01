@@ -102,9 +102,11 @@
   let palsWait = 5000; // не вышло — повторить позже, каждый раз вдвое реже
   async function pals() {
     try {
-      const r = await fetch('/api/vasyan/pals', { headers: { Authorization: 'Bearer ' + token() } });
+      const t = token();
+      const r = await fetch('/api/vasyan/pals', { headers: { Authorization: 'Bearer ' + t } });
       if (!r.ok) throw new Error(r.status);
       const d = await r.json();
+      if (t !== token()) return; // пока ждали, сменили аккаунт
       put($('dkPals'), (d.pals || []).map((p) => `<li><b translate="no">${esc(p.handle ? '@' + p.handle : p.name)}</b> · <span>${esc(typeof p.level === 'string' ? p.level : ((d.levels || [])[p.level] || {}).name || '')}</span> · ${+p.bond || 0}</li>`).join('') || '<li>Пока ни с кем не дружит.</li>');
     } catch (e) { setTimeout(() => { palsFor = false; }, palsWait); palsWait = Math.min(palsWait * 2, 300000); }
   }
@@ -113,9 +115,11 @@
   async function loadItems() {
     if (asking || !token()) return;
     asking = true;
+    const t = token();
     try {
       await U.script('/shop.js', () => !!window.CasualShop);
       const d = await window.CasualShop.refresh();
+      if (t !== token()) return;
       items = ((d && d.items) || []).filter((i) => i.sec === 'vasyan' && GROUPS.some(([k]) => k === i.kind));
       warded = '';
       paint();
@@ -146,6 +150,19 @@
     }
     paint();
   });
+  // вход сменился (здесь или в соседней вкладке): гардероб и друзья прошлого аккаунта не остаются
+  let owner = token();
+  const authChanged = () => {
+    if (token() === owner) return;
+    owner = token();
+    items = []; tryOn = {}; warded = ''; palsFor = false; palsWait = 5000; asking = false;
+    $('dkWard').innerHTML = '';
+    put($('dkPals'), '');
+    paint();
+    loadItems();
+  };
+  document.addEventListener('casualhub:auth', authChanged);
+  addEventListener('storage', (e) => { if (e.key === null || e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') authChanged(); });
   Promise.all([
     U.script('/vasyan.js', () => !!window.CasualVasyan),
     U.script('/shop.js', () => !!window.CasualShop).catch(() => {}),

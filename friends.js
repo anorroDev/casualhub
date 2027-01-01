@@ -311,6 +311,9 @@
       try {
         const me = (await api('/me')).user;
         if (!live()) return;
+        try { await ready; } catch (e) {} // категории страницы уже прочитаны
+        if (!live()) return;
+        switchOwner(me.id);
         F.me = me;
         if (state.user && state.user.serverId !== F.me.id) { state.user.serverId = F.me.id; saveUsers(); }
         adoptAccount(F.me);
@@ -546,7 +549,11 @@
   const CATS_AT_KEY = 'ocenshik.catsAt.v1'; // { id аккаунта: время последней правки категорий на этом устройстве }
   let rawSaveCats = null;
   const catsAt = () => (F.me ? +readJSON(CATS_AT_KEY, {})[F.me.id] || 0 : 0);
-  const setCatsAt = (t) => { if (!F.me) return; const m = readJSON(CATS_AT_KEY, {}); m[F.me.id] = t; lsSet(CATS_AT_KEY, JSON.stringify(m)); };
+  const FRESH_KEY = 'casualhub.catsFresh.v1'; // { id аккаунта: 1 } — здесь стартовые категории вместо списка аккаунта
+  // пока так, список не получает времени правки и на сервер не уходит: иначе затёр бы тамошний
+  const isFresh = () => !!F.me && !!readJSON(FRESH_KEY, {})[F.me.id];
+  const setFresh = (id, on) => { const m = readJSON(FRESH_KEY, {}); if (on) m[id] = 1; else delete m[id]; lsSet(FRESH_KEY, JSON.stringify(m)); };
+  const setCatsAt = (t) => { if (!F.me || isFresh()) return; const m = readJSON(CATS_AT_KEY, {}); m[F.me.id] = t; lsSet(CATS_AT_KEY, JSON.stringify(m)); };
   const CATS_DEL_KEY = 'ocenshik.catsDeleted.v1'; // [{ id, name, at }] удалённые категории
   const catTombs = () => readJSON(CATS_DEL_KEY, []);
   const isTombed = (c, tombs) => tombs.some((d) => d.id === c.id || (d.name && keyOf(d.name) === keyOf(c.name)));
@@ -555,8 +562,62 @@
     for (const d of list || []) if (d && d.id && (!m.has(d.id) || +d.at > +m.get(d.id).at)) m.set(d.id, { id: d.id, name: d.name || '', at: +d.at || Date.now() });
     lsSet(CATS_DEL_KEY, JSON.stringify([...m.values()].sort((a, b) => b.at - a.at).slice(0, 100)));
   }
+  // ---------- чьи данные лежат в общих ключах ----------
+  // Категории и отметки об удалении в браузере одни на всех: при входе в другой аккаунт прежние откладываются под его id,
+  // свои достаются обратно — ничего не теряется и в чужой аккаунт не уходит
+  const OWNER_KEY = 'casualhub.dataOwner.v1'; // id аккаунта, чьи категории и отметки сейчас в общих ключах
+  const STASH_KEY = 'casualhub.dataStash.v1'; // { id аккаунта: { cats, catsDeleted, deleted } }
+  function switchOwner(me) {
+    let owner = lsGet(OWNER_KEY);
+    if (owner === me) return;
+    const stash = readJSON(STASH_KEY, {});
+    const keep = () => {
+      const json = JSON.stringify(stash);
+      lsSet(STASH_KEY, json);
+      if (lsGet(STASH_KEY) !== json) throw new Error('storage full'); // не отложилось — ничего не трогаем и не синхронизируем
+    };
+    if (!owner) {
+      // первый раз после обновления: владелец — аккаунт, синхронизировавшийся здесь последним
+      const at = readJSON(CATS_AT_KEY, {}), pushed = readJSON(PUSHED_KEY, {});
+      const ids = [...new Set([...Object.keys(at), ...Object.keys(pushed)])]
+        .sort((a, b) => (+pushed[b] || 0) - (+pushed[a] || 0) || (+at[b] || 0) - (+at[a] || 0));
+      owner = ids[0] || me;
+      // общие отметки нескольких аккаунтов не разобрать: откладываем, никому не отправляем
+      if (ids.length > 1) {
+        const all = readJSON(DELETED_KEY, []);
+        stash.unknown = { catsDeleted: catTombs(), deleted: all.filter((d) => !d.by) };
+        keep();
+        lsSet(CATS_DEL_KEY, null);
+        lsSet(DELETED_KEY, JSON.stringify(all.filter((d) => d.by)));
+      }
+    }
+    if (owner !== me) {
+      stash[owner] = { cats: readJSON('ocenshik.cats.v2', null), catsDeleted: catTombs(), deleted: readJSON(DELETED_KEY, []) };
+      const mine = stash[me] || {};
+      // отметки этого профиля, сделанные до подтверждения входа, лежат в чужом списке — переезжают к нему
+      const uid = state.user && state.user.id;
+      const deleted = new Map((mine.deleted || []).map((d) => [d.id, d]));
+      for (const [k, s] of Object.entries(stash)) {
+        if (!uid || k === me || !s.deleted) continue;
+        s.deleted.filter((d) => d.by === uid).forEach((d) => deleted.set(d.id, d));
+        s.deleted = s.deleted.filter((d) => d.by !== uid);
+      }
+      keep();
+      lsSet(CATS_DEL_KEY, JSON.stringify(mine.catsDeleted || []));
+      lsSet(DELETED_KEY, JSON.stringify([...deleted.values()]));
+      let cats = mine.cats;
+      if (!cats || !cats.length) {
+        cats = JSON.parse(JSON.stringify(STARTERS));
+        const m = readJSON(CATS_AT_KEY, {}); m[me] = 0; lsSet(CATS_AT_KEY, JSON.stringify(m));
+        setFresh(me, true);
+      }
+      state.editCat = false;
+      applyCats(cats);
+    }
+    lsSet(OWNER_KEY, me);
+  }
   function catsPayload() {
-    if (typeof serializeCats !== 'function' || !state.cats || !state.cats.length) return undefined;
+    if (typeof serializeCats !== 'function' || !state.cats || !state.cats.length || isFresh()) return undefined;
     return { items: serializeCats(), at: catsAt(), deleted: catTombs() };
   }
   function mergeCats(remote, local) {
@@ -588,6 +649,14 @@
       applyCats(state.cats.filter((c) => !isTombed(c, tombs)));
     }
     const items = rc && Array.isArray(rc.items) ? parseCats({ items: rc.items }) : null;
+    if (isFresh()) { // берём список аккаунта; из здешнего добавляется только то, чего в нём нет и что не из стартовых
+      setFresh(F.me.id, false);
+      if (!items || !items.length) { setCatsAt(Date.now()); return; } // на сервере пусто: затирать нечего
+      const made = state.cats.filter((c) => !STARTERS.some((s) => s.id === c.id) && !isTombed(c, tombs) && !items.some((x) => x.id === c.id || keyOf(x.name) === keyOf(c.name)));
+      applyCats([...items, ...made].slice(0, MAX_CATS));
+      setCatsAt(made.length ? Date.now() : +rc.at || Date.now());
+      return;
+    }
     const local = catsAt();
     if (!items || !items.length) { if (!local) setCatsAt(Date.now()); return; } // на сервере пусто: отправим здешние
     if (!local) {
@@ -727,7 +796,7 @@
       if (!live()) return false;
       if (later) { clearTimeout(F.photoRetry); F.photoRetry = setTimeout(() => pushShelf(), later); }
       const sentAt = Date.now(); // что поправили до этой минуты — уходит этой отправкой
-      const r = await api('/shelf', 'PUT', { ratings: myRatings(), deleted: readJSON(DELETED_KEY, []), cats: catsPayload() });
+      const r = await api('/shelf', 'PUT', { ratings: myRatings(), deleted: readJSON(DELETED_KEY, []).filter((d) => !d.by || d.by === state.user.id).map(({ id, at }) => ({ id, at })), cats: catsPayload() });
       if (!live()) return true;
       // сервер обрезал время из будущего до своего now: здесь так же, иначе эта копия при следующей отправке снова
       // перебьёт то, что за это время поменяли на других устройствах
@@ -1625,9 +1694,9 @@ ${ICON.chev}
     const o = window.removeRating;
     window.removeRating = function (id) {
       const r = state.ratings.find((x) => x.id === id);
-      if (r && !r.example) {
+      if (r && !r.example && !(typeof foreignRating === 'function' && foreignRating(r))) {
         const list = readJSON(DELETED_KEY, []).filter((d) => d.id !== id);
-        list.push({ id, at: Date.now() });
+        list.push({ id, at: Date.now(), by: (r.author && r.author.id) || (state.user && state.user.id) || undefined });
         lsSet(DELETED_KEY, JSON.stringify(list.slice(-2000)));
         const sent = readJSON(PHOTOS_KEY, {});
         if (sent[id]) { delete sent[id]; lsSet(PHOTOS_KEY, JSON.stringify(sent)); }

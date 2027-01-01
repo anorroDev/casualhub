@@ -25,7 +25,12 @@
         return X.api('POST', `/games/${id}/start`, {}).catch((e) => ({ error: e && e.message }));
       },
       guestNote: () => (X.token() ? '' : GUEST),
-      noteBest(score) { if (!X.token()) guestBest = Math.max(guestBest, score); return score > (X.token() ? best : guestBest); },
+      // сначала сравнить, потом запомнить: иначе свой же счёт гостя никогда не «рекорд»
+      noteBest(score) {
+        const record = score > (X.token() ? best : guestBest);
+        if (!X.token()) guestBest = Math.max(guestBest, score);
+        return record;
+      },
       async finish(score, ms, runP, tok) {
         const my = ++saveN;
         const say = (html, bad) => { const el = $('Status'); if (el && my === saveN) { el.innerHTML = html; el.classList.toggle('bad', !!bad); } };
@@ -41,7 +46,15 @@
         if (moved()) return;
         if (!run || !run.run) { say(`<span>${esc((run && run.error) || 'Нет связи с сервером. Счёт не сохранился')}</span>`, true); return; }
         try {
-          const d = await X.api('POST', `/games/${id}/score`, { run: run.run, score, ms });
+          // связь моргнула — пробуем ещё: один забег дважды не засчитается
+          let d;
+          for (let i = 0; ; i++) {
+            try { d = await X.api('POST', `/games/${id}/score`, { run: run.run, score, ms }); break; }
+            catch (e) {
+              // 409 на повторе — первый запрос дошёл, потерялся только ответ
+              if (e.status === 409 && i) { d = await X.api('GET', `/games/${id}/top`); break; }
+              if (e.status || i >= 2) throw e; await new Promise((done) => setTimeout(done, 1500 * (i + 1))); }
+          }
           if (who() === tok) api.top(d);
           say(`<span>Сохранено</span>${d.xp ? ` · <span class="xp">+${d.xp} опыта</span>` : ''}`);
         } catch (e) { say(`<span>${esc(e.message)}</span>`, true); }

@@ -1492,3 +1492,19 @@ test('«games_7»: все Игры Казуала 7 дней подряд по �
   assert.ok(L.unlockedAt(1, false, bought).frames.includes('frame9'));
   assert.ok(!L.unlockedAt(50).frames.includes('frame9'));
 });
+
+test('админка: опыт за прошлое — по одному человеку за запрос, пока есть next', async () => {
+  const env = envOf();
+  await L.ensureLevels(env);
+  for (const id of ['u1', 'u2', 'u3']) env.DB.raw.prepare('INSERT OR IGNORE INTO users (id, username, uname, created_at) VALUES (?, ?, ?, 1)').run(id, id, id);
+  const { makeLevelsRoutes } = await import('../functions/_lib/levels-api.js');
+  const r = makeLevelsRoutes({ json: (o) => o, fail: (status, message) => ({ status, message }), readBody: async (x) => x.body, adminActive: async () => true, adminLog: async () => {} });
+  const seen = [];
+  let after = '';
+  do {
+    const res = await r['POST /admin/levels/backfill']({ env, request: { body: { after } }, me: {} });
+    assert.equal(res.users.length, 1);
+    seen.push(res.users[0].id); after = res.next;
+  } while (after);
+  assert.deepEqual(seen, q(env, 'SELECT id FROM users ORDER BY id').map((x) => x.id));
+});

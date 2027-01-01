@@ -824,3 +824,36 @@ test('защита: 2FA — 10 неверных кодов на аккаунт �
   const r = await put();
   assert.deepEqual([r.status, r.data.error], [429, 'Сайт сегодня принял слишком много фото. Остальные дойдут завтра сами.']);
 });
+
+test('удаление аккаунта с 2FA просит код', async () => {
+  const s = await site();
+  const u = await s.join('twofa');
+  const start = await s.call('POST', '/2fa/start', { token: u.token });
+  const on = await s.call('POST', '/2fa/enable', { token: u.token, body: { code: totp(start.data.secret), password: u.pass } });
+  const del = (code) => s.call('POST', '/account/delete', { token: u.token, body: { password: u.pass, confirm: u.handle, code } });
+  const no = await del();
+  assert.equal(no.status, 403);
+  assert.equal(no.data.need2fa, true);
+  assert.equal((await del('000000x')).status, 403);
+  assert.equal((await del(on.data.codes[0])).status, 200);
+});
+
+test('картинки тир-листа «только я» другу не отдаются ни пачкой, ни по одной', async () => {
+  const s = await site();
+  const b = await s.join('owner'), f = await s.join('pal');
+  assert.equal((await s.call('POST', '/friends/request', { token: f.token, body: { handle: b.handle } })).status, 200);
+  assert.equal((await s.call('POST', '/friends/accept', { token: b.token, body: { userId: f.id } })).status, 200);
+  s.env.DB.raw.prepare('INSERT INTO photos (key, user_id, data, updated_at) VALUES (?, ?, ?, 1)').run(`${b.id}:ti_x`, b.id, 'data:x');
+  s.env.DB.raw.prepare('INSERT INTO tierlists (user_id, id, data, meta, private, at) VALUES (?, ?, ?, ?, 0, 1)').run(b.id, 't1', JSON.stringify({ items: { x: { img: 'ti_x' } } }), '{}');
+  const many = async (t) => (await s.call('POST', `/tierlist-imgs/${b.id}`, { token: t, body: { keys: ['ti_x'] } })).data.images;
+  const one = async (t) => (await s.call('GET', `/photo/${b.id}/ti_x`, { token: t })).data.data;
+  assert.deepEqual([Object.keys(await many(f.token)), await one(f.token)], [['ti_x'], 'data:x']);
+  s.env.DB.raw.prepare('UPDATE tierlists SET private = 1').run();
+  assert.deepEqual([await many(f.token), await one(f.token)], [{}, null]);
+  assert.deepEqual([Object.keys(await many(b.token)), await one(b.token)], [['ti_x'], 'data:x']);
+  // забаненный: открытый всем тир-лист не отдаёт картинки ни гостю, ни другу
+  s.env.DB.raw.prepare('UPDATE tierlists SET private = 0, pub = 1').run();
+  assert.deepEqual(Object.keys(await many()), ['ti_x']);
+  s.env.DB.raw.prepare('UPDATE users SET banned = 1 WHERE id = ?').run(b.id);
+  assert.deepEqual([await many(), await many(f.token), await one(f.token)], [undefined, {}, null]);
+});

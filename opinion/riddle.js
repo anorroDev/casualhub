@@ -110,7 +110,7 @@ html.unslop:not([data-ui]) :is(.rd-ov, .rd-card, .rd-hints li) { animation: none
   }
   async function load() {
     if (!token()) { S = null; mountBtn(); return; }
-    try { S = await api('/riddle'); msg = ''; } catch (e) { msg = e.message; }
+    try { S = await api('/riddle'); msg = ''; } catch (e) { msg = e.message; if (S) S.wait = false; } // без этого после тайм-аута не остаётся ни одной кнопки
     arm(); mountBtn(); paint();
   }
   // Esc — на всём документе: поля ответа нет (отгадано, без входа) или перерисовка увела фокус — окно всё равно закрывается

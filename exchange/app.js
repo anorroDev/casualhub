@@ -9,6 +9,7 @@
   let cfg = { sym: '', tf: 15, lev: 2, margin: 10, ...(read(KEY) || {}) };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} };
 
+  let lost = null; // открытие позиции, на которое не пришёл ответ: { key, rid }
   async function api(path, body) {
     const r = await fetch('/api' + path, {
       method: body ? 'POST' : 'GET', cache: 'no-store',
@@ -127,7 +128,7 @@
     $('exBody').hidden = guest;
     if (guest) return;
     const mine = ++seq;
-    try { const d = await api(`/futures?sym=${encodeURIComponent(cfg.sym)}&tf=${cfg.tf}`); if (mine === seq && !busy) render(d); }
+    try { const d = await api(`/futures?sym=${encodeURIComponent(cfg.sym)}&tf=${cfg.tf}`); if (mine === seq && !busy) { lost = null; render(d); } }
     catch (e) { if (mine === seq) say(e.message); }
   }
 
@@ -138,8 +139,9 @@
     say('');
     try {
       render(await api(path, { ...body, sym: body.sym || data?.sym || cfg.sym, tf: cfg.tf }));
+      lost = null;
       if (done) say(done);
-    } catch (e) { say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.'); }
+    } catch (e) { if (e.status && e.status < 500) lost = null; say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.'); }
     busy = false;
   }
   const open = (side) => {
@@ -148,7 +150,10 @@
     const lev = +$('fxLev').value;
     if (!Number.isInteger(lev) || lev < 1 || lev > (data?.maxLev || 100)) return say('Плечо — целое число от 1 до 100');
     cfg.margin = margin; cfg.lev = lev; save();
-    act('/futures/open', { sym: data.sym, side, margin, lev: cfg.lev, rid: crypto.randomUUID() }, 'Позиция открыта.');
+    // ответ потерялся — повтор той же ставки идёт с тем же rid, сервер вторую позицию не откроет
+    const key = [data.sym, side, margin, cfg.lev].join('|');
+    if (lost?.key !== key) lost = { key, rid: crypto.randomUUID() };
+    act('/futures/open', { sym: data.sym, side, margin, lev: cfg.lev, rid: lost.rid }, 'Позиция открыта.');
   };
   $('fxForm').addEventListener('submit', (e) => {
     e.preventDefault();

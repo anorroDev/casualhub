@@ -186,10 +186,13 @@
     $('vdCase').replaceChildren(el('p', 'vd-msg', text), a);
   };
 
+  let loads = 0;
   async function load() {
+    const mine = ++loads;
     if (!token()) { note('Войди, чтобы предстать перед судом.', '/opinion/', 'Войти'); $('vdDos').hidden = true; return; }
     try {
       const d = await api('/verdict');
+      if (mine !== loads) return; // пока грузили, сменился вход
       meId = d.me;
       const rec = d.record || { guilty: 0, free: 0 };
       $('vdRecord').textContent = `Оправдан: ${rec.free}, виновен: ${rec.guilty}`;
@@ -207,10 +210,11 @@
         return b;
       }));
       $('vdNoFriends').hidden = d.friends.length > 0;
-    } catch (x) { $('vdCase').replaceChildren(el('p', 'vd-msg', x.message)); $('vdDos').hidden = true; }
+    } catch (x) { if (mine === loads) { $('vdCase').replaceChildren(el('p', 'vd-msg', x.message)); $('vdDos').hidden = true; } }
   }
 
   addEventListener('load', cat);
+  document.addEventListener('casualhub:auth', load);
   addEventListener('storage', (e) => { if (e.key === null || e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') load(); });
   load();
 })();

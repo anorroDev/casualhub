@@ -1211,6 +1211,9 @@ function handleBackupImport(e) {
         // удалённые после копии (здесь или на другом устройстве): дата правки — на секунду позже отметки об удалении,
         // иначе синхронизация с аккаунтом уберёт их снова. Как «Восстановить из файла» в Настройках (settings.js)
         const tomb = await ratingTombs();
+        // как в settings.js: копия с другого устройства — оценки становятся твоими, а не профиля, которого здесь нет
+        const u = state.user, people = new Set((state.users || []).map(x => x && x.id));
+        if (u) for (const r of list) if (!r.author || !people.has(r.author.id)) r.author = { id: u.id, name: u.name, avatar: u.avatar, color: u.color };
         for (const r of list) { const t = tomb.get(r.id); if (t && stampTime(r) <= t) r.updatedAt = new Date(t + 1000).toISOString(); }
         const ids = new Set(list.map(r => r.id));
         try { localStorage.setItem('casualhub.deleted.v1', JSON.stringify((JSON.parse(localStorage.getItem('casualhub.deleted.v1') || '[]') || []).filter(d => !(d && ids.has(d.id))))); } catch (_) {}
@@ -1224,8 +1227,9 @@ function handleBackupImport(e) {
       if (Array.isArray(data.users) && data.users.length) {
         const users = data.users.filter(u => u && typeof u.id === 'string' && u.id && typeof u.name === 'string' && u.name);
         if (users.length) {
-          state.users = users;
-          if (state.user) state.user = users.find(u => u.id === state.user.id) || state.user;
+          // копия дополняет список по id: аккаунты, которых в ней нет, остаются
+          state.users = [...new Map([...state.users, ...users].map(u => [u.id, u])).values()];
+          if (state.user) state.user = state.users.find(u => u.id === state.user.id) || state.user;
           saveUsers();
         }
       }
@@ -1395,7 +1399,7 @@ function blankForm(cat) {
     editingId: null, cat: cat || (state.cats[0] ? state.cats[0].id : 'games'),
     // статус по умолчанию — «Завершено» (у фильмов и 18+ — «Просмотрено», у музыки свой выбор): renderStatusSet подгоняет под категорию
     name: '', artist: '', link: '', fav: false, status: DEFAULT_STATUS, meta: '', pros: '', cons: '',
-    note: '', scores: {}, notes: {}, openNotes: {}, weights: {}, extra: [], extraCatName: '', photo: null, ownOnly: false, vis: defaultVis()
+    note: '', scores: {}, notes: {}, openNotes: {}, weights: {}, extra: [], extraCatName: '', photo: null, photoRemoved: false, ownOnly: false, vis: defaultVis()
   };
 }
 state.statsView = state.statsView || 'overview';
@@ -1441,7 +1445,7 @@ function formFullName() {
 function findDup() {
   const key = keyOf(form.name.trim() ? formFullName() : '');
   if (!key) return null;
-  return state.ratings.find(r => r.nameKey === key && r.cat === form.cat && r.id !== form.editingId) || null;
+  return state.ratings.find(r => r.nameKey === key && r.cat === form.cat && r.id !== form.editingId && !foreignRating(r)) || null;
 }
 
 /* ---------- Focus keeping across re-renders ---------- */
@@ -1775,7 +1779,7 @@ function artistMiniHTML(a) {
 }
 // меняет все оценки исполнителя (имя, отпечаток аватарки); оценка получает свежую дату, чтобы правка дошла до других устройств
 async function patchArtistRatings(key, patchOf) {
-  const list = state.ratings.filter(r => !r.example && r.artist && artistParts(r.artist).some(x => keyOf(x) === key));
+  const list = state.ratings.filter(r => !r.example && !foreignRating(r) && r.artist && artistParts(r.artist).some(x => keyOf(x) === key));
   if (!list.length) return 0;
   const now = new Date().toISOString();
   if (state.mode === 'db') {
@@ -2596,9 +2600,9 @@ function entryHTML(r, rank, showCat) {
   const ib = (act, icon, label, on, cls) => `<button type="button" class="btn small ghost ib${cls ? ' ' + cls : ''}${on ? ' on' : ''}" data-act="${act}" title="${label}" aria-label="${label}"${on != null ? ` aria-pressed="${!!on}"` : ''}>${icon}</button>`;
   const actions = confirming
     ? `<span class="confirm-q">Удалить «${esc(r.name)}» из рейтинга?</span><button type="button" class="btn small danger-solid" data-act="del-yes">Удалить</button><button type="button" class="btn small ghost" data-act="del-no">Отмена</button>`
-    : (state.canWrite ? `<span class="e-main-acts">${(/В планах/.test(r.status || '') || r.trackCount) && r.total == null ? `<button type="button" class="btn small primary act-edit" data-act="rate">${ICON.star}Оценить</button>` : `<button type="button" class="btn small primary act-edit" data-act="edit">${ICON.edit}Изменить</button>`}<button type="button" class="btn small act-del" data-act="del">${ICON.trash}Удалить</button></span>` : '')
+    : (state.canWrite && !foreignRating(r) ? `<span class="e-main-acts">${(/В планах/.test(r.status || '') || r.trackCount) && r.total == null ? `<button type="button" class="btn small primary act-edit" data-act="rate">${ICON.star}Оценить</button>` : `<button type="button" class="btn small primary act-edit" data-act="edit">${ICON.edit}Изменить</button>`}<button type="button" class="btn small act-del" data-act="del">${ICON.trash}Удалить</button></span>` : '')
       + '<span class="e-icons">'
-      + (state.canWrite ? ib('fav-card', ICON.star, r.fav ? 'Убрать из избранного' : 'В избранное', r.fav, 'fav') : '')
+      + (state.canWrite && !foreignRating(r) ? ib('fav-card', ICON.star, r.fav ? 'Убрать из избранного' : 'В избранное', r.fav, 'fav') : '')
       + ib('cmp', ICON.scale, inCmp ? 'Выбрано для сравнения' : 'Сравнить', inCmp)
       + (shareOk ? (shared
         ? ib('link', ICON.link, 'Скопировать ссылку на отзыв', true) + ib('unlink', ICON.unlink, 'Закрыть ссылку: по ней отзыв больше не откроется')
@@ -2706,7 +2710,7 @@ function unifyCats() {
   state.cats.forEach(c => { const k = keyOf(c.name); if (k && !byName.has(k)) byName.set(k, c); });
   let ratings = false, cats = false;
   for (const r of state.ratings) {
-    if (!r || r.example || !r.cat || byId.has(r.cat)) continue;
+    if (!r || r.example || foreignRating(r) || !r.cat || byId.has(r.cat)) continue;
     const k = keyOf(r.catName);
     if (!k) continue;
     let c = byName.get(k);
@@ -3146,7 +3150,7 @@ const catDelText = (cat) => {
 async function deleteCategory(id) {
   if (state.cats.length <= 1) return;
   const gone = state.cats.find(c => c.id === id);
-  const doomed = catRatings(gone);
+  const doomed = catRatings(gone).filter(r => !foreignRating(r));
   for (const r of doomed) {
     try { await removeRating(r.id); } catch (e) { handleWriteError(e); return; }
     state.open.delete(r.id);
@@ -3201,6 +3205,8 @@ async function save(opts) {
   const dup = findDup();
   if (dup && form.editingId) { updateNameState(); el.name.focus(); return; }
   const target = (form.editingId && state.ratings.find(r => r.id === form.editingId)) || dup || null;
+  // чужую оценку не переписываем на себя: следующее «Сохранить» заведёт свою
+  if (foreignRating(target)) { form.editingId = null; updateNameState(); return; }
   const id = target ? target.id : newId('r');
   const cat = currentCat();
   const now = new Date().toISOString();
@@ -3245,7 +3251,8 @@ async function save(opts) {
       photo = { id: uploaded.id, data: uploaded.data || '', w: p.w, h: p.h };
     } else if (p && p.kind === 'saved') {
       photo = { id: p.id, data: p.data || '', w: p.w || 0, h: p.h || 0, ...(p.ref ? { ref: p.ref } : {}) };
-    } else if (!p && !form.editingId && target && target.photo) {
+    } else if (!p && target && target.photo && !(form.editingId && form.photoRemoved)) {
+      // пустое фото в форме (например, черновик после перезагрузки) — не повод удалять сохранённое: только «Убрать фото»
       photo = target.photo;
     }
     if (photo) doc.photo = photo;
@@ -3388,6 +3395,7 @@ async function putRating(id, data) {
 }
 async function removeRating(id) {
   const gone = state.ratings.find(r => r.id === id);
+  if (foreignRating(gone)) return false;
   // удалили сингл — альбомы, где он был баллом трека, пересчитываются
   const relink = () => { if (gone && !gone.albumOf && window.CasualAlbum && window.CasualAlbum.relink) window.CasualAlbum.relink(gone.nameKey).catch(() => {}); };
   if (state.mode === 'db') { await withRetry(() => state.db.collection('ratings').doc(id).delete()); setTimeout(relink, 900); return; } // список обновит подписка
@@ -3659,7 +3667,8 @@ function saveDraft() {
       editingId: form.editingId, cat: form.cat, name: form.name, artist: form.artist, note: form.note,
       fav: !!form.fav, status: form.status, vis: form.vis, meta: form.meta, link: form.link, pros: form.pros, cons: form.cons,
       scores: form.scores, notes: form.notes, weights: form.weights, extra: form.extra, extraCatName: form.extraCatName,
-      photo: form.photo && form.photo.kind === 'saved' ? draftPhoto(form.photo) : null
+      photo: form.photo && form.photo.kind === 'saved' ? draftPhoto(form.photo) : null,
+      photoRemoved: !!form.photoRemoved
     } }));
   } catch (_) {}
 }
@@ -3676,6 +3685,9 @@ function draftPhoto(p) {
 // Иначе «Обновить» стёрло бы их у сохранённой оценки
 function fillDraftFromRating() {
   const f = form;
+  // черновик не хранит новое фото: после перезагрузки показываем сохранённое, если его не убирали
+  const kept = f.editingId && !f.photo && !f.photoRemoved && state.ratings.find(x => x.id === f.editingId);
+  if (kept && kept.photo) f.photo = { kind: 'saved', id: kept.photo.id, data: kept.photo.data || '', w: kept.photo.w, h: kept.photo.h, ...(kept.photo.ref ? { ref: kept.photo.ref } : {}) };
   if (!f.editingId || f.draftOld !== true) return;
   delete f.draftOld;
   const r = state.ratings.find(x => x.id === f.editingId);
@@ -3699,7 +3711,8 @@ function loadDraft() {
       extraCatName: str(f.extraCatName),
       vis: f.vis === 'public' || f.vis === 'private' || f.vis === 'friends' ? f.vis : defaultVis(),
       weights: (() => { const o = {}; if (f.weights && typeof f.weights === 'object') for (const [k, v] of Object.entries(f.weights)) if ([2, 0.5].includes(v)) o[k] = v; return o; })(),
-      photo: (() => { const n = f.photo && f.photo.kind === 'saved' ? normPhoto(f.photo) : null; return n ? Object.assign({ kind: 'saved' }, n) : null; })()
+      photo: (() => { const n = f.photo && f.photo.kind === 'saved' ? normPhoto(f.photo) : null; return n ? Object.assign({ kind: 'saved' }, n) : null; })(),
+      photoRemoved: f.photoRemoved === true
     });
     if (typeof f.editingId === 'string' && f.status === undefined) form.draftOld = true;
   } catch (_) {}
@@ -4463,7 +4476,7 @@ el.board.addEventListener('click', e => {
     case 'edit': loadIntoForm(r); break;
     case 'rate': loadIntoForm(r, { rate: true }); break;
     // чуть новее (без сдвига в списке): при равном времени другое устройство со старой копией вернуло бы прежнее избранное
-    case 'fav-card': r.fav = !r.fav; r.updatedAt = new Date((+new Date(r.updatedAt || r.createdAt || 0) || Date.now()) + 1000).toISOString(); saveLocalRatings(); renderBoard(); toast(r.fav ? `★ В избранном: ${r.name}` : `Убрано из избранного`); break;
+    case 'fav-card': if (foreignRating(r)) break; r.fav = !r.fav; r.updatedAt = new Date((+new Date(r.updatedAt || r.createdAt || 0) || Date.now()) + 1000).toISOString(); saveLocalRatings(); renderBoard(); toast(r.fav ? `★ В избранном: ${r.name}` : `Убрано из избранного`); break;
     case 'cmp': toggleCompare(r.id); break;
     case 'share': openShare(Object.assign(exportFromRating(r), { id: r.id }), b); break;
     case 'link': shareLink(r, b); break;
@@ -4476,7 +4489,8 @@ el.board.addEventListener('click', e => {
     case 'del-no': state.confirmDel = null; pendingFocus = sel + '"del"]'; renderBoard(); break;
     case 'del-yes': {
       state.confirmDel = null;
-      removeRating(id).then(() => {
+      removeRating(id).then((done) => {
+        if (done === false) return;
         state.open.delete(id);
         logEvent({ kind: 'rating', op: 'delete', ref: id, name: r.name, cat: r.cat, catName: catNameOf(r), total: r.total, info: ratingInfo(r) });
         if (r.photo) {
@@ -4705,6 +4719,7 @@ function takeOriginal(blob, w, h, ratio) {
   revokeFormPhoto();
   const url = URL.createObjectURL(blob);
   form.photo = { kind: 'new', blob, url, w, h, orig: blob, origUrl: url, origW: w, origH: h, ratio: ratio || null };
+  form.photoRemoved = false;
   crop.zoom = 1; crop.cx = 0.5; crop.cy = 0.5;
 }
 // f0 — форма, для которой выбрали фото: пока оно готовилось (или качалось у вызвавшего), могли нажать «Изменить»
@@ -4756,6 +4771,7 @@ async function cropSavedPhoto() {
 function removePhoto() {
   revokeFormPhoto();
   form.photo = null;
+  form.photoRemoved = true;
   renderPhoto();
   scheduleDraft();
 }
@@ -5868,6 +5884,10 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && el.compare
 // своя оценка: с аккаунтом — его, без аккаунта — гостевая; примеры не трогаем
 function ownRating(r) {
   return !!r && !r.example && (state.user ? !!(r.author && r.author.id === state.user.id) : !r.author || r.author.name === 'Гость');
+}
+// оценка другого аккаунта этого браузера: ни удалить, ни переоценить её нельзя
+function foreignRating(r) {
+  return state.mode !== 'db' && !!(r && !r.example && r.author && r.author.id && r.author.id !== (state.user && state.user.id));
 }
 const VIS_LABEL = { public: 'Все', friends: 'Друзья', private: 'Только я' };
 const VIS_BULK_HINT = {

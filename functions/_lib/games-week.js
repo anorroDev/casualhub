@@ -12,6 +12,7 @@
 import { dayKey, shiftDay, weekStart, prefsOf, award, ensureLevels } from './levels.js';
 
 export const GW_TZ = 'Europe/Kiev';
+const SETTLE_LAG = 6 * 3600e3;
 export const GW_FROM = '2026-11-30'; // первая «Неделя игр» (понедельник): за недели раньше наград нет
 export const GW_PRIZE = [50, 35, 25]; // рофланы за 1–3 места всего сайта
 export const GW_MIN = 10; // меньше очков за неделю — не в призах
@@ -192,6 +193,8 @@ const range = (wk) => { const f = (d) => `${+d.slice(8)}.${d.slice(5, 7)}`; retu
 let settled = '';
 export async function settleGamesWeek(env, now = Date.now()) {
   const prev = shiftDay(weekOf(now), -7);
+  // забег, начатый в воскресенье, можно досдать ещё 6 часов (он идёт в тот день) — неделю раскладываем после этого
+  if (now < dayStartAt(weekOf(now)) + SETTLE_LAG) return 0;
   if (settled >= prev) return 0;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)').run();
   const m = await env.DB.prepare("SELECT v FROM meta WHERE k = 'games_week'").first();

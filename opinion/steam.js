@@ -106,7 +106,7 @@
     return cats.find((c) => c.id === 'games') || cats.find((c) => /игр|game/i.test(c.name)) || cats[0];
   }
   function markDups() {
-    const have = new Set(state.ratings.filter((r) => !r.example && catKey(r) === keyOf(plan.cat.name)).map((r) => r.nameKey || keyOf(r.name)));
+    const have = new Set(state.ratings.filter((r) => !r.example && !foreignRating(r) && catKey(r) === keyOf(plan.cat.name)).map((r) => r.nameKey || keyOf(r.name)));
     plan.items.forEach((g) => { g.dup = have.has(keyOf(g.name)); });
   }
   async function find() {

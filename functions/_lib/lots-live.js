@@ -87,7 +87,6 @@ const lotsAlive = (lots, live) => { const gone = goneIds(lots, live); return lot
 const lotSegs = (lots, alive) => alive.map((l) => { const c = LOT_PALETTE[Math.max(0, lots.indexOf(l)) % LOT_PALETTE.length]; return { n: l.name, p: 1 / alive.length, c, t: inkOn(c), l: l.id }; });
 // из кого выбирает прокрутка (номера в alive). «На выбывание»: сначала те, кого админ отметил на вылет, иначе все,
 // кроме оставленных. «Один победитель»: сначала оставленные, иначе все, кроме отмеченных на вылет. Иначе все
-// Отметка — по id лота (keepIds/kickIds), а у снимков прежних версий — по названию (keep/kick)
 function spinPool(alive, mode, live) {
   const all = alive.map((_, i) => i);
   const keepOf = (lot) => (live.keepIds || []).includes(lot.id) || inNames(live.keep, lot.name);
@@ -128,7 +127,7 @@ export function spinLive(live, lots, mode, dur, now, auto, lead = LIVE_LEAD) {
   if (auto && mode === 'out') live.auto = { dur }; else delete live.auto;
   return { live };
 }
-// «Вернуть всех»: вылетевшие снова на колесе, победителя и истории нет. Настройку лотов админа (keep/kick) не трогает
+// «Вернуть всех»: вылетевшие снова на колесе, победителя и истории нет
 export function resetLive(live, now) {
   if (liveBusy(live, now)) return { err: [409, 'Колесо крутится, подожди конца прокрутки.'] };
   Object.assign(live, { spin: null, pick: '', pickL: '', status: '', out: [], outIds: [], winner: null, hist: [] });
@@ -245,8 +244,7 @@ export async function liveTx(env, code, fn) {
   }
   return { err: [409, 'Колесо сейчас меняют, попробуй ещё раз.'] };
 }
-// снимок для клиента: без выпавшего лота (он виден из угла прокрутки, но готовым именем не отдаём),
-// «Настройка лотов» (keep/kick) — только админу
+// снимок для клиента: без выпавшего лота (он виден из угла прокрутки, но готовым именем не отдаём)
 export function liveView(live, admin) {
   if (!live) return null;
   const { res, keep, kick, keepIds, kickIds, ...rest } = live;

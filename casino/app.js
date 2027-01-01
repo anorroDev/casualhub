@@ -22,7 +22,7 @@
 
   // ---------- демо-счёт ----------
   // Ненастоящие фишки: живут только в этом браузере, в рофланы не превращаются. Игры считает тот же сервер (demo: true),
-  // «Ракетка» летит прямо на странице. Маркет и апгрейдер демо не касается — они всегда на настоящие рофланы.
+  // «Ракетка» летит прямо на странице (точка взрыва — из общего раунда). Маркет и апгрейдер демо не касается — они всегда на настоящие рофланы.
   const DEMO_KEY = 'casualhub.casino.demo.v1', DEMO_START = 1000, GAME_TABS = ['roulette', 'thunder', 'rocket', 'wheel'];
   const demo = Object.assign({ on: false, balance: DEMO_START, history: [] }, read(DEMO_KEY));
   let real = null; // что сервер говорил в последний раз: лимит стола
@@ -36,21 +36,23 @@
     saveDemo();
     return demoState({ round, ...more });
   }
-  function demoRocket(path, body) {
-    const now = Date.now();
+  async function demoRocket(path, body) {
     if (path === '/casino/rocket') {
       if (body.amount > demo.balance) refuse('Не хватает фишек на демо-счёте');
       demo.balance -= body.amount;
       saveDemo();
-      // те же правила, что на сервере: дожить до ×m шанс 0,97 / m
-      pretend = { rid: body.rid, stake: body.amount, auto: body.auto || 0, at: now, x: Math.min(100, Math.max(1, Math.floor(97 / (1 - Math.random())) / 100)) };
+      pretend = { rid: body.rid, round: body.round, stake: body.amount, auto: body.auto || 0, at: body.at };
       return demoState({ rid: body.rid });
     }
     if (!pretend || pretend.rid !== body.rid) refuse('Неверная ставка.');
-    const f = pretend, cur = Math.floor(Math.exp(K * (now - f.at)) * 100) / 100;
-    const over = (win, extra) => { pretend = null; return demoRound({ game: 'rocket', stake: f.stake, win, x: f.x, ...extra }); };
-    if (f.auto && f.auto <= f.x && cur >= f.auto) return over(Math.floor(f.stake * Math.round(f.auto * 100) / 100), { out: f.auto });
-    if (cur >= f.x) return over(0);
+    const f = pretend, cur = Math.floor(Math.exp(K * (Date.now() - f.at)) * 100) / 100;
+    // где взорвётся, демо узнаёт как все: из общего раунда, когда ракета уже взорвалась
+    const st = await send('/casino/round', { game: 'rocket' });
+    if (pretend !== f) refuse('Неверная ставка.');
+    const x = (st.no === f.round ? st.result : st.hist.find((h) => h.no === f.round))?.x ?? Infinity;
+    const over = (win, extra) => { pretend = null; return demoRound({ game: 'rocket', stake: f.stake, win, x: Number.isFinite(x) ? x : extra?.out, ...extra }); };
+    if (f.auto && f.auto <= x && cur >= f.auto) return over(Math.floor(f.stake * Math.round(f.auto * 100) / 100), { out: f.auto });
+    if (cur >= x) return over(0);
     if (path === '/casino/rocket/check') return { flying: true };
     const m = Math.min(cur, Math.floor((+body.at || 0) * 100) / 100);
     if (!(m >= 1.01)) refuse('Ещё рано забирать.');
@@ -74,7 +76,7 @@
   const color = (n) => (!n ? 'kz-green' : RED.includes(n) ? 'kz-red' : 'kz-black');
   const STEP = 360 / ORDER.length;
 
-  let data = null, busy = false, chip = 1;
+  let data = null, busy = false, chip = 1, table = null;
   const bets = new Map(); // ключ места → { t, v, amount }
   let last = [];
 
@@ -149,13 +151,14 @@
       if (bet) s.b.append(el('span', 'kz-chip', String(bet.amount)));
     }
     $('kzStake').textContent = staked();
-    $('kzSpin').disabled = busy || !bets.size;
-    $('kzClear').disabled = busy || !bets.size;
-    $('kzAgain').disabled = busy || bets.size > 0 || !last.length;
+    const off = busy || !!table?.closed();
+    $('kzClear').disabled = off || !bets.size;
+    $('kzAgain').disabled = off || bets.size > 0 || !last.length;
+    table?.paint();
   }
 
   function place(key, t, v) {
-    if (busy || !data) return;
+    if (busy || !data || table?.closed()) return;
     if (staked() + chip > data.max) return say('Это больше лимита стола.', 'bad');
     if (staked() + chip > data.balance) return say('Не хватает рофланов', 'bad');
     const bet = bets.get(key) || { t, v, amount: 0 };
@@ -179,6 +182,114 @@
         { transform: `translate(${x}px, ${up}px) rotateY(900deg)`, opacity: 0 }], { duration: 900 + Math.random() * 700, easing: 'ease-in' }).onfinish = () => c.remove();
     }
   }
+
+  // ---------- общие раунды ----------
+  // Рулетка, «Васян Тайм» и «Ракетка»: раунд, его результат и лента — общие для всех, их ведёт сервер (POST /casino/round).
+  // Ставки уходят перед самым закрытием приёма; после закрытия сервер отдаёт, что выпало, и страница это показывает.
+  const LOCK = 1600; // за столько до закрытия стол замирает и ставка уходит на сервер
+  let canPeek = false;
+  const tr = (s) => window.CasualLang?.t?.(s) || s;
+  // o: tab, panel, chip(h), queued(), place(no, takeoff), reveal(state), late (можно прийти посреди показа), show(next), args(), repaint(), leave()
+  function rounds(o) {
+    const panel = $(o.panel), visible = () => !panel.hidden && !document.hidden && !!data;
+    let st = null, offset = 0, played = 0, sent = 0, rid = '', working = false, fetching = false, fetched = 0, gen = 0, was = null;
+    const timer = el('p', 'kzw-timer'), phase = el('span'), count = el('b'), peekLine = el('p', 'kzw-peek'), box = el('div', 'kzw-histbox'), list = el('div', 'kzw-hist');
+    count.translate = false;
+    timer.append(phase, count);
+    peekLine.hidden = true;
+    box.append(el('span', '', 'Последние выпавшие'), list);
+    panel.insertBefore(timer, panel.firstChild);
+    timer.after(peekLine, box);
+    const left = () => (st ? st.closeAt - (Date.now() + offset) : 0);
+    const closed = () => working || !st || left() < LOCK;
+    function paint() {
+      const open = !!st && left() > 0;
+      phase.textContent = tr(open ? 'Ставки принимаются' : 'Ставки закрыты');
+      count.textContent = open ? Math.ceil(left() / 1000) : '';
+      if (was !== closed()) { was = closed(); o.repaint(); }
+    }
+    // выпавшее в текущем раунде встаёт в ленту только после показа
+    function paintHist() {
+      const shown = (st?.hist || []).filter((h) => h.no < st.no || played === h.no);
+      list.replaceChildren(...(shown.length ? shown.map(o.chip) : [el('span', 'kzw-empty', 'Пока пусто')]));
+    }
+    function tell(next) {
+      peekLine.replaceChildren(el('span', '', 'Админ: выпадет'), ' ', Object.assign(el('b', '', o.show(next)), { translate: false }));
+      peekLine.hidden = false;
+    }
+    async function refresh() {
+      if (fetching) return;
+      fetching = true;
+      const mine = gen, asked = Date.now();
+      try {
+        const d = await api('/casino/round', { game: o.tab, ...o.args?.(), ...(rid ? { rid } : {}) });
+        if (mine !== gen) return;
+        offset = d.now - (asked + Date.now()) / 2;
+        canPeek = !!d.peek;
+        if (!st || d.no !== st.no) {
+          // пришёл, когда результат уже открыт: прошлое не проигрываем
+          if (!st && d.result && !o.late) played = d.no;
+          // ставка ушла, а показ пропущен (вкладку прятали) — эти фишки уже сыграли, на стол не возвращаются
+          if (st && sent === st.no && played !== st.no) o.leave();
+          peekLine.hidden = true;
+        }
+        st = d;
+        if (d.next) tell(d.next);
+        paintHist();
+        paint();
+      } catch (e) {} finally { fetching = false; fetched = Date.now(); }
+    }
+    async function tick() {
+      if (working || !visible()) return;
+      if (!st) { if (Date.now() - fetched > 1000) refresh(); return; }
+      const l = left();
+      paint();
+      if (l >= LOCK) return;
+      // опоздали поставить — не ставим, но за раундом следим дальше
+      if (l > 250 && sent !== st.no && o.queued()) {
+        sent = st.no;
+        const id = await o.place(st.no, st.closeAt - offset);
+        if (id) rid = id;
+        return;
+      }
+      if (l > -250) return;
+      if (played !== st.no && (o.late || st.result)) {
+        played = st.no;
+        working = true;
+        paint();
+        const mine = gen;
+        try { await o.reveal(st, () => mine === gen); } catch (e) { console.error(e); } finally {
+          working = false;
+          paintHist();
+          paint();
+        }
+        return;
+      }
+      if (Date.now() - fetched > 900) refresh();
+    }
+    function reset() {
+      gen++;
+      st = null; played = 0; sent = 0; rid = ''; fetched = 0;
+      peekLine.hidden = true;
+      paintHist();
+      paint();
+    }
+    setInterval(tick, 200);
+    document.addEventListener('casino:tab', (e) => {
+      if (working) return;
+      if (e.detail !== o.tab) o.leave(); // ушёл со стола — неотправленные ставки без тебя не играют
+      reset();
+    });
+    // другой счёт или вход: отложенные ставки прошлого не играют
+    const forget = () => { o.leave(); gen++; if (!working) reset(); };
+    document.addEventListener('casino:demo', forget);
+    document.addEventListener('casualhub:auth', forget);
+    addEventListener('storage', (e) => { if (e.key === null || e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') forget(); });
+    paintHist();
+    paint();
+    return { closed, paint, busy: () => working, peek: () => { if (canPeek) refresh(); }, reset };
+  }
+  const histChip = (text, cls) => Object.assign(el('span', 'kzw-past ' + cls, text), { translate: false });
 
   // ---------- ракетка ----------
   const K = 0.00012; // тот же, что в functions/_lib/casino.js
@@ -212,7 +323,7 @@
   }
   orbitMode(0);
   function place2(m) {
-    const t = Math.log(Math.max(1, m)) / K, span = Math.max(8000, t * 1.15);
+    const t = Math.log(Math.max(1, m)) / K, span = Math.max(8000, t * 1.3); // камера отъезжает: ракета не дальше 3/4 неба и не под потолком
     let d = 'M34 139', x = 34, y = 139;
     const progress = Math.min(1, t / 8000);
     if (!still()) {
@@ -235,7 +346,7 @@
   }
 
 
-  const shownM = () => Math.floor(Math.exp(K * (performance.now() - flight.start)) * 100) / 100;
+  const shownM = () => Math.max(1, Math.floor(Math.exp(K * (Date.now() - flight.at)) * 100) / 100);
   function fly() {
     if (!flight) return;
     const now = shownM(), m = flight.auto ? Math.min(now, flight.auto) : now;
@@ -251,6 +362,7 @@
     cancelAnimationFrame(f.frame);
     clearInterval(f.timer);
     data = d;
+    sky.dispatchEvent(new CustomEvent('kz:landed', { detail: d.round }));
     const r = d.round, won = r.win > 0;
     place2(won ? r.out : r.x);
     orbitLock(false); orbitMode(won ? 2 : 3); $('orbResult').textContent = won ? '+' + r.win : '';
@@ -280,12 +392,15 @@
         { duration: 500 + Math.random() * 500, easing: 'cubic-bezier(.15,.7,.3,1)' }).onfinish = () => c.remove();
     }
   }
-  $('kzGo').addEventListener('click', async () => {
-    if (busy || !data) return;
+  // ставка на общий запуск no, взлёт в at (время этой страницы) → rid ставки или ''
+  async function launch(no, at) {
+    queued = false;
+    paintGo();
+    if (busy || !data) return '';
     const amount = +$('kzRocketBet').value;
-    if (amount > data.balance) return say('Не хватает рофланов', 'bad');
+    if (amount > data.balance) { say('Не хватает рофланов', 'bad'); return ''; }
     const raw = $('kzAuto').value.trim().replace(',', '.'), auto = raw ? Math.round(+raw * 100) / 100 : 0;
-    if (raw && !(auto >= 1.01 && auto <= 100)) return say('Автозабор — от ×1.01 до ×100', 'bad');
+    if (raw && !(auto >= 1.01 && auto <= 100)) { say('Автозабор — от ×1.01 до ×100', 'bad'); return ''; }
     try { localStorage.setItem('casualhub.casino.auto', auto ? String(auto) : ''); } catch (e) {}
     busy = true;
     paintBets();
@@ -293,7 +408,7 @@
     try {
       const rid = crypto.randomUUID();
       orbitLock(true); orbitMode(4); $('orbResult').textContent = '';
-      const d = await api('/casino/rocket', auto ? { amount, rid, auto } : { amount, rid });
+      const d = await api('/casino/rocket', { amount, rid, round: no, at, ...(auto ? { auto } : {}) });
       data = d;
       $('kzBalance').textContent = d.balance;
       orbitMode(1);
@@ -302,24 +417,106 @@
       $('kzCash').hidden = false;
       $('kzCash').disabled = false;
       $('kzAuto').disabled = true;
-      flight = { rid, stake: amount, auto, start: performance.now() };
+      flight = { rid, stake: amount, auto, at };
       let asking = false;
+      const who = token();
       flight.timer = setInterval(async () => {
-        if (asking) return;
+        if (asking || Date.now() < at) return;
         asking = true;
         try {
           const r = await api('/casino/rocket/check', { rid });
           if (r.round && flight && flight.rid === rid) land(r);
-        } catch (e) {} finally { asking = false; }
+        } catch (e) {
+          // сменился вход — этот полёт не наш, стол отпускаем
+          if (flight && flight.rid === rid && (token() !== who || e.status === 404)) ground();
+        } finally { asking = false; }
       }, 500);
       fly();
+      return rid;
     } catch (e) {
       orbitLock(false); orbitMode(0); sky.className='kz-sky'; place2(1);
       busy = false;
       await load();
       say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.', 'bad');
+      return '';
     }
+  }
+  // бросить показ полёта: расчёт всё равно на сервере
+  function ground() {
+    const f = flight;
+    if (!f) return;
+    flight = null;
+    busy = false;
+    cancelAnimationFrame(f.frame);
+    clearInterval(f.timer);
+    orbitLock(false); orbitMode(0); sky.className = 'kz-sky'; place2(1);
+    $('kzGo').hidden = false; $('kzCash').hidden = true; $('kzAuto').disabled = false;
+    sky.dispatchEvent(new CustomEvent('kz:landed', { detail: null }));
+    load();
+  }
+  // ставка ставится на следующий запуск: ракета стартует сама по таймеру
+  let queued = false;
+  function paintGo() {
+    $('kzGo').querySelector('span').textContent = tr(queued ? 'Отменить ставку' : 'Поставить на запуск');
+    $('kzGo').setAttribute('aria-pressed', String(queued));
+  }
+  $('kzGo').addEventListener('click', () => {
+    if (busy || !data || rocket.closed()) return;
+    if (!queued && +$('kzRocketBet').value > data.balance) return say('Не хватает рофланов', 'bad');
+    queued = !queued;
+    say('');
+    paintGo();
   });
+  const flyChip = (x) => histChip('×' + x.toFixed(2), x >= 2 ? 'kz-green' : 'kz-red');
+  let rocket = null;
+  rocket = rounds({
+    tab: 'rocket', panel: 'kzRocket', late: true,
+    chip: (h) => flyChip(h.x),
+    queued: () => queued,
+    show: (next) => '×' + next.x.toFixed(2),
+    repaint: () => { paintGo(); if (!busy) orbitLock(!!rocket?.closed()); },
+    leave: () => { queued = false; },
+    place: launch,
+    // взлёт: свой полёт ведёт launch, остальным показываем ту же ракету, пока сервер не скажет, где она взорвалась
+    async reveal(st, same) {
+      if (flight) {
+        const d = await new Promise((done) => sky.addEventListener('kz:landed', (e) => done(e.detail), { once: true }));
+        if (d) await new Promise((done) => setTimeout(done, 1200));
+        return;
+      }
+      const round = async () => api('/casino/round', { game: 'rocket' });
+      let now = await round(), x = now.no === st.no ? now.result?.x : now.hist.find((h) => h.no === st.no)?.x;
+      const start = st.closeAt - (now.now - Date.now());
+      // пришёл, когда ракета давно взорвалась
+      if (x !== undefined && Date.now() - start > Math.log(x) / K + 2000) return;
+      $('orbResult').textContent = '';
+      orbitMode(1);
+      sky.className = 'kz-sky fly';
+      let asked = Date.now(), asking = false, gone = false;
+      await new Promise((done) => {
+        const step = () => {
+          if (!same() || flight || gone) return done();
+          const m = Math.exp(K * Math.max(0, Date.now() - start));
+          if (x !== undefined && m >= x) return done();
+          if (x === undefined && !asking && Date.now() - asked > 900) {
+            asking = true;
+            // раунд давно ушёл из ленты (вкладку надолго прятали) — досматривать нечего
+            round().then((d) => { x = d.no === st.no ? d.result?.x : d.hist.find((h) => h.no === st.no)?.x; gone = x === undefined && d.no !== st.no; }).catch(() => {}).finally(() => { asking = false; asked = Date.now(); });
+          }
+          place2(Math.floor(m * 100) / 100);
+          if (document.hidden) setTimeout(step, 250); else requestAnimationFrame(step);
+        };
+        step();
+      });
+      if (!same() || flight || x === undefined) { if (!flight) { sky.className = 'kz-sky'; orbitMode(0); place2(1); } return; }
+      place2(x);
+      orbitMode(3);
+      sky.className = 'kz-sky boom';
+      if (!still()) burst(ship);
+      await new Promise((done) => setTimeout(done, 1500));
+    },
+  });
+  paintGo();
   try { $('kzAuto').value = localStorage.getItem('casualhub.casino.auto') || ''; } catch (e) {}
   $('kzCash').addEventListener('click', async () => {
     if (!flight) return;
@@ -394,39 +591,69 @@
     m.append(round.win ? part('Выигрыш', '+' + round.win) : el('span', '', 'Мимо'));
   }
 
-  async function play(body, show, stage) {
-    if (busy || !token()) return;
-    busy = true;
-    paintBets();
-    say('');
-    spots.forEach((s) => s.b.classList.remove('hit'));
-    try {
-      const d = await api('/casino/play', { ...body, rid: crypto.randomUUID() });
-      $('kzBalance').textContent = d.balance - d.round.win; // ставка уже списана, выигрыш покажем после остановки
-      await show(d.round).catch(() => {});
-      data = d;
-      result(d.round);
-      if (d.round.win > d.round.stake) coins(stage, Math.min(60, 10 + Math.round(d.round.win / d.round.stake) * 4));
-      return d.round;
-    } catch (e) {
-      await load();
-      say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.', 'bad');
-    } finally {
-      busy = false;
-      if (data) render();
-    }
-  }
-
-  $('kzSpin').addEventListener('click', async () => {
-    const list = [...bets.values()].map((b) => ({ ...b }));
-    const round = await play({ game: 'roulette', bets: list }, (r) => spinWheel(r.n), $('kzWheel'));
-    if (!round) return;
-    last = list;
-    bets.clear();
-    render();
-    const WIN = { n: (n, v) => n === v, red: (n) => RED.includes(n), black: (n) => n > 0 && !RED.includes(n), even: (n) => n > 0 && n % 2 === 0, odd: (n) => n % 2 === 1,
-      low: (n) => n >= 1 && n <= 18, high: (n) => n >= 19, d: (n, v) => n > 0 && Math.ceil(n / 12) === v, c: (n, v) => n > 0 && (n - 1) % 3 === v - 1 };
-    spots.forEach((s) => s.b.classList.toggle('hit', WIN[s.t](round.n, s.v)));
+  const WIN = { n: (n, v) => n === v, red: (n) => RED.includes(n), black: (n) => n > 0 && !RED.includes(n), even: (n) => n > 0 && n % 2 === 0, odd: (n) => n % 2 === 1,
+    low: (n) => n >= 1 && n <= 18, high: (n) => n >= 19, d: (n, v) => n > 0 && Math.ceil(n / 12) === v, c: (n, v) => n > 0 && (n - 1) % 3 === v - 1 };
+  const light = (n) => spots.forEach((s) => s.b.classList.toggle('hit', WIN[s.t](n, s.v)));
+  let pending = null; // демо: ставка на общий раунд, посчитается после закрытия
+  table = rounds({
+    tab: 'roulette', panel: 'kzRoulette',
+    chip: (h) => histChip(String(h.n), color(h.n)),
+    queued: () => bets.size > 0,
+    show: (next) => String(next.n),
+    repaint: () => paintBets(),
+    leave: () => { bets.clear(); pending = null; },
+    async place(no) {
+      const list = [...bets.values()].map((b) => ({ ...b })), rid = crypto.randomUUID();
+      last = list;
+      say('');
+      if (demo.on) {
+        if (staked() > demo.balance) { bets.clear(); say('Не хватает фишек на демо-счёте', 'bad'); } else pending = { no, list, rid };
+        return '';
+      }
+      try {
+        const d = await api('/casino/play', { game: 'roulette', bets: list, rid, round: no });
+        data = d;
+        $('kzBalance').textContent = d.balance;
+        return rid;
+      } catch (e) {
+        // ставки не остаются на столе: ответ мог потеряться после списания, а следующий раунд поставил бы их ещё раз
+        bets.clear();
+        await load();
+        say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.', 'bad');
+        return '';
+      }
+    },
+    async reveal(st, same) {
+      const n = st.result.n;
+      let round = st.mine, after = st;
+      const staking = !!round || pending?.no === st.no;
+      if (staking) busy = true;
+      try {
+        paintBets();
+        spots.forEach((s) => s.b.classList.remove('hit'));
+        if (demo.on && pending?.no === st.no) {
+          after = await api('/casino/play', { game: 'roulette', bets: pending.list, rid: pending.rid, round: pending.no });
+          round = after.round;
+        }
+        pending = null;
+        // без кадров (вкладку прикрыли) анимация не кончается — раунд не должен из-за неё зависнуть
+        await Promise.race([spinWheel(n).catch(() => {}), new Promise((done) => setTimeout(done, 6000))]);
+        if (!same()) return;
+        if (staking) data = demo.on ? demoState() : after;
+        bets.clear();
+        if (round) {
+          result(round);
+          if (round.win > round.stake) coins($('kzWheel'), Math.min(60, 10 + Math.round(round.win / round.stake) * 4));
+        } else if (!$('kzRoulette').hidden) say('');
+        light(n);
+      } catch (e) {
+        bets.clear();
+        say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.', 'bad');
+      } finally {
+        if (staking) busy = false;
+        if (data && !$('kzRoulette').hidden) render();
+      }
+    },
   });
   $('kzClear').addEventListener('click', () => { bets.clear(); say(''); paintBets(); });
   $('kzAgain').addEventListener('click', () => {
@@ -465,7 +692,9 @@
 
   // общее для «Грома» (casino/thunder.js): запросы, баланс и замок, чтобы два режима не играли разом
   window.CasualCasino = Object.freeze({
-    api, say, coins, load,
+    api, say, coins, load, rounds, histChip,
+    demo: () => demo.on,
+    canPeek: () => canPeek && !demo.on,
     data: () => data,
     busy: () => busy,
     lock: (v) => { busy = v; paintBets(); },
@@ -477,8 +706,8 @@
     const guest = !token();
     $('kzGuest').hidden = !guest;
     $('kzBody').hidden = guest;
-    if (guest) { data = null; bets.clear(); return; }
-    try { data = await api('/casino'); render(); document.dispatchEvent(new CustomEvent('casino:ready')); }
+    if (guest) { data = null; canPeek = false; bets.clear(); return; }
+    try { data = await api('/casino'); canPeek = !!real?.peek; render(); document.dispatchEvent(new CustomEvent('casino:ready')); }
     catch (e) { say(e.message, 'bad'); }
   }
   addEventListener('storage', (e) => { if (e.key === null || e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') load(); });

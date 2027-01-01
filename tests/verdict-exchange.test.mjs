@@ -253,15 +253,36 @@ test('биржа не печатает рофланы: сговор с друг�
 test('казино: без рофланов нельзя, повтор раунда не списывает дважды, баланс сходится', async () => {
   const w = await world();
   const spin = { game: 'roulette', bets: [{ t: 'red', amount: 10 }], rid: 'spin-0001' };
+  assert.equal((await w.post(w.a, '/casino/play', spin)).status, 409, 'старая страница без номера раунда');
+  spin.round = (await w.post(w.a, '/casino/round', { game: 'roulette' })).data.no;
   assert.equal((await w.post(w.a, '/casino/play', spin)).status, 409, 'нет рофланов');
   w.env.DB.raw.prepare("INSERT INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) VALUES ('g2', ?, 'gift', 200, 'gift', NULL, NULL, 1)").run(w.a.id);
   const before = (await w.get(w.a, '/casino')).data.balance;
   const first = (await w.post(w.a, '/casino/play', spin)).data;
-  assert.ok(first.round.n >= 0 && first.round.n <= 36);
-  assert.equal(first.balance, before - 10 + first.round.win);
+  assert.deepEqual([first.placed, first.balance], [true, before - 10]);
+  assert.ok(!/"n":|"seed"/.test(JSON.stringify(first)), 'до закрытия ставок исхода нет');
   const again = (await w.post(w.a, '/casino/play', spin)).data;
-  assert.deepEqual([again.balance, again.round.n, again.repeat], [first.balance, first.round.n, true]);
+  assert.deepEqual([again.balance, again.repeat], [first.balance, true]);
   assert.equal(w.one("SELECT COUNT(*) AS n FROM shop_log WHERE reason = 'casino'").n, 1);
+  const closeRound = () => {
+    w.env.DB.raw.prepare('UPDATE casino_rounds SET close_at = close_at - 10000').run();
+    w.env.DB.raw.prepare("UPDATE shop_log SET note = json_set(note, '$.close', json_extract(note, '$.close') - 10000) WHERE reason = 'casino' AND note LIKE '%\"seed\":%'").run();
+  };
+  closeRound();
+  assert.equal((await w.post(w.a, '/casino/play', { ...spin, rid: 'spin-0002' })).status, 409, 'после закрытия ставки нет');
+  const res = (await w.post(w.a, '/casino/round', { game: 'roulette', rid: 'spin-0001' })).data;
+  assert.equal(res.result.n, res.hist[0].n);
+  assert.equal(res.mine.n, res.result.n);
+  assert.equal(res.balance, before - 10 + res.mine.win);
+  assert.equal((await w.post(w.b, '/casino/round', { game: 'roulette' })).data.result.n, res.result.n, 'один на всех');
+  assert.equal((await w.get(w.a, '/casino')).data.balance, res.balance, 'второй раз не платит');
+  // ставку рулетки кнопкой «Забрать» из ракетки не обналичить
+  for (const path of ['/casino/rocket/cash', '/casino/rocket/check']) assert.equal((await w.post(w.a, path, { rid: 'spin-0001', at: 1000 })).status, 404, path);
+  // на раунд — одна ставка, иначе лимит стола обходится пачкой запросов
+  w.env.DB.raw.prepare('UPDATE casino_rounds SET end_at = 0').run();
+  const no = (await w.post(w.a, '/casino/round', { game: 'roulette' })).data.no;
+  assert.equal((await w.post(w.a, '/casino/play', { ...spin, round: no, rid: 'spin-0003' })).status, 200);
+  assert.equal((await w.post(w.a, '/casino/play', { ...spin, round: no, rid: 'spin-0004' })).status, 409);
 });
 
 test('ракетка: где взорвётся, не видно; забрать можно раз и только до взрыва', async () => {
@@ -269,7 +290,13 @@ test('ракетка: где взорвётся, не видно; забрать
   await w.get(w.a, '/casino'); // заводит таблицы магазина
   w.env.DB.raw.prepare("INSERT INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) VALUES ('g3', ?, 'gift', 200, 'gift', NULL, NULL, 1)").run(w.a.id);
   const before = (await w.get(w.a, '/casino')).data.balance;
-  const go = await w.post(w.a, '/casino/rocket', { amount: 10, rid: 'fly-00001' });
+  // каждая ставка — на свежий общий раунд
+  const next = async () => {
+    await w.post(w.a, '/casino/round', { game: 'rocket' });
+    w.env.DB.raw.prepare('UPDATE casino_rounds SET end_at = 0').run();
+    return (await w.post(w.a, '/casino/round', { game: 'rocket' })).data.no;
+  };
+  const go = await w.post(w.a, '/casino/rocket', { amount: 10, rid: 'fly-00001', round: await next() });
   assert.equal(go.data.balance, before - 10);
   assert.ok(!JSON.stringify(go.data).includes('"x"'), 'точка взрыва не уходит');
   // летит 10 секунд (×3.32), взрыв на ×5
@@ -282,9 +309,14 @@ test('ракетка: где взорвётся, не видно; забрать
   }
   const out = (await w.post(w.a, '/casino/rocket/cash', { rid: 'fly-00001', at: 3 })).data;
   assert.deepEqual([out.round.out, out.round.win, out.balance], [3, 30, before + 20]);
+  // забрал раньше взрыва — точки взрыва в ответе нет ни в раунде, ни в истории
+  const flying = JSON.parse(w.one("SELECT note FROM shop_log WHERE id LIKE '%fly-00001'").note);
+  w.env.DB.raw.prepare("UPDATE shop_log SET note = ? WHERE id LIKE '%fly-00001'").run(JSON.stringify({ ...flying, off: Date.now() - 10000 }));
+  const early = (await w.post(w.a, '/casino/rocket/cash', { rid: 'fly-00001', at: 3 })).data;
+  assert.ok(!('x' in early.round) && early.history.every((h) => h.game !== 'rocket' || !('x' in h)), 'точка взрыва не уходит и забравшему');
   assert.equal((await w.post(w.a, '/casino/rocket/cash', { rid: 'fly-00001', at: 3.2 })).data.balance, before + 20, 'второй раз не платит');
   // взорвалась раньше, чем нажали
-  await w.post(w.a, '/casino/rocket', { amount: 10, rid: 'fly-00002' });
+  await w.post(w.a, '/casino/rocket', { amount: 10, rid: 'fly-00002', round: await next() });
   w.env.DB.raw.prepare("UPDATE shop_log SET at = ?, note = ? WHERE id LIKE '%fly-00002'").run(Date.now() - 10000, JSON.stringify({ game: 'rocket', stake: 10, win: 0, x: 2, live: 1 }));
   const late = (await w.post(w.a, '/casino/rocket/cash', { rid: 'fly-00002', at: 1.5 })).data;
   assert.deepEqual([late.round.win, late.balance], [0, before + 10]);

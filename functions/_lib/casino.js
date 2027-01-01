@@ -38,6 +38,8 @@ export const rocketAt = (ms) => Math.floor(Math.exp(ROCKET_K * Math.max(0, ms)) 
 // выплата целыми: 100 × 1.15 — это 115, а не 114 из-за дробей с плавающей точкой
 export const rocketPay = (stake, m) => Math.floor((stake * Math.round(m * 100)) / 100);
 export const rocketDue = (rec, ms) => {
+  // до взлёта ничего не решается: иначе взрыв на ×1.00 было бы видно, пока ставки ещё открыты
+  if (ms < 0) return null;
   const cur = rocketAt(ms);
   if (rec.auto && rec.auto <= rec.x && cur >= rec.auto) return { out: rec.auto, win: rocketPay(rec.stake, rec.auto) };
   return cur >= rec.x ? { win: 0 } : null;
@@ -46,16 +48,76 @@ export const crashFrom = (u) => Math.min(ROCKET_MAX, Math.max(1, Math.floor(97 /
 
 const isStake = (a) => Number.isInteger(a) && a >= 1 && a <= MAX_BET;
 
+// Исход раунда — случай из зерна (sfc32): зерно берётся из crypto, наружу до конца приёма ставок не уходит.
+export function seeded(seed) {
+  let [a, b, c, d] = seed.map((x) => x >>> 0);
+  const next = () => {
+    const t = (((a + b) >>> 0) + d) >>> 0;
+    d = (d + 1) >>> 0;
+    a = b ^ (b >>> 9);
+    b = (c + (c << 3)) >>> 0;
+    c = (((c << 21) | (c >>> 11)) + t) >>> 0;
+    return t;
+  };
+  for (let i = 0; i < 12; i++) next();
+  return (n) => {
+    const top = Math.floor(2 ** 32 / n) * n;
+    let x;
+    do x = next(); while (x >= top);
+    return x % n;
+  };
+}
+export const freshSeed = () => [...crypto.getRandomValues(new Uint32Array(4))];
+const crashOf = (r) => crashFrom(r(1e9) / 1e9);
+export function outcome(game, seed, pick = 0) {
+  const r = seeded(seed);
+  if (game === 'rocket') return { x: crashOf(r) };
+  if (game === 'roulette') return { n: r(37) };
+  // всё, что нужно показать: сектор, верхний множитель и ход бонусной игры
+  const { win, ...shown } = wheel.play(r, [], pick);
+  return shown;
+}
+
+// Общие раунды рулетки, «Васян Тайма» и «Ракетки»: один результат и одна лента на всех.
+// Приём ставок BET_MS, потом показ; новый раунд заводит первый, кто спросил после конца прежнего.
+export const ROUNDS = ['roulette', 'wheel', 'rocket'];
+export const BET_MS = 10000;
+const KEEP_ROUNDS = 200;
+const flightMs = (x) => Math.ceil(Math.log(x) / ROCKET_K) + 5;
+const showMs = (game, out) => (game === 'rocket' ? flightMs(out.x) + 3500 : game === 'roulette' ? 7500 : /^\d+$/.test(wheel.SEGMENTS[out.n]) ? 9000 : 22000);
+// забрал раньше взрыва — ракета у всех ещё летит: где она взорвётся, ему пока знать нельзя
+const hideCrash = (rec, now) => {
+  if (rec.game !== 'rocket' || !rec.off || rocketAt(now - rec.off) >= rec.x) return rec;
+  const { x, ...rest } = rec;
+  return rest;
+};
+const parseSeed = (text) => { try { return JSON.parse(text); } catch (e) { return [0, 0, 0, 0]; } };
+// результат открыт: ставки закрыты, а «Ракетка» ещё и взорвалась
+const known = (game, row, now) => now >= row.close_at + (game === 'rocket' ? flightMs(outcome(game, parseSeed(row.seed)).x) : 0);
+
+// Зерно следующего личного раунда («Гром», апгрейдер), если оно уже заведено: раунд берёт его вместо свежего.
+const ensureNext = (env) => env.DB.prepare('CREATE TABLE IF NOT EXISTS casino_next (user_id TEXT NOT NULL, game TEXT NOT NULL, seed TEXT NOT NULL, PRIMARY KEY (user_id, game))').run();
+export async function takeNext(env, uid, game) {
+  await ensureNext(env);
+  const row = await env.DB.prepare('DELETE FROM casino_next WHERE user_id = ? AND game = ? RETURNING seed').bind(uid, game).first();
+  return row ? parseSeed(row.seed) : null;
+}
+async function peekNext(env, uid, game) {
+  await ensureNext(env);
+  await env.DB.prepare('INSERT OR IGNORE INTO casino_next (user_id, game, seed) VALUES (?, ?, ?)').bind(uid, game, JSON.stringify(freshSeed())).run();
+  return parseSeed((await env.DB.prepare('SELECT seed FROM casino_next WHERE user_id = ? AND game = ?').bind(uid, game).first()).seed);
+}
+
 // ставки из запроса → { stake, play() → { win, show, script? } } или null. script — что проиграть на странице, в журнал не идёт
-export function readRound(b) {
+export function readRound(b, rnd = rand) {
   if (b.game === 'thunder') {
     const bet = b.amount, mode = b.mode || 'spin';
     if (!thunder.BETS.includes(bet) || !['spin', 'ante', 'buy', 'super'].includes(mode) || (mode === 'ante' && !thunder.anteOk(bet))) return null;
     return {
       stake: thunder.stakeOf(bet, mode),
       play: () => {
-        const { tenths, ...script } = thunder.play(rand, mode);
-        const win = thunder.coinsOf(tenths, bet, rand);
+        const { tenths, ...script } = thunder.play(rnd, mode);
+        const win = thunder.coinsOf(tenths, bet, rnd);
         return { win, show: { bet, mode, bonus: script.bonus }, script };
       },
     };
@@ -69,8 +131,9 @@ export function readRound(b) {
     if (stake > MAX_BET) return null;
     return {
       stake,
+      keep: { bets, pick },
       play: () => {
-        const { win, ...script } = wheel.play(rand, bets, pick);
+        const { win, ...script } = wheel.play(rnd, bets, pick);
         return { win, show: { n: script.n, mult: script.mult }, script };
       },
     };
@@ -84,11 +147,11 @@ export function readRound(b) {
   }
   const stake = bets.reduce((s, x) => s + x.amount, 0);
   if (stake > MAX_BET) return null;
-  return { stake, play: () => { const n = rand(37); return { win: bets.reduce((s, x) => s + (BETS[x.t][2](n, x.v) ? x.amount * BETS[x.t][0] : 0), 0), show: { n } }; } };
+  return { stake, keep: { bets }, play: () => { const n = rnd(37); return { win: bets.reduce((s, x) => s + (BETS[x.t][2](n, x.v) ? x.amount * BETS[x.t][0] : 0), 0), show: { n } }; } };
 }
 
 export function makeCasinoRoutes(h) {
-  const { json, fail, readBody, burst } = h;
+  const { json, fail, readBody, burst, isAdmin = async () => false } = h;
   const note = (row) => { try { return JSON.parse(row.note) || {}; } catch (e) { return {}; } };
   // с автозабором закрытая вкладка не теряет ставку: долетевшие раунды рассчитываем при следующем заходе
   const settleAuto = async (env, uid, now) => {
@@ -102,18 +165,51 @@ export function makeCasinoRoutes(h) {
       await env.DB.prepare('UPDATE shop_log SET at = ? WHERE id = ?').bind(now, row.id).run();
     }
   };
+  // рулетка и «Васян Тайм»: ставка лежит «летящей» вместе с зерном раунда, рассчитываем, когда приём закрыт
+  const settleRounds = async (env, uid, now) => {
+    const { results } = await env.DB.prepare(`SELECT id, note, at FROM shop_log WHERE user_id = ? AND reason = 'casino' AND note LIKE '%"live":1%' AND note LIKE '%"seed":%'`).bind(uid).all();
+    for (const row of results || []) {
+      const rec = note(row);
+      if (now < rec.close) continue;
+      const round = readRound(rec, seeded(rec.seed));
+      const { win, show } = round.play();
+      await settle(env, row, show, win);
+      await env.DB.prepare('UPDATE shop_log SET at = ? WHERE id = ?').bind(now, row.id).run();
+    }
+  };
+  const ensureRounds = (env) => env.DB.prepare('CREATE TABLE IF NOT EXISTS casino_rounds (game TEXT NOT NULL, no INTEGER NOT NULL, close_at INTEGER NOT NULL, end_at INTEGER NOT NULL, seed TEXT NOT NULL, PRIMARY KEY (game, no))').run();
+  const latest = (env, game) => env.DB.prepare('SELECT no, close_at, end_at, seed FROM casino_rounds WHERE game = ? ORDER BY no DESC LIMIT 1').bind(game).first();
+  const current = async (env, game, now) => {
+    await ensureRounds(env);
+    let row = await latest(env, game);
+    if (row && now < row.end_at) return row;
+    const no = (row?.no || 0) + 1, seed = freshSeed(), close = now + BET_MS;
+    await env.DB.prepare('INSERT OR IGNORE INTO casino_rounds (game, no, close_at, end_at, seed) VALUES (?, ?, ?, ?, ?)')
+      .bind(game, no, close, close + showMs(game, outcome(game, seed)), JSON.stringify(seed)).run();
+    await env.DB.prepare('DELETE FROM casino_rounds WHERE game = ? AND no <= ?').bind(game, no - KEEP_ROUNDS).run();
+    return latest(env, game);
+  };
+  // приём ставок на раунд no ещё открыт?
+  const openRound = async (env, game, no, now) => {
+    const row = await current(env, game, now);
+    return row.no === no && now < row.close_at ? row : null;
+  };
+  const betOnce = async (env, uid, game, no) => !!(await env.DB.prepare("SELECT 1 FROM shop_log WHERE user_id = ? AND reason = 'casino' AND json_extract(note, '$.game') = ? AND json_extract(note, '$.round') = ?").bind(uid, game, no).first());
+  const refused = async (env, uid, game, no) => fail(409, (await betOnce(env, uid, game, no)) ? 'Ставка на этот раунд уже стоит.' : 'Не хватает рофланов.');
+  const closedRound = () => fail(409, 'Ставки на этот раунд уже закрыты.');
   const state = async (env, uid, now) => {
     await settleAuto(env, uid, now);
+    await settleRounds(env, uid, now);
     const s = await shopState(env, uid, now);
     const { results } = await env.DB.prepare("SELECT note FROM shop_log WHERE user_id = ? AND reason = 'casino' ORDER BY at DESC LIMIT ?").bind(uid, HISTORY).all();
     // пока ракета летит, где она взорвётся, наружу не уходит
-    const history = (results || []).map(note).filter((r) => !r.live);
+    const history = (results || []).map(note).filter((r) => !r.live).map((r) => hideCrash(r, now));
     return { balance: s.balance, max: MAX_BET, history };
   };
   // раунд ракеты: строка с ставкой уже списана; расчёт меняет её один раз (по прежней записи)
-  const rocket = async (env, uid, rid) => (RID.test(String(rid || '')) ? env.DB.prepare("SELECT id, note, at FROM shop_log WHERE id = ? AND user_id = ? AND reason = 'casino'").bind(`cas:${uid}:${rid}`, uid).first() : null);
+  const rocket = async (env, uid, rid) => (RID.test(String(rid || '')) ? env.DB.prepare("SELECT id, note, at FROM shop_log WHERE id = ? AND user_id = ? AND reason = 'casino' AND json_extract(note, '$.game') = 'rocket'").bind(`cas:${uid}:${rid}`, uid).first() : null);
   const settle = async (env, row, rec, win) => {
-    const { live, ...rest } = note(row);
+    const { live, seed, close, ...rest } = note(row);
     const next = { ...rest, win, ...rec };
     const done = await env.DB.prepare('UPDATE shop_log SET delta = ?1, note = ?2 WHERE id = ?3 AND note = ?4').bind(win - next.stake, JSON.stringify(next), row.id, row.note).run();
     if (done.meta.changes) return next;
@@ -124,18 +220,96 @@ export function makeCasinoRoutes(h) {
     const earned = (await shopState(env, uid, now)).earned.total;
     // баланс проверяется в самой записи: две вкладки не поставят одни и те же рофланы
     return env.DB.prepare(`INSERT OR IGNORE INTO shop_log (id, user_id, item, delta, reason, note, by_id, at)
-      SELECT ?1, ?2, NULL, ?3, 'casino', ?4, NULL, ?5 WHERE ?6 + COALESCE((SELECT SUM(delta) FROM shop_log WHERE user_id = ?2), 0) >= ?7`)
-      .bind(id, uid, delta, JSON.stringify(rec), now, earned, stake).run();
+      SELECT ?1, ?2, NULL, ?3, 'casino', ?4, NULL, ?5 WHERE ?6 + COALESCE((SELECT SUM(delta) FROM shop_log WHERE user_id = ?2), 0) >= ?7
+      AND (?8 IS NULL OR NOT EXISTS (SELECT 1 FROM shop_log WHERE user_id = ?2 AND reason = 'casino' AND json_extract(note, '$.game') = ?9 AND json_extract(note, '$.round') = ?8))`)
+      .bind(id, uid, delta, JSON.stringify(rec), now, earned, stake, rec.round ?? null, rec.game).run();
+  };
+  const mineNote = async (env, uid, rid, no) => {
+    if (!RID.test(String(rid || ''))) return null;
+    const row = await env.DB.prepare("SELECT note FROM shop_log WHERE id = ? AND user_id = ? AND reason = 'casino'").bind(`cas:${uid}:${rid}`, uid).first();
+    const rec = row && note(row);
+    return rec && !rec.live && rec.round === no ? hideCrash(rec, Date.now()) : null;
   };
   return {
-    'GET /casino': async ({ env, me }) => json(await state(env, me.id, Date.now())),
+    'GET /casino': async ({ env, me, request }) => {
+      const out = await state(env, me.id, Date.now());
+      return json((await isAdmin(env, request, me)) ? { ...out, peek: true } : out);
+    },
+
+    // общий раунд: номер, до какого времени ставки, лента, а после закрытия — что выпало
+    'POST /casino/round': async ({ env, me, request }) => {
+      if (burst('round:' + me.id, 200, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
+      const b = (await readBody(request)) || {};
+      if (!ROUNDS.includes(b.game)) return fail(400, 'Неверная ставка.');
+      const pick = Number.isInteger(b.pick) && b.pick >= 0 && b.pick < wheel.TILES ? b.pick : 0;
+      const row = await current(env, b.game, Date.now()), now = Date.now();
+      const open = !known(b.game, row, now);
+      const { results } = await env.DB.prepare('SELECT no, close_at, seed FROM casino_rounds WHERE game = ? ORDER BY no DESC LIMIT 11').bind(b.game).all();
+      const hist = (results || []).filter((r) => known(b.game, r, now)).slice(0, 10).map((r) => {
+        const { bonus, top, ...past } = outcome(b.game, parseSeed(r.seed));
+        return { no: r.no, ...past };
+      });
+      const out = { no: row.no, now, closeAt: row.close_at, hist };
+      if (b.rid && !open) {
+        await ensureShop(env);
+        Object.assign(out, await state(env, me.id, now), { mine: await mineNote(env, me.id, b.rid, row.no) });
+      }
+      const admin = await isAdmin(env, request, me);
+      if (admin) out.peek = true;
+      if (!open) Object.assign(out, { result: outcome(b.game, parseSeed(row.seed), pick), endAt: row.end_at });
+      else if (admin) out.next = outcome(b.game, parseSeed(row.seed), pick);
+      return json(out);
+    },
+
+    'POST /casino/peek': async ({ env, me, request }) => {
+      if (!(await isAdmin(env, request, me))) return fail(403, 'Недостаточно прав.');
+      const b = (await readBody(request)) || {};
+      if (b.game === 'upgrade') return json({ roll: seeded(await peekNext(env, me.id, 'upgrade'))(1e6) / 1e6 });
+      if (b.game !== 'thunder' || !thunder.BETS.includes(b.amount)) return fail(400, 'Неверная ставка.');
+      // один и тот же следующий исход, посчитанный для каждой кнопки автомата
+      const seed = await peekNext(env, me.id, 'thunder'), wins = {};
+      for (const mode of ['spin', 'ante', 'buy', 'super']) {
+        const round = readRound({ game: 'thunder', mode, amount: b.amount }, seeded(seed));
+        if (round) wins[mode] = round.play().win;
+      }
+      return json({ wins });
+    },
 
     'POST /casino/play': async ({ env, me, request }) => {
       const b = (await readBody(request)) || {};
       // у «Грома» свой счётчик: автоспин в турбо идёт чаще обычных ставок
       if (b.game === 'thunder' ? burst('thunder:' + me.id, 90, 60e3) : burst('casino:' + me.id, 40, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
-      const round = RID.test(String(b.rid || '')) ? readRound(b) : null;
+      let round = RID.test(String(b.rid || '')) ? readRound(b) : null;
       if (!round) return fail(400, 'Неверная ставка.');
+      if (b.game !== 'thunder') {
+        if (!Number.isInteger(b.round)) return fail(409, 'Казино обновилось — обнови страницу.');
+        await ensureShop(env);
+        const now = Date.now(), uid = me.id, id = `cas:${uid}:${b.rid}`;
+        // демо-счёт: ставка на общий раунд считается после его закрытия, в базе ничего не меняется
+        if (b.demo === true) {
+          await ensureRounds(env);
+          const row = await env.DB.prepare('SELECT close_at, seed FROM casino_rounds WHERE game = ? AND no = ?').bind(b.game, b.round).first();
+          if (!row || now < row.close_at) return closedRound();
+          const { win, show } = readRound(b, seeded(parseSeed(row.seed))).play();
+          return json({ demo: true, round: { game: b.game, stake: round.stake, win, ...show } });
+        }
+        const old = await env.DB.prepare('SELECT note FROM shop_log WHERE id = ?').bind(id).first();
+        if (old) {
+          const was = note(old);
+          if (was.game !== b.game || was.round !== b.round) return fail(409, 'Неверная ставка.');
+          return json({ ...(await state(env, uid, now)), placed: true, repeat: true });
+        }
+        const row = await openRound(env, b.game, b.round, now);
+        if (!row) return closedRound();
+        const rec = { game: b.game, stake: round.stake, win: 0, live: 1, round: row.no, close: row.close_at, seed: parseSeed(row.seed), ...round.keep };
+        const done = await debit(env, uid, id, -round.stake, rec, now, round.stake);
+        if (!done.meta.changes) return refused(env, uid, b.game, row.no);
+        return json({ ...(await state(env, uid, now)), placed: true });
+      }
+      if (b.demo !== true && (await isAdmin(env, request, me))) {
+        const seed = await takeNext(env, me.id, 'thunder');
+        if (seed) round = readRound(b, seeded(seed));
+      }
       const { win, show, script } = round.play();
       const rec = { game: b.game, stake: round.stake, win, ...show };
       // демо-счёт: тот же расчёт, но в базе ничего не меняется — рофланы не списываются и не начисляются, счёт ведёт страница
@@ -160,9 +334,14 @@ export function makeCasinoRoutes(h) {
       const auto = b.auto ? Math.round(+b.auto * 100) / 100 : 0;
       if (auto && !(auto >= 1.01 && auto <= ROCKET_MAX)) return fail(400, 'Автозабор — от ×1.01 до ×100.');
       const uid = me.id, now = Date.now();
-      const rec = { game: 'rocket', stake: b.amount, win: 0, x: crashFrom(rand(1e9) / 1e9), live: 1, ...(auto ? { auto } : {}) };
-      const done = await debit(env, uid, `cas:${uid}:${b.rid}`, -b.amount, rec, now, b.amount);
-      if (!done.meta.changes) return fail(409, 'Не хватает рофланов.');
+      if (!Number.isInteger(b.round)) return fail(409, 'Казино обновилось — обнови страницу.');
+      await ensureShop(env);
+      const row = await openRound(env, 'rocket', b.round, now);
+      if (!row) return closedRound();
+      // время строки — взлёт общей ракеты: по нему считается, где она сейчас
+      const rec = { game: 'rocket', stake: b.amount, win: 0, x: outcome('rocket', parseSeed(row.seed)).x, live: 1, round: row.no, off: row.close_at, ...(auto ? { auto } : {}) };
+      const done = await debit(env, uid, `cas:${uid}:${b.rid}`, -b.amount, rec, row.close_at, b.amount);
+      if (!done.meta.changes) return refused(env, uid, 'rocket', row.no);
       return json({ ...(await state(env, uid, now)), rid: b.rid });
     },
 
@@ -176,7 +355,8 @@ export function makeCasinoRoutes(h) {
       const due = rec.live ? rocketDue(rec, Date.now() - row.at) : null;
       if (rec.live && !due) return json({ flying: true });
       const round = rec.live ? await settle(env, row, due.out ? { out: due.out } : {}, due.win) : rec;
-      return json({ ...(await state(env, me.id, Date.now())), round });
+      const now = Date.now();
+      return json({ ...(await state(env, me.id, now)), round: hideCrash(round, now) });
     },
 
     // забрать: платим множитель, который человек видел (at), но не больше нынешнего и только до взрыва
@@ -195,7 +375,7 @@ export function makeCasinoRoutes(h) {
           round = await settle(env, row, { out: m }, rocketPay(rec.stake, m));
         }
       }
-      return json({ ...(await state(env, me.id, now)), round });
+      return json({ ...(await state(env, me.id, now)), round: hideCrash(round, now) });
     },
   };
 }

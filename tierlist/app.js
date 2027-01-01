@@ -231,7 +231,10 @@
       if (!fresh) continue;
       fresh.id = it.id; fresh.at = it.at;
       await fetchImgs(me, fresh);
-      if (l) lists[lists.indexOf(l)] = fresh; else lists.push(fresh);
+      // пока грузили, человек мог поправить или удалить этот лист — его правку не затираем
+      const cur = lists.find((x) => x.id === it.id);
+      if ((l && !cur) || (cur && it.at <= cur.at)) continue;
+      if (cur) lists[lists.indexOf(cur)] = fresh; else lists.push(fresh);
       if (S.list && S.list.id === fresh.id) { S.list = fresh; S.sel = ''; }
       sync.marks[it.id] = it.at;
       changed = true;

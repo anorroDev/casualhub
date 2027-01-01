@@ -4,7 +4,7 @@
 // админа (и пишем в журнал), чтобы было кому чинить почту.
 
 // что можно не GET-запросом, пока почта не подтверждена
-import { tgNotify } from './tg.js';
+import { tgNotify, tgDrop } from './tg.js';
 
 export const GATE_OK = new Set(['POST /email/link', 'POST /email/link/confirm', 'POST /email/verify', 'POST /email/verify-send',
   'POST /logout', 'POST /login', 'POST /login/code', 'POST /login/device', 'POST /login/notme', 'POST /register',
@@ -192,6 +192,7 @@ export function makeGate(h) {
         env.DB.prepare("DELETE FROM mail_codes WHERE user_id = ?").bind(u.id),
         env.DB.prepare(`UPDATE users SET ${h.NO_FREE_SQL} WHERE id = ?`).bind(u.id),
       ]);
+      await tgDrop(env, u.id);
       await h.dropped(env, u.id);
       return json({ ok: true, reset: await h.mailToken(env, u.id, 'reset', u.email, 60) });
     },

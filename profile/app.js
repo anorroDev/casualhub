@@ -2497,7 +2497,9 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
           if (user) {
             user.name = nick;
             const users = (read('ocenshik.users.v1') || []).map((u) => u.id === user.id ? { ...u, name: nick } : u);
-            localStorage.setItem('ocenshik.user.v1', JSON.stringify(user));
+            // в другой вкладке могли войти другим или выйти: текущим пишем только того, кто им и остался
+            const cur = read('ocenshik.user.v1');
+            if (cur && cur.id === user.id) localStorage.setItem('ocenshik.user.v1', JSON.stringify({ ...cur, name: nick }));
             localStorage.setItem('ocenshik.users.v1', JSON.stringify(users));
             if (window.CasualAccount) window.CasualAccount.render(); // кнопка профиля в шапке
           }
@@ -2575,7 +2577,12 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
         else if (ls.at && (!ss || +ls.at > +ss.at)) send('PUT', '/shelf', { ratings: [], sticker: ls }).catch(() => {});
         // витрины и блоки: тоже побеждает более свежий выбор
         const sl = s.layout, ll = localLayout();
-        if (sl && +sl.at > ((ll && +ll.at) || 0)) { p.layout = sl; keepLayout(sl); changed = true; }
+        if (sl && +sl.at > ((ll && +ll.at) || 0)) {
+          keepLayout(sl);
+          // идёт правка: «Отмена» должна вернуть раскладку аккаунта, а начатый черновик не затираем
+          if (EDIT) lySnap = JSON.stringify(sl);
+          if (!EDIT || !lyDirty) { p.layout = sl; changed = true; }
+        }
         else if (ll && ll.at && (!sl || +ll.at > +sl.at)) send('PUT', '/shelf', { ratings: [], layout: ll }).catch(() => {});
         if (!changed) return;
         p.ratings = visibleOf(p.allRatings, p.hide);
