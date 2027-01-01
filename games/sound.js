@@ -405,18 +405,18 @@
   const should = () => (want || hear > Date.now()) && on && vol.music > 0 && unlocked && !document.hidden;
   // у этих тем музыка не синтезом, а записью: казино, «Колесо» и его бонусные игры, слот «Гром Васяна» и оба бонуса
   const FILES = {
-    casino: '/games/music/midnight-spins.mp3',
-    wheel: '/games/music/the-reveal.mp3',
-    wheelbonus: '/games/music/final-question.mp3',
-    wild: '/games/music/wild.mp3',
-    rocket: '/games/music/rocket.mp3',
-    upgrade: '/games/music/upgrade.mp3',
-    market: '/games/music/market.mp3',
-    catch: '/games/music/catch.mp3',
-    arena: '/games/music/arena.mp3',
-    thunder: '/games/music/aegean-night.mp3',
-    bonus: '/games/music/bonus.mp3',
-    super: '/games/music/lyres-gambit.mp3',
+    casino: '/games/music/midnight-spins.mp3?v=1',
+    wheel: '/games/music/the-reveal.mp3?v=1',
+    wheelbonus: '/games/music/final-question.mp3?v=1',
+    wild: '/games/music/wild.mp3?v=1',
+    rocket: '/games/music/rocket.mp3?v=1',
+    upgrade: '/games/music/upgrade.mp3?v=1',
+    market: '/games/music/market.mp3?v=1',
+    catch: '/games/music/catch.mp3?v=1',
+    arena: '/games/music/arena.mp3?v=1',
+    thunder: '/games/music/aegean-night.mp3?v=1',
+    bonus: '/games/music/bonus.mp3?v=1',
+    super: '/games/music/lyres-gambit.mp3?v=1',
   };
   const NEXT = { thunder: ['bonus', 'super'], wheel: ['wheelbonus', 'wild'] }; // грузим заранее, чтобы бонус не запоздал
   const DROP = 70; // в записи бонуса дроп на 70-й секунде — бонус начинается прямо с него

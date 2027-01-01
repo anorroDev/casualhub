@@ -311,7 +311,7 @@
     document.body.prepend(bar);
   }
 
-  let timer = 0, busy = false, pingAt = 0;
+  let timer = 0, busy = false, pingAt = 0, pingOk = 0; // pingOk: когда ответ пинга (с объявлением) применён
   async function ping() {
     if (busy || document.hidden) return;
     busy = true;
@@ -329,6 +329,7 @@
         if (t !== token()) { setTimeout(ping, 0); return; } // пока ждали, сменили аккаунт: ответ не его
         // пока сокет жив, он главнее: ответ пинга, который был в пути, ничего не меняет
         if (rtLive()) return;
+        pingOk = Date.now();
         apply(d, false);
         if (d.rt) startRT();
       }
@@ -346,7 +347,8 @@
     st.ready = true;
     render();
     // от сервера сайта — полное объявление и неделя; из комнаты присутствия — только знак, что пора спросить
-    if (fromRT) pollAnnounce(true); else announce(d.announce, d.event);
+    if (!fromRT) announce(d.announce, d.event);
+    else if (Date.now() - pingOk >= 10e3) pollAnnounce(true); // пинг только что принёс объявление — не спрашиваем ещё раз
   }
   function render() {
     paint(document);

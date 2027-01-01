@@ -580,6 +580,8 @@
         if (a) a.stealth = false;
         c.att = ev;
         snd('tap', 0.6);
+        const lead = !ev.side && g.lead;
+        if (lead && lead.from === ev.from && lead.to === ev.to) { g.lead = null; await lead.hit; return; } // рывок начат ещё при отправке хода
         if (!from || !to) return;
         const b = box(from), t = box(to);
         await fx.dash(from, t.cx - b.cx, t.cy - b.cy); // до мига удара
@@ -694,14 +696,37 @@
     render();
     if (g.s.winner !== null) finish(gen);
   }
+  // пока сервер думает: рывок бойца или полёт карты начинаются сразу; урон, добор и ходы бота — только из ответа
+  function lead(move, sel) {
+    if (move.t === 'attack') {
+      const from = nodeOf(move.from), to = nodeOf(move.to);
+      if (!from || !to) return;
+      const a = box(from), b = box(to);
+      g.lead = { from: move.from, to: move.to, hit: fx.dash(from, b.cx - a.cx, b.cy - a.cy) };
+    } else if (move.t === 'play' && !g.fly) { // брошенная перетаскиванием карта уже летит
+      const el = $('duHand').children[move.i];
+      if (!el) return;
+      const r = el.getBoundingClientRect(), at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      const d = { el, x: at.clientX, y: at.clientY, sel: sel || { k: 'card', id: (g.s.sides[0].hand[move.i] || {}).id } };
+      lift(d);
+      g.fly = flyIn(d, move, at);
+    }
+  }
   // бой на зачёт: ход уходит на сервер, обратно — состояния после него и после каждого действия бота
   async function actRun(move) {
     const gen = g.gen;
     // брошенную карту прячет перетаскивание; ход не сделан — вернуть её в руку
-    const unhide = () => { g.fly = null; for (const n of $('duHand').children) delete n.dataset.drag; };
+    const unhide = () => {
+      g.fly = null;
+      if (g.lead) { if (g.lead.hit.cancel) g.lead.hit.cancel(); g.lead = null; }
+      for (const n of $('duFx').querySelectorAll('.du-drag')) n.remove();
+      for (const n of $('duHand').children) delete n.dataset.drag;
+    };
+    const sel = g.sel;
     g.busy = true;
     g.sel = g.info = null;
     render();
+    lead(move, sel);
     let d;
     try {
       d = await X.api('POST', '/games/duel/move', { run: g.run, v: g.v, ver: g.ver, move });
@@ -843,7 +868,7 @@
   }
   function resetFx() {
     if (skip) skip();
-    g.fly = null;
+    g.fly = g.lead = null;
     fx.clear();
     endDrag();
     cast('');

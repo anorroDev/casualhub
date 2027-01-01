@@ -4,7 +4,7 @@
   box-shadow:0 12px 34px #040c191f; font-variant-numeric:tabular-nums;
 }
 #kzRocket [hidden],#kzRocket[hidden]{display:none!important}
-#kzRocket #kzSky { max-width:none; width:100%; aspect-ratio:2.05; background:#050c22 url(orbit.webp) center / cover; border-radius:0; isolation:isolate }
+#kzRocket #kzSky { max-width:none; width:100%; aspect-ratio:2.05; background:#050c22 url(orbit.webp?v=1) center / cover; border-radius:0; isolation:isolate }
 #kzRocket .orb-status,#kzRocket .orb-time {
   position:absolute; top:5%; z-index:3; display:flex; align-items:center; gap:8px;
   color:#f0f4ff; border:1px solid #a4bfe73d; background:#080f22d9; border-radius:100px;

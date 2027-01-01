@@ -138,14 +138,14 @@ window.CasualFx = (stage, calm) => {
   function dash(node, dx, dy) {
     if (calm() || !node.animate) return later(220);
     const d = Math.hypot(dx, dy) || 1, k = Math.max(0.3, 1 - (node.offsetHeight * 0.55) / d), tilt = dx > 0 ? 9 : -9;
-    node.animate([
+    const swing = node.animate([
       { transform: 'none', zIndex: 9 },
       { transform: `translate(${-dx * 0.12}px, ${-dy * 0.12}px) scale(1.14) rotate(${-tilt}deg)`, zIndex: 9, offset: 0.38, easing: 'cubic-bezier(.7,0,1,.7)' },
       { transform: `translate(${dx * k}px, ${dy * k}px) scale(1.12) rotate(${tilt}deg)`, zIndex: 9, offset: 0.56 },
       { transform: `translate(${dx * k * 0.9}px, ${dy * k * 0.9}px) scale(1.05)`, zIndex: 9, offset: 0.68, easing: 'ease-out' },
       { transform: 'none', zIndex: 9 },
     ], { duration: 620 });
-    return later(347);
+    return Object.assign(later(347), { cancel: () => swing.cancel() });
   }
   // отдача и вспышка: translate и scale складываются с рывком (тот на transform)
   function recoil(node, dx, dy, n) {

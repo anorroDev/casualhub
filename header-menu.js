@@ -458,12 +458,6 @@ header.top > .oc-mini { margin-right: auto; margin-left: 4px; }
 
     // уровни: строка в меню, кружок у аватара, плашки наград и окно «Прогресс» — /levels-ui.js, только у вошедших
     // (сам решает, показывать ли: сервер отвечает on: false, пока уровни выключены)
-    const signedIn = () => {
-      try {
-        const lu = JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null');
-        return lu && (JSON.parse(localStorage.getItem('casualhub.tokens.v1') || 'null') || {})[lu.id] ? lu : null;
-      } catch (e) { return null; }
-    };
     const loadLevels = () => { if (signedIn() && !window.CasualLevels && !document.querySelector('script[src="/levels-ui.js"]')) { const sc = document.createElement('script'); sc.src = '/levels-ui.js'; document.head.appendChild(sc); } };
     loadLevels();
     // вошли без перезагрузки (окно входа в Мнении, сигнал из friends.js) или в соседней вкладке — уровни подключаются сразу;
@@ -483,6 +477,14 @@ header.top > .oc-mini { margin-right: auto; margin-left: 4px; }
     new MutationObserver(sync).observe(panel, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
     sync();
   }
+  const signedIn = () => {
+    try {
+      const lu = JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null');
+      return lu && (JSON.parse(localStorage.getItem('casualhub.tokens.v1') || 'null') || {})[lu.id] ? lu : null;
+    } catch (e) { return null; }
+  };
+  // файл уровней запрашивается сразу, а выполняется после сборки шапки (build): levels-ui ставит кнопки в готовую шапку
+  if (signedIn() && !window.CasualLevels) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = '/levels-ui.js'; document.head.appendChild(l); }
   // «Помощь» дорисовывается на DOMContentLoaded (howto.js) — собираем меню после неё
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(build, 0));
   else setTimeout(build, 0);

@@ -278,9 +278,15 @@
   // ---------- друзья: сколько их и есть ли заявки ----------
   const tokens = read('casualhub.tokens.v1') || {};
   const token = user && tokens[user.id];
+  // один запрос /api/me на токен: его ждут и полка, и имя, и аватар
+  const meOf = new Map();
+  const me = (t) => {
+    if (!meOf.has(t)) meOf.set(t, fetch('/api/me', { headers: { authorization: 'Bearer ' + t } }).then((r) => (r.ok ? r.json() : null)));
+    return meOf.get(t);
+  };
   if (token) {
     const sidP = user.serverId ? Promise.resolve(user.serverId)
-      : fetch('/api/me', { headers: { authorization: 'Bearer ' + token } }).then((r) => (r.ok ? r.json() : null)).then((d) => d && d.user && d.user.id);
+      : me(token).then((d) => d && d.user && d.user.id);
     sidP.then((sid) => sid && fetch('/api/shelf/' + encodeURIComponent(sid), { headers: { authorization: 'Bearer ' + token }, cache: 'no-store' }))
       .then((r) => (r && r.ok ? r.json() : null))
       .then((d) => {
@@ -298,7 +304,7 @@
   }
   if (token) {
     // ник, почта и @юзернейм — из аккаунта: поменял ник на другом устройстве, здесь он тоже новый
-    fetch('/api/me', { headers: { authorization: 'Bearer ' + token } }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    me(token).then((d) => {
       const u = d && d.user;
       if (!u || (u.username === user.name && (u.email || '') === (user.email || '') && (u.handle || '') === (user.handle || ''))) return;
       if (u.username !== user.name && !/^(data:image\/|https?:\/\/)/.test(user.avatar || '')) user.avatar = u.username.charAt(0).toUpperCase(); // аватар-буква следует за ником
@@ -314,7 +320,7 @@
   if (token && window.CasualAvatar) {
     // аватар общий для аккаунта: на телефоне или в новом браузере подтягивается с сервера
     const sid = user.serverId;
-    (sid ? Promise.resolve(sid) : fetch('/api/me', { headers: { authorization: 'Bearer ' + token } }).then((r) => (r.ok ? r.json() : null)).then((d) => d && d.user && d.user.id))
+    (sid ? Promise.resolve(sid) : me(token).then((d) => d && d.user && d.user.id))
       .then((id) => id && window.CasualAvatar.sync(id, token))
       .then((ch) => {
         if (!ch) return;
