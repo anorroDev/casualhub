@@ -7,12 +7,13 @@
 
 .cl-menu-screen { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 2cqh; width: 100cqw; }
 .cl-title { display: grid; place-items: center; width: 58cqw; aspect-ratio: 900 / 371; margin: 0; padding: 8.2cqw 4cqw 1.2cqw; box-sizing: border-box; background: url(art/menu-title.webp) center / 100% 100% no-repeat;
-  font-family: var(--font-display); font-weight: 800; font-size: 7.4cqh; line-height: 1; white-space: nowrap; text-shadow: 0 2px 0 #2a1204, 0 0 8px #000; }
+  font-family: var(--font-display); font-weight: 800; font-size: 6.2cqh; line-height: 1; white-space: nowrap; text-shadow: 0 2px 0 #2a1204, 0 0 8px #000; }
 
-.cl-btn { display: grid; place-items: center; flex: none; width: 40cqw; aspect-ratio: 600 / 192; margin: 0; padding: 0 5% .6cqh; box-sizing: border-box; border: 0; border-radius: 99px; background: url(art/menu-btn.webp) center / 100% 100% no-repeat;
+/* высота кнопки постоянная, ширина растёт под надпись: шрифты видов и языки разной ширины */
+.cl-btn { display: grid; place-items: center; flex: none; width: max-content; min-width: 40cqw; max-width: 100%; height: max(30px, 19.2cqh); margin: 0; padding: 0 9cqh .6cqh; box-sizing: border-box; border: 0; border-radius: 99px; background: url(art/menu-btn.webp) center / 100% 100% no-repeat;
   color: #ffe9bf; font-family: var(--font-display); font-weight: 800; font-size: max(12px, 6cqh); line-height: 1; white-space: nowrap; cursor: pointer; touch-action: manipulation; text-shadow: 0 2px 3px #000; }
-.cl-btn.play { background-image: url(art/menu-play.webp); color: #3a1c00; font-size: max(14px, 8.4cqh); text-shadow: 0 1px 0 rgb(255 240 190 / .7); }
-.cl-menu-screen .cl-btn:not(.play) { width: 33cqw; }
+.cl-btn.play { background-image: url(art/menu-play.webp); color: #3a1c00; font-size: max(13px, 7.4cqh); text-shadow: 0 1px 0 rgb(255 240 190 / .7); }
+.cl-menu-screen .cl-btn:not(.play) { min-width: 33cqw; height: max(27px, 15.8cqh); }
 .cl-btn:hover { filter: brightness(1.12); }
 .cl-btn:active { transform: scale(.96); }
 .cl-btn:focus-visible { outline: 3px solid #fff1c4; outline-offset: 2px; }
@@ -30,7 +31,7 @@
 .cl-panel .cg-o-status.bad { color: #ffa08a; }
 .cl-panel .cg-o-status .xp { color: #8ff0a4; }
 .cl-acts { display: flex; justify-content: center; gap: 3cqw; }
-.cl-acts .cl-btn { width: 35cqw; }
+.cl-acts .cl-btn { min-width: 34cqw; height: max(28px, 16cqh); padding-inline: 5cqh; }
 
 .cl-rules { display: grid; gap: .8cqh; width: 100%; max-width: 62cqw; margin: 0; padding: 0; list-style: none; font-size: max(11px, 4.6cqh); line-height: 1.2; }
 .cl-rules li { display: flex; justify-content: space-between; gap: 2cqw; text-align: left; }
@@ -38,4 +39,4 @@
 .cl-how { max-width: 72cqw; font-size: max(10px, 3.9cqh); line-height: 1.25; color: #cfe8e4; }
 .cl-how.cl-touch { display: none; }
 @media (pointer: coarse) { .cl-how.cl-keys { display: none; } .cl-how.cl-touch { display: block; } }
-.cl-panel.how .cl-btn { width: 28cqw; }
+.cl-panel.how .cl-btn { min-width: 28cqw; height: max(27px, 13.4cqh); }
