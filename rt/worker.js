@@ -19,7 +19,7 @@
 //   GET  /chat/ws — сокет читателя чата; комнату уже проверил маршрут /api/chat/ws. Писать в него нечего, кроме "ping"
 //   POST /chat    — API записал сообщение или удалил его: {t: 'chat', m} | {t: 'chatdel', id} | {t: 'gone'} — разослать всем
 //                   читателям как есть (gone — и закрыть сокеты с кодом 4404)
-import { cleanLive, liveTx, settledLive, liveWake, liveLots, liveView, spinLive, resetLive, stopAuto } from '../functions/_lib/lots-live.js';
+import { cleanLive, liveTx, settledLive, liveWake, liveLots, liveView, spinLive, resetLive, stopAuto, LIVE_LEAD_RT } from '../functions/_lib/lots-live.js';
 import { ONLINE_MS, GUEST_RE, onlineCount, friendsAndIncoming, friendIds, readAnnounce, touchUsers, touchGuests } from '../functions/_lib/presence.js';
 import { levelsOn, currentSeason, onSeasonClose } from '../functions/_lib/levels.js';
 import { mailOn, mailoutStep } from '../functions/_lib/mailout.js';
@@ -196,7 +196,7 @@ export class LotRoomDO {
     }
     const control = role === 'host' || role === 'admin';
     let change = null, log = '';
-    if (m.t === 'spin' && control) change = async (live) => spinLive(live, await liveLots(this.env, code), m.mode, m.dur, Date.now(), m.auto === true);
+    if (m.t === 'spin' && control) change = async (live) => spinLive(live, await liveLots(this.env, code), m.mode, m.dur, Date.now(), m.auto === true, LIVE_LEAD_RT);
     else if (m.t === 'stop' && control) change = async (live) => stopAuto(live);
     else if (m.t === 'reset' && control) change = async (live) => resetLive(live, Date.now());
     else if (m.t === 'force' && role === 'admin') {

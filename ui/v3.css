@@ -131,3 +131,13 @@ html[data-ui="v3"] body[data-game="catch"]::before { background-image: url(/art/
 html[data-ui="v3"] body[data-game="duel"]::before { background-image: url(/art/v3/games/bg-duel.webp); }
 html[data-ui="v3"] body[data-game="tygydyk"]::before { background-image: url(/art/v3/games/bg-tygydyk.webp); }
 html[data-ui="v3"] body[data-game="snake"]::before { background-image: url(/art/v3/games/bg-snake.webp); }
+
+/* Сбор лотов на широком экране: плитки лотов — первыми в правой колонке, иначе в этом виде они уезжают за экран.
+   Чат, прогноз и пульт ведущего — ниже */
+@media (min-width: 980px) {
+  html[data-ui="v3"] .layout.has-chat > .board { grid-row: 1; }
+  html[data-ui="v3"] .layout.has-chat > .ch-card { grid-row: 2; }
+  html[data-ui="v3"] .layout > .board { display: flex; flex-direction: column; }
+  html[data-ui="v3"] .layout > .board > :is(#hostRoom, .lp-box, #lotHist) { order: 1; }
+  html[data-ui="v3"] .layout > .board > [hidden] { display: none; }
+}

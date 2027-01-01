@@ -475,6 +475,8 @@
       // как в ленте на главной: под реакцией — на какую оценку и что дописал друг
       if (ico && name) sub = [`«${name}»`, n.text].filter(Boolean).join(' · ');
     } else if (n.kind === 'duel') {
+      // соперник сходил: без плашки, страница боя сразу перечитает партию (games/duel/pvp.js)
+      if (n.text === 'move') { document.dispatchEvent(new CustomEvent('casual-duel-move', { detail: n.target })); return; }
       what = n.text === 'joined' ? 'принял вызов: бой в «Казуалстоуне» начался' : 'зовёт на бой в «Казуалстоуне»';
       sub = '';
       ico = '⚔';

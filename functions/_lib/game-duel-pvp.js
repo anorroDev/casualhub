@@ -109,6 +109,8 @@ export function makeDuelPvpRoutes(h) {
     if (next) await reward(env, request, me, r, state.turn);
     return next;
   }
+  // соперник узнаёт о ходе сразу, по сокету присутствия, а не со следующим опросом
+  const nudge = async (env, me, r) => { if (h.poke) await h.poke(env, r.a === me.id ? r.b : r.a, me, r.id, 'move'); };
   async function view(env, me, r, since) {
     const out = { id: r.id, status: r.status, ver: r.ver, foe: await user(env, r.a === me.id ? r.b : r.a) };
     if (!r.state) return out;
@@ -204,6 +206,7 @@ export function makeDuelPvpRoutes(h) {
       if (!next) return fail(400, 'Ходы не сходятся.');
       const saved = await save(env, r, next, next.events);
       if (saved && saved.status === 'done') await reward(env, request, me, r, next.turn);
+      if (saved) await nudge(env, me, r);
       return json(await view(env, me, saved || (await row(env, r.id, me)), since));
     },
     // отменить вызов, отказаться или сдаться
@@ -214,7 +217,10 @@ export function makeDuelPvpRoutes(h) {
       const r = isId(b.id) && (await row(env, b.id, me));
       if (!r) return json({ ok: true });
       if (r.status === 'wait') await env.DB.prepare("UPDATE duel_pvp SET status = 'off', at = ? WHERE id = ? AND status = 'wait'").bind(Date.now(), r.id).run();
-      else if (r.status === 'play' && !(await forfeit(env, request, me, r, seatOf(r, me)))) return fail(409, 'Соперник только что сходил. Нажми ещё раз.');
+      else if (r.status === 'play') {
+        if (!(await forfeit(env, request, me, r, seatOf(r, me)))) return fail(409, 'Соперник только что сходил. Нажми ещё раз.');
+        await nudge(env, me, r);
+      }
       return json({ ok: true });
     },
   };

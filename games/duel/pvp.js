@@ -83,6 +83,15 @@
     },
     leave: (id) => X.api('POST', '/games/duel/pvp/leave', { id }),
   };
+  // «соперник сходил» по сокету (online.js): спрашиваем сразу; идёт показ ходов — чуть позже
+  async function pull() {
+    const cur = UI.current();
+    if (!cur) return;
+    if (cur.busy) { setTimeout(pull, 250); return; }
+    try { await UI.feed(await X.api('GET', `/games/duel/pvp/state?id=${cur.id}&ver=${cur.ver}`)); }
+    catch (e) { if (e.status === 404) UI.drop(cur.id, e.message); }
+  }
+  document.addEventListener('casual-duel-move', (e) => { const cur = UI.current(); if (cur && cur.id === e.detail) pull(); });
   let ticks = 0;
   async function tick() {
     const cur = UI.current();

@@ -84,7 +84,9 @@ test('ходят по очереди, сервер проверяет ход; в
   assert.equal(D.moves(b.state, 0).length, 0);
   assert.equal((await t.post(t.second, 'move', { id: t.id, ver: b.ver, move: { t: 'end' } })).status, 400);
   assert.equal((await t.post(t.first, 'move', { id: t.id, ver: a.ver, move: { t: 'attack', from: 999, to: 'h1' } })).status, 400);
+  const pokes = t.poked.length;
   const after = await t.post(t.first, 'move', { id: t.id, ver: a.ver, move: { t: 'end' } });
+  assert.deepEqual(t.poked.slice(pokes), [t.second]); // сопернику — сразу «я сходил»
   assert.equal(after.ver, a.ver + 1);
   assert.equal(after.state.side, 1);
   const seen = await t.state(t.second, t.id, b.ver);

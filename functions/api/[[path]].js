@@ -15,7 +15,7 @@ import { albumTracks, friendsAlbum, trackPreview } from '../_lib/album.js';
 import { makePublicRatingRoutes } from '../_lib/public-ratings.js';
 import { sealReader, sealWrites, sealList } from '../_lib/seals.js';
 import { NOTES } from '../_lib/admin-changes.js';
-import { LOT_NAME, MAX_LOTS, STICKER_RE, cleanLive, LIVE_OWNER, liveBusy, liveLots, spinLive, resetLive, stopAuto, settledLive, liveTx, liveView } from '../_lib/lots-live.js';
+import { LOT_NAME, MAX_LOTS, STICKER_RE, cleanLive, LIVE_OWNER, liveBusy, liveLots, spinLive, resetLive, stopAuto, settledLive, liveTx, liveView, LIVE_LEAD, LIVE_LEAD_RT } from '../_lib/lots-live.js';
 import { ONLINE_MS, GUEST_RE, onlineCount, friendsAndIncoming, touchUsers, touchGuests, spanMs } from '../_lib/presence.js';
 import { awardMany as lvAwardMany, revokeMany as lvRevokeMany, revokeAcross as lvRevokeAcross, visit as lvVisit, shelfDiff, tierDone, nightNow, levelsOn, onSeasonClose, currentEvent, CAT_GROUPS, socialMetrics, friendRatings } from '../_lib/levels.js';
 import { makeLevelsRoutes, acceptInvite, tzOf, ensurePast, KIND_LABEL } from '../_lib/levels-api.js';
@@ -2316,7 +2316,7 @@ const routes = {
     const r = await liveTx(env, arg, async (live, room) => {
       if (allowed === null) allowed = room.owner_id === me.id || !!(adminCandidate(me, env) && (await adminActive(env, request, me)));
       if (!allowed) return { err: [403, 'Недостаточно прав.'] };
-      return spinLive(live, await liveLots(env, arg), b.mode, b.dur, Date.now(), b.auto === true);
+      return spinLive(live, await liveLots(env, arg), b.mode, b.dur, Date.now(), b.auto === true, rtOn(env) ? LIVE_LEAD_RT : LIVE_LEAD);
     });
     if (r.err) return fail(...r.err);
     if (r.big) return fail(413, 'Слишком много лотов на колесе.');

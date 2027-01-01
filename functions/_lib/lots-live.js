@@ -43,7 +43,7 @@ const lotIdList = (a) => [...new Set((Array.isArray(a) ? a : []).filter((x) => t
 // что ведущий меняет своим снимком (PUT /lots/:code/live); остальное в снимке — работа сервера
 export const LIVE_OWNER = ['hub', 'hubImg', 'hubOwn', 'seen', 'ids', 'music', 'pics'];
 // отсчёт перед стартом; сколько мигает выпавший сектор, прежде чем вылететь; пауза перед следующей прокруткой «до победителя»
-export const LIVE_LEAD = 2600, LIVE_OUT_MS = 1100, LIVE_NEXT_MS = 900;
+export const LIVE_LEAD = 2600, LIVE_LEAD_RT = 1200, LIVE_OUT_MS = 1100, LIVE_NEXT_MS = 900;
 const TAU = Math.PI * 2;
 const mod = (a, b) => ((a % b) + b) % b;
 // честное число от 0 до n − 1: без перекоса к младшим числам, который даёт простое «случайное % n»
@@ -101,7 +101,7 @@ export const liveBusy = (live, now) => !!(live && (live.res || (live.spin && now
 
 // новая прокрутка: цель выбирает сервер, всем уходит одна и та же прокрутка (угол и время старта по часам сервера).
 // auto — «до победителя»: после вылета следующая прокрутка начнётся сама. Возвращает { live } или { err: [статус, текст] }
-export function spinLive(live, lots, mode, dur, now, auto) {
+export function spinLive(live, lots, mode, dur, now, auto, lead = LIVE_LEAD) {
   mode = mode === 'one' ? 'one' : 'out';
   dur = Math.max(1, Math.min(30, Math.round(+dur) || 8));
   if (liveBusy(live, now)) return { err: [409, 'Колесо уже крутится.'] };
@@ -116,8 +116,9 @@ export function spinLive(live, lots, mode, dur, now, auto) {
   const a = start + (0.12 + 0.76 * rand01()) * (end - start);
   const from = mod(live.spin ? +live.spin.to || 0 : +live.rot || 0, TAU);
   const to = from + (3 + Math.round(dur * 0.6)) * TAU + mod(-Math.PI / 2 - a - from, TAU);
-  // старт через LIVE_LEAD: кто спрашивает сервер раз в 2 секунды, успевает получить прокрутку до её начала
-  const at = now + LIVE_LEAD, ms = dur * 1000;
+  // старт через lead: без комнаты (LIVE_LEAD) кто спрашивает сервер раз в 2 секунды, успевает получить прокрутку до её
+  // начала; с комнатой снимок приходит по сокету сразу, и ждать столько незачем (LIVE_LEAD_RT)
+  const at = now + lead, ms = dur * 1000;
   Object.assign(live, {
     segs: lotSegs(lots, alive), rot: +from.toFixed(4), spin: { from: +from.toFixed(4), to: +to.toFixed(4), ms, at }, pick: '', pickL: '',
     winner: mode === 'one' ? null : live.winner || null, status: 'Колесо крутится',

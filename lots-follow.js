@@ -156,7 +156,9 @@
     if (chosen !== BG.chosen) {
       // первый раз продолжаем тот трек списка, что играл на странице сбора
       const was = BG.chosen === null && r && r.bg && BG_LIST.some((p) => p.id === r.bg.id) ? r.bg.id : '';
-      BG.chosen = chosen; BG.cur = chosen ? was || chosen : ''; BG.bad.clear();
+      // без запомненного места — с трека, который сейчас у ведущего, а не каждый раз с первого
+      const now = m.cur && m.cur !== 'vika' && presetOf(m.cur) ? m.cur : chosen;
+      BG.chosen = chosen; BG.cur = chosen ? was || now : ''; BG.bad.clear();
     }
     const bg = presetOf(BG.cur);
     if (!bg) { play(null); return; }
