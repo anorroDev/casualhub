@@ -5199,7 +5199,7 @@ window.CasualLangPack = {
 "Поле подвала":"Cellar field",
 "WASD — идти, стрелки — стрелять, пробел — рывок, P — пауза":"WASD to move, arrows to shoot, space to dash, P to pause",
 "Веди пальцем — идти, коснись — рывок, стреляет Васян сам":"Drag to move, tap to dash, Vasyan shoots on his own",
-"Пройди три этажа и победи Крысиного короля":"Get through three floors and beat the Rat King",
+"Пройди три этажа и победи последнего босса":"Get through three floors and beat the last boss",
 "Зачищенная комната":"Cleared room",
 "Босс":"Boss",
 "Двери открываются, когда комната зачищена. Опыт — за забег от 30 очков":"Doors open when the room is cleared. XP for a run of 30 points or more",
@@ -5923,6 +5923,9 @@ window.CasualLangPack = {
 "Ты выиграл":"You won",
 "Ставка не сыграла":"The bet lost",
 "Сердца и так целы":"Your hearts are already full",
+"Стиральный монстр":"Washing Monster",
+"Королева-мухоловка":"Flytrap Queen",
+"Шторный дракон":"Curtain Dragon",
 },
   // слово после числа: 1 оценка, 5 оценок. [все русские формы, одна штука, несколько]
   nouns: [

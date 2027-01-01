@@ -45,4 +45,8 @@ test('игра подключена: опыт, неделя игр, API, кар�
   assert.doesNotMatch(html, /\son[a-z]+="/);
   const names = src('games/cellar/app.js').match(/for \(const n of '([^']+)'/)[1].split(' ');
   for (const n of names) assert.ok(existsSync(new URL(`../games/cellar/art/${n}.webp`, import.meta.url)), n);
+  // каждый враг этажа и каждый босс — с картинкой в списке загрузки
+  const app = src('games/cellar/app.js');
+  const foes = app.slice(app.indexOf('const POOLS'), app.indexOf('const SKIN'));
+  for (const [, n] of foes.matchAll(/(?:n: |[[,] )'([a-z]+)'/g)) assert.ok(names.includes(n), n);
 });

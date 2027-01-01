@@ -16,7 +16,7 @@
   const rnd = (n) => fl(Math.random() * n), clamp = (n, l, h) => min(h, max(l, n));
 
   const art = {};
-  for (const n of 'room garden bossroom vault spider mimic boiler king mouse bat crab slime up down left right heart gem book crown key chest potion cover room-wall vault-wall garden-wall bossroom-wall'.split(' ')) {
+  for (const n of 'room garden bossroom vault spider mimic boiler king mouse bat crab slime leech boot jelly plunger washer shroom pot wasp snail flytrap candle coinbug mirror armor dragon up down left right heart gem book crown key chest potion cover room-wall vault-wall garden-wall bossroom-wall'.split(' ')) {
     const im = new Image();
     im.onload = () => { if (g.state !== 'play') draw(); };
     im.src = 'art/' + n + '.webp';
@@ -35,18 +35,46 @@
     homing: ['Нюх на крыс', 'Выстрелы сами ищут цель', 'spider'],
     dash: ['Кошачий прыжок', 'Рывок чаще', 'bat'],
   };
-  // враги: здоровье, скорость, радиус, пауза между приёмами
+  // враги: здоровье, скорость, радиус, пауза между приёмами. Приёмы: lunge — таран, shots — выстрелы веером (ring — по кругу);
+  // движение: keep — держит дистанцию, circle — заходит по дуге, wobble — виляет; fly и hop — только анимация
   const FOES = {
-    slime: { hp: 4, v: 62, r: 26, cd: 0 },
-    bat: { hp: 2, v: 92, r: 22, cd: 0 },
-    mouse: { hp: 3, v: 55, r: 23, cd: 2.4 },
-    crab: { hp: 5, v: 48, r: 28, cd: 3 },
-    spider: { hp: 4, v: 50, r: 26, cd: 2.6 },
+    slime: { hp: 4, v: 62, r: 26, cd: 0, hop: true },
+    crab: { hp: 5, v: 48, r: 28, cd: 3, lunge: true, circle: true },
+    leech: { hp: 5, v: 44, r: 28, cd: 2.8, lunge: true },
+    boot: { hp: 3, v: 40, r: 26, cd: 1.9, lunge: true, hop: true },
+    jelly: { hp: 3, v: 52, r: 24, cd: 3.2, shots: 4, ring: true, wobble: 0.9, fly: true, color: '#7fe9ff' },
+    plunger: { hp: 4, v: 45, r: 26, cd: 2.6, shots: 1 },
+    spider: { hp: 4, v: 50, r: 26, cd: 2.6, shots: 3, keep: true },
+    shroom: { hp: 5, v: 34, r: 28, cd: 3.4, shots: 6, ring: true, color: '#d9ff6a' },
+    pot: { hp: 6, v: 14, r: 28, cd: 2.8, shots: 3, color: '#ff8fa3' },
+    wasp: { hp: 2, v: 95, r: 22, cd: 2.2, lunge: true, wobble: 0.9, fly: true },
+    snail: { hp: 8, v: 30, r: 30, cd: 3, shots: 1, color: '#b6ff5c' },
+    mouse: { hp: 3, v: 55, r: 23, cd: 2.4, lunge: true, fly: true },
+    bat: { hp: 2, v: 92, r: 22, cd: 0, wobble: 0.9, fly: true },
+    candle: { hp: 4, v: 50, r: 24, cd: 2.5, shots: 2, keep: true, color: '#ffb03a' },
+    coinbug: { hp: 7, v: 46, r: 30, cd: 3, lunge: true, circle: true },
+    mirror: { hp: 3, v: 60, r: 24, cd: 2.1, shots: 1, keep: true, fly: true, color: '#d58cff' },
+    armor: { hp: 6, v: 58, r: 26, cd: 2.7, lunge: true },
   };
+  // на каждом этаже свои враги и свой босс: из двух выпадает один
+  const POOLS = [
+    ['slime', 'crab', 'leech', 'boot', 'jelly', 'plunger'],
+    ['spider', 'shroom', 'pot', 'wasp', 'snail'],
+    ['mouse', 'bat', 'candle', 'coinbug', 'mirror', 'armor'],
+  ];
   const BOSSES = [
-    { n: 'mimic', name: 'Сундук-пожиратель', hp: 45, v: 80, cd: 2.4, shots: 3, color: '#e7ff69' },
-    { n: 'boiler', name: 'Печной громила', hp: 80, v: 34, cd: 2.2, shots: 7, color: '#ff663a' },
-    { n: 'king', name: 'Крысиный король', hp: 120, v: 40, cd: 2.2, shots: 12, color: '#ff689f' },
+    [
+      { n: 'mimic', name: 'Сундук-пожиратель', hp: 45, v: 80, cd: 2.4, shots: 3, lunge: true, color: '#e7ff69' },
+      { n: 'washer', name: 'Стиральный монстр', hp: 50, v: 50, cd: 2.8, shots: 8, ring: true, color: '#bdf3ff' },
+    ],
+    [
+      { n: 'boiler', name: 'Печной громила', hp: 80, v: 34, cd: 2.2, shots: 7, wobble: 0.6, color: '#ff663a' },
+      { n: 'flytrap', name: 'Королева-мухоловка', hp: 80, v: 30, cd: 2.4, shots: 9, heads: true, color: '#9dff57' },
+    ],
+    [
+      { n: 'king', name: 'Крысиный король', hp: 120, v: 40, cd: 2.2, shots: 12, ring: true, circle: true, color: '#ff689f' },
+      { n: 'dragon', name: 'Шторный дракон', hp: 120, v: 55, cd: 2, shots: 5, lunge: true, color: '#ffd257' },
+    ],
   ];
   const SKIN = ['room', 'garden', 'vault'];
   const DOOR = { up: [480, 88], down: [480, 560], left: [66, 322], right: [894, 322] };
@@ -111,14 +139,14 @@
     $('Boss').hidden = true;
     if (r.cleared) return;
     if (r.type === 'boss') {
-      const b = BOSSES[floorN];
+      const b = BOSSES[floorN][rnd(2)];
       foes.push(foe({ ...b, r: 55, boss: true }, 480, dir === 'up' ? 220 : 300, b.hp));
       if (dir === 'down' || dir === null) foes[0].y = 380;
       if (dir === 'left' || dir === 'right') foes[0].x = dir === 'left' ? 320 : 640;
       $('Boss').textContent = b.name;
       $('Boss').hidden = false;
     } else {
-      const pool = floorN ? ['slime', 'bat', 'mouse', 'crab', 'spider'] : ['slime', 'bat', 'spider', 'mouse'];
+      const pool = POOLS[floorN];
       const count = 3 + floorN + rnd(2);
       while (foes.length < count) {
         const x = 150 + rnd(660), y = 150 + rnd(340);
@@ -143,8 +171,12 @@
   function bound(o) { o.x = clamp(o.x, 88, 872); o.y = clamp(o.y, 106, 538); }
   // куда полетят выстрелы врага (по ним же рисуются линии предупреждения)
   function aims(e) {
-    const n = e.boss ? e.shots : e.n === 'spider' ? (floorN ? 3 : 1) : 1;
-    return Array.from({ length: n }, (_, k) => e.a + (k - (n - 1) / 2) * (n === 12 ? PI / 6 : 0.25));
+    const n = e.shots || 0;
+    return Array.from({ length: n }, (_, k) => {
+      if (e.ring) return e.a + k * PI * 2 / n;
+      if (e.heads) return e.a + (fl(k / 3) - 1) * 0.9 + (k % 3 - 1) * 0.16; // три головы — три веера
+      return e.a + (k - (n - 1) / 2) * 0.25;
+    });
   }
 
   function think(e, dt) {
@@ -155,15 +187,14 @@
     if (!e.every || e.cd > 0.6) {
       e.a = atan2(p.y - e.y, p.x - e.x);
       let a = e.a, v = e.v;
-      if (e.n === 'bat') a += sin(t * 5 + e.j) * 0.9;
-      if (e.n === 'boiler') a += sin(t * 2) * 0.6;
-      if (e.n === 'crab' || e.n === 'king') a += 1.1;
-      if (e.n === 'spider') { if (d < 230) a += PI; else if (d < 320) v = 0; }
+      if (e.wobble) a += sin(t * (e.boss ? 2 : 5) + e.j) * e.wobble;
+      if (e.circle) a += 1.1;
+      if (e.keep) { if (d < 230) a += PI; else if (d < 320) v = 0; }
       e.x += cos(a) * dt * v; e.y += sin(a) * dt * v;
     } else if (e.cd <= 0) {
       e.cd = e.every;
-      if (e.n === 'mouse' || e.n === 'crab' || e.n === 'mimic') e.rush = 0.3;
-      if (e.boss || e.n === 'spider') for (const a of aims(e)) fire(e, a, (e.boss ? 160 : 144) + floorN * 10, e.color || '#ff786d', false, 8);
+      if (e.lunge) e.rush = 0.3;
+      for (const a of aims(e)) fire(e, a, (e.boss ? 160 : 144) + floorN * 10, e.color || '#ff786d', false, 8);
       spray(e, e.color || '#ff786d');
     }
     if (e.rush > 0) { e.rush -= dt; e.x += cos(e.a) * dt * 430; e.y += sin(e.a) * dt * 430; }
@@ -329,10 +360,10 @@
   }
 
   function unit(e) {
-    const z = calm ? 0 : t, hero = e === p, n = hero ? p.dir : e.n, d = hero ? 103 : e.boss ? 171 : 84;
+    const z = calm ? 0 : t, hero = e === p, n = hero ? p.dir : e.n, d = hero ? 103 : e.boss ? 188 : 98;
     const prep = !hero && e.every && e.cd < 0.6 ? 1 - max(0, e.cd) / 0.6 : 0;
     const u = z * 6 + (hero ? 0 : e.j), stride = hero && !calm ? sin(p.step) : 0;
-    const lift = hero ? Math.abs(stride) * 5 : n === 'bat' || n === 'mouse' ? 8 + sin(u) * 7 : n === 'slime' ? Math.abs(sin(u)) * 12 : Math.abs(sin(u)) * 3;
+    const lift = hero ? Math.abs(stride) * 5 : e.fly ? 8 + sin(u) * 7 : e.hop ? Math.abs(sin(u)) * 12 : Math.abs(sin(u)) * 3;
     const x = e.x, y = e.y - lift - (hero ? 13 : 8), f = hero ? 1 : cos(e.a) < 0 ? -1 : 1;
     oval(x, e.y + d * 0.28, d * 0.36, d * 0.105, '#00091c80');
     if (hero) {
@@ -345,7 +376,7 @@
     }
     c.save();
     if (!hero && e.hit > 0) c.filter = 'brightness(1.9)';
-    pic(n, x, y + prep * 8, d, hero ? stride * 0.09 : calm ? 0 : sin(u) * 0.06, calm ? 1 : 1 - prep * 0.16 + (n === 'slime' ? 0.12 : 0.025) * sin(u * 1.7), f);
+    pic(n, x, y + prep * 8, d, hero ? stride * 0.09 : calm ? 0 : sin(u) * 0.06, calm ? 1 : 1 - prep * 0.16 + (e.hop ? 0.12 : 0.025) * sin(u * 1.7), f);
     c.restore();
     c.globalAlpha = 1;
     if (!hero && !e.boss && e.hp < e.max) { line(x - 19, y - 44, x + 19, y - 44, '#120d1d', 6); line(x - 19, y - 44, x - 19 + 38 * e.hp / e.max, y - 44, '#ff7670', 3); }
@@ -430,7 +461,7 @@
     for (const e of foes) {
       if (!e.every || e.cd >= 0.6 || e.wake > 0) continue;
       c.setLineDash([9, 8]);
-      for (const a of e.boss || e.n === 'spider' ? aims(e) : [e.a]) line(e.x, e.y, e.x + cos(a) * 310, e.y + sin(a) * 310, '#ffb57bad', 2.7);
+      for (const a of e.shots ? aims(e) : [e.a]) line(e.x, e.y, e.x + cos(a) * 310, e.y + sin(a) * 310, '#ffb57bad', 2.7);
       c.setLineDash([]);
     }
     [...foes, p].sort((a, b) => a.y - b.y).forEach(unit);
@@ -463,7 +494,7 @@
 
   function overlay(html) { A.overlay(html); over.classList.toggle('ready', g.state === 'ready'); const b = over.querySelector('[data-act]'); if (b) b.focus({ preventScroll: true }); }
   function showReady() {
-    overlay(`<p class="cg-o-title">Затопленный подвал</p><p class="cg-o-text">Пройди три этажа и победи Крысиного короля</p>
+    overlay(`<p class="cg-o-title">Затопленный подвал</p><p class="cg-o-text">Пройди три этажа и победи последнего босса</p>
       <p class="cg-o-status" role="status">${A.guestNote()}</p>
       <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Играть</button></div>`);
   }
