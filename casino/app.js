@@ -314,9 +314,11 @@
   // своя сумма вместо кнопок: ложится в скрытый список отдельным пунктом — дальше ставка читается как обычно
   const ownOpt = el('option');
   $('kzRocketOwn').addEventListener('input', () => {
-    const v = Math.min(500, Math.floor(+$('kzRocketOwn').value || 0));
-    if (v < 1) return;
-    if (+$('kzRocketOwn').value > 500) $('kzRocketOwn').value = v;
+    // недописанная или неверная сумма — ставка 0: «Запуск» её не примет, прежняя кнопка не подставится
+    const raw = +$('kzRocketOwn').value, v = Number.isInteger(raw) && raw >= 1 ? Math.min(500, raw) : 0;
+    if (raw > 500) $('kzRocketOwn').value = v;
+    // очередь ставилась на прежнюю сумму — снимаем, чтобы на взлёте не ушла недописанная
+    if (queued) { queued = false; paintGo(); }
     ownOpt.value = ownOpt.textContent = String(v);
     orbitSelect.append(ownOpt);
     orbitSelect.value = ownOpt.value;
@@ -497,6 +499,7 @@
   }
   $('kzGo').addEventListener('click', () => {
     if (busy || !data || rocket.closed()) return;
+    if (!queued && !(+$('kzRocketBet').value >= 1)) return say('Неверная ставка.', 'bad');
     if (!queued && +$('kzRocketBet').value > data.balance) return say('Не хватает рофланов', 'bad');
     queued = !queued;
     say('');
