@@ -16,7 +16,7 @@
   const rnd = (n) => fl(Math.random() * n), clamp = (n, l, h) => min(h, max(l, n));
 
   const art = {};
-  for (const n of 'room garden bossroom vault spider mimic boiler king mouse bat crab slime up down left right heart gem book crown key chest potion'.split(' ')) {
+  for (const n of 'room garden bossroom vault spider mimic boiler king mouse bat crab slime up down left right heart gem book crown key chest potion cover'.split(' ')) {
     const im = new Image();
     im.onload = () => { if (g.state !== 'play') draw(); };
     im.src = 'art/' + n + '.webp';
@@ -394,6 +394,8 @@
 
   function draw() {
     c.clearRect(0, 0, 960, 640);
+    // до первой игры на поле обложка
+    if (g.state === 'ready' && art.cover.naturalWidth) { c.drawImage(art.cover, 0, 0, 960, 640); return; }
     const bg = art[room.type === 'boss' ? 'bossroom' : room.type === 'treasure' || room.type === 'shop' ? 'vault' : SKIN[floorN]];
     c.fillStyle = '#0b1a26'; c.fillRect(0, 0, 960, 640);
     if (bg.naturalWidth) c.drawImage(bg, 0, 0, 960, 640);
