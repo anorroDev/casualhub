@@ -38,7 +38,7 @@
     const user = U.read('ocenshik.user.v1');
     const name = (user && (user.name || user.username)) || '';
     const hero = add(`<section class="v3-hero"><div class="v3-hero-text"><h2>${name ? `<span>Привет,</span> <span translate="no">${U.esc(name)}</span>` : 'Привет!'}</h2>`
-      + '<p>Что сегодня оценим?</p><a class="v3-rate" href="/opinion/">Оценить</a></div>' + (oldArt ? '' : '<img src="/art/v3/ui/hero.webp" width="1100" height="559" alt="" decoding="async">') + '</section>', apps.parentElement, apps);
+      + '<p>Что сегодня оценим?</p><a class="v3-rate" href="/opinion/">Оценить</a></div>' + (oldArt ? '' : '<img src="/art/v3/ui/hero.webp" width="1100" height="550" alt="" decoding="async">') + '</section>', apps.parentElement, apps);
     add('<h2 class="v3-h">Разделы</h2>', apps.parentElement, apps);
     apps.querySelectorAll('a.app').forEach((a) => {
       const n = ICONS[a.getAttribute('href')], img = a.querySelector('.app-icon img');
