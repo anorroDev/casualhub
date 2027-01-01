@@ -16,7 +16,7 @@
   const rnd = (n) => fl(Math.random() * n), clamp = (n, l, h) => min(h, max(l, n));
 
   const art = {};
-  for (const n of 'room garden bossroom vault spider mimic boiler king mouse bat crab slime up down left right heart gem book crown key chest potion cover'.split(' ')) {
+  for (const n of 'room garden bossroom vault spider mimic boiler king mouse bat crab slime up down left right heart gem book crown key chest potion cover room-wall vault-wall garden-wall bossroom-wall'.split(' ')) {
     const im = new Image();
     im.onload = () => { if (g.state !== 'play') draw(); };
     im.src = 'art/' + n + '.webp';
@@ -350,31 +350,46 @@
     if (!hero && !e.boss && e.hp < e.max) { line(x - 19, y - 44, x + 19, y - 44, '#120d1d', 6); line(x - 19, y - 44, x - 19 + 38 * e.hp / e.max, y - 44, '#ff7670', 3); }
   }
 
-  function door(dir, r) {
-    const [x, y] = DOOR[dir], side = dir === 'left' || dir === 'right';
-    c.save(); c.translate(x, y); if (side) c.rotate(PI / 2);
-    c.fillStyle = r.type === 'boss' ? '#7c2b2b' : r.type === 'treasure' ? '#8a6a1e' : r.type === 'shop' ? '#2f6a45' : '#5b4636';
-    c.fillRect(-52, -30, 104, 60);
-    c.fillStyle = '#05090f'; c.fillRect(-40, -22, 80, 44);
-    if (!room.cleared) for (let i = -30; i <= 30; i += 20) line(i, -22, i, 22, '#b9c2cc', 7);
-    else glow(0, 0, 44, '#ffd47b66');
-    c.restore();
-    if (r.locked) pic('key', x, y, 46);
-  }
+  // проёмы нарисованы на самих фонах: тёмная часть арки у каждого своя (вверх, вниз, влево; вправо — зеркально)
+  const HOLE = {
+    room: { up: [445, 40, 73, 54], down: [445, 557, 73, 40], left: [33, 280, 40, 83] },
+    vault: { up: [445, 17, 72, 56], down: [445, 565, 72, 51], left: [17, 281, 53, 77] },
+    garden: { up: [437, 23, 90, 60], down: [437, 563, 90, 50], left: [27, 261, 47, 104] },
+    bossroom: { up: [437, 20, 90, 66], down: [437, 557, 90, 60], left: [17, 267, 53, 93] }
+  };
+  const ARCH = { up: [28, 28, 4, 4], down: [4, 4, 28, 28], left: [28, 4, 4, 28], right: [4, 28, 28, 4] };
+  const DOOR_GLOW = { boss: '#ff3b30', treasure: '#ffd04a', shop: '#5dff9a' };
+  // где прохода нет — кусок того же фона без проёма
+  const PLUG = { up: [396, 0, 168, 106], down: [396, 544, 168, 96], left: [0, 222, 96, 182], right: [864, 222, 96, 182] };
 
-  // на фоне нарисованы все четыре проёма — где прохода нет, закладываем камнем
-  function wall(dir) {
-    const [x, y] = DOOR[dir], side = dir === 'left' || dir === 'right';
-    c.save(); c.translate(x, y); if (side) c.rotate(PI / 2);
-    c.fillStyle = '#26323d'; c.fillRect(-54, -32, 108, 64);
-    c.fillStyle = '#3a4a57';
-    for (let row = 0; row < 3; row++) {
-      for (let i = -1; i < 3; i++) {
-        const left = -52 + i * 42 + (row % 2) * 21, w = Math.min(39, 52 - left);
-        if (w > 0) c.fillRect(Math.max(-52, left), -30 + row * 21, left < -52 ? w + left + 52 : w, 18);
+  function door(bg, dir, r) {
+    const [hx, y, w, h] = HOLE[bg][dir === 'right' ? 'left' : dir];
+    const x = dir === 'right' ? 960 - hx - w : hx, cx = x + w / 2, cy = y + h / 2;
+    const side = dir === 'left' || dir === 'right';
+    // у сада и котельной решётка и створки нарисованы: открытый проход закрашиваем, закрытый оставляем
+    const painted = bg === 'garden' || bg === 'bossroom';
+    if (!painted || room.cleared) {
+      c.fillStyle = '#05090f';
+      c.beginPath();
+      if (c.roundRect) c.roundRect(x, y, w, h, ARCH[dir]); else c.rect(x, y, w, h);
+      c.fill();
+    }
+    if (room.cleared) glow(cx, cy, 46, '#ffd47b70');
+    else if (!painted) {
+      for (let i = 1; i < 4; i++) {
+        if (side) line(x + 2, y + h * i / 4, x + w - 2, y + h * i / 4, '#8d99a6', 6);
+        else line(x + w * i / 4, y + 2, x + w * i / 4, y + h - 2, '#8d99a6', 6);
       }
     }
-    c.restore();
+    if (DOOR_GLOW[r.type]) glow(cx, cy, 70, DOOR_GLOW[r.type] + '80');
+    if (r.locked) pic('key', cx, cy, 46);
+  }
+
+  function wall(bg, dir) {
+    const img = art[bg + '-wall'], [x, y, w, h] = PLUG[dir];
+    if (!img.naturalWidth) return;
+    const k = img.naturalWidth / 960;
+    c.drawImage(img, x * k, y * k, w * k, h * k, x, y, w, h);
   }
 
   function minimap() {
@@ -396,12 +411,13 @@
     c.clearRect(0, 0, 960, 640);
     // до первой игры на поле обложка
     if (g.state === 'ready' && art.cover.naturalWidth) { c.drawImage(art.cover, 0, 0, 960, 640); return; }
-    const bg = art[room.type === 'boss' ? 'bossroom' : room.type === 'treasure' || room.type === 'shop' ? 'vault' : SKIN[floorN]];
+    const skin = room.type === 'boss' ? 'bossroom' : room.type === 'treasure' || room.type === 'shop' ? 'vault' : SKIN[floorN], bg = art[skin];
     c.fillStyle = '#0b1a26'; c.fillRect(0, 0, 960, 640);
     if (bg.naturalWidth) c.drawImage(bg, 0, 0, 960, 640);
-    c.fillStyle = '#03142640'; c.fillRect(0, 0, 960, 640);
     const open = new Map(doors());
-    for (const dir of Object.keys(DOOR)) { if (open.has(dir)) door(dir, open.get(dir)); else wall(dir); }
+    for (const dir of Object.keys(DOOR)) if (!open.has(dir)) wall(skin, dir);
+    c.fillStyle = '#03142640'; c.fillRect(0, 0, 960, 640);
+    for (const [dir, r] of open) door(skin, dir, r);
     for (const o of room.things) {
       if (o.kind === 'hatch') { oval(o.x, o.y, 62, 40, '#6b4a2f'); oval(o.x, o.y, 48, 29, '#020509'); continue; }
       const y = o.y + (calm ? 0 : sin(t * 4 + o.x) * 4);
