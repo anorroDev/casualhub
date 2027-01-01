@@ -601,8 +601,22 @@
     const img = art[e.type];
     if (!img) return false;
     const s = S.foe[e.type][0][0], h = s.cv.height * (e.type === 'robo' ? 1.15 : e.type === 'boss' ? 1.75 : 1.3);
-    const bob = calm || white ? 0 : Math.sin(e.t * 9) * 0.6;
-    putArt(white ? art[e.type + '_w'] || img : img, e.x, e.y - h * 0.08 + bob, h, e.face > 0);
+    // движения, как в наборе Vasyan-Units: огурец и пшикалка топают, огурчик пружинит, перед броском дрожат,
+    // в рывке клонятся вперёд, все дышат. Крутим и тянем вокруг ног; при «меньше движения» стоят ровно
+    let lift = 0, tilt = 0, sy = 1;
+    if (!calm && !white) {
+      const step = Math.sin(e.t * 11), walk = e.type === 'cuke' || e.type === 'spray';
+      if (walk) lift = Math.abs(step) * 1.4;
+      else if (e.type === 'pickle' && e.st === 'hop') lift = 4;
+      tilt = e.st === 'aim' ? Math.sin(e.t * 58) * 0.11 : e.st === 'dash' ? 0.29 * (e.face < 0 ? -1 : 1) : walk ? 0.115 * step : Math.sin(e.t * 6) * 0.04;
+      sy = e.type === 'pickle' && e.st !== 'hop' ? 1 + 0.09 * Math.sin(e.t * 9) : e.type === 'pickle' ? 1.09 : 1 + 0.033 * Math.sin(e.t * 8);
+    }
+    b.save();
+    b.translate(e.x, e.y + h * 0.42 - lift);
+    b.rotate(tilt);
+    b.scale(1 / sy, sy);
+    putArt(white ? art[e.type + '_w'] || img : img, 0, -h / 2, h, e.face > 0);
+    b.restore();
     return true;
   }
   const putF = (s, x, y) => b.drawImage(s.cv, Math.round(x - s.cx), Math.round(y - s.y1 - 1)); // лапами на точку
