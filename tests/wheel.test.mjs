@@ -53,11 +53,12 @@ test('колесо: 54 сектора, у каждой ставки своё ч�
   assert.equal(seen.size, W.KEYS.length);
 });
 
-test('ставки колеса: стол общий с рулеткой, лишнее не принимается', () => {
+test('ставки колеса: лимит на каждое поле, лишнее не принимается', () => {
   const ok = { game: 'wheel', bets: [{ t: '1', amount: 5 }, { t: 'wild', amount: 1 }], pick: 3 };
   assert.equal(readRound(ok).stake, 6);
+  assert.equal(readRound({ game: 'wheel', bets: W.KEYS.map((t) => ({ t, amount: MAX_BET })) }).stake, MAX_BET * W.KEYS.length);
   for (const bad of [{ bets: [] }, { bets: [{ t: '3', amount: 1 }] }, { bets: [{ t: '__proto__', amount: 1 }] }, { bets: [{ t: '1', amount: 0 }] },
-    { bets: [{ t: '1', amount: MAX_BET }, { t: '2', amount: 1 }] }, { bets: [{ t: '1', amount: 1 }], pick: 12 }, { bets: [{ t: '1', amount: 1 }], pick: -1 }]) {
+    { bets: [{ t: '1', amount: MAX_BET + 1 }] }, { bets: [{ t: '1', amount: MAX_BET }, { t: '1', amount: 1 }] }, { bets: [{ t: '1', amount: 1 }], pick: 12 }, { bets: [{ t: '1', amount: 1 }], pick: -1 }]) {
     assert.equal(readRound({ game: 'wheel', ...bad }), null, JSON.stringify(bad));
   }
 });

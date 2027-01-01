@@ -144,6 +144,10 @@ button.mr-item { cursor: pointer; }
 .kzw-bowl[aria-pressed="true"] { border-color: #f2ba44; outline: 2px solid #f2ba44; }
 .kzw-bonus { display: grid; justify-items: center; gap: 12px; width: 100%; padding: 16px 8px; border: 2px solid #e8c46a; border-radius: 14px; background: var(--panel-2); }
 .kzw-bonus h3 { margin: 0; font-size: 20px; }
+.kzw-won { margin: 0; text-align: center; font-size: 24px; font-weight: 600; color: var(--ink); }
+.kzw-won b { font-variant-numeric: tabular-nums; }
+.kzw-won.good b { color: light-dark(#7a5200, #f2ba44); }
+.kzw-won small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-3); }
 .kzw-out { margin: 0; min-height: 1.6em; font-size: 18px; text-align: center; }
 .kzw-body { display: grid; justify-items: center; gap: 10px; width: 100%; }
 .kzw-bonus.kzw-coin .kzw-body { display: flex; justify-content: center; align-items: center; gap: 16px; perspective: 600px; }

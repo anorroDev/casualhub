@@ -5872,6 +5872,9 @@ window.CasualLangPack = {
 "Админ: апгрейд удастся при шансе выше":"Admin: the upgrade succeeds at a chance above",
 "Ставка на этот раунд уже стоит.":"You already have a bet on this round.",
 "Почту админа менять нельзя":"An admin's email can't be changed",
+"На все":"On all",
+"Ты выиграл":"You won",
+"Ставка не сыграла":"The bet lost",
 },
   // слово после числа: 1 оценка, 5 оценок. [все русские формы, одна штука, несколько]
   nouns: [

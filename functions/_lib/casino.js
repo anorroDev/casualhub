@@ -128,8 +128,9 @@ export function readRound(b, rnd = rand) {
     if (!list.length || list.length > wheel.KEYS.length || !Number.isInteger(pick) || pick < 0 || pick >= wheel.TILES) return null;
     if (list.some((x) => !x || !wheel.KEYS.includes(x.t) || !isStake(x.amount))) return null;
     const bets = list.map((x) => ({ t: x.t, amount: x.amount }));
+    // в «Васян Тайме» лимит стола — на каждое поле, чтобы можно было поставить на все сразу
+    if (new Set(bets.map((x) => x.t)).size !== bets.length) return null;
     const stake = bets.reduce((s, x) => s + x.amount, 0);
-    if (stake > MAX_BET) return null;
     return {
       stake,
       keep: { bets, pick },

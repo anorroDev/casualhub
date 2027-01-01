@@ -108,14 +108,36 @@
     [...$('kzwPick').children].forEach((b, i) => b.setAttribute('aria-pressed', String(i === pick)));
     $('kzwPickBox').hidden = !bets.has('hunt');
     $('kzwStake').textContent = staked();
+    $('kzwAll').disabled = busy;
     table?.paint();
     $('kzwClear').disabled = busy || !bets.size;
     $('kzwAgain').disabled = busy || bets.size > 0 || !last.size;
   }
+  // фишка на каждое поле разом
+  function placeAll() {
+    const data = C.data(), keys = [...spots.keys()];
+    if (closed() || !data) return;
+    if (keys.some((k) => (bets.get(k) || 0) + chip > data.max)) return C.say('Это больше лимита стола.', 'bad');
+    if (staked() + chip * keys.length > data.balance) return C.say('Не хватает рофланов', 'bad');
+    keys.forEach((k) => bets.set(k, (bets.get(k) || 0) + chip));
+    C.say('');
+    snd('tap');
+    paint();
+  }
+  function showWon(round) {
+    const box = $('kzwWon');
+    box.hidden = !round;
+    if (!round) return;
+    box.className = 'kzw-won' + (round.win > round.stake ? ' good' : '');
+    const num = (v) => Object.assign(el('b', '', v), { translate: false });
+    box.replaceChildren(...(round.win ? [el('span', '', 'Ты выиграл'), ' ', num('+' + round.win)] : [el('span', '', 'Ставка не сыграла'), ' ', num('−' + round.stake)]),
+      el('small', '', ''));
+    box.lastChild.append(el('span', '', 'Ставка'), ' ', num(round.stake));
+  }
   function place(k) {
     const data = C.data();
     if (closed() || !data) return;
-    if (staked() + chip > data.max) return C.say('Это больше лимита стола.', 'bad');
+    if ((bets.get(k) || 0) + chip > data.max) return C.say('Это больше лимита стола.', 'bad');
     if (staked() + chip > data.balance) return C.say('Не хватает рофланов', 'bad');
     bets.set(k, (bets.get(k) || 0) + chip);
     C.say('');
@@ -320,6 +342,7 @@
       if (round) bets.clear();
       if ($('kzWheelTab').hidden) return;
       C.say('', round?.win > round?.stake ? 'good' : round?.win < round?.stake ? 'bad' : '');
+      showWon(round);
       const m = $('kzMsg'), k = SEGMENTS[script.n];
       m.append(el('span', '', 'Выпало'), ' ', Object.assign(el('b', '', label(k)), NAMES[k] ? {} : { translate: false }));
       if (round?.win) m.append(' · ', el('span', '', 'Выигрыш'), ' ', Object.assign(el('b', '', '+' + round.win), { translate: false }));
@@ -335,6 +358,7 @@
     }
   }
 
+  $('kzwAll').addEventListener('click', placeAll);
   $('kzwClear').addEventListener('click', () => { bets.clear(); C.say(''); paint(); });
   $('kzwAgain').addEventListener('click', () => {
     const sum = [...last.values()].reduce((s, x) => s + x, 0);
@@ -347,7 +371,7 @@
     document.querySelectorAll('.kzw-pickchip').forEach((x) => x.setAttribute('aria-pressed', x === b));
   }));
   // сменили вкладку, счёт или вход: ставки прошлого не переносим
-  const reset = () => { if (table.busy()) return; bets.clear(); last = new Map(); pending = null; placedPick = null; stage.hidden = true; paint(); };
+  const reset = () => { if (table.busy()) return; bets.clear(); last = new Map(); pending = null; placedPick = null; stage.hidden = true; showWon(null); paint(); };
   document.addEventListener('casino:demo', reset);
   document.addEventListener('casualhub:auth', reset);
   addEventListener('storage', (e) => { if (e.key === null || e.key === 'ocenshik.user.v1' || e.key === 'casualhub.tokens.v1') reset(); });
