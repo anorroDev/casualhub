@@ -1,12 +1,19 @@
 // Дописать записи в зашифрованный журнал админки (functions/_lib/admin-changes.js).
-// node tools/admin-note.mjs <файл.json> — массив { ver, day, title, body }; ключ журнала спросит (или ADMIN_NOTES_KEY).
+// node tools/admin-note.mjs <файл.json> [--d1] — массив { ver, day, title, body }; ключ журнала спросит (или ADMIN_NOTES_KEY).
+// --d1 — взять ключ из боевой базы (только чтение, нужен твой вход в wrangler): его туда кладёт админка. Нигде не печатается.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
+import { execSync } from 'node:child_process';
 
 const file = new URL('../functions/_lib/admin-changes.js', import.meta.url);
 const add = JSON.parse(fs.readFileSync(process.argv[2], 'utf8').replace(/^\uFEFF/, ''));
 let key = process.env.ADMIN_NOTES_KEY;
+if (!key && process.argv.includes('--d1')) {
+  const out = execSync('npx wrangler d1 execute casualhub --remote --json --command "SELECT v FROM meta WHERE k = \'admin_notes_key\'"', { encoding: 'utf8' });
+  key = JSON.parse(out.slice(out.indexOf('[')))[0].results[0]?.v;
+  if (!key) { console.error('В базе ключа нет: открой журнал в админке и введи его там.'); process.exit(1); }
+}
 if (!key) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   key = await new Promise((done) => rl.question('Ключ журнала админа: ', done));
