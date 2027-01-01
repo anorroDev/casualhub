@@ -129,6 +129,8 @@ button.mr-item { cursor: pointer; }
 .kzw-wheel, .kzw-wild-wheel { width: min(380px, 100%); height: auto; aspect-ratio: 1; }
 .kzw-wheel text, .kzw-wild-wheel text { fill: #fff; font-weight: 600; font-family: system-ui, sans-serif; text-anchor: middle; }
 .kzw-rot { transform-origin: 0 0; }
+/* семь фишек до 500: на телефоне мельче, чтобы стояли в один ряд */
+@media (max-width: 480px) { .kz-chips { gap: 4px; flex-wrap: nowrap; width: 100%; } .kz-chips .kz-pick, .kz-chips .kz-pick-w { width: auto; flex: 1 1 0; min-width: 0; max-width: 44px; height: auto; aspect-ratio: 1; padding: 0; font-size: 12px; } }
 .kz-pick-w { width: 44px; height: 44px; border-radius: 50%; border: 3px dashed var(--line); background: var(--panel-2); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .kz-pick-w[aria-pressed="true"] { border-color: #f2ba44; }
 .kzw-spots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: min(560px, 100%); }

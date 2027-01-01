@@ -32,6 +32,10 @@
 #kzRocket .fly #kzShip,#kzRocket .won #kzShip { width:13% }
 #kzRocket #kzTrail {stroke:url(#orbTail);stroke-width:4;stroke-linecap:round;filter:drop-shadow(0 1px 4px #1bafff)}
 #kzRocket .boom #kzTrail {stroke:#ff664d;filter:none}
+#kzRocket #kzShip {scale:var(--zoom,1);transition:scale .25s linear}
+#kzRocket .orb-stars {scale:calc(1 + .7 * var(--zoom,1));transition:scale .25s linear}
+.orb-marks {position:absolute;inset:0;pointer-events:none}
+.orb-marks span {position:absolute;left:0;right:0;transform:translateY(-100%);padding:0 10px 2px;font-size:11px;text-align:right;color:#a9bdf0;border-bottom:1px dashed #8ea6ee40}
 #kzRocket .boom #orbArea {opacity:.25}
 .orb-scale {position:absolute;bottom:0;left:0;width:100%;height:4px;background:#ffffff18}
 #orbScale {height:100%;width:0;background:#65daff}
@@ -40,7 +44,8 @@
 .orb-console {display:flex;align-items:center;gap:3cqw;padding:2.3cqw 3cqw;background:linear-gradient(#1a243a,#101726);border-top:1px solid #486184}
 .orb-stake {display:flex;align-items:center;flex:1;gap:1.6cqw;min-width:0}
 .orb-stake label {font-weight:600;color:#c3d2ee;font-size:clamp(14px,1.65cqw,18px)}
-#orbBets {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.68cqw;flex:1}
+#orbBets {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:.68cqw;flex:1}
+#kzRocketOwn {width:5.5em;min-width:0;font:inherit;font-weight:600;font-size:14px;text-align:center;color:#fff;background:#0b1330;border:1px solid #33488c;border-radius:9px;padding:10px 6px}
 #orbBets button,#kzRocket #kzGo,#kzRocket #kzCash {
   display:flex;align-items:center;justify-content:center;cursor:pointer;
   padding:0;min-height:clamp(44px,5.2cqw,64px);font:700 clamp(14px,1.9cqw,22px) system-ui;
@@ -65,7 +70,8 @@
   .orb-console,.orb-stake {flex-direction:column;align-items:stretch}
   .orb-console {gap:14px;padding:14px 12px 18px}
   .orb-stake {gap:9px}
-  #orbBets {gap:5px}
+  #orbBets {gap:5px;grid-template-columns:repeat(4,minmax(0,1fr))}
+  #kzRocketOwn {width:100%}
   #orbBets button {border-radius:9px}
   #kzRocket #kzGo,#kzRocket #kzCash {width:100%;min-height:52px}
 }

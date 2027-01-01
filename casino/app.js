@@ -29,7 +29,7 @@
   let pretend = null; // летящая демо-ракета
   const saveDemo = () => { try { localStorage.setItem(DEMO_KEY, JSON.stringify(demo)); } catch (e) {} };
   const refuse = (text) => { throw Object.assign(new Error(text), { status: 409 }); };
-  const demoState = (more) => ({ balance: demo.balance, max: real?.max || 100, history: demo.history, ...more });
+  const demoState = (more) => ({ balance: demo.balance, max: real?.max || 500, history: demo.history, ...more });
   function demoRound(round, more) {
     demo.balance += round.win;
     demo.history = [round, ...demo.history].slice(0, 12);
@@ -308,8 +308,20 @@
   function orbitLock(locked) {
     $('kzGo').disabled = locked;
     orbitSelect.disabled = locked;
+    $('kzRocketOwn').disabled = locked;
     for (const b of $('orbBets').children) b.disabled = locked;
   }
+  // своя сумма вместо кнопок: ложится в скрытый список отдельным пунктом — дальше ставка читается как обычно
+  const ownOpt = el('option');
+  $('kzRocketOwn').addEventListener('input', () => {
+    const v = Math.min(500, Math.floor(+$('kzRocketOwn').value || 0));
+    if (v < 1) return;
+    if (+$('kzRocketOwn').value > 500) $('kzRocketOwn').value = v;
+    ownOpt.value = ownOpt.textContent = String(v);
+    orbitSelect.append(ownOpt);
+    orbitSelect.value = ownOpt.value;
+    for (const item of $('orbBets').children) item.setAttribute('aria-pressed', false);
+  });
   for (const opt of orbitSelect.options) {
     const b = el('button','',opt.value);
     b.type = 'button';
@@ -317,11 +329,33 @@
     b.addEventListener('click', () => {
       if (busy) return;
       orbitSelect.value = opt.value;
+      $('kzRocketOwn').value = '';
       for (const item of $('orbBets').children) item.setAttribute('aria-pressed',item === b);
     });
     $('orbBets').append(b);
   }
   orbitMode(0);
+  // отдаление камеры: ракета мельчает, звёзды отступают, отметки множителей уезжают вниз
+  const marks = el('div', 'orb-marks');
+  marks.setAttribute('aria-hidden', 'true');
+  marks.translate = false;
+  sky.prepend(marks);
+  function camera(m, span) {
+    sky.style.setProperty('--zoom', Math.max(.45, Math.sqrt(8000 / span)).toFixed(3));
+    const out = [];
+    let last = 100;
+    for (const v of [500, 200, 100, 50, 20, 10, 5, 3, 2, 1.5]) {
+      const part = Math.log(v) / K / span;
+      if (v > m * 1.6 || part > 1) continue;
+      const top = (139 - Math.pow(part, 2.4) * 135) / 1.8;
+      if (top < 14 || top > 74 || Math.abs(last - top) < 7) continue;
+      last = top;
+      const line = el('span', '', '×' + v);
+      line.style.top = top.toFixed(2) + '%';
+      out.push(line);
+    }
+    marks.replaceChildren(...out);
+  }
   function place2(m) {
     const t = Math.log(Math.max(1, m)) / K, span = Math.max(8000, t * 1.3); // камера отъезжает: ракета не дальше 3/4 неба и не под потолком
     let d = 'M34 139', x = 34, y = 139;
@@ -338,6 +372,7 @@
       ship.style.rotate = (49 - 24 * progress) + 'deg';
       trail.setAttribute('d', d);
       $('orbArea').setAttribute('d',d+' L'+x+' 159 L34 159Z');
+      camera(m, span);
     }
     const seconds = Math.floor(t / 1000);
     $('orbTime').textContent = String(Math.floor(seconds/60)).padStart(2,'0') + ':' + String(seconds%60).padStart(2,'0');

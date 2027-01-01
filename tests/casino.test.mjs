@@ -21,7 +21,7 @@ test('ставки: лишнее и кривое не принимается', (
   assert.equal(readRound({ game: 'roulette', bets: [{ t: 'red', amount: MAX_BET }] }).stake, MAX_BET);
   for (const bad of [{ game: 'slots', amount: 5 }, { game: 'roulette', bets: [{ t: 'red', amount: 0 }] }, { game: 'roulette', bets: [{ t: 'red', amount: 1.5 }] }, { game: 'roulette', bets: [{ t: 'red', amount: MAX_BET + 1 }] }, { game: 'roulette', bets: [] },
     { game: 'roulette', bets: [{ t: 'n', v: 37, amount: 1 }] }, { game: 'roulette', bets: [{ t: '__proto__', amount: 1 }] },
-    { game: 'roulette', bets: [{ t: 'red', amount: -5 }] }, { game: 'roulette', bets: [{ t: 'red', amount: 60 }, { t: 'black', amount: 60 }] }, { game: 'poker' }]) {
+    { game: 'roulette', bets: [{ t: 'red', amount: -5 }] }, { game: 'roulette', bets: [{ t: 'red', amount: MAX_BET }, { t: 'black', amount: 1 }] }, { game: 'poker' }]) {
     assert.equal(readRound(bad), null, JSON.stringify(bad));
   }
 });

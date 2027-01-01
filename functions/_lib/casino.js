@@ -6,7 +6,7 @@ import { ensureLevels } from './levels.js';
 import * as thunder from './thunder.js';
 import * as wheel from './wheel.js';
 
-export const MAX_BET = 100; // стол: не больше за один раунд, всеми фишками вместе
+export const MAX_BET = 500; // стол: не больше за один раунд, всеми фишками вместе
 export const HISTORY = 12;
 const RID = /^[A-Za-z0-9-]{8,40}$/;
 

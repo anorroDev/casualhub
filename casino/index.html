@@ -321,7 +321,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
       <p class="kz-msg" id="kzMsg" role="status"></p>
       <section class="mk-card kz-stage" id="kzRoulette" aria-label="Рулетка">
         <svg class="kz-wheel" id="kzWheel" viewBox="-100 -100 200 200" translate="no" aria-hidden="true"></svg>
-        <div class="kz-chips" role="group" aria-label="Фишка"><button type="button" class="kz-pick" data-v="1" aria-pressed="true">1</button><button type="button" class="kz-pick" data-v="5" aria-pressed="false">5</button><button type="button" class="kz-pick" data-v="10" aria-pressed="false">10</button><button type="button" class="kz-pick" data-v="25" aria-pressed="false">25</button></div>
+        <div class="kz-chips" role="group" aria-label="Фишка"><button type="button" class="kz-pick" data-v="1" aria-pressed="true">1</button><button type="button" class="kz-pick" data-v="5" aria-pressed="false">5</button><button type="button" class="kz-pick" data-v="10" aria-pressed="false">10</button><button type="button" class="kz-pick" data-v="25" aria-pressed="false">25</button><button type="button" class="kz-pick" data-v="50" aria-pressed="false">50</button><button type="button" class="kz-pick" data-v="100" aria-pressed="false">100</button><button type="button" class="kz-pick" data-v="500" aria-pressed="false">500</button></div>
         <div class="kz-table" id="kzTable"></div>
         <div class="kz-acts"><span class="kzw-sum"><span>Ставка</span> <b id="kzStake" translate="no">0</b></span><button type="button" class="btn ghost" id="kzAgain" disabled>Повторить</button><button type="button" class="btn ghost" id="kzClear" disabled>Убрать ставки</button></div>
       </section>
@@ -348,8 +348,9 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
         <div class="orb-console">
           <div class="orb-stake">
             <label for="kzRocketBet"><span>Ставка</span></label>
-            <select id="kzRocketBet" hidden><option>1</option><option selected>5</option><option>10</option><option>25</option><option>50</option><option>100</option></select>
+            <select id="kzRocketBet" hidden><option>1</option><option selected>5</option><option>10</option><option>25</option><option>50</option><option>100</option><option>250</option><option>500</option></select>
             <div id="orbBets" role="group" aria-label="Ставка"></div>
+            <input id="kzRocketOwn" type="number" min="1" max="500" step="1" inputmode="numeric" autocomplete="off" placeholder="своя" aria-label="Своя ставка">
           </div>
           <label class="orb-auto"><span>Автозабор ×</span> <input id="kzAuto" type="text" inputmode="decimal" maxlength="6" autocomplete="off" placeholder="нет"></label>
           <button type="button" id="kzGo">
@@ -365,7 +366,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
         <svg class="kzw-wheel" id="kzwWheel" viewBox="-126 -126 252 252" translate="no" aria-hidden="true"></svg>
         <div class="kzw-bonus" id="kzwBonus" hidden></div>
         <p class="kzw-won" id="kzwWon" role="status" hidden></p>
-        <div class="kz-chips" role="group" aria-label="Фишка"><button type="button" class="kz-pick-w kzw-pickchip" data-v="1" aria-pressed="true">1</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="5" aria-pressed="false">5</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="10" aria-pressed="false">10</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="25" aria-pressed="false">25</button></div>
+        <div class="kz-chips" role="group" aria-label="Фишка"><button type="button" class="kz-pick-w kzw-pickchip" data-v="1" aria-pressed="true">1</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="5" aria-pressed="false">5</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="10" aria-pressed="false">10</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="25" aria-pressed="false">25</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="50" aria-pressed="false">50</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="100" aria-pressed="false">100</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="500" aria-pressed="false">500</button></div>
         <div class="kzw-spots" id="kzwSpots"></div>
         <div class="kzw-pickbox" id="kzwPickBox" hidden><span>Твоя миска в «Рыбном улове»</span><div class="kzw-pick" id="kzwPick"></div></div>
         <div class="kz-acts"><span class="kzw-sum"><span>Ставка</span> <b id="kzwStake" translate="no">0</b></span><button type="button" class="btn ghost" id="kzwAll">На все</button><button type="button" class="btn ghost" id="kzwAgain" disabled>Повторить</button><button type="button" class="btn ghost" id="kzwClear" disabled>Убрать ставки</button></div>

@@ -23,6 +23,8 @@ export function yearOf(now) {
 const since = (year) => (year > FIRST_YEAR ? payAt(year - 1) : 0);
 // Позиции на Бирже и летящая «Ракетка» — ещё не доход: их деньги могут вернуться игроку
 const LIVE = "SELECT COALESCE(SUM(-delta), 0) AS sum FROM shop_log WHERE reason = 'casino' AND note LIKE '%\"live\":1%' AND at > ?1 AND at <= ?2";
+// казино аккаунтов админов в казну не идёт — ни проигранное, ни выигранное (летящие ставки вычитаются как у всех, в LIVE)
+const ADMINS = "SELECT COALESCE(SUM(delta), 0) AS sum FROM shop_log WHERE reason = 'casino' AND user_id IN (SELECT user_id FROM admins) AND note NOT LIKE '%\"live\":1%' AND at > ?1 AND at <= ?2";
 const one = async (env, sql, ...args) => { try { const r = await env.DB.prepare(sql).bind(...args).first(); return r ? +Object.values(r)[0] || 0 : 0; } catch (e) { return 0; } }; // таблицы режима ещё нет
 // вся казна, включая уже обещанное банком. carried — что было отложено под проценты на прошлой раздаче: выплаченные
 // потом проценты вычитаются из нового года, и без этого их посчитали бы дважды
@@ -31,7 +33,7 @@ async function grossOf(env, year, until) {
   const margin = await one(env, 'SELECT COALESCE(SUM(margin), 0) AS s FROM futures_pos');
   const flying = await one(env, LIVE, until - 600e3, until);
   const carried = year > FIRST_YEAR ? await one(env, "SELECT v FROM meta WHERE k = 'treasury_reserve'") : 0;
-  return raw - margin - flying + carried;
+  return raw - margin - flying + carried + await one(env, ADMINS, since(year), until);
 }
 // должен отдать: проценты по вкладам и выкуп предметов «Маркета», которые ещё на руках (продать можно в любой день за 90 %).
 // Без этого купленный и потом проданный предмет делился бы между людьми, а банк занимал бы под эти деньги
