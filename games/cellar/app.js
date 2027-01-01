@@ -16,24 +16,33 @@
   const rnd = (n) => fl(Math.random() * n), clamp = (n, l, h) => min(h, max(l, n));
 
   const art = {};
-  for (const n of 'room garden bossroom vault spider mimic boiler king mouse bat crab slime leech boot jelly plunger washer shroom pot wasp snail flytrap candle coinbug mirror armor dragon up down left right heart gem book crown key chest potion room-wall vault-wall garden-wall bossroom-wall'.split(' ')) {
+  for (const n of 'room garden bossroom vault spider mimic boiler king mouse bat crab slime leech boot jelly plunger washer shroom pot wasp snail flytrap candle coinbug mirror armor dragon up down left right heart gem book crown key chest potion it-claw it-valerian it-boots it-whiskers it-lamp it-harpoon it-ninth it-cream it-nose it-spring it-bomb it-shield it-bell it-fishbone it-magnet it-umbrella it-clover it-firefly room-wall vault-wall garden-wall bossroom-wall'.split(' ')) {
     const im = new Image();
     im.onload = () => { if (g.state !== 'play') draw(); };
-    im.src = 'art/' + n + '.webp';
     art[n] = im;
   }
+  const load = (list) => { for (const n of list) if (!art[n].src) art[n].src = 'art/' + n + '.webp'; };
 
+  // название, что делает, картинка art/it-<…>.webp
   const ITEMS = {
-    damage: ['Острый коготь', 'Урон выше', 'gem'],
-    rate: ['Валерьянка', 'Стреляешь чаще', 'potion'],
-    speed: ['Быстрые лапы', 'Бегаешь быстрее', 'mouse'],
-    range: ['Длинные усы', 'Выстрел летит дальше', 'book'],
-    extra: ['Второй фонарик', 'Ещё один выстрел', 'crown'],
-    pierce: ['Гарпун', 'Выстрелы проходят насквозь', 'key'],
-    heart: ['Запасная жизнь', 'Ещё одно сердце', 'heart'],
-    heal: ['Миска сметаны', 'Все сердца снова целы', 'chest'],
-    homing: ['Нюх на крыс', 'Выстрелы сами ищут цель', 'spider'],
-    dash: ['Кошачий прыжок', 'Рывок чаще', 'bat'],
+    damage: ['Острый коготь', 'Урон выше', 'it-claw'],
+    rate: ['Валерьянка', 'Стреляешь чаще', 'it-valerian'],
+    speed: ['Быстрые лапы', 'Бегаешь быстрее', 'it-boots'],
+    range: ['Длинные усы', 'Выстрел летит дальше', 'it-whiskers'],
+    extra: ['Второй фонарик', 'Ещё один выстрел', 'it-lamp'],
+    pierce: ['Гарпун', 'Выстрелы проходят насквозь', 'it-harpoon'],
+    heart: ['Запасная жизнь', 'Ещё одно сердце', 'it-ninth'],
+    heal: ['Миска сметаны', 'Все сердца снова целы', 'it-cream'],
+    homing: ['Нюх на крыс', 'Выстрелы сами ищут цель', 'it-nose'],
+    dash: ['Кошачий прыжок', 'Рывок чаще', 'it-spring'],
+    bomb: ['Клубок-бомба', 'Три взрыва: клавиша E или значок слева сверху', 'it-bomb'],
+    shield: ['Крышка-щит', 'Гасит первый удар в каждой комнате', 'it-shield'],
+    bell: ['Колокольчик', 'Враги дольше приходят в себя', 'it-bell'],
+    fishbone: ['Рыбья кость', 'Выстрелы возвращаются обратно', 'it-fishbone'],
+    magnet: ['Магнит', 'Монеты сами летят к тебе', 'it-magnet'],
+    umbrella: ['Зонтик', 'Вражеские выстрелы летят медленнее', 'it-umbrella'],
+    clover: ['Клевер', 'Сердца и ключи выпадают чаще', 'it-clover'],
+    firefly: ['Светлячок', 'Стреляет вместе с тобой', 'it-firefly'],
   };
   // враги: здоровье, скорость, радиус, пауза между приёмами. Приёмы: lunge — таран, shots — выстрелы веером (ring — по кругу);
   // движение: keep — держит дистанцию, circle — заходит по дуге, wobble — виляет; fly и hop — только анимация
@@ -77,6 +86,8 @@
     ],
   ];
   const SKIN = ['room', 'garden', 'vault'];
+  // общее для всех этажей — сразу
+  load(Object.keys(art).filter((n) => !POOLS.flat().includes(n) && !BOSSES.flat().some((b) => b.n === n) && !n.startsWith('garden')));
   const DOOR = { up: [480, 88], down: [480, 560], left: [66, 322], right: [894, 322] };
   const ARRIVE = { up: [480, 500], down: [480, 150], left: [830, 322], right: [130, 322] };
   const ICON_COLOR = { boss: '#ff5a4a', treasure: '#ffd04a', shop: '#6fe08a' };
@@ -105,7 +116,7 @@
 
   function reset() {
     p = { x: 480, y: 420, hp: 6, max: 6, coins: 0, keys: 0, dmg: 1, cool: 0, rate: 0.3, speed: 205, range: 0.75, shots: 1, pierce: false, homing: false,
-      wait: 0, dashCd: 0.95, dash: 0, inv: 0, angle: -PI / 2, dir: 'down', step: 0, move: null, da: 0 };
+      wait: 0, dashCd: 0.95, dash: 0, inv: 0, angle: -PI / 2, dir: 'down', step: 0, move: null, da: 0, got: [], bombs: 0, ward: false, boom: 0, fly: 0 };
     Object.assign(g, { ms: 0, cleared: 0, kills: 0, bosses: 0, won: false });
     taken = new Set();
     endIn = 0;
@@ -114,6 +125,8 @@
   }
   function build(n) {
     floorN = n;
+    // враги, боссы и фон — только этого и следующего этажа: всё сразу грузить незачем
+    for (const f of [n, n + 1]) if (POOLS[f]) load([...POOLS[f], ...BOSSES[f].map((b) => b.n), SKIN[f], SKIN[f] + '-wall']);
     rooms = M.floor();
     for (const r of rooms) {
       r.cleared = r.type !== 'fight' && r.type !== 'boss';
@@ -137,7 +150,7 @@
   function enter(r, dir) {
     room = r; r.seen = true; shots = []; bits = []; foes = [];
     const at = dir ? ARRIVE[dir] : [480, 420];
-    p.x = at[0]; p.y = at[1]; p.inv = max(p.inv, 0.8); p.dash = 0;
+    p.x = at[0]; p.y = at[1]; p.inv = max(p.inv, 0.8); p.dash = 0; p.ward = has('shield');
     $('Boss').hidden = true;
     if (r.cleared) return;
     if (r.type === 'boss') {
@@ -157,16 +170,19 @@
         foes.push(foe({ n, ...FOES[n] }, x, y, Math.round(FOES[n].hp * (1 + floorN * 0.35))));
       }
     }
+    if (has('bell')) for (const e of foes) e.wake += 1.3;
   }
+  const has = (id) => p.got.includes(id);
   const foe = (def, x, y, hp) => ({ ...def, x, y, hp, max: hp, every: def.cd, cd: def.cd ? def.cd * (0.6 + Math.random() * 0.6) : 0, wake: 0.7, hit: 0, a: 0, rush: 0, j: rnd(6) });
 
-  function fire(o, a, v, color, good, life) { shots.push({ x: o.x, y: o.y, dx: cos(a) * v, dy: sin(a) * v, color, good, life, hit: new Set() }); }
+  function fire(o, a, v, color, good, life) { if (!good && has('umbrella')) v *= 0.7; shots.push({ x: o.x, y: o.y, dx: cos(a) * v, dy: sin(a) * v, color, good, life, hit: new Set() }); }
   function spray(o, color) {
     if (calm) return;
     for (let i = 0; i < 10; i++) bits.push({ x: o.x, y: o.y, vx: cos(i * 2.4) * (60 + i * 10), vy: sin(i * 2.4) * 150, color, life: 0.31 });
   }
   function hurt() {
     if (p.inv > 0 || p.hp <= 0 || g.won) return;
+    if (p.ward) { p.ward = false; p.inv = 1.15; spray(p, '#bfe8ff'); snd('skip'); return; }
     p.inv = 1.15; p.hp--; spray(p, '#ff614d'); snd('bad');
     if (p.hp <= 0) end(false);
   }
@@ -211,13 +227,14 @@
       $('Boss').hidden = true;
       if (floorN === 2) { g.won = true; endIn = 1.4; shots = []; } else {
         drop('heart', -110);
+        room.things.push({ kind: 'item', id: newItem(), x: 590, y: 250, wait: 0.8 });
         room.things.push({ kind: 'hatch', x: 480, y: 322, wait: 0.8 });
         toast('Босс повержен', 'Прыгай в люк');
       }
     } else if (p.keys === 0 && rooms.some((r) => r.locked) && !rooms.some((r) => r.things.some((o) => o.kind === 'key' && !o.price))) drop('key');
     else {
-      const k = Math.random();
-      if (k < 0.2) drop('heart'); else if (k < 0.32) drop('key'); else { drop('coin'); if (k > 0.6) drop('coin', 50); if (k > 0.85) drop('coin', -50); }
+      const k = Math.random(), lucky = has('clover') ? 1.6 : 1;
+      if (k < 0.2 * lucky) drop('heart'); else if (k < 0.32 * lucky) drop('key'); else { drop('coin'); if (k > 0.6) drop('coin', 50); if (k > 0.85) drop('coin', -50); }
     }
     hud();
   }
@@ -233,6 +250,9 @@
     if (id === 'heal') p.hp = p.max;
     if (id === 'homing') p.homing = true;
     if (id === 'dash') p.dashCd *= 0.6;
+    if (id === 'bomb') p.bombs += 3;
+    if (id === 'shield') p.ward = true;
+    if (!p.got.includes(id) && id !== 'heal') p.got.push(id);
     toast(ITEMS[id][0], ITEMS[id][1]);
   }
 
@@ -296,6 +316,19 @@
     p.dir = Math.abs(cos(look)) > 0.65 ? (cos(look) > 0 ? 'right' : 'left') : (sin(look) > 0 ? 'down' : 'up');
 
     for (const e of foes) { think(e, dt); if (g.state !== 'play') return; }
+    p.boom -= dt;
+    // светлячок стреляет в ближайшего сам, слабее хозяина
+    if (has('firefly') && foes.length && (p.fly -= dt) <= 0) {
+      p.fly = 0.9;
+      const at = fly(), e = foes.reduce((a, b) => (hypot(b.x - at.x, b.y - at.y) < hypot(a.x - at.x, a.y - at.y) ? b : a));
+      fire(at, atan2(e.y - at.y, e.x - at.x), 480, '#e6ff7a', true, 1);
+      shots[shots.length - 1].dmg = 1;
+    }
+    if (has('magnet')) for (const o of room.things) {
+      if (o.kind !== 'coin') continue;
+      const a = atan2(p.y - o.y, p.x - o.x), d = hypot(p.x - o.x, p.y - o.y);
+      o.x += cos(a) * min(d, 380 * dt); o.y += sin(a) * min(d, 380 * dt);
+    }
     shots = shots.filter((s) => {
       if (s.good && p.homing && foes.length) {
         // пробивающий снаряд не разворачивается к тому, кого уже задел
@@ -309,10 +342,12 @@
       if (s.good) {
         const e = foes.find((f) => f.hp > 0 && !s.hit.has(f) && hypot(s.x - f.x, s.y - f.y) < f.r + 8);
         if (e) {
-          e.hp -= p.dmg; e.hit = 0.09; s.hit.add(e); spray(s, e.hp > 0 ? '#9efcff' : '#ffe075');
+          e.hp -= s.dmg || p.dmg; e.hit = 0.09; s.hit.add(e); spray(s, e.hp > 0 ? '#9efcff' : '#ffe075');
           if (!p.pierce) return false;
         }
       } else if (dist(s) < 25) { hurt(); return false; }
+      // «рыбья кость»: долетев, выстрел один раз возвращается
+      if (s.good && s.life <= 0 && !s.back && has('fishbone')) { s.back = true; s.dx = -s.dx; s.dy = -s.dy; s.life = p.range; s.hit = new Set(); }
       return s.life > 0 && s.x > 58 && s.x < 902 && s.y > 68 && s.y < 578;
     });
     if (g.state !== 'play') return;
@@ -344,6 +379,14 @@
     }
   }
 
+  const fly = () => ({ x: p.x + cos(t * 2.4) * 46, y: p.y - 34 + sin(t * 2.4) * 22 });
+  // клубок-бомба: бьёт всех в комнате
+  function bomb() {
+    if (g.state !== 'play' || p.bombs <= 0 || !foes.length) return;
+    p.bombs--; shots = shots.filter((s) => s.good);
+    for (const e of foes) { e.hp -= 12; e.hit = 0.2; spray(e, '#ff9a3c'); }
+    snd('bad');
+  }
   function pic(n, x, y, d, a = 0, s = 1, f = 1) {
     if (!art[n] || !art[n].naturalWidth) return;
     c.save(); c.translate(x, y); c.rotate(a); c.scale(f / s, s); c.drawImage(art[n], -d / 2, -d / 2, d, d); c.restore();
@@ -465,6 +508,7 @@
       c.setLineDash([]);
     }
     [...foes, p].sort((a, b) => a.y - b.y).forEach(unit);
+    if (has('firefly')) { const f = fly(); glow(f.x, f.y, 24, '#e6ff7a90'); pic('it-firefly', f.x, f.y, 30); }
     for (const s of shots) {
       glow(s.x, s.y, 26, s.color);
       line(s.x, s.y, s.x - s.dx * 0.045, s.y - s.dy * 0.045, s.color, 6);
@@ -475,6 +519,9 @@
     c.globalAlpha = 1;
     coin(28, 66, 11); num(p.coins, 44, 67);
     pic('key', 96, 66, 30); num(p.keys, 114, 67);
+    if (has('bomb')) { c.globalAlpha = p.bombs ? 1 : 0.3; pic('it-bomb', 164, 66, 36); c.globalAlpha = 1; num(p.bombs, 186, 67); }
+    // собранные предметы — внизу слева
+    p.got.forEach((id, i) => pic(ITEMS[id][2], 26 + (i % 7) * 32, 616 - fl(i / 7) * 30, 30));
     minimap();
     const b = foes.find((e) => e.boss);
     if (b) { line(267, 612, 693, 612, '#130e17', 16); line(268, 612, 692, 612, '#753940', 10); line(268, 612, 268 + 424 * max(0, b.hp) / b.max, 612, b.color, 9); }
@@ -580,12 +627,17 @@
     if (g.state !== 'play') return;
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     if (e.code.startsWith('Arrow')) auto = false;
+    if (e.code === 'KeyE' && !e.repeat) bomb();
     keys.add(e.code);
     if (e.code === 'Space' && !e.repeat) dash();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   cv.addEventListener('pointerdown', (e) => {
-    if (g.state !== 'play' || stick) return;
+    if (g.state !== 'play') return;
+    // значок бомбы в углу поля — кнопка (и для пальца, в том числе вторым)
+    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * 960 / r.width, y = (e.clientY - r.top) * 640 / r.height;
+    if (has('bomb') && x > 132 && x < 214 && y > 40 && y < 100) { bomb(); e.stopPropagation(); return; }
+    if (stick) return;
     auto = e.pointerType !== 'mouse';
     cv.setPointerCapture(e.pointerId);
     stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, far: 0, at: e.timeStamp };
