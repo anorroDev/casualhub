@@ -6,7 +6,7 @@
   const cv = document.getElementById('clCanvas');
   if (!S || !M || !cv) return;
   const A = S.create({ id: 'cellar', p: 'cl', onBest: () => hud() });
-  const $ = A.$, over = $('Over'), frame = $('Frame'), pauseBtn = $('Pause'), go = $('Go');
+  const $ = A.$, over = $('Over'), frame = $('Frame'), pauseBtn = $('Pause');
   const c = cv.getContext('2d');
   const snd = (n, p) => { if (window.CasualSound) window.CasualSound.play(n, p); };
   const bgm = (on) => { if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(on); };
@@ -16,7 +16,7 @@
   const rnd = (n) => fl(Math.random() * n), clamp = (n, l, h) => min(h, max(l, n));
 
   const art = {};
-  for (const n of 'room garden bossroom vault spider mimic boiler king mouse bat crab slime leech boot jelly plunger washer shroom pot wasp snail flytrap candle coinbug mirror armor dragon up down left right heart gem book crown key chest potion cover room-wall vault-wall garden-wall bossroom-wall'.split(' ')) {
+  for (const n of 'room garden bossroom vault spider mimic boiler king mouse bat crab slime leech boot jelly plunger washer shroom pot wasp snail flytrap candle coinbug mirror armor dragon up down left right heart gem book crown key chest potion room-wall vault-wall garden-wall bossroom-wall'.split(' ')) {
     const im = new Image();
     im.onload = () => { if (g.state !== 'play') draw(); };
     im.src = 'art/' + n + '.webp';
@@ -91,6 +91,8 @@
     $('Score').textContent = s;
     $('Best').textContent = b;
     $('Floor').textContent = (floorN || 0) + 1;
+    const mb = $('MenuBest');
+    if (mb) { mb.hidden = !A.best; mb.querySelector('b').textContent = A.best; }
     $('BestBox').classList.toggle('up', g.state === 'play' && s > 0 && s >= A.best);
   }
   function toast(title, text) {
@@ -441,8 +443,6 @@
 
   function draw() {
     c.clearRect(0, 0, 960, 640);
-    // до первой игры на поле обложка
-    if (g.state === 'ready' && art.cover.naturalWidth) { c.drawImage(art.cover, 0, 0, 960, 640); return; }
     const skin = room.type === 'boss' ? 'bossroom' : room.type === 'treasure' || room.type === 'shop' ? 'vault' : SKIN[floorN], bg = art[skin];
     c.fillStyle = '#0b1a26'; c.fillRect(0, 0, 960, 640);
     if (bg.naturalWidth) c.drawImage(bg, 0, 0, 960, 640);
@@ -493,17 +493,30 @@
   }
 
   function overlay(html) { A.overlay(html); over.classList.toggle('ready', g.state === 'ready'); const b = over.querySelector('[data-act]'); if (b) b.focus({ preventScroll: true }); }
+  const btn = (act, text, cls = '') => `<button type="button" class="cl-btn ${cls}" data-act="${act}"><span>${text}</span></button>`;
+  const record = (n) => `<p class="cl-rec"><span>Рекорд</span> <b>${n}</b></p>`;
   function showReady() {
-    overlay(`<p class="cg-o-title">Затопленный подвал</p><p class="cg-o-text">Пройди три этажа и победи последнего босса</p>
-      <p class="cg-o-status" role="status">${A.guestNote()}</p>
-      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Играть</button></div>`);
+    overlay(`<div class="cl-menu-screen"><p class="cl-title"><span>Затопленный подвал</span></p>
+      ${btn('start', 'Играть', 'play')}${btn('how', 'Как играть')}
+      <p class="cl-rec" id="clMenuBest"${A.best > 0 ? '' : ' hidden'}><span>Рекорд</span> <b>${A.best}</b></p>
+      <p class="cl-rec" role="status">${A.guestNote()}</p></div>`);
+  }
+  function showHow() {
+    overlay(`<div class="cl-panel how"><p class="cl-head">Как играть</p>
+      <ul class="cl-rules"><li><span>Зачищенная комната</span><b>+10</b></li><li><span>Враг</span><b>+1</b></li><li><span>Босс</span><b>+100</b></li><li><span>Победа</span><b>+200</b></li></ul>
+      <p class="cl-how cl-keys">WASD — идти, стрелки — стрелять, пробел — рывок, P — пауза</p>
+      <p class="cl-how cl-touch">Веди пальцем — идти, коснись — рывок, стреляет Васян сам</p>
+      ${btn('menu', 'Назад')}</div>`);
+  }
+  function toMenu() {
+    g.state = 'ready';
+    reset(); showReady(); draw();
   }
   const pauseIcon = (v) => { pauseBtn.innerHTML = v ? PLAY_ICON : PAUSE_ICON; pauseBtn.setAttribute('aria-label', v ? 'Продолжить' : 'Пауза'); pauseBtn.title = v ? 'Продолжить' : 'Пауза'; };
   function idle() { keys.clear(); stick = null; bgm(false); frame.classList.remove('playing'); }
   function start() {
     g.state = 'play';
     reset();
-    go.hidden = true;
     g.tok = A.who();
     g.runP = A.begin();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -519,7 +532,7 @@
     g.state = 'pause';
     idle();
     pauseIcon(true);
-    overlay('<p class="cg-o-title">Пауза</p><div class="cg-o-acts"><button type="button" class="btn primary" data-act="resume">Продолжить</button></div>');
+    overlay(`<div class="cl-panel"><p class="cl-head">Пауза</p>${btn('resume', 'Продолжить', 'play')}</div>`);
   }
   function resume() {
     if (g.state !== 'pause') return;
@@ -541,20 +554,20 @@
     hud();
     snd(win ? 'win' : 'lose');
     draw();
-    overlay(`<p class="cg-o-title${rec ? ' rec' : ''}">${win ? 'Подвал очищен!' : 'Васян нахлебался воды'}</p>
-      <p class="cg-o-score">${s}</p>
-      ${rec ? '<p class="cg-o-meta"><b>Новый рекорд!</b></p>' : was > 0 ? `<p class="cg-o-meta"><span><span>Рекорд</span> <b>${was}</b></span></p>` : ''}
+    overlay(`<div class="cl-panel"><p class="cl-head">${win ? 'Подвал очищен!' : 'Васян нахлебался воды'}</p>
+      <p class="cl-score">${s}</p>
+      ${rec ? '<p class="cl-rec"><b>Новый рекорд!</b></p>' : was > 0 ? record(was) : ''}
       <p class="cg-o-status" id="clStatus" role="status">${A.guestNote()}</p>
-      <div class="cg-o-acts"><button type="button" class="btn primary" data-act="start">Ещё раз</button><a class="btn ghost" href="/games/">Все игры</a></div>`);
+      <div class="cl-acts">${btn('start', 'Ещё раз', 'play')}${btn('menu', 'В меню')}</div></div>`);
     A.finish(s, Math.round(g.ms), g.runP, g.tok);
   }
 
   over.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act]');
     if (!a) return;
-    if (a.dataset.act === 'start') { if (performance.now() > g.guard) start(); } else resume();
+    const act = a.dataset.act, late = performance.now() > g.guard; // после конца игры не жмётся случайно
+    if (act === 'start') { if (late) start(); } else if (act === 'how') showHow(); else if (act === 'menu') { if (late || g.state === 'ready') toMenu(); } else resume();
   });
-  go.addEventListener('click', start);
 
   function dash() {
     if (g.state !== 'play' || p.wait > 0) return;

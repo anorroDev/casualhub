@@ -280,10 +280,6 @@ svg { flex: none; }
 .cg-o-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .cg-card .btn { height: 44px; }
 .cg-over.ready .btn.primary { height: 52px; min-width: 200px; font-size: 17px; }
-/* на телефоне карточка «Играть» лежит поверх обложки — затемняем слабее, чтобы её было видно */
-.cg-over.ready { background: color-mix(in srgb, var(--panel) 55%, transparent); }
-.cg-over.ready .cg-card { text-shadow: 0 1px 6px var(--panel), 0 0 14px var(--panel); }
-.cg-over.ready .btn { text-shadow: none; }
 /* на паузе надписи поля не лезут под окно паузы */
 .cg-frame:not(.playing) :is(.cl-toast, .cl-boss) { visibility: hidden; }
 .cg-o-note { font-size: clamp(11.5px, 4.4cqh, 13.5px); color: var(--ink-3); }
@@ -400,6 +396,7 @@ html[data-ui="pixel"] .cg-frame { box-shadow: 0 0 0 2px var(--px-line, var(--lin
 html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
 @media (prefers-reduced-motion: reduce) { html.unslop :is(.cg-card, .cg-lives .lost, .cg-stat b, .cg-new) { animation: none !important; } }
 </style>
+<link rel="stylesheet" href="/games/cellar/menu.css">
 </head>
 <body data-game="cellar">
 <div class="page">
@@ -453,7 +450,6 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
           <li><span>Победа</span><b>+200</b></li>
         </ul>
         <p class="cg-note">Двери открываются, когда комната зачищена. Опыт — за забег от 30 очков</p>
-        <button type="button" class="btn primary cg-go" id="clGo">Играть</button>
       </div>
     </section>
 

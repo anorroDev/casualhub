@@ -1,0 +1,41 @@
+/* «Затопленный подвал»: своё меню поверх поля — старт, «Как играть», пауза и итог.
+   Размеры — в долях поля (cqw и cqh: .cg-frame — контейнер 3:2), цвета свои: картинки тёмные в любой теме */
+#clOver.cg-over, .cg-stage:not(.cf-on) #clOver.cg-over:not([hidden]) { display: grid; padding: 0; overflow: hidden; background: rgb(3 14 20 / .6); }
+#clOver.cg-over[hidden] { display: none; }
+.cg-stage:not(.cf-on) #clOver.cg-over.ready, #clOver.cg-over.ready { background: #061a22 url(art/menu-bg.webp) center / cover no-repeat; }
+#clOver .cg-card { display: grid; place-items: center; width: 100cqw; height: 100cqh; max-width: none; margin: 0; padding: 0; gap: 0; background: none; border: 0; border-radius: 0; box-shadow: none; text-shadow: none; color: #ffe9bf; text-align: center; }
+
+.cl-menu-screen { align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 2cqh; width: 100cqw; }
+.cl-title { display: grid; place-items: center; width: 58cqw; aspect-ratio: 900 / 371; margin: 0; padding: 8.2cqw 4cqw 1.2cqw; box-sizing: border-box; background: url(art/menu-title.webp) center / 100% 100% no-repeat;
+  font-family: var(--font-display); font-weight: 800; font-size: 7.4cqh; line-height: 1; white-space: nowrap; text-shadow: 0 2px 0 #2a1204, 0 0 8px #000; }
+
+.cl-btn { display: grid; place-items: center; flex: none; width: 40cqw; aspect-ratio: 600 / 192; margin: 0; padding: 0 5% .6cqh; box-sizing: border-box; border: 0; border-radius: 99px; background: url(art/menu-btn.webp) center / 100% 100% no-repeat;
+  color: #ffe9bf; font-family: var(--font-display); font-weight: 800; font-size: max(12px, 6cqh); line-height: 1; white-space: nowrap; cursor: pointer; touch-action: manipulation; text-shadow: 0 2px 3px #000; }
+.cl-btn.play { background-image: url(art/menu-play.webp); color: #3a1c00; font-size: max(14px, 8.4cqh); text-shadow: 0 1px 0 rgb(255 240 190 / .7); }
+.cl-menu-screen .cl-btn:not(.play) { width: 33cqw; }
+.cl-btn:hover { filter: brightness(1.12); }
+.cl-btn:active { transform: scale(.96); }
+.cl-btn:focus-visible { outline: 3px solid #fff1c4; outline-offset: 2px; }
+
+.cl-rec { margin: 0; font-size: max(11px, 4.6cqh); font-weight: 700; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+.cl-rec b { margin-left: .4em; color: #ffd257; font-variant-numeric: tabular-nums; }
+
+/* окно: картинка 960×640 — те же 3:2, что и поле */
+.cl-panel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2cqh; width: 90cqw; height: 90cqh; padding: 7cqh 7cqw; box-sizing: border-box; background: url(art/menu-panel.webp) center / 100% 100% no-repeat; }
+.cl-panel p { margin: 0; }
+.cl-head { font-family: var(--font-display); font-weight: 800; font-size: max(16px, 9cqh); line-height: 1; color: #ffd98a; }
+.cl-score { font-family: var(--font-display); font-weight: 800; font-size: 19cqh; line-height: .9; color: #fff4d6; font-variant-numeric: tabular-nums; }
+.cl-panel .cl-rec b { color: #ffd257; }
+.cl-panel .cg-o-status { min-height: 1.2em; font-size: max(11px, 4.4cqh); line-height: 1.2; color: #cfe8e4; }
+.cl-panel .cg-o-status.bad { color: #ffa08a; }
+.cl-panel .cg-o-status .xp { color: #8ff0a4; }
+.cl-acts { display: flex; justify-content: center; gap: 3cqw; }
+.cl-acts .cl-btn { width: 35cqw; }
+
+.cl-rules { display: grid; gap: .8cqh; width: 100%; max-width: 62cqw; margin: 0; padding: 0; list-style: none; font-size: max(11px, 4.6cqh); line-height: 1.2; }
+.cl-rules li { display: flex; justify-content: space-between; gap: 2cqw; text-align: left; }
+.cl-rules b { color: #8ff0a4; font-variant-numeric: tabular-nums; }
+.cl-how { max-width: 72cqw; font-size: max(10px, 3.9cqh); line-height: 1.25; color: #cfe8e4; }
+.cl-how.cl-touch { display: none; }
+@media (pointer: coarse) { .cl-how.cl-keys { display: none; } .cl-how.cl-touch { display: block; } }
+.cl-panel.how .cl-btn { width: 28cqw; }
