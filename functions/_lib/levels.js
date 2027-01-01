@@ -167,7 +167,7 @@ export const RULES = {
   mines_win: { xp: 15, day: 1, kyiv: 1 },
   visit: { xp: 5, day: 1 }, // зашёл на сайт сегодня
   invite: { xp: 100, week: 5 }, // друг пришёл по ссылке, подтвердил почту и дошёл до 3-го уровня (обоим; у новичка ref 'joined')
-  mentor: { xp: 150 }, // друг, пришедший по твоей ссылке, дошёл до 10-го уровня (пригласившему)
+  mentor: { xp: 150, week: 5 }, // друг, пришедший по твоей ссылке, дошёл до 10-го уровня (пригласившему)
   quest: { xp: 15 }, // задание дня
   quest_all: { xp: 20 }, // все три задания дня
   quest_week: { xp: 100 }, // задание недели
@@ -563,6 +563,7 @@ export const CAT_GROUPS = {
   food: { label: 'Еда и заведения', re: /(?<!\p{L})(?:еда|їжа)|заведен|заклад|ресторан|кафе|food/iu },
 };
 export const RATING_KINDS = new Set(['rate', 'review', 'rate_full', 'plan_done', 'import']);
+const MENTOR_AGE = 7 * 864e5;
 export const catGroupOf = (name) => Object.keys(CAT_GROUPS).find((k) => CAT_GROUPS[k].re.test(String(name || ''))) || '';
 // попадает ли действие под тематическую неделю: вид из списка и, для оценок, категория из cats (если cats заданы)
 export function eventHits(ev, it) {
@@ -894,10 +895,12 @@ async function extras(env, uid, c) {
     }
   }
   if (lvNow >= 10) {
-    const inv = await env.DB.prepare('UPDATE invited SET rewarded = 2 WHERE user_id = ? AND rewarded = 1 RETURNING by_id').bind(uid).first().catch(() => null);
+    // приглашённому аккаунту должна быть неделя: свежесделанные под награду не считаются (проверится позже)
+    const inv = await env.DB.prepare('UPDATE invited SET rewarded = 2 WHERE user_id = ?1 AND rewarded = 1 AND COALESCE((SELECT created_at FROM users WHERE id = ?1), 0) <= ?2 RETURNING by_id').bind(uid, now - MENTOR_AGE).first().catch(() => null);
     if (inv && inv.by_id) {
       await awardMany(env, inv.by_id, [{ kind: 'mentor', ref: uid }], { now, metrics: {}, noExtras: false });
-      await pushNews(env, inv.by_id, [{ t: 'mentor', xp: RULES.mentor.xp }], now);
+      const paid = await env.DB.prepare("SELECT xp FROM xp_log WHERE user_id = ? AND kind = 'mentor' AND ref = ?").bind(inv.by_id, uid).first();
+      if (paid && +paid.xp) await pushNews(env, inv.by_id, [{ t: 'mentor', xp: +paid.xp }], now);
     }
   }
   await checkAchievements(env, uid, { now, metrics: c.metrics, news, row: state });
@@ -1024,7 +1027,7 @@ async function firstStepsDue(env, uid) {
 // Строки с 0 опыта (сверх лимитов) в достижения не идут у того, что можно набить в одиночку (оценки, отзывы, комментарии,
 // реакции, тир-листы). Остальное считается и с нулём: импорт (опыт только за первые 100), событие, сборы лотов, друзья,
 // приглашения. Выданное раньше не отнимается
-const PAID_ONLY = ['rate', 'review', 'rate_full', 'plan_done', 'album_full', 'comment', 'react', 'tier'];
+const PAID_ONLY = ['rate', 'import', 'review', 'rate_full', 'plan_done', 'album_full', 'comment', 'react', 'tier'];
 const PAID_SINCE = Date.UTC(2027, 0, 2); // набранное раньше считается как было: прогресс достижений не убывает
 const KIND_COUNT_SQL = "SELECT CASE WHEN kind = 'invite' AND ref = 'joined' THEN 'invited' ELSE kind END AS kind, COUNT(*) AS n FROM xp_log WHERE user_id = ? AND gone = 0 AND (xp > 0 OR at < " + PAID_SINCE + " OR kind NOT IN ('" + PAID_ONLY.join("', '") + "')) GROUP BY 1";
 // мерки: строки журнала по видам, лучшая серия и особые мерки, которые передаёт вызывающий

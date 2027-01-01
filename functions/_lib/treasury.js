@@ -9,6 +9,8 @@ export const payAt = (year) => Date.UTC(year, 11, 31, 22); // 00:00 по Кие�
 const DAY = 864e5;
 const POOL = "SELECT COALESCE(SUM(delta), 0) AS sum FROM shop_log WHERE reason IN ('casino', 'trade', 'buy', 'interest') AND at > ?1 AND at <= ?2";
 const ACTIVE = 'email_ok = 1 AND COALESCE(banned, 0) = 0 AND last_seen > ?';
+// доля — только аккаунтам старше этого: наделанные перед раздачей не в счёт
+const MIN_AGE_DAYS = 30;
 
 // год, чья раздача идёт следующей (копится сейчас)
 export function yearOf(now) {
@@ -51,14 +53,14 @@ export async function payTreasury(env, now = Date.now()) {
   const at = payAt(year), from = at - ACTIVE_DAYS * DAY;
   const promised = await promisedOf(env);
   const sum = Math.max(0, (await grossOf(env, year, at)) - promised);
-  const people = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE ${ACTIVE} AND created_at <= ?`).bind(from, at).first()).n;
+  const people = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE ${ACTIVE} AND created_at <= ?`).bind(from, at - MIN_AGE_DAYS * DAY).first()).n;
   const share = people ? Math.floor(sum / people) : 0;
   const writes = [env.DB.prepare("INSERT INTO meta (k, v) VALUES ('treasury_reserve', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1").bind(String(promised)),
     env.DB.prepare("INSERT INTO meta (k, v) VALUES ('treasury', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1").bind(String(year))];
   if (share > 0) {
     writes.unshift(env.DB.prepare(`INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at)
       SELECT 'ny-share:' || ?1 || ':' || id, id, 'roflans', ?2, ?3, ?4, ?5 FROM users WHERE ${ACTIVE.replace('?', '?6')} AND created_at <= ?7`)
-      .bind(year, 'С Новым годом!', 'Казуал Хаб дарит рофланы тем, кто был с нами в этом году. Забери их кнопкой.', share, now, from, at));
+      .bind(year, 'С Новым годом!', 'Казуал Хаб дарит рофланы тем, кто был с нами в этом году. Забери их кнопкой.', share, now, from, at - MIN_AGE_DAYS * DAY));
   }
   await env.DB.batch(writes);
   done.set(env.DB, year);

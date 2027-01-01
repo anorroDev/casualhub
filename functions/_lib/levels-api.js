@@ -82,9 +82,12 @@ export const tzOf = (request) => cleanTz(request && request.cf && request.cf.tim
 
 // письма человеку: всем (to_id пустой) и лично ему, кроме просроченных и тех, чьё время ещё не настало (письма с ёлки
 // пишутся заранее, со временем «Новый год» — tree.js); новые сверху
+// общий подарок (to_id пустой) — только тем, кто уже был на сайте, когда письмо ушло: иначе одну почту удаляют и
+// регистрируют заново ради тех же рофланов
+const OWN_MAIL = '(g.to_id IS NOT NULL OR COALESCE(g.xp, 0) <= 0 OR g.at >= COALESCE((SELECT created_at FROM users WHERE id = ?1), 0))';
 const MAIL_SQL = `SELECT g.id, g.kind, g.title, g.body, g.xp, g.at, g.until, COALESCE(b.read, 0) AS read, COALESCE(b.claimed, 0) AS claimed
   FROM gifts g LEFT JOIN gift_box b ON b.gift_id = g.id AND b.user_id = ?1
-  WHERE (g.to_id IS NULL OR g.to_id = ?1) AND (g.until IS NULL OR g.until > ?2) AND g.at <= ?2 AND g.kind != 'news' ORDER BY g.at DESC LIMIT 60`;
+  WHERE (g.to_id IS NULL OR g.to_id = ?1) AND (g.until IS NULL OR g.until > ?2) AND g.at <= ?2 AND g.kind != 'news' AND ${OWN_MAIL} ORDER BY g.at DESC LIMIT 60`;
 // «Почта» — только для наград и подарков: новости (kind 'news', копии рассылок до 12 ноября) в ней не показываются,
 // их место — «Что нового». Строки в gifts остаются, но ни в списке, ни в счётчике непрочитанных их нет
 // «Первая десятка»: первые 10 аккаунтов сайта (по дате регистрации) получают достижение и личное письмо
@@ -242,7 +245,7 @@ export function makeLevelsRoutes(h) {
       await ensureLevels(env);
       const { id } = await h.readBody(request);
       const now = Date.now();
-      const g = await env.DB.prepare('SELECT id, kind, xp, to_id, at, until FROM gifts WHERE id = ?').bind(String(id || '')).first();
+      const g = await env.DB.prepare(`SELECT id, kind, xp, to_id, at, until FROM gifts g WHERE g.id = ?2 AND ${OWN_MAIL}`).bind(me.id, String(id || '')).first();
       // письмо, чьё время не настало (подарок с ёлки до Нового года), забрать нельзя — его ещё нет
       if (!g || (g.to_id && g.to_id !== me.id) || (g.until && g.until <= now) || +g.at > now) return fail(404, 'Такого подарка нет или он уже истёк.');
       if (g.kind === 'roflans' || g.kind === 'tree') { // награда за топ недели или подарок с ёлки: рофланы в журнал магазина, один раз

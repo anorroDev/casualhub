@@ -641,6 +641,8 @@ const USER_DROP = [
   [['tree_toys'], 'DELETE FROM tree_toys WHERE owner_id = ?1 OR from_id = ?1'],
   [['gifts'], "DELETE FROM gifts WHERE kind = 'tree' AND by_id = ?1"],
   // уровни, магазин, Telegram, письма, советы и режимы
+  // траты и проигрыши удалённого остаются в «казне» без имени: иначе удаление аккаунта их стирало бы
+  [['shop_log'], "UPDATE shop_log SET id = 'gone:' || lower(hex(randomblob(12))), user_id = '', note = NULL, by_id = NULL WHERE user_id = ?1 AND reason IN ('casino', 'trade', 'buy', 'interest')"],
   ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear', 'market_items', 'futures_pos', 'futures_coins', 'bank_deps',
     'tg_links', 'tg_codes', 'tg_sent', 'mail_prefs', 'mailout_queue', 'recs', 'ann_seen', 'activity_seen', 'guess_days', 'riddle_tries',
     // мини-игры (/games/): рекорды, попытки и начатые игры

@@ -305,3 +305,13 @@ test('новогоднее письмо: 500 рофланов каждому, о
   assert.equal((await w.post(w.a, '/levels/mail/claim', { id: 'ny2027' })).status, 409);
   assert.equal((await w.get(w.a, '/casino')).data.balance, before + 500);
 });
+
+test('общий подарок не достаётся аккаунту, заведённому после письма', async () => {
+  const w = await world();
+  const { newYearLetter } = await import('../functions/_lib/levels-api.js');
+  await w.get(w.a, '/levels/mail');
+  await newYearLetter(w.env);
+  await w.env.DB.prepare('UPDATE users SET created_at = ? WHERE id = ?').bind(Date.now() + 60e3, w.a.id).run();
+  assert.ok(!(await w.get(w.a, '/levels/mail')).data.items.some((g) => g.id === 'ny2027'));
+  assert.equal((await w.post(w.a, '/levels/mail/claim', { id: 'ny2027' })).status, 404);
+});
