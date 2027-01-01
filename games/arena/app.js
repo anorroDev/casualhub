@@ -34,7 +34,8 @@
   const VW = 240, VH = 160, PAD = 10; // кадр и насколько камера заглядывает за край арены
   const cam = { x: (W - VW) / 2, y: (H - VH) / 2 };
   const buf = document.createElement('canvas');
-  buf.width = VW; buf.height = VH;
+  const HD = 4; // кадр рисуется вчетверо крупнее: нарисованные картинки остаются гладкими
+  buf.width = VW * HD; buf.height = VH * HD;
   const b = buf.getContext('2d');
   const clamp = (v, a, c) => Math.max(a, Math.min(c, v));
   const dist = (a, c) => Math.hypot(a.x - c.x, a.y - c.y);
@@ -43,6 +44,43 @@
     const dx = x1 - x0, dy = y1 - y0, l = dx * dx + dy * dy || 1;
     const t = clamp(((px - x0) * dx + (py - y0) * dy) / l, 0, 1);
     return Math.hypot(px - (x0 + t * dx), py - (y0 + t * dy));
+  }
+
+  // ---------- нарисованные картинки ----------
+  // пока картинка не загрузилась (или не нарисована вовсе), вместо неё — пиксельная
+  const art = {};
+  // «Старая графика» — пиксельные картинки; нарисованным остаётся только то, чего в пикселях нет
+  const OLD = !!(window.CasualUtil && window.CasualUtil.art && window.CasualUtil.art.old), NEW_ONLY = ['boss', 'w_club', 'w_bomb', 'w_sling'];
+  function load(name, src, done) {
+    if (typeof Image !== 'function' || (OLD && !NEW_ONLY.includes(name))) return;
+    const img = new Image();
+    img.onload = () => { art[name] = img; if (done) done(img); };
+    img.src = src;
+  }
+  function whiten(img) {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const x = c.getContext('2d');
+    x.drawImage(img, 0, 0);
+    x.globalCompositeOperation = 'source-atop';
+    x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+  for (const n of ['cuke', 'pickle', 'spray', 'dryer', 'robo', 'boss']) load(n, `/art/v3/arena/${n}.webp`, (img) => { art[n + '_w'] = whiten(img); });
+  const WEP_ART = ['paw', 'claws', 'yarn', 'bone', 'hiss', 'laser', 'club', 'bomb', 'sling'];
+  for (const n of WEP_ART) load('w_' + n, `/art/v3/arena/w_${n}.webp`);
+  for (const n of ['kibble', 'can', 'catnip']) load('i_' + n, `/art/v3/arena/i_${n}.webp`);
+  load('floor', '/art/v3/arena/floor.webp', () => { bgCv = null; });
+  // картинка по центру точки: h — высота в клетках арены
+  function putArt(img, x, y, h, flip, rot) {
+    const w = h * (img.naturalWidth || img.width) / (img.naturalHeight || img.height);
+    b.save();
+    b.translate(x, y);
+    if (rot) b.rotate(rot);
+    if (flip) b.scale(-1, 1);
+    b.imageSmoothingEnabled = true;
+    b.drawImage(img, -w / 2, -h / 2, w, h);
+    b.restore();
   }
 
   // ---------- цвета ----------
@@ -59,6 +97,11 @@
     bgCv = document.createElement('canvas');
     bgCv.width = W; bgCv.height = H;
     const c = bgCv.getContext('2d');
+    if (art.floor) {
+      bgCv.width = W * 2; bgCv.height = H * 2;
+      c.drawImage(art.floor, 0, 0, W * 2, H * 2);
+      return bgCv;
+    }
     c.fillStyle = X.rgb(C.bg); c.fillRect(0, 0, W, H);
     c.fillStyle = X.rgb(X.mix(C.bg, C.ink, 0.08));
     for (let y = 5, row = 0; y < H; y += 10, row++) for (let x = 5 + (row % 2) * 5; x < W; x += 10) c.fillRect(x, y, 1, 1);
@@ -133,12 +176,36 @@
     b_frenzy: ['..r..', '.rrr.', 'rrRrr', '.rRr.', '..R..'],
   };
   // иконка улучшения — как у вещи с той же характеристикой
-  const UP_ICON = { hp: 'heart', dmg: 'i_scratcher', as: 'i_bell', spd: 'i_mint', armor: 'i_box', range: 'i_dot', crit: 'i_mouse', dodge: 'i_scarf', regen: 'i_warmbowl', steal: 'i_valerian', pick: 'i_magnet', luck: 'i_cap' };
   const grid = (name) => (name === 'heart' ? window.CasualVasyan.pixels('heart') : X.fromRows(ART[name], PAL));
   const svgOf = (name, k = 3, off) => X.toSvg(X.outlined(grid(name)), k, off);
+  const UP_ICON = { hp: 'heart', dmg: 'i_scratcher', as: 'i_bell', spd: 'i_mint', armor: 'i_box', range: 'i_dot', crit: 'i_mouse', dodge: 'i_scarf', regen: 'i_warmbowl', steal: 'i_valerian', pick: 'i_magnet', luck: 'i_cap', coins: 'coin', wet: 'b_wet' };
+  const statPic = (id, k = 3) => OLD ? svgOf(UP_ICON[id] || 'heart', k) : `<img class="ar-wimg ar-s" src="/art/v3/arena/s_${id}.webp" alt="">`;
+  // предметы, для которых картинка уже нарисована; остальные — пиксельные
+  const ITEM_ART = ['warmbowl', 'valerian', 'scarf', 'mouse', 'tail', 'alarm', 'remote', 'tin', 'crown', 'catnip', 'energy', 'bed', 'slipper', 'nine', 'sharp', 'goldfish'];
+  const itemPic = (id, k) => (!OLD && ITEM_ART.includes(id) ? `<img class="ar-wimg ar-i" src="/art/v3/arena/i_${id}.webp" alt="">` : svgOf('i_' + id, k));
+  const wepPic = (id, k) => (WEP_ART.includes(id) && (!OLD || NEW_ONLY.includes('w_' + id)) ? `<img class="ar-wimg" src="/art/v3/arena/w_${id}.webp" alt="">` : svgOf('w_' + id, k));
   const FOE_ART = { cuke: ['cuke', 'cukeB'], pickle: ['pickle', 'pickleB'], spray: ['spray', 'spray'], dryer: ['dryer', 'dryer'], robo: ['robo', 'robo'], boss: ['boss', 'boss'] };
-  const CAT_FRAMES = ['walkA', 'walkB', 'sit', 'blink', 'scared', 'jump', 'hang', 'hangB'];
+  const CAT_FRAMES = ['walkA', 'walkB', 'sit', 'blink', 'scared', 'jump', 'hang', 'hangB', 'lickA', 'lickB', 'wipeA', 'wipeB', 'washA', 'washB'];
+  const WASH = ['lickA', 'lickB', 'lickA', 'lickB', 'wipeA', 'wipeB', 'wipeA', 'wipeB', 'washA', 'washB', 'washA', 'washB'];
   let S = null, look = '';
+  // гладкий Васян — та же картинка, что на сайте; градиенты объёма вкладываются в сам рисунок
+  function smoothCat(n, o, key) {
+    if (OLD || typeof Image !== 'function') return;
+    const big = window.CasualVasyan.hires && window.CasualVasyan.hires(n, o);
+    if (big) { art['cat_' + n] = big; return; }
+    const svg = window.CasualVasyan.svg && window.CasualVasyan.svg(n, o, 8);
+    const g3 = document.getElementById('vy3s');
+    if (!svg || !g3) return;
+    const src = svg.replace(/^<svg([^>]*)>/, (m, a) => `<svg xmlns="http://www.w3.org/2000/svg"${a}>${g3.closest('defs').outerHTML}`);
+    load('cat_' + n, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src), (img) => {
+      if (key !== look) { delete art['cat_' + n]; return; }
+      // svg с фильтрами — дорого рисовать в каждом кадре: один раз на холст
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      c.getContext('2d').drawImage(img, 0, 0);
+      art['cat_' + n] = c;
+    });
+  }
   function sprites() {
     const V = window.CasualVasyan, mine = !!(V.own && V.own());
     const o = { coat: mine && V.skin ? V.skin() : 'classic', outfit: mine && V.outfit ? V.outfit() : 'none' };
@@ -147,6 +214,7 @@
     look = key;
     const cat = {};
     for (const n of CAT_FRAMES) { const p = X.outlined(V.pixels(n, o)); cat[n] = [X.toCanvas(p), X.toCanvas(X.mirror(p))]; }
+    for (const n of CAT_FRAMES) { delete art['cat_' + n]; smoothCat(n, o, key); }
     if (S) { S.cat = cat; return; }
     const foe = {}, flash = {};
     for (const [k, names] of Object.entries(FOE_ART)) {
@@ -276,6 +344,8 @@
     } else if (d.kind === 'shot') {
       g.shots.push({ w, x: pl.x, y: pl.y - 2, vx: cos * d.speed, vy: sin * d.speed, left: range, pierce: (d.pierce || 0) + extraPierce(w), bounce: (d.bounce || 0) + extraBounce(w),
         boom: !!d.boomerang, back: false, hit: new Set(), spin: 0 });
+    } else if (d.kind === 'bomb') {
+      g.shots.push({ w, x: pl.x, y: pl.y - 2, vx: cos * d.speed, vy: sin * d.speed, left: Math.min(range, dist(t, pl)), pierce: 0, bounce: 0, bomb: true, hit: new Set(), spin: 0 });
     } else if (d.kind === 'aura') {
       for (const e of g.foes) if (alive(e) && dist(e, pl) <= range + e.r) hit(e, w, Math.atan2(e.y - pl.y, e.x - pl.x), d.knock);
       g.rings.push({ x: pl.x, y: pl.y, r: range, t: 0 });
@@ -408,12 +478,21 @@
       }
       s.x += s.vx * dt; s.y += s.vy * dt; s.spin += dt;
       s.left -= Math.hypot(s.vx, s.vy) * dt;
+      // бомба долетела или задела кого-то — взрыв бьёт всех вокруг
+      if (s.bomb) {
+        if (s.left > 0 && !g.foes.some((e) => alive(e) && Math.hypot(e.x - s.x, e.y - s.y) <= e.r + 2)) continue;
+        g.shots.splice(i, 1);
+        for (const e of g.foes) if (alive(e) && Math.hypot(e.x - s.x, e.y - s.y) <= d.blast + e.r) hit(e, s.w, Math.atan2(e.y - s.y, e.x - s.x), 40);
+        g.rings.push({ x: s.x, y: s.y, r: d.blast, t: 0 });
+        bits(s.x, s.y, ['#6CCF5A', '#2E7D32', '#D9F2B4'], 10);
+        continue;
+      }
       if (s.left <= 0) { if (s.boom && !s.back) { s.back = true; s.hit.clear(); } else if (!s.boom) { g.shots.splice(i, 1); continue; } }
       if (s.x < 0 || s.x > W || s.y < 0 || s.y > H) { if (s.boom && !s.back) { s.back = true; s.hit.clear(); } else if (!s.boom) { g.shots.splice(i, 1); continue; } }
       for (const e of g.foes) {
         if (!alive(e) || s.hit.has(e) || Math.hypot(e.x - s.x, e.y - s.y) > e.r + 2) continue;
         s.hit.add(e);
-        hit(e, s.w, Math.atan2(s.vy, s.vx), 10);
+        hit(e, s.w, Math.atan2(s.vy, s.vx), d.knock || 10);
         if (s.boom) continue;
         if (s.bounce > 0) {
           const n = nearestFoe(s.x, s.y, 64, s.hit);
@@ -517,14 +596,25 @@
 
   // ---------- рисунок ----------
   const putC = (s, x, y) => b.drawImage(s.cv, Math.round(x - s.cx), Math.round(y - s.cy));
+  function drawFoe(e, white) {
+    const img = art[e.type];
+    if (!img) return false;
+    const s = S.foe[e.type][0][0], h = s.cv.height * (e.type === 'robo' ? 1.15 : e.type === 'boss' ? 1.75 : 1.3);
+    const bob = calm || white ? 0 : Math.sin(e.t * 9) * 0.6;
+    putArt(white ? art[e.type + '_w'] || img : img, e.x, e.y - h * 0.08 + bob, h, e.face > 0);
+    return true;
+  }
   const putF = (s, x, y) => b.drawImage(s.cv, Math.round(x - s.cx), Math.round(y - s.y1 - 1)); // лапами на точку
   function catFrame() {
     if (g.state === 'over') return g.overT < 0.45 ? 'scared' : calm || Math.floor(g.overT / 0.4) % 2 ? 'hang' : 'hangB';
     if (pl.hitT > 0) return 'scared';
+    if (pl.moving) pl.stoodAt = g.idle;
     if (pl.moving) return Math.floor(pl.walkT / 0.11) % 2 ? 'walkB' : 'walkA';
+    const t = g.idle - (pl.stoodAt || 0);
+    if (!calm && t > 1.2 && (t - 1.2) % 8 < WASH.length * 0.32) return WASH[Math.floor(((t - 1.2) % 8) / 0.32)];
     return g.idle % 3.2 < 0.16 ? 'blink' : 'sit';
   }
-  const ORB = { paw: '#F59AC4', claws: '#E8EBF0', yarn: '#8B6CFF', bone: '#FFFFFF', fish: '#F28E4C', hiss: '#E8483B', laser: '#E8483B' };
+  const ORB = { club: '#A9713F', bomb: '#6CCF5A', sling: '#F2C230', paw: '#F59AC4', claws: '#E8EBF0', yarn: '#8B6CFF', bone: '#FFFFFF', fish: '#F28E4C', hiss: '#E8483B', laser: '#E8483B' };
   const order = [], ME = { me: true, y: 0 }, byY = (a, c) => a.y - c.y;
   function draw() {
     if (!C) colors();
@@ -532,9 +622,13 @@
     cam.x = Math.round(clamp(pl.x - VW / 2, -PAD, W - VW + PAD));
     cam.y = Math.round(clamp(pl.y - VH / 2, -PAD, H - VH + PAD));
     b.fillStyle = X.rgb(X.mix(C.bg, C.ink, 0.3)); b.fillRect(0, 0, VW, VH);
+    b.setTransform(HD, 0, 0, HD, 0, 0);
+    b.imageSmoothingEnabled = false;
     b.save();
     b.translate(-cam.x, -cam.y);
-    b.drawImage(background(), 0, 0);
+    b.imageSmoothingEnabled = true;
+    b.drawImage(background(), 0, 0, W, H);
+    b.imageSmoothingEnabled = false;
     if (S && g.state !== 'ready' && g.state !== 'load') {
       // метки будущих врагов: мигающий крестик
       for (const m of g.marks) {
@@ -543,7 +637,10 @@
         const x = Math.round(m.x), y = Math.round(m.y), s = m.type === 'boss' ? 5 : 2;
         for (let i = -s; i <= s; i++) { b.fillRect(x + i, y + i, 1, 1); b.fillRect(x + i, y - i, 1, 1); }
       }
-      for (const o of g.drops) putC(S[o.k], o.x, o.y);
+      for (const o of g.drops) {
+        const img = art['i_' + (o.k === 'nip' ? 'catnip' : o.k)];
+        if (img) putArt(img, o.x, o.y, o.k === 'kibble' ? 6 : 9); else putC(S[o.k], o.x, o.y);
+      }
       for (const r of g.rings) { b.strokeStyle = X.rgb(C.bad, 0.6 * (1 - r.t / 0.18)); b.lineWidth = 1; b.beginPath(); b.arc(Math.round(r.x), Math.round(r.y), Math.max(1, r.r * Math.min(1, r.t / 0.12)), 0, Math.PI * 2); b.stroke(); }
       // враги и Васян — по высоте лап, ближние поверх дальних
       order.length = 0;
@@ -554,14 +651,17 @@
         if (e.me) { drawCat(); continue; }
         const fr = S.foe[e.type][e.type === 'pickle' ? (e.st === 'hop' ? 1 : 0) : calm ? 0 : Math.floor(e.t / 0.25) % 2];
         const s = fr[e.face < 0 ? 1 : 0];
-        if (e.flash > 0 && !calm) { putC(S.flash[e.type], e.x, e.y); continue; }
-        if ((e.st === 'aim') && !calm && Math.floor(e.t * 16) % 2) { putC(S.flash[e.type], e.x, e.y); continue; }
-        putC(s, e.x, e.y);
+        const white = !calm && (e.flash > 0 || (e.st === 'aim' && Math.floor(e.t * 16) % 2));
+        if (!drawFoe(e, white)) putC(white ? S.flash[e.type] : s, e.x, e.y);
+        if (white) continue;
         if (e.st === 'suck' && !calm) { b.fillStyle = X.rgb(C.ink, 0.35); for (let k = 0; k < 6; k++) { const a = e.t * 6 + k; const rr = 18 + ((e.t * 40 + k * 7) % 22); b.fillRect(Math.round(e.x + Math.cos(a) * rr), Math.round(e.y + Math.sin(a) * rr), 1, 1); } }
       }
       for (const s of g.shots) {
         const spr = s.w.id === 'yarn' ? S.yarn : s.w.id === 'bone' ? S.bone[s.vx < 0 ? 1 : 0] : S.fish[s.vx < 0 ? 1 : 0];
-        putC(spr, s.x, s.y);
+        if (s.w.id === 'sling') { b.fillStyle = PAL.k; b.beginPath(); b.arc(s.x, s.y, 2.6, 0, Math.PI * 2); b.fill(); b.fillStyle = '#F2C230'; b.beginPath(); b.arc(s.x, s.y, 1.8, 0, Math.PI * 2); b.fill(); continue; }
+        const img = art['w_' + s.w.id];
+        if (img) putArt(img, s.x, s.y, 8, s.vx < 0, calm ? 0 : (s.x + s.y) / 7);
+        else putC(spr, s.x, s.y);
       }
       for (const s of g.spits) putC(S.drop, s.x, s.y);
       for (const sw of g.swipes) {
@@ -611,21 +711,24 @@
       }
     }
     b.restore();
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = cv.width < buf.width;
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.drawImage(buf, 0, 0, cv.width, cv.height);
   }
   function drawCat() {
     if (pl.inv > 0 && g.state === 'play' && pl.hitT <= 0 && !calm && Math.floor(pl.inv * 12) % 2) return;
-    const s = S.cat[catFrame()][pl.face < 0 ? 1 : 0];
+    const frame = catFrame(), s = S.cat[frame][pl.face < 0 ? 1 : 0], img = art['cat_' + frame];
     if (pl.inv > 0 && calm && g.state === 'play') b.globalAlpha = 0.6;
-    putF(s, pl.x, pl.y + 4);
+    if (img) { const h = s.cv.height * 1.15; putArt(img, pl.x, pl.y + 4 - h / 2, h, pl.face < 0); }
+    else putF(s, pl.x, pl.y + 4);
     b.globalAlpha = 1;
     // оружие кружит вокруг: цветные точки, выстрелившее — подаётся к цели
     pl.weps.forEach((w, i) => {
       const a = (i / Math.max(1, pl.weps.length)) * Math.PI * 2 + (calm ? 0 : pl.orbit * 1.4);
       let x = pl.x + Math.cos(a) * 13, y = pl.y - 4 + Math.sin(a) * 9;
       if (w.kick > 0) { x += Math.cos(w.ang) * 3; y += Math.sin(w.ang) * 3; }
+      const img = art['w_' + w.id];
+      if (img) { putArt(img, x, y, 7 + w.tier, Math.cos(w.ang || 0) < 0); return; }
       b.fillStyle = PAL.k; b.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
       b.fillStyle = ORB[w.id]; b.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2 + (w.tier >= 2 ? 1 : 0), 2 + (w.tier >= 2 ? 1 : 0));
     });
@@ -667,7 +770,7 @@
     hudEl.coins.textContent = pl.coins;
     hudEl.lv.textContent = pl.lv;
     hudEl.xp.style.width = Math.round(clamp(pl.xp / R.need(pl.lv), 0, 1) * 100) + '%';
-    hudEl.buffs.innerHTML = Object.entries(pl.buffs).map(([k, v]) => `<span class="ar-buff${R.BUFFS[k].bad ? ' bad' : ''}" title="${esc(R.BUFFS[k].name)}">${svgOf('b_' + k, 2)}<small>${Math.ceil(v)}</small></span>`).join('');
+    hudEl.buffs.innerHTML = Object.entries(pl.buffs).map(([k, v]) => `<span class="ar-buff${R.BUFFS[k].bad ? ' bad' : ''}" title="${esc(R.BUFFS[k].name)}">${k === 'wet' ? statPic('wet', 2) : svgOf('b_' + k, 2)}<small>${Math.ceil(v)}</small></span>`).join('');
   }
   function pauseIcon(paused) {
     hudEl.pause.innerHTML = paused ? PLAY_ICON : PAUSE_ICON;
@@ -682,7 +785,7 @@
   function wepList(id, tier) {
     const d = R.WEAPONS[id], dmg = Math.round(d.dmg * R.TIER_DMG[tier]), cd = (d.cd * R.TIER_CD[tier]).toFixed(2).replace(/0$/, '');
     const extra = id === 'yarn' ? `<li><span>Отскоков к следующему врагу:</span> <b class="n">${d.bounce + tier}</b></li>` : id === 'bone' ? `<li><span>Пробивает врагов:</span> <b class="n">${d.pierce + tier}</b></li>`
-      : d.boomerang ? '<li><span>Возвращается, как бумеранг</span></li>' : d.kind === 'aura' ? '<li><span>Бьёт всех вокруг</span></li>' : d.kind === 'beam' ? '<li><span>Луч: всех на линии</span></li>' : d.kind === 'melee' ? '<li><span>Удар по дуге вблизи</span></li>' : '';
+      : d.boomerang ? '<li><span>Возвращается, как бумеранг</span></li>' : d.kind === 'aura' ? '<li><span>Бьёт всех вокруг</span></li>' : d.kind === 'beam' ? '<li><span>Луч: всех на линии</span></li>' : d.kind === 'bomb' ? '<li><span>Взрывается и бьёт всех рядом</span></li>' : id === 'club' ? '<li><span>Сильно отбрасывает</span></li>' : d.kind === 'melee' ? '<li><span>Удар по дуге вблизи</span></li>' : '';
     return `<ul class="ar-st"><li><b class="n">${dmg}</b> <span>урон</span></li><li><b class="n">${cd} с</b> <span>перезарядка</span></li><li><b class="n">${d.range}</b> <span>дальность</span></li>${extra}</ul>`;
   }
   // панель перерисовывается целиком: фокус возвращается на ту же кнопку (или на панель, если её больше нет) — иначе с
@@ -716,7 +819,7 @@
         <p class="ar-h3">Режим</p>
         <div class="ar-seg" role="group" aria-label="Режим">${modes.map(([k, t, s]) => `<button type="button" data-mode="${k}" aria-pressed="${g.mode === k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>
         <p class="ar-h3">Первое оружие</p>
-        <div class="ar-picks ar-start" role="group" aria-label="Первое оружие">${R.START.map((id) => `<button type="button" class="ar-card" data-start="${id}" aria-pressed="${g.start === id}"><span class="ar-top"><span class="ar-pic">${svgOf('w_' + id, 5)}</span><span class="ar-nm"><b>${esc(R.WEAPONS[id].name)}</b></span></span>${wepList(id, 0)}</button>`).join('')}</div>
+        <div class="ar-picks ar-start" role="group" aria-label="Первое оружие">${R.START.map((id) => `<button type="button" class="ar-card" data-start="${id}" aria-pressed="${g.start === id}"><span class="ar-top"><span class="ar-pic">${wepPic(id, 5)}</span><span class="ar-nm"><b>${esc(R.WEAPONS[id].name)}</b></span></span>${wepList(id, 0)}</button>`).join('')}</div>
       </div>
       <div class="ar-setup">
         <p class="ar-h3">Сложность</p>
@@ -725,7 +828,7 @@
       </div>
       <button type="button" class="btn primary ar-go" data-act="go">В бой</button>
       <div class="ar-rules">${P_GUEST()}
-        <p class="ar-sub">15 волн, оружие бьёт само. С врагов падает корм — это опыт и монетки. Между волнами — улучшение за уровень и магазин. На 5-й, 10-й и 15-й волне — пылесос: пока он цел, волна не кончится</p></div>
+        <p class="ar-sub">15 волн, оружие бьёт само. С врагов падает корм — это опыт и монетки. Между волнами — улучшение за уровень и магазин. На 5-й, 10-й и 15-й волне — Лысый Барон: пока он цел, волна не кончится</p></div>
     </div>`);
   }
   // множитель очков сложности: «очки ×1,5» (в английском — с точкой)
@@ -757,7 +860,7 @@
     levelOffers = upOffers();
     show(`<div class="ar-ph"><h2>Новый уровень</h2><span class="ar-coins"><span>Ур.</span><b>${pl.lv - g.pend + 1}</b></span></div>
       <p class="ar-sub"><span>Выбери улучшение</span>${g.pend > 1 ? ` · <span>ещё ${g.pend - 1}</span>` : ''}</p>
-      <div class="ar-picks">${levelOffers.map((o, i) => `<button type="button" class="ar-card r${o.r}" data-up="${i}"><span class="ar-top"><span class="ar-pic">${svgOf(UP_ICON[o.k], 3)}</span><span class="ar-nm"><b>${esc(R.STAT_NAMES[o.k])}</b><small>${esc(R.RARITY[o.r])}</small></span></span>${stList({ [o.k]: o.v })}</button>`).join('')}</div>`);
+      <div class="ar-picks">${levelOffers.map((o, i) => `<button type="button" class="ar-card r${o.r}" data-up="${i}"><span class="ar-top"><span class="ar-pic">${statPic(o.k)}</span><span class="ar-nm"><b>${esc(R.STAT_NAMES[o.k])}</b><small>${esc(R.RARITY[o.r])}</small></span></span>${stList({ [o.k]: o.v })}</button>`).join('')}</div>`);
     focusFirst('[data-up]');
   }
   function chooseUp(i) {
@@ -809,7 +912,7 @@
       const sub = o.kind === 'wep' ? `<span>Оружие</span> · ${R.TIER_NAMES[o.tier]}` : esc(R.RARITY[o.r]);
       const why = o.sold ? 'Куплено' : can === 'full' ? 'Нет места' : can === 'money' ? `Купить · ${o.price}` : `Купить · ${o.price}`;
       return `<div class="ar-card${o.kind === 'item' ? ' r' + o.r : o.tier ? ' r' + Math.min(3, o.tier) : ''}${o.locked ? ' locked' : ''}${o.sold ? ' sold' : ''}">
-        <span class="ar-top"><span class="ar-pic">${svgOf(o.kind === 'wep' ? 'w_' + o.id : 'i_' + o.id, 3)}</span><span class="ar-nm"><b>${esc(name)}</b><small>${sub}</small></span></span>
+        <span class="ar-top"><span class="ar-pic">${o.kind === 'wep' ? wepPic(o.id, 3) : itemPic(o.id, 3)}</span><span class="ar-nm"><b>${esc(name)}</b><small>${sub}</small></span></span>
         ${o.kind === 'wep' ? wepList(o.id, o.tier) + (merges(o) ? '<p class="ar-empty">Сольётся с твоим в ступень выше</p>' : '') : stList(R.ITEMS[o.id].st) + (R.ITEMS[o.id].life ? '<p class="ar-empty">Один раз за забег встанешь с половиной здоровья</p>' : '')}
         <div class="ar-buy"><button type="button" class="btn ${can === 'ok' ? 'primary' : 'ghost'} small" data-buy="${i}"${can === 'ok' ? '' : ' disabled'}>${why}</button>
         <button type="button" class="ar-lock" data-lock="${i}" aria-pressed="${!!o.locked}" title="${o.locked ? 'Не держать в витрине' : 'Оставить в витрине до следующего магазина'}" aria-label="Оставить в витрине"${o.sold ? ' disabled' : ''}>${LOCK}</button></div></div>`;
@@ -817,12 +920,12 @@
     const slots = Array.from({ length: R.SLOTS }, (_, i) => {
       const w = pl.weps[i];
       if (!w) return '<span class="ar-slot"><span>пусто</span></span>';
-      return `<span class="ar-slot on" title="${esc(R.WEAPONS[w.id].name)}">${svgOf('w_' + w.id, 2)}<span class="t">${R.TIER_NAMES[w.tier]}</span>${pl.weps.length > 1 ? `<button type="button" class="ar-sell" data-sell="${i}">Продать · ${sellPrice(w)}</button>` : ''}</span>`;
+      return `<span class="ar-slot on" title="${esc(R.WEAPONS[w.id].name)}">${wepPic(w.id, 2)}<span class="t">${R.TIER_NAMES[w.tier]}</span>${pl.weps.length > 1 ? `<button type="button" class="ar-sell" data-sell="${i}">Продать · ${sellPrice(w)}</button>` : ''}</span>`;
     }).join('');
-    const items = Object.entries(pl.items).map(([id, n]) => `<span class="ar-item" title="${esc(R.ITEMS[id].name)}">${svgOf('i_' + id, 2)}${n > 1 ? `<small>${n}</small>` : ''}</span>`).join('');
+    const items = Object.entries(pl.items).map(([id, n]) => `<span class="ar-item" title="${esc(R.ITEMS[id].name)}">${itemPic(id, 2)}${n > 1 ? `<small>${n}</small>` : ''}</span>`).join('');
     const stats = Object.keys(R.STAT_NAMES).map((k) => `<div><dt>${esc(R.STAT_NAMES[k])}</dt><dd>${k === 'hp' ? pl.maxHp : Math.round(stat(k) * 10) / 10}${R.PCT.has(k) ? '%' : ''}</dd></div>`).join('');
-    show(`<div class="ar-ph"><h2>Магазин</h2><span class="ar-coins" title="Монетки"><i>${svgOf('coin', 3)}</i><b>${pl.coins}</b></span></div>
-      <p class="ar-sub"><span>Волна ${g.done} пройдена</span>. <span>Следующая — ${next} из ${R.WAVES}</span>${R.BOSS_WAVES.includes(next) ? '. <span>В ней — пылесос</span>' : ''}</p>
+    show(`<div class="ar-ph"><h2>Магазин</h2><span class="ar-coins" title="Монетки"><i>${statPic('coins')}</i><b>${pl.coins}</b></span></div>
+      <p class="ar-sub"><span>Волна ${g.done} пройдена</span>. <span>Следующая — ${next} из ${R.WAVES}</span>${R.BOSS_WAVES.includes(next) ? '. <span>В ней — Лысый Барон</span>' : ''}</p>
       <div class="ar-picks">${g.shop.offers.map(card).join('')}</div>
       <div class="ar-acts"><button type="button" class="btn ghost" data-act="reroll"${pl.coins >= rr ? '' : ' disabled'}>Перебросить · ${rr}</button><button type="button" class="btn primary" data-act="next">В бой: волна ${next}</button></div>
       <div class="ar-own"><p class="ar-h3">Твоё оружие</p><div class="ar-slots">${slots}</div><p class="ar-h3">Вещи</p><div class="ar-items">${items || '<span class="ar-empty">Пока ничего</span>'}</div></div>
@@ -1103,8 +1206,8 @@
   (U.script ? U.script('/vasyan.js', ready) : Promise.resolve()).catch(() => {}).then(() => window.CasualVasyan && window.CasualVasyan.rig && window.CasualVasyan.rig()).then(() => {
     if (!ready()) { show('<p class="cg-o-text">Не загрузился котик. Обнови страницу</p>'); return; }
     sprites();
-    document.querySelectorAll('[data-spr]').forEach((el) => { el.innerHTML = svgOf(el.dataset.spr, el.dataset.spr === 'boss' ? 1 : 2); });
-    $('arCoinIco').innerHTML = svgOf('coin', 2);
+    document.querySelectorAll('[data-spr]').forEach((el) => { const n = el.dataset.spr; el.innerHTML = (OLD ? ['boss'] : ['cuke', 'pickle', 'spray', 'dryer', 'robo', 'boss']).includes(n) ? `<img class="ar-wimg" src="/art/v3/arena/${n}.webp" alt="">` : svgOf(n, 2); });
+    $('arCoinIco').innerHTML = statPic('coins', 2);
     auth();
     showReady();
     hud();

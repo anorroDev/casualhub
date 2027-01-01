@@ -3925,7 +3925,7 @@
     return Object.prototype.hasOwnProperty.call(PIX, id) ? PIX[id] : FOODS.some((f) => f.id === id) ? foodOf(id).rows : null;
   };
   // «Новый дизайн»: для игр тот же кадр рисует новая модель, уменьшенная в клетки прежнего кадра (физика и хитбоксы те же)
-  function rigPixels(rows, name, o) {
+  function rigBig(rows, name, o) {
     const R = window.HubVasyan, id = String(name);
     const pose = id === 'blink' ? 'blink' : rigPose(rows);
     const phase = id === 'blink' || id === 'jump' ? 0.5 : /B$/.test(id) ? 0.5 : 0;
@@ -3936,7 +3936,21 @@
     const data = bc.getImageData(0, 0, 360, 300).data;
     let x0 = 360, y0 = 300, x1 = 0, y1 = 0;
     for (let y = 0; y < 300; y++) for (let x = 0; x < 360; x++) if (data[(y * 360 + x) * 4 + 3] > 128) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    if (x1 <= x0 || y1 <= y0) return null;
+    return x1 <= x0 || y1 <= y0 ? null : { big, x0, y0, x1, y1 };
+  }
+  // крупный кадр модели (только «Новый дизайн»): для игр, где Васян нарисован гладко
+  function hires(name, o) {
+    const rows = pixRows(name), r = rows && rows.head && rigOn() ? rigBig(rows, name, o) : null;
+    if (!r) return null;
+    const c = document.createElement('canvas');
+    c.width = r.x1 - r.x0 + 1; c.height = r.y1 - r.y0 + 1;
+    c.getContext('2d').drawImage(r.big, r.x0, r.y0, c.width, c.height, 0, 0, c.width, c.height);
+    return c;
+  }
+  function rigPixels(rows, name, o) {
+    const r = rigBig(rows, name, o);
+    if (!r) return null;
+    const { big, x0, y0, x1, y1 } = r;
     const W = rows.W, H = rows.H, k = Math.min(W / (x1 - x0 + 1), H / (y1 - y0 + 1)), w = (x1 - x0 + 1) * k, h = (y1 - y0 + 1) * k;
     const small = document.createElement('canvas');
     small.width = W; small.height = H;
@@ -3985,7 +3999,7 @@
   };
   window.CasualVasyan = {
     home,
-    pixels, svg: svgOf,
+    pixels, hires, svg: svgOf,
     // новую модель игры ждут до того, как строить спрайты
     rig: () => (newLook() && !(window.CasualUtil.art || {}).old && !window.HubVasyan ? window.CasualUtil.script('/ui/vasyan-rig.js', () => !!window.HubVasyan).catch(() => {}) : Promise.resolve()),
     on: () => !st.off, own,

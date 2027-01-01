@@ -414,6 +414,13 @@ button.ar-card:hover { border-color: color-mix(in srgb, var(--ink) 30%, var(--li
 .ar-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .ar-acts .btn.primary { margin-left: auto; }
 .ar-own { display: grid; gap: 8px; }
+.ar-wimg { width: 40px; height: 40px; object-fit: contain; }
+.ar-slot .ar-wimg { width: 30px; height: 30px; }
+.ar-start .ar-wimg { width: 96px; height: 96px; }
+@media (max-width: 560px) { .ar-start .ar-wimg { width: 56px; height: 56px; } }
+#arCoinIco .ar-s, .ar-buff .ar-s { width: 20px; height: 20px; }
+.ar-coins .ar-s { width: 24px; height: 24px; }
+.ar-item .ar-i { width: 24px; height: 24px; }
 .ar-slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .ar-slot { position: relative; display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 6px 2px 4px; border: 1px dashed var(--line); border-radius: 10px; font-size: 11.5px; color: var(--ink-2); text-align: center; }
 .ar-slot.on { border-style: solid; background: var(--panel-2); color: var(--ink); }
@@ -554,7 +561,7 @@ html[data-ui="pixel"] :is(.ar-card, .ar-slot, .ar-item, .ar-buff) { box-shadow: 
             <span class="ar-hp"><i class="ar-hp-bar" aria-hidden="true"><i id="arHpFill"></i></i><b id="arHp" aria-label="Здоровье">12</b></span>
             <span class="cg-stat"><span>Волна</span><b id="arWave">1</b></span>
             <span class="cg-stat"><span>Время</span><b id="arTime">0:20</b></span>
-            <span class="ar-must" id="arMust" role="status" hidden>Добей пылесос</span>
+            <span class="ar-must" id="arMust" role="status" hidden>Добей Барона</span>
           </span>
           <span class="ar-row">
             <span class="ar-coins" title="Монетки"><i id="arCoinIco" aria-hidden="true"></i><b id="arCoins">0</b></span>
@@ -600,7 +607,7 @@ html[data-ui="pixel"] :is(.ar-card, .ar-slot, .ar-item, .ar-buff) { box-shadow: 
           <li><span class="cg-ico" data-spr="spray"></span><span>Пульверизатор<small>Брызгает издалека — станешь мокрым и медленным</small></span></li>
           <li><span class="cg-ico" data-spr="dryer"></span><span>Фен<small>Замирает и летит рывком</small></span></li>
           <li><span class="cg-ico" data-spr="robo"></span><span>Робот-пылесос<small>Толстый, медленный, с него много корма</small></span></li>
-          <li><span class="cg-ico" data-spr="boss"></span><span>Пылесос<small>Босс 5-й, 10-й и 15-й волны: всасывает, пугает и зовёт огурцы</small></span></li>
+          <li><span class="cg-ico" data-spr="boss"></span><span>Лысый Барон<small>Босс 5-й, 10-й и 15-й волны: притягивает, пугает и зовёт огурцы</small></span></li>
         </ul>
         <p class="cg-note">Опыт — за первую пройденную волну дня и за победу</p>
       </section>

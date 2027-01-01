@@ -49,7 +49,7 @@
   // suck[2] и пугает), раз в dash[0] с бросается (замах, скорость), раз в summon (SPAWN) зовёт огурцы. Волна с ним не
   // кончится, пока он цел: время вышло — пылесос злится (скорость ×rage[0], всасывает и бросается в rage[1] раза чаще),
   // но подмогу больше не зовёт — её сервер считает только во время волны
-  const BOSS = { name: 'Пылесос', hp: [260, 640, 1300], spd: 19, dmg: 3, r: 12, food: 30, suck: [7, 1.6, 46], dash: [9, 0.7, 150, 0.6], rage: [1.35, 1.6] };
+  const BOSS = { name: 'Лысый Барон', hp: [260, 640, 1300], spd: 19, dmg: 3, r: 12, food: 30, suck: [7, 1.6, 46], dash: [9, 0.7, 150, 0.6], rage: [1.35, 1.6] };
   // с волной враги крепче: здоровье ×(1 + hpK·(i − 1)), урон касанием +1 раз в dmgEvery волн
   const GROW = { hpK: 0.22, dmgEvery: 5 };
 
@@ -78,6 +78,9 @@
     fish: { name: 'Рыбка-бумеранг', kind: 'shot', dmg: 6, cd: 1.5, range: 82, speed: 125, boomerang: true, pierce: 99, price: 20 },
     hiss: { name: 'Шипение', kind: 'aura', dmg: 4, cd: 1.7, range: 30, knock: 64, price: 18 },
     laser: { name: 'Лазерная указка', kind: 'beam', dmg: 8, cd: 1.4, range: 150, price: 22 },
+    club: { name: 'Дубина', kind: 'melee', dmg: 14, cd: 1.8, range: 26, arc: 2.2, knock: 90, price: 20 },
+    bomb: { name: 'Мятная бомба', kind: 'bomb', dmg: 9, cd: 2.1, range: 90, speed: 110, blast: 26, price: 22 },
+    sling: { name: 'Рогатка', kind: 'shot', dmg: 8, cd: 1.3, range: 130, speed: 230, knock: 40, price: 19 },
   };
   const START = ['paw', 'yarn', 'bone'];
 
