@@ -62,6 +62,10 @@ export const WEEK_GAMES = [
   { id: 'snake', title: 'Змейка с Васяном', table: 'snake_days',
     points: 'SELECT user_id, MIN(40, MAX(rated_best) / 2) AS pts FROM snake_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
     played: 'SELECT 1 AS ok FROM snake_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
+  // «Затопленный подвал»: лучший счёт недели — очко за 10, не больше 40
+  { id: 'cellar', title: 'Затопленный подвал', table: 'cellar_days',
+    points: 'SELECT user_id, MIN(40, MAX(rated_best) / 10) AS pts FROM cellar_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',
+    played: 'SELECT 1 AS ok FROM cellar_days WHERE user_id = ?1 AND day = ?2 AND games > 0' },
   // «Васян-сапёр»: лучший счёт недели (победа) — очко за 7, не больше 40
   { id: 'mines', title: 'Васян-сапёр', table: 'mines_days',
     points: 'SELECT user_id, MIN(40, MAX(rated_best) / 7) AS pts FROM mines_days WHERE day >= ?1 AND day < ?2 AND games > 0 GROUP BY user_id',

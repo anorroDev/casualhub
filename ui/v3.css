@@ -115,6 +115,7 @@ html[data-ui="v3"] .gm-it[href="/games/cukes/"]::before { background-image: url(
 html[data-ui="v3"] .gm-it[href="/games/hilo/"]::before { background-image: url(/art/v3/games/hilo.webp); }
 html[data-ui="v3"] .gm-it[href="/games/snake/"]::before { background-image: url(/art/v3/games/snake.webp); }
 html[data-ui="v3"] .gm-it[href="/games/mines/"]::before { background-image: url(/art/v3/games/mines.webp); }
+html[data-ui="v3"] .gm-it[href="/games/cellar/"]::before { background-image: url(/art/v3/games/cellar.webp); }
 html[data-ui="v3"] .gm .gm-it { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 10px; height: 100%; box-sizing: border-box; padding: 10px; }
 html[data-ui="v3"] .gm-it::before { content: ''; display: block; width: 100%; aspect-ratio: 3 / 2; flex: none; border-radius: 12px; background-position: center; background-size: cover; }
 html[data-ui="v3"] .gm-it > img { display: none; }
@@ -131,6 +132,7 @@ html[data-ui="v3"] body[data-game="catch"]::before { background-image: url(/art/
 html[data-ui="v3"] body[data-game="duel"]::before { background-image: url(/art/v3/games/bg-duel.webp); }
 html[data-ui="v3"] body[data-game="tygydyk"]::before { background-image: url(/art/v3/games/bg-tygydyk.webp); }
 html[data-ui="v3"] body[data-game="snake"]::before { background-image: url(/art/v3/games/bg-snake.webp); }
+html[data-ui="v3"] body[data-game="cellar"]::before { background-image: url(/art/v3/games/bg-cellar.webp); }
 
 /* Сбор лотов на широком экране: плитки лотов — первыми в правой колонке, иначе в этом виде они уезжают за экран.
    Чат, прогноз и пульт ведущего — ниже */

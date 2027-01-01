@@ -164,6 +164,8 @@ export const RULES = {
   // «Змейка с Васяном» и «Васян-сапёр» (games/snake/, games/mines/, functions/_lib/game-simple.js), ref — день по Киеву:
   // игра от PLAY_MIN съеденных кусочков и выигранное поле
   snake_play: { xp: 10, day: 1, kyiv: 1 },
+  // «Затопленный подвал» (games/cellar/): забег от 30 очков
+  cellar_play: { xp: 10, day: 1, kyiv: 1 },
   mines_win: { xp: 15, day: 1, kyiv: 1 },
   visit: { xp: 5, day: 1 }, // зашёл на сайт сегодня
   invite: { xp: 100, week: 5 }, // друг пришёл по ссылке, подтвердил почту и дошёл до 3-го уровня (обоим; у новичка ref 'joined')

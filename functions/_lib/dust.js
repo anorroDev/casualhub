@@ -14,7 +14,7 @@ export const AWAY_MS = DUST_DAYS[0] * DAY;
 export const stageOf = (lastSeen, now) => (lastSeen ? DUST_DAYS.filter((d) => now - lastSeen >= d * DAY).length : 0);
 // серьёзные дела: новая оценка, альбом целиком, тир-лист, сбор лотов, доигранная игра (по одному виду на игру)
 const SERIOUS = ['rate', 'album_full', 'tier', 'tier_coop', 'tier_coop_host', 'lots_host', 'lot_add', 'king_host', 'bingo_win', 'riddle', 'catch_play', 'pixel', 'hilo',
-  'chrono', 'arena_play', 'duel_play', 'tygydyk_play', 'logic_day', 'night_win', 'cukes_play', 'snake_play', 'mines_win'].map((k) => `'${k}'`).join(', ');
+  'chrono', 'arena_play', 'duel_play', 'tygydyk_play', 'logic_day', 'night_win', 'cukes_play', 'snake_play', 'cellar_play', 'mines_win'].map((k) => `'${k}'`).join(', ');
 // сколько ступеней ещё не снято у строки таблицы dust (d — имя таблицы в запросе)
 const leftSql = (d) => `MAX(0, ${d}.stage - (SELECT COUNT(*) FROM xp_log x WHERE x.user_id = ${d}.user_id AND x.kind IN (${SERIOUS}) AND x.at >= ${d}.back_at AND x.gone = 0)`
   + ` - (SELECT COUNT(*) FROM lot_rooms r WHERE r.owner_id = ${d}.user_id AND r.created_at >= ${d}.back_at))`;
