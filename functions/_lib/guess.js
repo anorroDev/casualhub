@@ -94,16 +94,33 @@ async function setOf(env, uid, day, now, friends) {
   return { items: parse(row.items, []), answers: parse(row.answers, null), score: +row.score || 0 };
 }
 
+// какие из оценок набора всё ещё видны: друг остался другом, оценка на месте, не «только я» и категория не скрыта
+async function stillSeen(env, items, friends) {
+  const ids = [...new Set(items.map((x) => x.owner))].filter((id) => friends.some((f) => f.id === id));
+  const out = new Set();
+  if (!ids.length) return out;
+  const { results } = await env.DB.prepare(`SELECT user_id, data FROM shelves WHERE user_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+  for (const row of results || []) {
+    try {
+      const s = readShelf(row), hid = new Set(((s.profile && s.profile.hide) || []).map(catKey));
+      for (const r of s.ratings || []) if (fits(r) && !hid.has(catOf(r))) out.add(row.user_id + ':' + clip(r.id, 120));
+    } catch (e) {}
+  }
+  return out;
+}
+
 async function stateOf(env, uid, now) {
   const day = dayKey(now, GUESS_TZ);
   const friends = await friendsOf(env, uid);
   const st = await setOf(env, uid, day, now, friends);
   const done = Array.isArray(st.answers);
+  const seen = await stillSeen(env, st.items, friends);
   const items = st.items.map((x, k) => {
-    const v = { k, rid: x.rid, name: x.name, cat: x.cat, photo: x.photo || '', adult: !!x.adult, friend: { id: x.owner, username: x.fu || '', handle: x.fh || '' } };
+    const open = seen.has(x.owner + ':' + x.rid);
+    const v = { k, rid: x.rid, name: open ? x.name : 'Оценка скрыта', cat: open ? x.cat : '', photo: open ? x.photo || '' : '', adult: !!x.adult, friend: { id: x.owner, username: x.fu || '', handle: x.fh || '' } };
     if (!done) return v; // балл друга — только после ответа
     const g = st.answers[k];
-    return { ...v, total: x.total, guess: g == null ? null : g, points: g == null ? 0 : pointsFor(g, x.total) };
+    return { ...v, total: open ? x.total : null, guess: g == null ? null : g, points: g == null ? 0 : pointsFor(g, x.total) };
   });
   // таблица недели: я и друзья, кто уже ответил с понедельника
   const ids = [uid, ...friends.map((f) => f.id)].slice(0, 91);

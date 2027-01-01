@@ -616,13 +616,14 @@
     if (act === 'start') { if (late) start(); } else if (act === 'how') showHow(); else if (act === 'menu') { if (late || g.state === 'ready') toMenu(); } else resume();
   });
 
+  const typing = (el) => !!(el && el.closest && el.closest('input:not([type="range"]), textarea, select, [contenteditable]:not([contenteditable="false"])'));
   function dash() {
     if (g.state !== 'play' || p.wait > 0) return;
     p.dash = 0.155; p.wait = p.dashCd; p.inv = max(0.31, p.inv); p.da = p.move === null ? p.angle : p.move;
     snd('skip');
   }
   addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
     if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (g.state === 'play') pause(); else resume(); return; }
     if (g.state !== 'play') return;
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
@@ -632,6 +633,7 @@
     if (e.code === 'Space' && !e.repeat) dash();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
+  document.addEventListener('focusin', (e) => { if (g.state === 'play' && !document.querySelector('.cg-stage').contains(e.target) && !(e.target.closest && e.target.closest('[data-full], .snd'))) pause(); });
   cv.addEventListener('pointerdown', (e) => {
     if (g.state !== 'play') return;
     // значок бомбы в углу поля — кнопка (и для пальца, в том числе вторым)

@@ -2,7 +2,7 @@
 // проценты платятся только из казны (treasury.js), а обещанные открытыми вкладами в ней уже заняты. Забрал раньше
 // срока — вернул своё без процентов. Тело вклада — shop_log reason 'bank', проценты — 'interest' (казна их вычитает).
 import { ensureShop, shopState } from './shop.js';
-import { treasuryView } from './treasury.js';
+import { treasuryView, payTreasury, buyback } from './treasury.js';
 
 export const PLANS = [{ days: 7, pct: 2 }, { days: 30, pct: 10 }];
 export const MIN_DEP = 50; // меньше — проценты округлились бы в ноль
@@ -44,7 +44,8 @@ export function makeBankRoutes(h) {
       if (await env.DB.prepare('SELECT 1 FROM shop_log WHERE id = ?').bind(`bnk:${id}`).first()) return json(await state(env, uid, now));
       const interest = Math.floor((amount * plan.pct) / 100);
       // обещанное другими вкладами вычитается в самой записи, чтобы две вкладки не заняли одни и те же проценты
-      const spare = (await treasuryView(env, now)).gross;
+      // выкуп предметов «Маркета» на руках в казне уже занят
+      const spare = (await treasuryView(env, now)).gross - (await buyback(env));
       const earned = (await shopState(env, uid, now)).earned.total;
       await env.DB.batch([
         env.DB.prepare(`INSERT OR IGNORE INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) SELECT ?1, ?2, NULL, -?3, 'bank', NULL, NULL, ?4
@@ -70,6 +71,7 @@ export function makeBankRoutes(h) {
       const b = (await readBody(request)) || {};
       await ensure(env);
       const uid = me.id, now = Date.now();
+      await payTreasury(env, now); // новогодняя раздача — до того, как обещанное банком изменится
       const d = await env.DB.prepare('SELECT id, amount, interest, until FROM bank_deps WHERE id = ? AND user_id = ?').bind(String(b.id || ''), uid).first();
       if (!d) return fail(404, 'Этого вклада уже нет.');
       const gain = now >= d.until ? d.interest : 0;

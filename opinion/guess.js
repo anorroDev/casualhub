@@ -99,7 +99,7 @@
     const rows = S.items.map((x) => {
       const top = `<div class="gs-top">${cover(x)}<div><b>${esc(x.name)}</b><small>${who(x)}${x.cat ? ` · ${esc(x.cat)}` : ''}</small></div></div>`;
       if (!S.done) return `<li class="gs-q">${top}<div class="gs-sl"><input type="range" min="1" max="10" step="0.5" value="5.5" data-k="${x.k}" aria-label="${esc(T('Балл друга'))}: ${esc(x.name)}"><output>5.5</output></div></li>`;
-      return `<li class="gs-q">${top}<div class="gs-res"><span>${T('Ты')}: <b>${x.guess == null ? '—' : nf(x.guess)}</b></span><span>${who(x)}: <b>${nf(x.total)}</b></span><i class="gs-pt p${x.points}">+${x.points}</i></div></li>`;
+      return `<li class="gs-q">${top}<div class="gs-res"><span>${T('Ты')}: <b>${x.guess == null ? '—' : nf(x.guess)}</b></span><span>${who(x)}: <b>${x.total == null ? '—' : nf(x.total)}</b></span><i class="gs-pt p${x.points}">+${x.points}</i></div></li>`;
     }).join('');
     const board = (S.board || []).length ? `<div class="rd-fr gs-fr"><h3>${T('Неделя с друзьями')}</h3><ul>${S.board.map((b) => `<li class="${b.me ? 'me' : ''}"><span>${esc(b.username || '@' + b.handle)}</span><b>${b.score}</b></li>`).join('')}</ul></div>` : '';
     const res = S.done ? `<div class="rd-res"><p><b>${T(`Очки: ${S.score} из ${S.max}`)}</b></p><p>${T('Завтра — новые оценки друзей.')}</p></div>` : '';

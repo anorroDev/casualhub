@@ -5941,6 +5941,7 @@ window.CasualLangPack = {
 "Сердца и ключи выпадают чаще":"Hearts and keys drop more often",
 "Светлячок":"Firefly",
 "Стреляет вместе с тобой":"Shoots along with you",
+"Оценка скрыта":"Rating hidden",
 },
   // слово после числа: 1 оценка, 5 оценок. [все русские формы, одна штука, несколько]
   nouns: [

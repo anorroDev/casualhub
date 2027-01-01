@@ -652,6 +652,7 @@ const USER_DROP = [
   [['lot_evening'], `DELETE FROM lot_evening WHERE room_id IN (${OWN_LOTS})`],
   [['bingo_cards'], `DELETE FROM bingo_cards WHERE user_id = ?1 OR room_id IN (${OWN_LOTS})`],
   [['bingo_games'], `DELETE FROM bingo_games WHERE room_id IN (${OWN_LOTS})`],
+  [['bingo_games'], `UPDATE bingo_games SET winners = (SELECT json_group_array(json(value)) FROM json_each(bingo_games.winners) WHERE json_extract(value, '$.id') <> ?1) WHERE instr(winners, ?1) > 0`],
   [['lots'], `DELETE FROM lots WHERE user_id = ?1 OR room_id IN (${OWN_LOTS})`],
   [['chat_msgs'], CHAT_USER_SQL], // его сообщения в чатах и чаты его сборов — до удаления самих сборов
   [['chat_msgs', 'king_rooms'], `DELETE FROM chat_msgs WHERE scope = 'king' AND room IN (${OWN_KING})`],
@@ -1220,6 +1221,7 @@ const routes = {
       const salt = randHex(16);
       // вместе с паролем выключается вход по коду без пароля (NO_FREE_SQL): включить снова — в Настройках
       await env.DB.prepare(`UPDATE users SET pass_hash = ?, salt = ?, ${NO_FREE_SQL} WHERE id = ?`).bind(await hashPass(pass, salt), salt, me.id).run();
+    await tgDrop(env, me.id);
       out.totp = withoutFree(me.totp);
       // все остальные устройства выходят из аккаунта: если пароль утёк, старые сессии больше не работают
       const m = (request.headers.get('authorization') || '').match(/^Bearer ([0-9a-f]{64})$/);
@@ -1363,7 +1365,6 @@ const routes = {
       env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?1 AND ${done}`).bind(uid, salt),
       env.DB.prepare(`DELETE FROM admin_sessions WHERE user_id = ?1 AND ${done}`).bind(uid, salt),
       env.DB.prepare(`DELETE FROM attempts WHERE (key = ?3 OR (key >= ?3 || ':' AND key < ?3 || ';')) AND ${done}`).bind(uid, salt, 'login-acc:' + uid),
-      env.DB.prepare(`DELETE FROM attempts WHERE key = '2fa:' || ?1 AND ${done}`).bind(uid, salt),
     ]);
     if (!(w.meta && w.meta.changes)) return fail(400, STALE); // почту сменили в ту же секунду: пароль прежний, входы не тронуты
     await dropQr(env, uid);
@@ -1398,7 +1399,7 @@ const routes = {
     const u = await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(row.user_id).first();
     if (!u || u.email !== row.email) return fail(400, 'Почта в аккаунте уже другая: отправь письмо заново из настроек.');
     await env.DB.batch([
-      env.DB.prepare('UPDATE users SET email_ok = 1 WHERE id = ?').bind(row.user_id),
+      env.DB.prepare('UPDATE users SET email_ok = 1 WHERE id = ? AND email = ?').bind(row.user_id, row.email),
       env.DB.prepare("UPDATE mail_tokens SET used = 1 WHERE user_id = ? AND kind = 'verify'").bind(row.user_id),
     ]);
     return json({ ok: true, email: row.email });

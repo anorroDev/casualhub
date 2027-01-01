@@ -41,7 +41,7 @@ export function makeGate(h) {
           byLang(l, `Код работает ${CODE_MIN} минут. Если это был не ты, просто не обращай внимания.`,
             `Код діє ${CODE_MIN} хвилин. Якщо це був не ти, просто не зважай.`,
             `The code works for ${CODE_MIN} minutes. If it wasn’t you, just ignore this email.`)],
-        byLang(l, 'Открыть сайт', 'Відкрити сайт', 'Open the site'), origin(request) + '/', kind === 'register' ? 'register' : 'code'); // 'code' — из неприкосновенного запаса писем
+        byLang(l, 'Открыть сайт', 'Відкрити сайт', 'Open the site'), origin(request) + '/', kind === 'register' || kind === 'link' ? kind : 'code'); // 'code' — из неприкосновенного запаса писем: привязка почты (любой адрес) его не тратит
     } catch (e) {
       await env.DB.prepare('DELETE FROM mail_codes WHERE id = ?').bind(id).run();
       throw e;
@@ -144,7 +144,7 @@ export function makeGate(h) {
       if (!(await h.passOk(env, me.id, password))) return fail(403, 'Текущий пароль не подходит.');
       if (await env.DB.prepare('SELECT 1 FROM users WHERE email = ? AND id <> ?').bind(mail, me.id).first()) return fail(409, 'На эту почту уже есть аккаунт.');
       if (h.totpOf(me) && !(tfa && (await h.secondFactor(env, me, tfa)))) return fail(403, tfa ? 'Код не подходит. Возьми свежий из приложения или введи запасной.' : 'Нужен код из приложения-аутентификатора.');
-      const wait = await h.bump(env, 'verify-acc:' + me.id, 'codeSend');
+      const wait = (await h.bump(env, 'verify-acc:' + me.id, 'codeSend')) || (await h.bump(env, 'code-mail:' + mail, 'codeSend'));
       if (wait) return h.tooMany(wait);
       try {
         const ticket = await sendCode(env, request, 'link', me.id, mail, {},

@@ -1,6 +1,7 @@
 // Казуал Хаб: «Маркет» и «Апгрейдер» (вкладки в /casino/, /api/market…). Всё за рофланы, за деньги они не покупаются.
 // Маркет — коллекционные предметы (можно продать за 90 % цены) и оформление из магазина сайта. Апгрейдер: ставишь свои
 // предметы на предмет дороже — шанс «твоё ÷ цель × 0,95», не выгорело — поставленное сгорает. Исход решает сервер.
+import { payTreasury } from './treasury.js';
 import { ensureShop, shopState, ITEMS, salePrice, buy, earnedFrom } from './shop.js';
 import { rand, seeded, takeNext } from './casino.js';
 
@@ -156,6 +157,7 @@ export function makeMarketRoutes(h) {
     },
 
     'POST /market/sell': async ({ env, me, request }) => {
+      await payTreasury(env, Date.now()); // и до выкупа предмета: раздача считает его ещё на руках
       const stop = slow(me.id);
       if (stop) return stop;
       const b = (await readBody(request)) || {};

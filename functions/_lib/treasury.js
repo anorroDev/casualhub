@@ -27,7 +27,9 @@ const LIVE = "SELECT COALESCE(SUM(-delta), 0) AS sum FROM shop_log WHERE reason 
 const ADMINS = "SELECT COALESCE(SUM(delta), 0) AS sum FROM shop_log WHERE reason = 'casino' AND user_id IN (SELECT user_id FROM admins) AND at > ?1 AND at <= ?2";
 // их летящие ставки уже убраны вместе со всеми их строками — из LIVE второй раз не вычитаем
 const LIVE_ADMINS = LIVE + ' AND user_id IN (SELECT user_id FROM admins)';
-const one = async (env, sql, ...args) => { try { const r = await env.DB.prepare(sql).bind(...args).first(); return r ? +Object.values(r)[0] || 0 : 0; } catch (e) { return 0; } }; // таблицы режима ещё нет
+// таблицы режима ещё нет — 0; другая ошибка базы не должна сойти за пустую казну или за «никому не должны»
+const missing = (e) => { if (/no such (table|column)/i.test((e && e.message) || '')) return 0; throw e; };
+const one = async (env, sql, ...args) => { try { const r = await env.DB.prepare(sql).bind(...args).first(); return r ? +Object.values(r)[0] || 0 : 0; } catch (e) { return missing(e); } };
 // вся казна, включая уже обещанное банком. carried — что было отложено под проценты на прошлой раздаче: выплаченные
 // потом проценты вычитаются из нового года, и без этого их посчитали бы дважды
 async function grossOf(env, year, until) {
@@ -41,11 +43,11 @@ async function grossOf(env, year, until) {
 }
 // должен отдать: проценты по вкладам и выкуп предметов «Маркета», которые ещё на руках (продать можно в любой день за 90 %).
 // Без этого купленный и потом проданный предмет делился бы между людьми, а банк занимал бы под эти деньги
-const buyback = async (env) => {
+export const buyback = async (env) => {
   try {
     const { results } = await env.DB.prepare('SELECT item, COUNT(*) AS n FROM market_items GROUP BY item').all();
     return (results || []).reduce((s, r) => s + r.n * Math.floor((COLLECT.find((c) => c.id === r.item)?.price || 0) * SELL), 0);
-  } catch (e) { return 0; } // «Маркет» ещё не открывали
+  } catch (e) { return missing(e); } // «Маркет» ещё не открывали
 };
 const promisedOf = async (env) => (await one(env, 'SELECT COALESCE(SUM(interest), 0) AS s FROM bank_deps')) + (await buyback(env));
 
@@ -68,10 +70,11 @@ export async function payTreasury(env, now = Date.now()) {
   if (m && +m.v >= year) { done.set(env.DB, +m.v); return 0; }
   const at = payAt(year), from = at - ACTIVE_DAYS * DAY;
   const promised = await promisedOf(env);
-  const sum = Math.max(0, (await grossOf(env, year, at)) - promised);
+  const gross = await grossOf(env, year, at);
+  const sum = Math.max(0, gross - promised);
   const people = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE ${ACTIVE} AND created_at <= ?`).bind(from, at - MIN_AGE_DAYS * DAY).first()).n;
   const share = people ? Math.floor(sum / people) : 0;
-  const writes = [env.DB.prepare("INSERT INTO meta (k, v) VALUES ('treasury_reserve', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1").bind(String(promised)),
+  const writes = [env.DB.prepare("INSERT INTO meta (k, v) VALUES ('treasury_reserve', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1").bind(String(Math.min(promised, Math.max(0, gross)))), // откладываем только то, что в казне есть
     env.DB.prepare("INSERT INTO meta (k, v) VALUES ('treasury', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1").bind(String(year))];
   if (share > 0) {
     writes.unshift(env.DB.prepare(`INSERT OR IGNORE INTO gifts (id, to_id, kind, title, body, xp, at)
