@@ -228,9 +228,18 @@ export async function ensureShop(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS vasyan_bond (user_id TEXT PRIMARY KEY, bond INTEGER NOT NULL, at INTEGER NOT NULL)'),
     // Васяна подарили другу (POST /shop/vasyan/give): у отдавшего он ушёл насовсем — вернуть его за рофланы нельзя
     env.DB.prepare('CREATE TABLE IF NOT EXISTS vasyan_given (user_id TEXT PRIMARY KEY, to_id TEXT NOT NULL, at INTEGER NOT NULL)'),
+    // той же пачкой: лишний поход в базу на холодном старте не нужен
+    ...LOG_INDEXES.map((sql) => env.DB.prepare(sql)),
   ]);
   ready.add(env.DB);
 }
+// чтобы ставка и опрос не читали весь журнал человека: сумма — прямо из индекса, летящие ставки и «ставил ли на раунд» — по своим.
+// Условия в запросах casino.js должны повторять выражения индексов слово в слово, иначе SQLite их не возьмёт
+const LOG_INDEXES = [
+  'CREATE INDEX IF NOT EXISTS shop_log_sum ON shop_log(user_id, delta, reason)',
+  "CREATE INDEX IF NOT EXISTS shop_log_round ON shop_log(user_id, json_extract(note, '$.game'), json_extract(note, '$.round')) WHERE reason = 'casino' AND json_valid(note)",
+  `CREATE INDEX IF NOT EXISTS shop_log_live ON shop_log(user_id) WHERE reason = 'casino' AND instr(note, '"live":1') > 0`,
+];
 
 // ---------- заработанное ----------
 // итоговые звания прошлых сезонов (id звания) — из таблицы итогов сезонов. Её заводят сезоны (levels.js); имя
@@ -255,6 +264,19 @@ export function earnedFrom(xp, ach, seasons) {
   }
   const fromSeason = (seasons || []).reduce((s, r) => s + (SEASON_PAY[r] || 0), 0);
   return { xp: fromXp, ach: fromAch, season: fromSeason, total: fromXp + fromAch + fromSeason };
+}
+
+// только заработанное и баланс, одной пачкой — для казино и биржи: им не нужно всё остальное из shopState
+export async function fundsOf(env, uid) {
+  await ensureLevels(env);
+  await ensureShop(env);
+  const [lv, ach, log] = await env.DB.batch([
+    env.DB.prepare('SELECT xp FROM user_level WHERE user_id = ?').bind(uid),
+    env.DB.prepare('SELECT code, tier FROM achievements WHERE user_id = ?').bind(uid),
+    env.DB.prepare('SELECT COALESCE(SUM(delta), 0) AS sum FROM shop_log WHERE user_id = ?').bind(uid),
+  ]);
+  const earned = earnedFrom((lv.results || [])[0]?.xp, ach.results || [], await seasonRanksOf(env, uid)).total;
+  return { earned, balance: earned + (+(log.results || [])[0]?.sum || 0) };
 }
 
 // всё про человека одной пачкой: заработано, баланс, что куплено, есть ли Васян, сколько «заморозок»

@@ -122,13 +122,13 @@
     draw();
   }
 
-  async function load() {
+  async function load(poll) {
     const guest = !token();
     $('exGuest').hidden = !guest;
     $('exBody').hidden = guest;
     if (guest) return;
     const mine = ++seq;
-    try { const d = await api(`/futures?sym=${encodeURIComponent(cfg.sym)}&tf=${cfg.tf}`); if (mine === seq && !busy) { lost = null; render(d); } }
+    try { const d = await api(`/futures?sym=${encodeURIComponent(cfg.sym)}&tf=${cfg.tf}${poll === true && data ? '&poll=1' : ''}`); if (mine === seq && !busy) { lost = null; render(d); } }
     catch (e) { if (mine === seq) say(e.message); }
   }
 
@@ -196,7 +196,7 @@
   setInterval(async () => {
     if (pending || busy || document.hidden || !token() || Date.now() - touched > IDLE) return;
     pending = true;
-    await load();
+    await load(true);
     pending = false;
   }, 1000);
   addEventListener('resize', draw);

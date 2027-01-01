@@ -1,7 +1,7 @@
 // Казуал Хаб: «Казино» на рофланы (страница /casino/, /api/casino…). Рофланы за деньги не покупаются.
 // Шансы как в настоящем казино: европейская рулетка (один ноль, казино оставляет себе 2,7 %), «Ракетка» и слот «Гром Васяна» (thunder.js).
 // Выпавшее решает сервер. Раунд — одна строка shop_log (reason 'casino', delta = выигрыш − ставка), по rid не задвоится.
-import { ensureShop, shopState, earnedFrom, SEASON_SQL } from './shop.js';
+import { ensureShop, fundsOf, earnedFrom, SEASON_SQL } from './shop.js';
 import { ensureLevels } from './levels.js';
 import * as thunder from './thunder.js';
 import * as wheel from './wheel.js';
@@ -161,7 +161,7 @@ export function makeCasinoRoutes(h) {
   // рулетка и «Васян Тайм»: ставка лежит «летящей» вместе с зерном раунда, рассчитываем, когда приём закрыт
   const settleLive = async (env, uid, now) => {
     await ensureShop(env);
-    const { results } = await env.DB.prepare(`SELECT id, note, at FROM shop_log WHERE user_id = ? AND reason = 'casino' AND note LIKE '%"live":1%' AND (note LIKE '%"auto":%' OR note LIKE '%"seed":%')`).bind(uid).all();
+    const { results } = await env.DB.prepare(`SELECT id, note, at FROM shop_log WHERE user_id = ? AND reason = 'casino' AND instr(note, '"live":1') > 0 AND (note LIKE '%"auto":%' OR note LIKE '%"seed":%')`).bind(uid).all();
     for (const row of results || []) {
       const rec = note(row);
       let show, win;
@@ -200,7 +200,7 @@ export function makeCasinoRoutes(h) {
     const [row] = await current(env, game, now);
     return row.no === no && now < row.close_at ? row : null;
   };
-  const betOnce = async (env, uid, game, no) => !!(await env.DB.prepare("SELECT 1 FROM shop_log WHERE user_id = ? AND reason = 'casino' AND json_extract(note, '$.game') = ? AND json_extract(note, '$.round') = ?").bind(uid, game, no).first());
+  const betOnce = async (env, uid, game, no) => !!(await env.DB.prepare("SELECT 1 FROM shop_log WHERE user_id = ? AND reason = 'casino' AND json_valid(note) AND json_extract(note, '$.game') = ? AND json_extract(note, '$.round') = ?").bind(uid, game, no).first());
   const refused = async (env, uid, game, no) => fail(409, (await betOnce(env, uid, game, no)) ? 'Ставка на этот раунд уже стоит.' : 'Не хватает рофланов.');
   const closedRound = () => fail(409, 'Ставки на этот раунд уже закрыты.');
   const state = async (env, uid, now) => {
@@ -231,11 +231,11 @@ export function makeCasinoRoutes(h) {
   };
   const debit = async (env, uid, id, delta, rec, now, stake) => {
     await ensureShop(env);
-    const earned = (await shopState(env, uid, now)).earned.total;
+    const { earned } = await fundsOf(env, uid);
     // баланс проверяется в самой записи: две вкладки не поставят одни и те же рофланы
     return env.DB.prepare(`INSERT OR IGNORE INTO shop_log (id, user_id, item, delta, reason, note, by_id, at)
       SELECT ?1, ?2, NULL, ?3, 'casino', ?4, NULL, ?5 WHERE ?6 + COALESCE((SELECT SUM(delta) FROM shop_log WHERE user_id = ?2), 0) >= ?7
-      AND (?8 IS NULL OR NOT EXISTS (SELECT 1 FROM shop_log WHERE user_id = ?2 AND reason = 'casino' AND json_extract(note, '$.game') = ?9 AND json_extract(note, '$.round') = ?8))`)
+      AND (?8 IS NULL OR NOT EXISTS (SELECT 1 FROM shop_log WHERE user_id = ?2 AND reason = 'casino' AND json_valid(note) AND json_extract(note, '$.game') = ?9 AND json_extract(note, '$.round') = ?8))`)
       .bind(id, uid, delta, JSON.stringify(rec), now, earned, stake, rec.round ?? null, rec.game).run();
   };
   const mineNote = async (env, uid, rid, no) => {

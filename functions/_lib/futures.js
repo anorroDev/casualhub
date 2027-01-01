@@ -2,7 +2,7 @@
 // Цена идёт по секундам и считается здесь из случайного зерна дня (futures_seed), наружу — только прошедшие секунды,
 // поэтому будущее не угадать. Это случайное блуждание без сноса: в среднем никто не зарабатывает, спред — в пользу биржи.
 // День (UTC) кончился — позиция закрывается по последней цене дня, назавтра пара начинает заново.
-import { ensureShop, shopState } from './shop.js';
+import { ensureShop, fundsOf } from './shop.js';
 import { ensureExchange } from './exchange.js';
 
 // пары — валюты людей (futures_coins): у каждого одна своя, цена у всех стартует одинаково и идёт случайно
@@ -175,7 +175,7 @@ export function makeFuturesRoutes(h) {
       pairs.push(item);
     }
     const series = pair ? candles(pair, await walkOf(env, day, pair.sym), step, sec) : [];
-    return { day, sec, sym: pair ? pair.sym : '', tf: step, candles: series, pairs, mine: mine ? mine.sym : '', positions, closed, balance: (await shopState(env, uid, now)).balance, max: MAX_MARGIN, leverage: LEVERAGE, maxLev: MAX_LEV };
+    return { day, sec, sym: pair ? pair.sym : '', tf: step, candles: series, pairs, mine: mine ? mine.sym : '', positions, closed, balance: (await fundsOf(env, uid)).balance, max: MAX_MARGIN, leverage: LEVERAGE, maxLev: MAX_LEV };
   }
 
   return {
@@ -183,7 +183,8 @@ export function makeFuturesRoutes(h) {
       if (burst('futures:' + me.id, 150, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
       const q = new URL(request.url).searchParams;
       await ensure(env);
-      const refund = await refundStocks(env, me.id, Date.now());
+      // возврат за прежние акции — при заходе на страницу, а не на каждый опрос раз в секунду: это записи в базу
+      const refund = q.get('poll') ? 0 : await refundStocks(env, me.id, Date.now());
       return json({ ...(await state(env, me.id, q.get('sym'), +q.get('tf'))), refund });
     },
 
@@ -237,7 +238,7 @@ export function makeFuturesRoutes(h) {
       if (!pair || !Number.isInteger(margin) || margin < 1 || margin > MAX_MARGIN || !Number.isInteger(lev) || lev < 1 || lev > MAX_LEV || (side !== 1 && side !== -1) || !RID.test(String(b.rid || ''))) return fail(400, 'Неверная ставка.');
       const uid = me.id, now = Date.now(), { day, sec } = clock(now), id = `${uid}:${b.rid}`;
       const entry = priceOf(pair, await walkOf(env, day, pair.sym), sec) * (1 + side * SPREAD);
-      const earned = (await shopState(env, uid, now)).earned.total;
+      const { earned } = await fundsOf(env, uid);
       // баланс и число позиций проверяются в самой записи; позиция — только если списала эта пачка
       const res = await env.DB.batch([
         env.DB.prepare(`INSERT OR IGNORE INTO shop_log (id, user_id, item, delta, reason, note, by_id, at) SELECT ?1, ?2, 'futures', -?3, 'trade', NULL, NULL, ?4
