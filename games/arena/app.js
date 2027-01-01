@@ -338,7 +338,7 @@
     if (!t) { w.cd = 0; return; }
     w.cd = wCd(w);
     const ang = Math.atan2(t.y - pl.y, t.x - pl.x), cos = Math.cos(ang), sin = Math.sin(ang);
-    w.kick = 0.12; w.ang = ang;
+    w.kick = SWING; w.ang = ang;
     if (d.kind === 'melee') {
       for (const e of g.foes) if (alive(e) && dist(e, pl) <= range + e.r && angDiff(Math.atan2(e.y - pl.y, e.x - pl.x), ang) <= d.arc / 2 + 0.15) hit(e, w, ang, d.knock);
       g.swipes.push({ x: pl.x, y: pl.y, a: ang, r: range, arc: d.arc, t: 0, c: w.id === 'paw' ? PAL.p : PAL.W });
@@ -615,6 +615,7 @@
     if (!calm && t > 1.2 && (t - 1.2) % 8 < WASH.length * 0.32) return WASH[Math.floor(((t - 1.2) % 8) / 0.32)];
     return g.idle % 3.2 < 0.16 ? 'blink' : 'sit';
   }
+  const SWING = 0.24; // сколько длится замах на экране (урон проходит сразу)
   const ORB = { club: '#A9713F', bomb: '#6CCF5A', sling: '#F2C230', paw: '#F59AC4', claws: '#E8EBF0', yarn: '#8B6CFF', bone: '#FFFFFF', fish: '#F28E4C', hiss: '#E8483B', laser: '#E8483B' };
   const order = [], ME = { me: true, y: 0 }, byY = (a, c) => a.y - c.y;
   function draw() {
@@ -657,6 +658,7 @@
         if (white) continue;
         if (e.st === 'suck' && !calm) { b.fillStyle = X.rgb(C.ink, 0.35); for (let k = 0; k < 6; k++) { const a = e.t * 6 + k; const rr = 18 + ((e.t * 40 + k * 7) % 22); b.fillRect(Math.round(e.x + Math.cos(a) * rr), Math.round(e.y + Math.sin(a) * rr), 1, 1); } }
       }
+      drawWeapons();
       for (const s of g.shots) {
         const spr = s.w.id === 'yarn' ? S.yarn : s.w.id === 'bone' ? S.bone[s.vx < 0 ? 1 : 0] : S.fish[s.vx < 0 ? 1 : 0];
         if (s.w.id === 'sling') { b.fillStyle = PAL.k; b.beginPath(); b.arc(s.x, s.y, 2.6, 0, Math.PI * 2); b.fill(); b.fillStyle = '#F2C230'; b.beginPath(); b.arc(s.x, s.y, 1.8, 0, Math.PI * 2); b.fill(); continue; }
@@ -736,13 +738,31 @@
     if (img) { const h = s.cv.height * 1.15; putArt(img, pl.x, pl.y + 4 - h / 2, h, pl.face < 0); }
     else putF(s, pl.x, pl.y + 4);
     b.globalAlpha = 1;
-    // оружие кружит вокруг: цветные точки, выстрелившее — подаётся к цели
+  }
+  // оружие летает вокруг Васяна и само бьёт: ближнее вылетает к цели и проходит дугой, метательное целится и отдаёт назад
+  const POINT = { paw: -Math.PI / 4, claws: -Math.PI / 4, club: -Math.PI / 4, bone: 0, laser: Math.PI * 0.75, sling: -Math.PI / 2 }; // куда смотрит картинка
+  function drawWeapons() {
     pl.weps.forEach((w, i) => {
+      const d = R.WEAPONS[w.id], img = art['w_' + w.id];
       const a = (i / Math.max(1, pl.weps.length)) * Math.PI * 2 + (calm ? 0 : pl.orbit * 1.4);
-      let x = pl.x + Math.cos(a) * 13, y = pl.y - 4 + Math.sin(a) * 9;
-      if (w.kick > 0) { x += Math.cos(w.ang) * 3; y += Math.sin(w.ang) * 3; }
-      const img = art['w_' + w.id];
-      if (img) { putArt(img, x, y, 7 + w.tier, Math.cos(w.ang || 0) < 0); return; }
+      const p = w.kick > 0 ? 1 - w.kick / SWING : 0, hit = w.kick > 0 ? Math.sin(p * Math.PI) : 0;
+      let x = pl.x + Math.cos(a) * 18, y = pl.y - 5 + Math.sin(a) * 13 + (calm ? 0 : Math.sin(g.idle * 4 + i * 2) * 1.2);
+      let h = 10 + w.tier, rot = 0, flip = Math.cos(a) < 0;
+      if (w.kick > 0) {
+        if (d.kind === 'melee') {
+          const sweep = calm ? 0 : (p - 0.5) * d.arc, to = w.ang + sweep, go = Math.min(1, hit * 1.6), r = wRange(w) * 0.8;
+          x += (pl.x + Math.cos(to) * r - x) * go;
+          y += (pl.y - 3 + Math.sin(to) * r - y) * go;
+          rot = to - POINT[w.id] + (calm ? 0 : sweep * 0.5); flip = false; h *= 1 + hit * 0.35;
+        } else if (d.kind === 'aura') { h *= 1 + hit * 0.8; flip = Math.cos(w.ang) < 0; }
+        else {
+          const back = d.kind === 'beam' ? 1.5 : 4;
+          x -= Math.cos(w.ang) * back * hit; y -= Math.sin(w.ang) * back * hit;
+          if (w.id in POINT) { rot = w.ang - POINT[w.id]; flip = false; }
+          else if (!calm) rot = p * Math.PI * 2;
+        }
+      }
+      if (img) { putArt(img, x, y, h, flip, rot); return; }
       b.fillStyle = PAL.k; b.fillRect(Math.round(x) - 2, Math.round(y) - 2, 4, 4);
       b.fillStyle = ORB[w.id]; b.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2 + (w.tier >= 2 ? 1 : 0), 2 + (w.tier >= 2 ? 1 : 0));
     });
