@@ -166,14 +166,15 @@ export async function weekBoard(env, uid, now = Date.now()) {
   return { week, ends, board };
 }
 
-// топ-3 недели wk всего сайта: от GW_MIN очков, без заблокированных и скрывших себя из «Рейтинга»
+// топ-3 недели wk всего сайта: от GW_MIN очков, без заблокированных и скрывших себя из «Рейтинга». Аккаунт должен быть
+// заведён до начала недели: иначе призы собирали бы однодневки со скриптом
 export async function gamesTop(env, wk) {
   await weekColumns(env);
   const { games, have } = await gamesHere(env);
   if (!games.length) return [];
   const lv = have.has('user_level');
   const rows = await pointsOf(env, games, (points) => `SELECT g.user_id AS id, g.pts${lv ? ', ul.prefs AS prefs' : ''} FROM (${points}) g
-    JOIN users u ON u.id = g.user_id AND COALESCE(u.banned, 0) = 0${lv ? ' LEFT JOIN user_level ul ON ul.user_id = g.user_id' : ''}
+    JOIN users u ON u.id = g.user_id AND COALESCE(u.banned, 0) = 0 AND COALESCE(u.created_at, 0) <= ${Date.parse(wk)}${lv ? ' LEFT JOIN user_level ul ON ul.user_id = g.user_id' : ''}
     WHERE g.pts > 0`, [wk, shiftDay(wk, 7)]);
   const sum = new Map();
   for (const r of rows) {

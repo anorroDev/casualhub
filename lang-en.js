@@ -5849,6 +5849,7 @@ window.CasualLangPack = {
 "Автозабор":"Auto cash-out",
 "Автозабор — от ×1.01 до ×100":"Auto cash-out: from ×1.01 to ×100",
 "С автозабором ставка забирается сама на заданном множителе, даже если вкладка закрыта: выигрыш начислится при следующем заходе в казино":"With auto cash-out the bet is taken by itself at the multiplier you set, even if the tab is closed: the winnings arrive the next time you open the casino",
+"Призы — тем, кто на сайте с прошлой недели":"Prizes go to those who joined before this week",
 },
   // слово после числа: 1 оценка, 5 оценок. [все русские формы, одна штука, несколько]
   nouns: [

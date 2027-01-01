@@ -841,7 +841,10 @@ const routes = {
     const a = String(id || '').slice(0, 60);
     if (!a) return fail(400, 'Нет объявления.');
     await ensureAnnSeen(env);
+    if (burst('annseen:' + me.id, 20, 60e3)) return tooMany(1);
     await env.DB.prepare('INSERT OR IGNORE INTO ann_seen (user_id, ann_id, at) VALUES (?, ?, ?)').bind(me.id, a, Date.now()).run();
+    // объявление одно на всех: хранить больше пары десятков отметок незачем, а выдуманными id таблицу не набить
+    await env.DB.prepare('DELETE FROM ann_seen WHERE user_id = ?1 AND ann_id NOT IN (SELECT ann_id FROM ann_seen WHERE user_id = ?1 ORDER BY at DESC LIMIT 20)').bind(me.id).run();
     return json({ ok: true });
   },
   async 'GET /admin/stats'({ env, request, me }) {
@@ -1676,7 +1679,7 @@ const routes = {
     const own = !!me && arg === me.id;
     let shown = own ? s.ratings : s.ratings.map(cleanRating).filter((r) => r && (adm || (friend ? r.vis !== 'private' : r.vis === 'public')));
     if (seen && !own) shown = (await sealReader(env, me.id, [arg]))(arg, shown);
-    return json({ user, limited: friend ? undefined : true, ratings: shown, deleted: s.deleted, cats: me && arg === me.id ? s.cats || null : undefined, profile: s.profile || null, sticker: s.sticker || null, layout: s.layout || null, updatedAt: shelf ? shelf.updated_at : null, now: me && arg === me.id ? Date.now() : undefined });
+    return json({ user, limited: friend ? undefined : true, ratings: shown, deleted: own ? s.deleted : [], cats: me && arg === me.id ? s.cats || null : undefined, profile: s.profile || null, sticker: s.sticker || null, layout: s.layout || null, updatedAt: shelf ? shelf.updated_at : null, now: me && arg === me.id ? Date.now() : undefined });
   },
 
   // подписки на оценки друзей: список id, хранится в своей полке, виден только хозяину
@@ -1943,6 +1946,8 @@ const routes = {
     const at = Math.min(Number.isFinite(asked) && asked > 0 ? asked : now, now);
     const old = await env.DB.prepare('SELECT data, at FROM tierlists WHERE user_id = ? AND id = ?').bind(me.id, arg).first();
     if (old && old.data != null && old.at > at) return json({ ok: true, stale: true, at: old.at }); // на другом устройстве его правили позже
+    // удаление того, чего на сервере нет, заводит отметку-строку: выдуманными id таблицу не набить
+    if (!old && (await env.DB.prepare('SELECT COUNT(*) AS n FROM tierlists WHERE user_id = ? AND data IS NULL').bind(me.id).first()).n >= 300) return json({ ok: true, at });
     const imgs = old && old.data ? tierImgs(JSON.parse(old.data)).slice(0, 500) : [];
     const [rx, cm] = await env.DB.batch([
       // кто реагировал и писал под ним — до удаления: опыт за это снимается ниже (talkItems), как у оценок
