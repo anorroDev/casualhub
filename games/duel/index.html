@@ -126,11 +126,26 @@ img{max-width:100%}
 .du-mid { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-block: 1px solid rgb(240 205 121 / .25); }
 .du-log { flex: 1; min-width: 0; margin: 0; font-size: 13px; color: #e6d9bb; }
 .du-end { white-space: nowrap; font-weight: 800; }
-.du-end.ready { box-shadow: 0 0 14px #63e58c; }
+.du-end.ready { filter: drop-shadow(0 0 8px #63e58c); }
+/* таблички и эмблемы сил героя — art/v3/duel/ (во всех видах) */
+.du-end.du-btn.gold { min-width: 150px; min-height: 46px; padding: 0 30px; border: 0; border-radius: 0; box-shadow: none; background: url(/art/v3/duel/plate-gold.webp) center / 100% 100% no-repeat; color: #241703; text-shadow: 0 1px 0 rgb(255 240 190 / .6); }
+.du-end.du-btn.gold:disabled { background: url(/art/v3/duel/plate-gold.webp) center / 100% 100% no-repeat; color: #241703; filter: grayscale(1) brightness(.75); }
+.du-log:not(:empty) { justify-self: start; flex: 0 1 auto; min-height: 44px; display: flex; align-items: center; justify-content: center; margin-right: auto; padding: 4px 44px; background: url(/art/v3/duel/plate-red.webp) center / 100% 100% no-repeat; color: #fff2d6; font-weight: 600; text-align: center; text-shadow: 0 1px 2px #000; }
+.du-log:empty { flex: 1; }
+.du-mid { justify-content: space-between; }
+#duFoeInfo, #duDeck { display: inline-block; padding: 6px 16px; max-width: 100%; background: url(/art/v3/duel/plate-blue.webp) center / 100% 100% no-repeat; color: #f4e7c3; font-size: 12px; font-weight: 600; text-align: center; text-shadow: 0 1px 2px #000; }
+#duFoeInfo:empty, #duDeck:empty { display: none; }
 .du-power { display: grid; justify-items: center; gap: 2px; width: min(100%, 110px); padding: 5px 3px; border: 2px solid var(--d-edge); border-radius: 14px; background: var(--d-raise); color: var(--d-ink); cursor: pointer; }
 .du-power b { font-size: max(10px, calc(var(--cw) * .11)); line-height: 1.15; }
 .du-power .du-cost { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #2257c9; font-weight: 800; font-size: 12px; }
 .du-power.used { opacity: .45; }
+.du-power { position: relative; border: 0; background: none; padding: 0; }
+.du-power .du-emblem { width: min(100%, 84px); aspect-ratio: 1; object-fit: contain; pointer-events: none; }
+.du-power .du-cost { position: absolute; left: calc(50% - 44px); top: -2px; border: 2px solid #f0cd79; color: #fff; }
+.du-power b { text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+.du-table .du-power.ready, .du-table .du-power.sel { box-shadow: none; }
+.du-power.ready .du-emblem { filter: drop-shadow(0 0 8px #63e58c); }
+.du-power.sel .du-emblem { filter: drop-shadow(0 0 10px #f0cd79); }
 .du-backs { display: flex; justify-content: center; height: calc(var(--cw, 60px) * .45); }
 .du-backs i { width: calc(var(--cw, 60px) * .32); margin-left: -6px; border: 1px solid #c79a45; border-radius: 4px; background: url(/art/v2/duel/card_back.webp) center / cover, repeating-linear-gradient(45deg, #3a2458 0 4px, #241539 4px 8px); }
 .du-mana { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
@@ -765,7 +780,7 @@ html[data-ui] .cg-stat b.bump { animation: u-tap var(--mo-in) var(--mo-ease); }
         <div class="du-field">
           <div class="du-backs" id="duFoeHand" role="img"></div>
           <div class="du-row">
-            <div class="du-side" id="duFoeInfo"></div>
+            <div class="du-side"><span id="duFoeInfo"></span></div>
             <button type="button" class="du-hero" id="duFoeHero" aria-label="Герой противника"></button>
             <div class="du-side"><button type="button" class="du-power foe" id="duFoePower"></button></div>
           </div>

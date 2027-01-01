@@ -118,6 +118,8 @@
   // короткая строка для мелкой карты: полный текст тогда в подсказке под мышью и в полосе по нажатию
   const short = (c) => (c.kw ? E.KW[c.kw].name : c.choose ? 'Выбор' : c.fx && c.fx.on ? { play: 'Выход', death: 'Напоследок', end: 'Конец хода', combo: 'Комбо', aura: 'Аура', frenzy: 'Ярость', secret: '' }[c.fx.on] : c.over ? 'Перегрузка' : '');
   // рамка лежит поверх картинки: та видна в арке
+  // сила героя: эмблема, цена и название
+  const powerInner = (hero) => { const pw = heroOf(hero).power; return `<img class="du-emblem" src="/art/v3/duel/power-${esc(hero)}.webp" alt="" draggable="false"><span class="du-cost">${pw.cost}</span><b>${pw.name}</b>`; };
   const cardInner = (c) => `${art(c.art, mark(c))}<span class="du-frame"></span><span class="du-cost">${c.cost}</span>
     <span class="du-name">${esc(c.name)}</span><span class="du-text">${esc(c.text)}</span><span class="du-short">${short(c)}</span>
     ${c.type === 'spell' ? `<span class="du-atk du-gem" aria-hidden="true">✦</span><span class="du-hp du-gem" aria-hidden="true">✦</span><span class="du-kind">${c.fx.on === 'secret' ? 'секрет' : 'чары'}</span>`
@@ -179,9 +181,9 @@
     $('duDeck').textContent = `колода ${me.deck.length}`;
     $('duMana').innerHTML = `<b>${me.mana}/${me.max}</b><span aria-hidden="true">${Array.from({ length: me.max }, (_, i) => `<i class="${i < me.mana ? 'on' : ''}"></i>`).join('')}</span>`;
     const pw = heroOf(me.hero).power, pb = $('duPower');
-    pb.innerHTML = `<span class="du-cost">${pw.cost}</span><b>${pw.name}</b>`;
+    pb.innerHTML = powerInner(me.hero);
     pb.className = 'du-power' + (list.some((m) => m.t === 'power') ? ' ready' : '') + (me.used ? ' used' : '') + (g.sel && g.sel.k === 'power' ? ' sel' : '');
-    $('duFoePower').innerHTML = `<span class="du-cost">${heroOf(foe.hero).power.cost}</span><b>${heroOf(foe.hero).power.name}</b>`;
+    $('duFoePower').innerHTML = powerInner(foe.hero);
     $('duFoePower').className = 'du-power foe' + (foe.used ? ' used' : '');
     const end = $('duEnd'), mine = !g.busy && s.side === 0 && s.winner === null;
     end.disabled = !mine || me.mull || !!me.pending;
