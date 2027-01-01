@@ -287,6 +287,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
 </style>
 <link rel="stylesheet" href="/casino/casino.css">
 <link rel="stylesheet" href="/casino/thunder.css">
+<link rel="stylesheet" href="/casino/orbit.css">
 </head>
 <body>
 <div class="page">
@@ -325,13 +326,40 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
         <div class="kz-acts"><button type="button" class="btn primary" id="kzSpin" disabled><span>Крутить</span> <b id="kzStake" translate="no">0</b></button><button type="button" class="btn ghost" id="kzAgain" disabled>Повторить</button><button type="button" class="btn ghost" id="kzClear" disabled>Убрать ставки</button></div>
       </section>
       <section class="mk-card kz-stage" id="kzRocket" aria-label="Ракетка" hidden>
-        <div class="kz-sky" id="kzSky" translate="no">
-          <svg viewBox="0 0 320 180" preserveAspectRatio="none" aria-hidden="true"><path id="kzTrail" d="M8 172"/></svg>
-          <span class="kz-ship" id="kzShip" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M29 3c-9 0-16 5-19 13l6 6c8-3 13-10 13-19z" fill="#eef1f7"/><circle cx="21" cy="11" r="3" fill="#3451d1"/><path d="M10 16l-7 2 6 3zM16 22l-2 7-3-6z" fill="#e23d3d"/><path class="kz-fire" d="M10 22l-7 7 9-5z" fill="#f2a62c"/></svg></span>
-          <b class="kz-x" id="kzX">×1.00</b>
+        <div class="kz-sky" id="kzSky">
+          <div class="orb-stars" aria-hidden="true"></div>
+          <div class="orb-status"><i></i><span id="orbMode" role="status" translate="no"></span></div>
+          <div class="orb-time" translate="no">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 0v4m0 5v4l3 1m3-8 2-2"/></svg>
+            <span id="orbTime">00:00</span>
+          </div>
+          <svg class="orb-path" viewBox="0 0 320 180" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="orbTail"><stop stop-color="#4176ff" stop-opacity=".05"/><stop offset=".6" stop-color="#298fff"/><stop offset="1" stop-color="#b7ffff"/></linearGradient>
+              <linearGradient id="orbFill" x2="0" y2="1"><stop stop-color="#339dff" stop-opacity=".42"/><stop offset="1" stop-color="#2b88f8" stop-opacity="0"/></linearGradient>
+            </defs>
+            <path id="orbArea" fill="url(#orbFill)"/><path id="kzTrail" d="M34 139"/>
+          </svg>
+          <span class="kz-ship" id="kzShip" aria-hidden="true"></span>
+          <b class="kz-x" id="kzX" translate="no">×1.00</b>
+          <div id="orbResult" translate="no"></div>
+          <div class="orb-scale" aria-hidden="true"><div id="orbScale"></div></div>
         </div>
-        <div class="kz-acts"><label><span>Ставка</span> <select id="kzRocketBet"><option>1</option><option selected>5</option><option>10</option><option>25</option><option>50</option><option>100</option></select></label><button type="button" class="btn primary" id="kzGo">Запустить</button><button type="button" class="btn primary" id="kzCash" hidden><span>Забрать</span> <b id="kzCashSum" translate="no"></b></button></div>
+        <div class="orb-console">
+          <div class="orb-stake">
+            <label for="kzRocketBet"><span>Ставка</span></label>
+            <select id="kzRocketBet" hidden><option>1</option><option selected>5</option><option>10</option><option>25</option><option>50</option><option>100</option></select>
+            <div id="orbBets" role="group" aria-label="Ставка"></div>
+          </div>
+          <label class="orb-auto"><span>Автозабор ×</span> <input id="kzAuto" type="text" inputmode="decimal" maxlength="6" autocomplete="off" placeholder="нет"></label>
+          <button type="button" id="kzGo">
+            <svg width="23" height="23" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round" aria-hidden="true"><path d="M21 3Q13 3 7 13l4 4Q21 11 21 3ZM8 11H5l-3 4 6-1m5 2v4l-4 2 1-6M6 17l-4 5 5-3"/><circle cx="15" cy="9" r="1.5"/></svg>
+            <span>Запустить</span>
+          </button>
+          <button type="button" id="kzCash" hidden><span>Забрать</span> <b id="kzCashSum" translate="no"></b></button>
+        </div>
       </section>
+
       <section class="mk-card kz-stage" id="kzWheelTab" aria-label="Колесо" hidden>
         <p class="kzw-top" id="kzwTop">Верхний множитель появится с прокруткой</p>
         <svg class="kzw-wheel" id="kzwWheel" viewBox="-126 -126 252 252" translate="no" aria-hidden="true"></svg>
@@ -518,7 +546,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
         <table class="mr-rich"><thead><tr><th>Место</th><th>Кто</th><th>Рофланы</th><th>Коллекция</th></tr></thead><tbody id="mrRich"></tbody></table>
       </section>
       <section class="mk-card" aria-labelledby="kzHistT"><h2 class="mk-h" id="kzHistT">История</h2><div class="kz-hist" id="kzHist" translate="no"></div></section>
-      <section class="mk-card"><details><summary>Правила</summary><p>Европейская рулетка с одним нулём. Число платит 35 к 1, дюжина и колонка 2 к 1, цвет, чёт и половина 1 к 1. На нуле все внешние ставки проигрывают.</p><p>Выпавшее решает сервер.</p><p>Ракетка: шанс дожить до множителя равен 97 %, делённым на этот множитель. Не успел забрать до взрыва, ставка сгорает, и закрытая вкладка тоже.</p></details></section>
+      <section class="mk-card"><details><summary>Правила</summary><p>Европейская рулетка с одним нулём. Число платит 35 к 1, дюжина и колонка 2 к 1, цвет, чёт и половина 1 к 1. На нуле все внешние ставки проигрывают.</p><p>Выпавшее решает сервер.</p><p>Ракетка: шанс дожить до множителя равен 97 %, делённым на этот множитель. Не успел забрать до взрыва, ставка сгорает, и закрытая вкладка тоже.</p><p>С автозабором ставка забирается сама на заданном множителе, даже если вкладка закрыта: выигрыш начислится при следующем заходе в казино.</p></details></section>
     </div>
   </main>
 </div>

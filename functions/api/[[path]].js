@@ -288,6 +288,15 @@ async function secondFactor(env, u, code) {
   }
   return false;
 }
+// код 2FA у уже вошедшего: 6 цифр перебираются, поэтому не больше tfaAll неверных за сутки на аккаунт.
+// Счётчик свой ('2fa:'): верный пароль его не обнуляет
+async function secondFactorLimited(env, u, code) {
+  const key = '2fa:' + u.id;
+  if (await bump(env, key, 'tfaAll')) return false;
+  const ok = await secondFactor(env, u, code);
+  if (ok) await env.DB.prepare('UPDATE attempts SET count = MAX(0, count - 1) WHERE key = ?').bind(key).run();
+  return ok;
+}
 const BAD_CODE = 'Код не подходит. Возьми свежий из приложения или введи запасной.';
 // аккаунт для входа по написанному: юзернейм («@ник» тоже), почта или старый ник, если он ни у кого не совпадает.
 // Общее для входа по паролю и по коду из приложения (functions/_lib/qr-login.js)
@@ -1065,7 +1074,7 @@ const routes = {
 
   // смена ника и/или пароля из профиля на сайте
   async 'PUT /account'({ env, request, me }) {
-    const { username, handle, password, email, current, hideOnline, bio } = await readBody(request);
+    const { username, handle, password, email, current, code, hideOnline, bio } = await readBody(request);
     const out = { ...me };
     const mail = email != null && email !== '' ? cleanEmail(email) : null;
     const mailChange = mail != null && mail !== (me.email || '');
@@ -1089,6 +1098,10 @@ const routes = {
         return fail(403, current ? 'Текущий пароль не подходит.' : 'Чтобы сменить почту или пароль, впиши текущий пароль.');
       }
       await env.DB.prepare('DELETE FROM attempts WHERE key = ?').bind('acc:' + me.id).run();
+      // с двухфакторной защитой почту и пароль не сменить одним паролем и чужим сеансом
+      if (totpOf(me) && !(code && (await secondFactorLimited(env, me, code)))) {
+        return json({ error: code ? BAD_CODE : 'Нужен код из приложения-аутентификатора.', need2fa: true }, 403);
+      }
     }
     if (mailChange) {
       const taken = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(mail).first();
@@ -1110,6 +1123,17 @@ const routes = {
       ]);
       out.email = mail;
       out.email_ok = 0;
+      // прежний адрес узнаёт о смене: если это был не хозяин, он успеет спохватиться
+      if (me.email && me.email_ok && mailOn(env)) {
+        const l = langOf(request), url = new URL(request.url).origin + '/';
+        try {
+          await sendMail(env, me.email, byLang(l, 'Почта в Казуал Хабе изменена', 'Пошту в Казуал Хабі змінено', 'Your Casual Hub email was changed'),
+            byLang(l, [`У аккаунта @${me.handle} теперь другая почта.`, 'Если это был не ты, напиши администрации сайта.'],
+              [`В акаунта @${me.handle} тепер інша пошта.`, 'Якщо це був не ти, напиши адміністрації сайту.'],
+              [`The email of @${me.handle} has been changed.`, 'If it wasn’t you, contact the site administrators.']),
+            byLang(l, 'Открыть сайт', 'Відкрити сайт', 'Open the site'), url, 'mail-changed');
+        } catch (e) { console.error('mail changed', e && e.message); }
+      }
     }
     if (handleChange) {
       await env.DB.prepare('UPDATE users SET uname = ? WHERE id = ?').bind(h, me.id).run();
@@ -1200,7 +1224,7 @@ const routes = {
     const row = await env.DB.prepare('SELECT pass_hash, salt FROM users WHERE id = ?').bind(me.id).first();
     const pass = String(password || '');
     if (!row || pass.length > 200 || !sameHex(await hashPass(pass, row.salt), row.pass_hash)) return fail(403, 'Текущий пароль не подходит.');
-    if (!(await secondFactor(env, me, code))) return fail(403, BAD_CODE);
+    if (!(await secondFactorLimited(env, me, code))) return fail(403, BAD_CODE);
     await env.DB.prepare('UPDATE users SET totp = NULL, totp_pending = NULL WHERE id = ?').bind(me.id).run();
     return json({ user: ownUser({ ...me, totp: null }) });
   },
@@ -1210,7 +1234,7 @@ const routes = {
     if (!totpOf(me)) return fail(400, 'Сначала включи двухфакторную защиту.');
     const wait = await bump(env, 'acc:' + me.id, 'loginAcc');
     if (wait) return tooMany(wait);
-    if (!(await secondFactor(env, me, code))) return fail(403, BAD_CODE);
+    if (!(await secondFactorLimited(env, me, code))) return fail(403, BAD_CODE);
     const codes = newCodes(), hashed = await Promise.all(codes.map((c) => sha256(codeKey(c))));
     // только поле codes: остальное (last, «вход по коду») мог поменять вход на другом устройстве
     await env.DB.prepare("UPDATE users SET totp = json_set(totp, '$.codes', json(?)) WHERE id = ? AND totp IS NOT NULL").bind(JSON.stringify(hashed), me.id).run();
@@ -3858,7 +3882,7 @@ Object.assign(routes, makeChatRoutes({ json, fail, readBody, burst, clientIp, cu
 const gate = makeGate({ json, fail, readBody, bump, tooMany, clientIp, netOf, sha256, randHex, sameHex, byLang, langOf, deviceLabel, newSession, ownUser, createUser, invited, passOk, cleanEmail, NEW_MAIL_RE,
   mailOn, sendMail, mailToken, isAdmin: isAdminAccount, NO_FREE_SQL, dropped: async (env, uid) => { await dropQr(env, uid); await pokePresence(env, { what: 'drop', ids: [uid] }); } });
 Object.assign(routes, gate.routes);
-Object.assign(routes, makeQrLoginRoutes({ json, fail, readBody, burst, bump, tooMany, clientIp, sha256, randHex, newSession, ownUser, deviceLabel, findLogin, totpOf, totpStep, secondFactor, passOk, BAD_CODE, deviceGate: gate.deviceGate, loggedIn: gate.loggedIn }));
+Object.assign(routes, makeQrLoginRoutes({ json, fail, readBody, burst, bump, tooMany, clientIp, sha256, randHex, newSession, ownUser, deviceLabel, findLogin, totpOf, totpStep, secondFactor: secondFactorLimited, passOk, BAD_CODE, deviceGate: gate.deviceGate, loggedIn: gate.loggedIn }));
 
 const OPTIONAL = new Set(['GET /users/resolve', 'GET /shelf/:id', 'GET /photo/:uid/:rid']);
 const PUBLIC = new Set(['POST /register/confirm', 'POST /login/device', 'POST /login/notme', 'GET /chat', 'GET /chat/ws', 'GET /king/img', 'GET /plan/info', 'GET /lots/:code/predict', 'GET /lots/:code/veto', 'GET /lots/:code/bingo', 'GET /shop/look', 'GET /auth/options', 'POST /password/forgot', 'POST /password/reset', 'POST /email/verify', 'POST /imdb', 'POST /register', 'POST /login', 'POST /logout', 'POST /qr/new', 'POST /qr/poll', 'POST /login/code', 'POST /ping', 'GET /share/:id/img', 'GET /announce', 'GET /lots/:code', 'GET /lots/:code/hub', 'GET /lots/:code/ws', 'GET /presence/ws', 'GET /tierlist/:uid/:id', 'POST /tierlist-imgs/:uid', 'GET /mail/unsub', 'POST /mail/unsub', 'GET /levels/invite/who', 'POST /tg/hook']);

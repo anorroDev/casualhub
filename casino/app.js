@@ -43,12 +43,13 @@
       demo.balance -= body.amount;
       saveDemo();
       // те же правила, что на сервере: дожить до ×m шанс 0,97 / m
-      pretend = { rid: body.rid, stake: body.amount, at: now, x: Math.min(100, Math.max(1, Math.floor(97 / (1 - Math.random())) / 100)) };
+      pretend = { rid: body.rid, stake: body.amount, auto: body.auto || 0, at: now, x: Math.min(100, Math.max(1, Math.floor(97 / (1 - Math.random())) / 100)) };
       return demoState({ rid: body.rid });
     }
     if (!pretend || pretend.rid !== body.rid) refuse('Неверная ставка.');
     const f = pretend, cur = Math.floor(Math.exp(K * (now - f.at)) * 100) / 100;
     const over = (win, extra) => { pretend = null; return demoRound({ game: 'rocket', stake: f.stake, win, x: f.x, ...extra }); };
+    if (f.auto && f.auto <= f.x && cur >= f.auto) return over(Math.floor(f.stake * f.auto), { out: f.auto });
     if (cur >= f.x) return over(0);
     if (path === '/casino/rocket/check') return { flying: true };
     const m = Math.min(cur, Math.floor((+body.at || 0) * 100) / 100);
@@ -183,26 +184,61 @@
   const K = 0.00012; // тот же, что в functions/_lib/casino.js
   let flight = null; // { rid, stake, start, x, timer, frame }
   const trail = $('kzTrail'), ship = $('kzShip'), sky = $('kzSky'), big = $('kzX');
+  const orbitSelect = $('kzRocketBet');
+  const orbitLabels = {
+    ru: ['На старте', 'В полёте', 'Выигрыш', 'Взрыв', 'Запуск'],
+    uk: ['На старті', 'У польоті', 'Виграш', 'Вибух', 'Запуск'],
+    en: ['Ready', 'In flight', 'Won', 'Crashed', 'Launching']
+  };
+  function orbitMode(i) {
+    const language = window.CasualLang?.lang || document.documentElement.lang;
+    $('orbMode').textContent = (orbitLabels[language] || orbitLabels.ru)[i];
+  }
+  function orbitLock(locked) {
+    $('kzGo').disabled = locked;
+    orbitSelect.disabled = locked;
+    for (const b of $('orbBets').children) b.disabled = locked;
+  }
+  for (const opt of orbitSelect.options) {
+    const b = el('button','',opt.value);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', opt.selected);
+    b.addEventListener('click', () => {
+      if (busy) return;
+      orbitSelect.value = opt.value;
+      for (const item of $('orbBets').children) item.setAttribute('aria-pressed',item === b);
+    });
+    $('orbBets').append(b);
+  }
+  orbitMode(0);
   function place2(m) {
-    // кривая растёт вправо и вверх; у края поле «отъезжает», и ракета остаётся на экране
-    const t = Math.log(Math.max(1, m)) / K, span = Math.max(8000, t * 1.15), top = Math.max(2, m * 1.25);
-    let d = 'M8 172';
-    let x = 8, y = 172;
-    for (let i = 1; i <= 24; i++) {
-      const ti = t * i / 24;
-      x = 8 + ti / span * 290;
-      y = 172 - (Math.exp(K * ti) - 1) / (top - 1) * 150;
-      d += `L${x.toFixed(1)} ${y.toFixed(1)}`;
+    const t = Math.log(Math.max(1, m)) / K, span = Math.max(8000, t * 1.15);
+    let d = 'M34 139', x = 34, y = 139;
+    const progress = Math.min(1, t / 8000);
+    if (!still()) {
+      for (let i = 1; i <= 32; i++) {
+        const ti = t * i / 32;
+        x = 34 + ti / span * 266;
+        y = 139 - Math.pow(ti / span, 2.4) * 135;
+        d += ' L'+x.toFixed(2)+' '+y.toFixed(2);
+      }
+      ship.style.left = x / 3.2 + '%';
+      ship.style.top = y / 1.8 + '%';
+      ship.style.rotate = (49 - 24 * progress) + 'deg';
+      trail.setAttribute('d', d);
+      $('orbArea').setAttribute('d',d+' L'+x+' 159 L34 159Z');
     }
-    trail.setAttribute('d', d);
-    ship.style.left = x / 320 * 100 + '%';
-    ship.style.top = y / 180 * 100 + '%';
+    const seconds = Math.floor(t / 1000);
+    $('orbTime').textContent = String(Math.floor(seconds/60)).padStart(2,'0') + ':' + String(seconds%60).padStart(2,'0');
+    $('orbScale').style.width = Math.min(100, Math.log(m)/Math.log(100)*100) + '%';
     big.textContent = '×' + m.toFixed(2);
   }
+
+
   const shownM = () => Math.floor(Math.exp(K * (performance.now() - flight.start)) * 100) / 100;
   function fly() {
     if (!flight) return;
-    const m = shownM();
+    const now = shownM(), m = flight.auto ? Math.min(now, flight.auto) : now;
     place2(m);
     $('kzCashSum').textContent = Math.floor(flight.stake * m);
     flight.frame = requestAnimationFrame(fly);
@@ -217,6 +253,7 @@
     data = d;
     const r = d.round, won = r.win > 0;
     place2(won ? r.out : r.x);
+    orbitLock(false); orbitMode(won ? 2 : 3); $('orbResult').textContent = won ? '+' + r.win : '';
     sky.className = 'kz-sky ' + (won ? 'won' : 'boom');
     say('', won ? 'good' : 'bad');
     const m = $('kzMsg');
@@ -226,6 +263,7 @@
     else burst(ship);
     $('kzGo').hidden = false;
     $('kzCash').hidden = true;
+    $('kzAuto').disabled = false;
     render();
   }
   function burst(from) {
@@ -246,19 +284,25 @@
     if (busy || !data) return;
     const amount = +$('kzRocketBet').value;
     if (amount > data.balance) return say('Не хватает рофланов', 'bad');
+    const raw = $('kzAuto').value.trim().replace(',', '.'), auto = raw ? Math.round(+raw * 100) / 100 : 0;
+    if (raw && !(auto >= 1.01 && auto <= 100)) return say('Автозабор — от ×1.01 до ×100', 'bad');
+    try { localStorage.setItem('casualhub.casino.auto', auto ? String(auto) : ''); } catch (e) {}
     busy = true;
     paintBets();
     say('');
     try {
       const rid = crypto.randomUUID();
-      const d = await api('/casino/rocket', { amount, rid });
+      orbitLock(true); orbitMode(4); $('orbResult').textContent = '';
+      const d = await api('/casino/rocket', auto ? { amount, rid, auto } : { amount, rid });
       data = d;
       $('kzBalance').textContent = d.balance;
+      orbitMode(1);
       sky.className = 'kz-sky fly';
       $('kzGo').hidden = true;
       $('kzCash').hidden = false;
       $('kzCash').disabled = false;
-      flight = { rid, stake: amount, start: performance.now() };
+      $('kzAuto').disabled = true;
+      flight = { rid, stake: amount, auto, start: performance.now() };
       let asking = false;
       flight.timer = setInterval(async () => {
         if (asking) return;
@@ -270,11 +314,13 @@
       }, 500);
       fly();
     } catch (e) {
+      orbitLock(false); orbitMode(0); sky.className='kz-sky'; place2(1);
       busy = false;
       await load();
       say(e.status ? e.message : 'Не получилось. Попробуй ещё раз.', 'bad');
     }
   });
+  try { $('kzAuto').value = localStorage.getItem('casualhub.casino.auto') || ''; } catch (e) {}
   $('kzCash').addEventListener('click', async () => {
     if (!flight) return;
     const { rid } = flight;
@@ -413,7 +459,8 @@
   // боковое меню «Нового дизайна» показывает рофланы: отдаём ему то, что сейчас на странице (демо-фишки — не рофланы)
   new MutationObserver(() => {
     const n = $('kzBalance').textContent;
-    if (!demo.on && n !== '') document.dispatchEvent(new CustomEvent('casualhub:roflans', { detail: Number(n) }));
+    const tab = document.querySelector('.kz-tabs [aria-selected="true"]')?.dataset.tab;
+    if (!(demo.on && GAME_TABS.includes(tab)) && n !== '') document.dispatchEvent(new CustomEvent('casualhub:roflans', { detail: Number(n) }));
   }).observe($('kzBalance'), { childList: true });
 
   // общее для «Грома» (casino/thunder.js): запросы, баланс и замок, чтобы два режима не играли разом

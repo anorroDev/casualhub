@@ -1,0 +1,95 @@
+#kzRocket {
+  display:block; padding:0; overflow:hidden; min-width:0; container-type:inline-size;
+  background:#101727; color:#f5f7ff; border-radius:22px; border:1px solid #344361;
+  box-shadow:0 12px 34px #040c191f; font-variant-numeric:tabular-nums;
+}
+#kzRocket [hidden],#kzRocket[hidden]{display:none!important}
+#kzRocket #kzSky { max-width:none; width:100%; aspect-ratio:2.4; background:#050c22 url(orbit.webp) center / cover; border-radius:0; isolation:isolate }
+#kzRocket .orb-status,#kzRocket .orb-time {
+  position:absolute; top:5%; z-index:3; display:flex; align-items:center; gap:8px;
+  color:#f0f4ff; border:1px solid #a4bfe73d; background:#080f22d9; border-radius:100px;
+  padding:7px 13px; font:600 clamp(12px,1.36cqw,16px)/1.25 system-ui;
+}
+#kzRocket .orb-status {left:2.5%}
+#kzRocket .orb-time {right:2.5%;font-variant-numeric:tabular-nums}
+.orb-status i {height:8px;width:8px;border-radius:50%;background:#ffb548;box-shadow:0 0 9px #ffad425e}
+.fly .orb-status i {background:#4bcaff;box-shadow:0 0 9px #50c8ff}
+.won .orb-status i {background:#6ef8b4}
+.boom .orb-status i {background:#ff6751}
+#kzRocket #kzX {
+  top:40%;left:48%;color:white;font:900 9.3cqw/1 system-ui;letter-spacing:-.055em;
+  font-variant-numeric:tabular-nums; text-shadow:0 .05em 0 #223b7c,0 6px 28px #102553;white-space:nowrap
+}
+#kzRocket .won #kzX {color:#84ffca;text-shadow:0 .05em 0 #09504d}
+#kzRocket .boom #kzX {color:#ff876a;text-shadow:0 .05em 0 #742636}
+#orbResult {position:absolute;top:56%;left:48%;transform:translateX(-50%);font:700 clamp(17px,2.5cqw,32px) system-ui;color:#81ffc4}
+#kzRocket #kzShip {
+  top:77.22%;left:10.625%; width:16%;height:auto;aspect-ratio:1;
+  translate:-50% -50%;transform:none;rotate:49deg;animation:none;
+  background:url(/art/v3/casino/rocket.webp) center/contain no-repeat;
+  filter:drop-shadow(0 5px 9px #0005);
+}
+#kzRocket .fly #kzShip,#kzRocket .won #kzShip { width:13% }
+#kzRocket #kzTrail {stroke:url(#orbTail);stroke-width:4;stroke-linecap:round;filter:drop-shadow(0 1px 4px #1bafff)}
+#kzRocket .boom #kzTrail {stroke:#ff664d;filter:none}
+#kzRocket .boom #orbArea {opacity:.25}
+.orb-scale {position:absolute;bottom:0;left:0;width:100%;height:4px;background:#ffffff18}
+#orbScale {height:100%;width:0;background:#65daff}
+.won #orbScale {background:#6ef8b4}
+.boom #orbScale {background:#ff6751}
+.orb-console {display:flex;align-items:center;gap:3cqw;padding:2.3cqw 3cqw;background:linear-gradient(#1a243a,#101726);border-top:1px solid #486184}
+.orb-stake {display:flex;align-items:center;flex:1;gap:1.6cqw;min-width:0}
+.orb-stake label {font-weight:600;color:#c3d2ee;font-size:clamp(14px,1.65cqw,18px)}
+#orbBets {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.68cqw;flex:1}
+#orbBets button,#kzRocket #kzGo,#kzRocket #kzCash {
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  padding:0;min-height:clamp(44px,5.2cqw,64px);font:700 clamp(14px,1.9cqw,22px) system-ui;
+  border-radius:12px;background:#202d47;color:#edf4ff;border:1px solid #425170;
+  box-shadow:inset 0 1px #ffffff0e,0 3px #080f1e
+}
+#orbBets button[aria-pressed=true] {background:linear-gradient(#497eff,#2854c9);border-color:#8cb7ff;box-shadow:inset 0 1px #ffffff45,0 3px #122a68}
+#kzRocket #kzGo,#kzRocket #kzCash {width:29%;gap:9px;font-size:clamp(17px,2cqw,24px);color:#341e05;background:linear-gradient(#ffe395,#ffae29);border-color:#ffdf8a;box-shadow:inset 0 1px #fff6c0,0 4px #ad591b}
+#kzRocket #kzCash {background:linear-gradient(#84ffcd,#29dca1);color:#082f26;box-shadow:0 4px #148265;border-color:#acffdc}
+#kzRocket #kzCashSum {font-variant-numeric:tabular-nums}
+#kzRocket button:disabled {cursor:default;opacity:.58}
+#orbBets button[aria-pressed=true]:disabled {opacity:1}
+#kzRocket button:focus-visible {outline:3px solid white;outline-offset:3px}
+@media(hover:hover){#kzRocket button:enabled:hover {filter:brightness(1.16)}}
+#kzRocket button:enabled:active {translate:0 2px}
+@container(max-width:700px) {
+  #kzRocket #kzSky {aspect-ratio:1.42;background-size:100% 100%}
+  #kzRocket #kzX {font-size:14cqw;top:42%;left:46%}
+  #kzRocket .orb-status,#kzRocket .orb-time {font-size:11px;padding:5px 9px;gap:5px}
+  #kzRocket #kzShip {width:22%;left:14%;top:76%}
+  #kzRocket .fly #kzShip,#kzRocket .won #kzShip {width:18%}
+  .orb-console,.orb-stake {flex-direction:column;align-items:stretch}
+  .orb-console {gap:14px;padding:14px 12px 18px}
+  .orb-stake {gap:9px}
+  #orbBets {gap:5px}
+  #orbBets button {border-radius:9px}
+  #kzRocket #kzGo,#kzRocket #kzCash {width:100%;min-height:52px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .orb-stars {position:absolute;inset:0;background:radial-gradient(1px 1px at 27% 44%,#fff,transparent) 0 0/153px 129px,radial-gradient(1.4px 1.4px at 43% 12%,#b8daff,transparent) 0 0/267px 223px;opacity:.7}
+ .fly .orb-stars {animation:orb-drift 4s linear infinite}
+ #kzSky:not(.fly,.won,.boom) #kzShip {animation:orb-hover 3.5s ease-in-out infinite}
+ @keyframes orb-drift {to {background-position:-153px 129px,-267px 223px}}
+ @keyframes orb-hover {50% {transform:translateY(-5%)}}
+}
+@media(prefers-reduced-motion:reduce){#kzRocket #kzSky {animation:none!important}}
+#kzRocket .orb-console {width:100%;max-width:none;box-sizing:border-box;justify-self:stretch}
+#kzRocket #kzX {top:31%;left:44%;font-size:8.35cqw}
+#kzRocket #orbResult {top:44%;left:44%}
+@container(max-width:700px) {
+ #kzRocket #kzX {top:33%;font-size:12cqw}
+ #kzRocket #orbResult {top:45%}
+}
+.orb-auto {display:flex;align-items:center;gap:8px;font-weight:600;color:#c3d2ee;font-size:clamp(13px,1.5cqw,17px);white-space:nowrap}
+#kzRocket #kzAuto {box-sizing:border-box;width:clamp(64px,8cqw,90px);min-height:clamp(44px,5.2cqw,64px);padding:0 6px;text-align:center;font:700 clamp(15px,1.7cqw,20px) system-ui;color:#edf4ff;background:#202d47;border:1px solid #425170;border-radius:12px}
+#kzRocket #kzAuto:disabled {opacity:.58}
+#kzRocket .orb-console {flex-wrap:wrap}
+#kzRocket .orb-stake {min-width:min(100%,360px)}
+@container(max-width:700px) {
+  .orb-auto {justify-content:space-between}
+  #kzRocket #kzAuto {flex:1;max-width:60%;min-height:48px}
+}

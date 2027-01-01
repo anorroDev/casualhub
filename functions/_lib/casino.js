@@ -34,6 +34,12 @@ export const ROCKET_K = 0.00012; // множитель через t мс — e^(
 export const ROCKET_MAX = 100;
 export const rocketAt = (ms) => Math.floor(Math.exp(ROCKET_K * Math.max(0, ms)) * 100) / 100;
 // u — случайное число [0, 1)
+// чем кончился полёт к этой миллисекунде: null — ещё летит. Автозабор срабатывает, если ракета дотянула до него
+export const rocketDue = (rec, ms) => {
+  const cur = rocketAt(ms);
+  if (rec.auto && rec.auto <= rec.x && cur >= rec.auto) return { out: rec.auto, win: Math.floor(rec.stake * rec.auto) };
+  return cur >= rec.x ? { win: 0 } : null;
+};
 export const crashFrom = (u) => Math.min(ROCKET_MAX, Math.max(1, Math.floor(97 / (1 - u)) / 100));
 
 const isStake = (a) => Number.isInteger(a) && a >= 1 && a <= MAX_BET;
@@ -82,7 +88,17 @@ export function readRound(b) {
 export function makeCasinoRoutes(h) {
   const { json, fail, readBody, burst } = h;
   const note = (row) => { try { return JSON.parse(row.note) || {}; } catch (e) { return {}; } };
+  // с автозабором закрытая вкладка не теряет ставку: долетевшие раунды рассчитываем при следующем заходе
+  const settleAuto = async (env, uid, now) => {
+    await ensureShop(env);
+    const { results } = await env.DB.prepare(`SELECT id, note, at FROM shop_log WHERE user_id = ? AND reason = 'casino' AND note LIKE '%"live":1%' AND note LIKE '%"auto":%'`).bind(uid).all();
+    for (const row of results || []) {
+      const due = rocketDue(note(row), now - row.at);
+      if (due) await settle(env, row, due.out ? { out: due.out } : {}, due.win);
+    }
+  };
   const state = async (env, uid, now) => {
+    await settleAuto(env, uid, now);
     const s = await shopState(env, uid, now);
     const { results } = await env.DB.prepare("SELECT note FROM shop_log WHERE user_id = ? AND reason = 'casino' ORDER BY at DESC LIMIT ?").bind(uid, HISTORY).all();
     // пока ракета летит, где она взорвётся, наружу не уходит
@@ -136,8 +152,10 @@ export function makeCasinoRoutes(h) {
       if (burst('casino:' + me.id, 40, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
       const b = (await readBody(request)) || {};
       if (!isStake(b.amount) || !RID.test(String(b.rid || ''))) return fail(400, 'Неверная ставка.');
+      const auto = b.auto ? Math.round(+b.auto * 100) / 100 : 0;
+      if (auto && !(auto >= 1.01 && auto <= ROCKET_MAX)) return fail(400, 'Автозабор — от ×1.01 до ×100.');
       const uid = me.id, now = Date.now();
-      const rec = { game: 'rocket', stake: b.amount, win: 0, x: crashFrom(rand(1e9) / 1e9), live: 1 };
+      const rec = { game: 'rocket', stake: b.amount, win: 0, x: crashFrom(rand(1e9) / 1e9), live: 1, ...(auto ? { auto } : {}) };
       const done = await debit(env, uid, `cas:${uid}:${b.rid}`, -b.amount, rec, now, b.amount);
       if (!done.meta.changes) return fail(409, 'Не хватает рофланов.');
       return json({ ...(await state(env, uid, now)), rid: b.rid });
@@ -150,8 +168,9 @@ export function makeCasinoRoutes(h) {
       const row = await rocket(env, me.id, b.rid);
       if (!row) return fail(404, 'Неверная ставка.');
       const rec = note(row);
-      if (rec.live && rocketAt(Date.now() - row.at) < rec.x) return json({ flying: true });
-      const round = rec.live ? await settle(env, row, {}, 0) : rec;
+      const due = rec.live ? rocketDue(rec, Date.now() - row.at) : null;
+      if (rec.live && !due) return json({ flying: true });
+      const round = rec.live ? await settle(env, row, due.out ? { out: due.out } : {}, due.win) : rec;
       return json({ ...(await state(env, me.id, Date.now())), round });
     },
 
@@ -163,8 +182,8 @@ export function makeCasinoRoutes(h) {
       const rec = note(row), now = Date.now();
       let round = rec;
       if (rec.live) {
-        const cur = rocketAt(now - row.at);
-        if (cur >= rec.x) round = await settle(env, row, {}, 0);
+        const cur = rocketAt(now - row.at), due = rocketDue(rec, now - row.at);
+        if (due) round = await settle(env, row, due.out ? { out: due.out } : {}, due.win);
         else {
           const m = Math.min(cur, Math.floor((+b.at || 0) * 100) / 100);
           if (!(m >= 1.01)) return fail(409, 'Ещё рано забирать.');

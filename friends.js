@@ -1559,7 +1559,15 @@ ${ICON.chev}
         if (pass && pass.length < 8) { toast('Новый пароль: минимум 8 символов'); return false; }
         if ((pass || emailChanged) && !current) { toast('Чтобы сменить почту или пароль, впиши текущий пароль'); return false; }
         try {
-          const r = await api('/account', 'PUT', { username: nickChanged ? nick : undefined, handle: handleChanged ? h : undefined, password: pass || undefined, email: emailChanged ? em : undefined, current: current || undefined });
+          const body = { username: nickChanged ? nick : undefined, handle: handleChanged ? h : undefined, password: pass || undefined, email: emailChanged ? em : undefined, current: current || undefined };
+          let r;
+          try { r = await api('/account', 'PUT', body); }
+          catch (e) {
+            if (!e.need2fa || !window.CasualAskCode) throw e;
+            const code = await window.CasualAskCode('');
+            if (!code) return false;
+            r = await api('/account', 'PUT', { ...body, code });
+          }
           F.me = r.user;
         } catch (e) {
           toast(e.message);

@@ -12,7 +12,7 @@
 
   // те же числа, что в functions/_lib/wheel.js (сверяет tests/wheel.test.mjs)
   const SPOTS = { 1: 21, 2: 13, 5: 7, 10: 4, coin: 4, yarn: 2, hunt: 2, wild: 1 };
-  const WILD = [20, 25, 'x2', 30, 20, 40, 20, 50, 'x3', 20, 20, 70, 25, 30, 25, 40];
+  const WILD = [25, 25, 'x2', 30, 20, 40, 20, 50, 'x3', 20, 20, 70, 25, 30, 25, 40];
   const KEYS = ['1', '2', '5', '10', 'coin', 'yarn', 'hunt', 'wild'];
   const SEGMENTS = KEYS.flatMap((k) => Array.from({ length: SPOTS[k] }, (_, i) => ({ k, at: (i + 0.5) / SPOTS[k] })))
     .sort((a, b) => a.at - b.at || KEYS.indexOf(a.k) - KEYS.indexOf(b.k)).map((x) => x.k);

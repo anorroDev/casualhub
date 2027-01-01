@@ -114,13 +114,16 @@ test('защита: включить приложение-аутентифика
   assert.equal(JSON.parse(s.one('SELECT totp FROM users WHERE id = ?', u.id).totp).codes.length, 9, 'потрачен один запасной код');
   // смена пароля: вход по коду выключается, остальное в защите на месте
   r = await s.call('PUT', '/account', { token: u.token, body: { password: 'новый-пароль-2', current: u.pass } });
+  assert.equal(r.status, 403, 'с 2FA одного пароля мало');
+  assert.equal(r.data.need2fa, true);
+  r = await s.call('PUT', '/account', { token: u.token, body: { password: 'новый-пароль-2', current: u.pass, code: backup[2] } });
   assert.equal(r.status, 200);
   assert.equal(r.data.user.codeLogin, false);
   assert.equal(r.data.user.twoFactor, true);
   let t = JSON.parse(s.one('SELECT totp FROM users WHERE id = ?', u.id).totp);
   assert.equal(t.free, undefined);
   assert.equal(t.s, start.data.secret);
-  assert.equal(t.codes.length, 9);
+  assert.equal(t.codes.length, 8);
   // включили снова, потом сбросили пароль по ссылке из письма — тоже выключается
   r = await s.call('POST', '/2fa/free', { token: u.token, body: { on: true, code: backup[1], password: 'новый-пароль-2' } });
   assert.equal(r.data.user.codeLogin, true);

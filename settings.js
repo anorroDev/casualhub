@@ -373,12 +373,14 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
           <label class="st-f"><span>Текущий пароль</span><input class="st-in" type="password" name="current" autocomplete="current-password" required></label>
           <label class="st-f"><span>Новый пароль</span><input class="st-in" type="password" name="pass" autocomplete="new-password" minlength="8" required></label>
           <label class="st-f"><span>Новый пароль ещё раз</span><input class="st-in" type="password" name="pass2" autocomplete="new-password" minlength="8" required></label>
+          ${codeField()}
           <label class="st-check"><input type="checkbox" data-show> Показать пароли</label>
           <span class="st-hint">От 8 символов и не из самых простых вроде «12345678».</span>
           <div class="st-acts"><button type="submit" class="st-btn pri">Сменить пароль</button><span class="st-msg" role="status"></span></div></form>` })
         + fold({ name: 'Почта', desc: mail ? esc(mail) + (me && me.emailOk ? ' · <span>подтверждена</span>' : mailOn && me ? ' · <span>не подтверждена</span>' : ' · <span>по почте тоже можно войти</span>') : 'Не указана', btn: 'Сменить', form: `<form class="st-form" data-f="mail">
           <label class="st-f"><span>Новая почта</span><input class="st-in" type="email" name="email" autocomplete="email" required placeholder="name@mail.com"></label>
           <label class="st-f"><span>Текущий пароль</span><input class="st-in" type="password" name="current" autocomplete="current-password" required></label>
+          ${codeField()}
           <div class="st-acts"><button type="submit" class="st-btn pri">Сменить почту</button><span class="st-msg" role="status"></span></div></form>` })
       + (mail && mailOn && me && !me.emailOk ? `<div class="st-row"><span class="st-t"><b>Подтвердить почту</b><small>Пришлём письмо со ссылкой. С подтверждённой почтой забытый пароль можно сбросить</small></span><button type="button" class="st-btn" data-do="verify-mail">Отправить письмо</button></div>` : ''))
       + grp('Двухфакторная защита', tfaBlock())
@@ -391,6 +393,10 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
           <div class="st-acts"><button type="submit" class="st-btn bad pri">Удалить аккаунт навсегда</button><span class="st-msg" role="status"></span></div></form>` }), 'st-danger');
   };
   // двухфакторная защита: выключена — подключение по QR-коду, включена — запасные коды и выключение
+  // с двухфакторной защитой смена почты и пароля просит ещё и код
+  function codeField() {
+    return me && me.twoFactor ? '<label class="st-f"><span>Код из приложения или запасной</span><input class="st-in" name="code" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="12" required></label>' : '';
+  }
   function tfaBlock() {
     if (me && me.twoFactor) {
       return fold({ name: 'Включена', desc: `При входе нужен код из приложения · запасных кодов: ${me.backupLeft}`, btn: 'Настроить', form: `<div class="st-form" data-tfa>
@@ -800,7 +806,7 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
           if (String(v.pass).length < 8) throw new Error('Новый пароль: от 8 символов.');
           if (v.pass !== v.pass2) throw new Error('Новые пароли не совпадают.');
           btn.disabled = true;
-          me = (await api('/account', 'PUT', { password: v.pass, current: v.current })).user;
+          me = (await api('/account', 'PUT', { password: v.pass, current: v.current, code: v.code })).user;
           f.reset();
           msg(f, 'Пароль сменён. На остальных устройствах нужно войти заново.', 'ok');
           loadDevices();
@@ -808,7 +814,7 @@ html.unslop .st-sheet { backdrop-filter: none; -webkit-backdrop-filter: none; }
           const em = String(v.email || '').trim().toLowerCase();
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) throw new Error('Нужна почта, например name@mail.com.');
           btn.disabled = true;
-          me = (await api('/account', 'PUT', { email: em, current: v.current })).user;
+          me = (await api('/account', 'PUT', { email: em, current: v.current, code: v.code })).user;
           patchLocal({ email: me.email });
           show('security');
           toast('Почта сменена');

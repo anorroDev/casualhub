@@ -7,19 +7,29 @@ import * as W from '../functions/_lib/wheel.js';
 import { readRound, rand, MAX_BET } from '../functions/_lib/casino.js';
 
 const mean = (list) => list.reduce((s, [v, w]) => s + v * w, 0) / list.reduce((s, [, w]) => s + w, 0);
-// средний множитель «Васян-Тайма» с даблами и триплами
-function wildMean() {
-  const nums = W.WILD.filter((v) => typeof v === 'number');
-  const avg = nums.reduce((s, v) => s + v, 0) / nums.length;
-  const boost = W.WILD.filter((v) => typeof v === 'string').reduce((s, v) => s + +v.slice(1), 0) / W.WILD.length;
-  let out = avg;
-  for (let d = 0; d < W.WILD_DOUBLES; d++) out = (nums.length / W.WILD.length) * avg + boost * out;
-  return out;
+// «Васян-Тайм» считаем перебором всех веток: потолок ×500 срезает даблы и триплы, средним его не учесть
+function wildRtp() {
+  const { n, q } = W.SPOTS.wild;
+  const total = W.TOP.reduce((s, x) => s + x[1], 0);
+  const hit = Math.ceil(q * 1000) / 1000;
+  const boosts = [[1, 1 - hit], ...W.TOP.map(([m, w]) => [m, (hit * w) / total])];
+  let out = 0;
+  const walk = (x, d, p) => {
+    const pool = d >= W.WILD_DOUBLES ? W.WILD.filter((v) => typeof v === 'number') : W.WILD;
+    for (const v of pool) {
+      const part = p / pool.length;
+      if (typeof v === 'string') walk(x * +v.slice(1), d + 1, part);
+      else for (const [m, pm] of boosts) out += part * pm * (Math.min(W.MAX_MULT, v * x * m) + 1);
+    }
+  };
+  walk(1, 0, 1);
+  return (n / W.SEGMENTS.length) * out;
 }
 
 export const rtp = (k) => {
+  if (k === 'wild') return wildRtp();
   const { n, q } = W.SPOTS[k];
-  const base = W.NUMBERS.includes(k) ? +k : k === 'wild' ? wildMean() : mean({ coin: W.COIN, yarn: W.YARN, hunt: W.HUNT }[k]);
+  const base = W.NUMBERS.includes(k) ? +k : mean({ coin: W.COIN, yarn: W.YARN, hunt: W.HUNT }[k]);
   return (n / W.SEGMENTS.length) * (base * (1 + q * (mean(W.TOP) - 1)) + 1);
 };
 

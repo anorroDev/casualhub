@@ -2,7 +2,7 @@
 // node --test tests/casino.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BETS, readRound, rand, MAX_BET, crashFrom, rocketAt, ROCKET_MAX } from '../functions/_lib/casino.js';
+import { BETS, readRound, rand, MAX_BET, crashFrom, rocketAt, rocketDue, ROCKET_MAX } from '../functions/_lib/casino.js';
 
 test('рулетка: у каждого вида ставки возврат ровно 36/37, как с одним нулём', () => {
   for (const [t, [pay, check, won]] of Object.entries(BETS)) {
@@ -41,4 +41,13 @@ test('ракетка: дожить до ×m — 97 % / m, взрыв не мен
   assert.equal(crashFrom(0), 1);
   assert.equal(crashFrom(0.999999999), ROCKET_MAX);
   assert.equal(rocketAt(0), 1);
+});
+
+test('ракетка: автозабор платит свой множитель, только если ракета до него дотянула', () => {
+  const late = 60000; // к этому времени взорвалась любая
+  assert.deepEqual(rocketDue({ stake: 10, x: 3, auto: 2 }, late), { out: 2, win: 20 });
+  assert.deepEqual(rocketDue({ stake: 10, x: 2, auto: 2 }, late), { out: 2, win: 20 });
+  assert.deepEqual(rocketDue({ stake: 10, x: 1.5, auto: 2 }, late), { win: 0 });
+  assert.deepEqual(rocketDue({ stake: 10, x: 1.5 }, late), { win: 0 });
+  assert.equal(rocketDue({ stake: 10, x: 3, auto: 2 }, 0), null);
 });

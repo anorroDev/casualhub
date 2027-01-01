@@ -39,6 +39,8 @@
   .kz-tabs { margin-left: 0; }
 }
 .kz-acts { align-items: center; }
+
+
 .kz-acts label { display: flex; align-items: center; gap: 8px; }
 .kz-acts select { min-width: 74px; min-height: 40px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--ink); font: inherit; }
 
