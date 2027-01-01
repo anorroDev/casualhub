@@ -334,7 +334,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
       </section>
       <section class="mk-card kz-stage" id="kzWheelTab" aria-label="Колесо" hidden>
         <p class="kzw-top" id="kzwTop">Верхний множитель появится с прокруткой</p>
-        <svg class="kzw-wheel" id="kzwWheel" viewBox="-100 -100 200 200" translate="no" aria-hidden="true"></svg>
+        <svg class="kzw-wheel" id="kzwWheel" viewBox="-126 -126 252 252" translate="no" aria-hidden="true"></svg>
         <div class="kzw-bonus" id="kzwBonus" hidden></div>
         <div class="kz-chips" role="group" aria-label="Фишка"><button type="button" class="kz-pick-w kzw-pickchip" data-v="1" aria-pressed="true">1</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="5" aria-pressed="false">5</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="10" aria-pressed="false">10</button><button type="button" class="kz-pick-w kzw-pickchip" data-v="25" aria-pressed="false">25</button></div>
         <div class="kzw-spots" id="kzwSpots"></div>
@@ -343,6 +343,7 @@ html.unslop .btn.primary { box-shadow: inset 0 1px 0 rgb(255 255 255 / .12); }
       </section>
       <section class="mk-card kz-stage" id="kzBank" aria-label="Банк" hidden>
         <h2 class="mk-h">Банк Васяна</h2>
+        <div class="bk-hero" aria-hidden="true"><img src="/art/v3/casino/bank-vasyan.webp" alt="" loading="lazy" decoding="async"><img src="/art/v3/casino/bank-safe.webp" alt="" loading="lazy" decoding="async"></div>
         <p class="muted">Положи рофланы на срок и получи проценты. Заберёшь раньше срока: вернётся только то, что положил.</p>
         <div class="kz-acts bk-new"><label><span>Сколько</span> <input id="bkSum" type="number" min="50" max="5000" value="100" inputmode="numeric"></label><button type="button" class="btn primary" data-bank-days="7">7 дней, +2 %</button><button type="button" class="btn primary" data-bank-days="30">30 дней, +10 %</button></div>
         <div class="bk-list" id="bkList"></div>

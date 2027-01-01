@@ -20,9 +20,9 @@ export const MAX_MULT = 500;
 export const COIN = [[2, 18], [3, 18], [5, 22], [7, 12], [10, 13], [15, 8], [25, 6], [50, 5]];
 export const YARN = [[7, 16], [10, 24], [15, 24], [20, 18], [30, 8], [50, 6], [100, 3]];
 export const HUNT = [[5, 14], [10, 26], [15, 22], [20, 16], [30, 12], [50, 7], [100, 2]];
-// бонус «Васян-Тайм»: своё колесо; 'x2' удваивает все его числа и крутит ещё раз
-export const WILD = [20, 25, 'x2', 30, 20, 40, 25, 50, 'x2', 30, 20, 70, 25, 40, 30, 50];
-export const WILD_DOUBLES = 3; // удвоить можно не больше трёх раз подряд
+// бонус «Васян-Тайм»: своё колесо; дабл ('x2') и трипл ('x3') умножают все его числа и крутят ещё раз
+export const WILD = [20, 25, 'x2', 30, 20, 40, 20, 50, 'x3', 20, 20, 70, 25, 30, 25, 40];
+export const WILD_DOUBLES = 3; // даблов и триплов подряд — не больше трёх
 export const TILES = 12, BALLS = 9;
 
 const sum = (list) => list.reduce((s, x) => s + x[1], 0);
@@ -50,10 +50,10 @@ function bonus(rand, k, pick) {
   let x = 1;
   for (let d = 0; ; d++) {
     let at = rand(WILD.length);
-    while (d >= WILD_DOUBLES && WILD[at] === 'x2') at = rand(WILD.length);
+    while (d >= WILD_DOUBLES && typeof WILD[at] === 'string') at = rand(WILD.length);
     spins.push(at);
-    if (WILD[at] !== 'x2') return { kind: k, spins, mult: WILD[at] * x };
-    x *= 2;
+    if (typeof WILD[at] !== 'string') return { kind: k, spins, mult: WILD[at] * x };
+    x *= +WILD[at].slice(1);
   }
 }
 

@@ -410,6 +410,11 @@
     if (GAME_TABS.includes(b.dataset.tab)) load();
   }));
   window.CasualSound?.bgm(true);
+  // боковое меню «Нового дизайна» показывает рофланы: отдаём ему то, что сейчас на странице (демо-фишки — не рофланы)
+  new MutationObserver(() => {
+    const n = $('kzBalance').textContent;
+    if (!demo.on && n !== '') document.dispatchEvent(new CustomEvent('casualhub:roflans', { detail: Number(n) }));
+  }).observe($('kzBalance'), { childList: true });
 
   // общее для «Грома» (casino/thunder.js): запросы, баланс и замок, чтобы два режима не играли разом
   window.CasualCasino = Object.freeze({

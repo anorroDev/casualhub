@@ -5841,6 +5841,9 @@ window.CasualLangPack = {
 "Казино в среднем забирает 3–7 % с каждой ставки: в долгую выиграть нельзя":"The casino keeps 3–7 % of every bet on average: you can’t win in the long run",
 "Не ставь за раз больше пятидесятой части запаса и не отыгрывайся":"Don’t bet more than a fiftieth of your stash at once, and don’t chase losses",
 "Рофланы за деньги не покупаются, и это всё ещё игра":"Roflans can’t be bought with money, and this is still just a game",
+"Все числа утроены:":"All numbers tripled:",
+"Дабл!":"Double!",
+"Трипл!":"Triple!",
 },
   // слово после числа: 1 оценка, 5 оценок. [все русские формы, одна штука, несколько]
   nouns: [

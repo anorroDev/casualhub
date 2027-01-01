@@ -22,6 +22,12 @@ html[data-ui="v3"] .v3-rail > :is(a, button):hover { background: var(--panel-2, 
 html[data-ui="v3"] .v3-rail > a[aria-current="page"] { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
 html[data-ui="v3"] .v3-rail > .v3-brand { gap: 10px; margin-bottom: 14px; font-weight: 700; font-size: 21px; }
 html[data-ui="v3"] .v3-rail > .v3-brand img { width: 32px; height: 32px; }
+html[data-ui="v3"] .v3-rail > .v3-money { gap: 10px; margin-bottom: 8px; background: var(--panel-2, color-mix(in srgb, var(--ink) 8%, transparent)); font-variant-numeric: tabular-nums; }
+html[data-ui="v3"] .v3-rail > .v3-money b { font-size: 18px; font-weight: 700; }
+html[data-ui="v3"] .v3-rail > .v3-money span { color: var(--ink-3); font-size: 13px; }
+html[data-ui="v3"] :is(.v3-rail > .v3-money, .v3-badge)[hidden] { display: none; }
+html[data-ui="v3"] .v3-bar > button { position: relative; }
+html[data-ui="v3"] .v3-badge { position: absolute; top: 2px; left: calc(50% + 2px); padding: 1px 6px; border-radius: 999px; background: #f2ba44; color: #1b1300; font: 700 11px/1.4 var(--font-body); font-style: normal; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 html[data-ui="v3"] .v3-rail hr { width: 100%; margin: 8px 0; border: 0; border-top: 1px solid var(--line); }
 html[data-ui="v3"] .v3-bar { position: fixed; inset: auto 0 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: calc(68px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); border-top: 1px solid var(--line); }
 html[data-ui="v3"] .v3-bar > :is(a, button) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0; font-size: 12px; }

@@ -21,8 +21,36 @@
   const path = location.pathname.replace(/index\.html$/, '');
   const here = (h) => (h === '/' ? path === '/' : path.startsWith(h));
   const link = ([h, name, icon]) => `<a href="${h}"${here(h) ? ' aria-current="page"' : ''}>${icon}<span>${name}</span></a>`;
-  const shopBtn = () => `<button type="button" data-v3-shop>${art('shop')}<span>Магазин</span></button>`;
+  const shopBtn = (bar) => `<button type="button" data-v3-shop>${art('shop')}<span>Магазин</span>${bar ? '<i class="v3-badge" data-v3-money hidden><b translate="no"></b></i>' : ''}</button>`;
   let added = [], swapped = [];
+
+  // ---------- сколько рофланов ----------
+  // Число берём из памяти магазина (casualhub.shop.v1), свежее — событиями: casualhub:shop (магазин) и
+  // casualhub:roflans (страницы, где баланс меняется: «Казино», «Биржа» — то, что они сами сейчас показывают).
+  let money = null;
+  const uid = () => { const u = U.read('ocenshik.user.v1'); return u && (U.read('casualhub.tokens.v1') || {})[u.id] ? String(u.id) : ''; };
+  const stored = () => { const s = U.read('casualhub.shop.v1'); return s && s.uid === uid() && Number.isFinite(s.balance) ? s.balance : null; };
+  function paintMoney() {
+    const show = !!uid() && money != null;
+    document.querySelectorAll('[data-v3-money]').forEach((n) => {
+      n.hidden = !show;
+      if (show) n.querySelector('b').textContent = Math.floor(money).toLocaleString('ru-RU');
+    });
+  }
+  function setMoney(n) {
+    if (!Number.isFinite(n)) return;
+    money = n;
+    paintMoney();
+  }
+  function wallet() {
+    money = uid() ? stored() : null;
+    paintMoney();
+    // магазин сам спросит сервер, как загрузится, и пришлёт casualhub:shop, если число другое
+    if (uid()) U.script('/shop.js', () => !!window.CasualShop).then(() => { if (money == null) return window.CasualShop.refresh().then(() => setMoney(window.CasualShop.balance())); }).catch(() => {});
+  }
+  document.addEventListener('casualhub:shop', (e) => { if (uid()) setMoney(e.detail && e.detail.balance); });
+  document.addEventListener('casualhub:roflans', (e) => { if (uid()) setMoney(e.detail); });
+  const COIN = '<img src="/art/v3/casino/coin-default.webp" width="22" height="22" alt="" decoding="async">';
 
   function add(html, where, before) {
     const t = document.createElement('template');
@@ -76,10 +104,12 @@
   function build() {
     if (added.length || !document.body) return;
     add(`<nav class="v3-rail" aria-label="Разделы сайта"><a class="v3-brand" href="/"><img src="/art/v2/logo/hub.svg" width="32" height="32" alt=""><span translate="no">Казуал Хаб</span></a>`
+      + `<button type="button" class="v3-money" data-v3-shop data-v3-money title="Рофланы" hidden>${COIN}<b translate="no"></b><span>Рофланы</span></button>`
       + `${MAIN.map(link).join('')}<hr>${link(['/profile/', 'Профиль', ME])}${shopBtn()}</nav>`, document.body);
-    add(`<nav class="v3-bar" data-fab-avoid aria-label="Быстрые разделы">${link(MAIN[0])}${link(MAIN[1])}${link(MAIN[5])}${shopBtn()}${link(['/profile/', 'Профиль', ME])}</nav>`, document.body);
+    add(`<nav class="v3-bar" data-fab-avoid aria-label="Быстрые разделы">${link(MAIN[0])}${link(MAIN[1])}${link(MAIN[5])}${shopBtn(true)}${link(['/profile/', 'Профиль', ME])}</nav>`, document.body);
     hub();
     catIcons();
+    wallet();
     // Васян меряет пол по закреплённым плашкам: пусть перемеряет с учётом нижней панели
     dispatchEvent(new Event('resize'));
   }

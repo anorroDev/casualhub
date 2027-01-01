@@ -7,13 +7,14 @@ import * as W from '../functions/_lib/wheel.js';
 import { readRound, rand, MAX_BET } from '../functions/_lib/casino.js';
 
 const mean = (list) => list.reduce((s, [v, w]) => s + v * w, 0) / list.reduce((s, [, w]) => s + w, 0);
-// средний множитель «Васян-Тайма» с удвоениями
+// средний множитель «Васян-Тайма» с даблами и триплами
 function wildMean() {
-  const nums = W.WILD.filter((v) => v !== 'x2'), p = (W.WILD.length - nums.length) / W.WILD.length;
+  const nums = W.WILD.filter((v) => typeof v === 'number');
   const avg = nums.reduce((s, v) => s + v, 0) / nums.length;
-  let out = 0;
-  for (let d = 0; d < W.WILD_DOUBLES; d++) out += p ** d * (1 - p) * 2 ** d * avg;
-  return out + p ** W.WILD_DOUBLES * 2 ** W.WILD_DOUBLES * avg;
+  const boost = W.WILD.filter((v) => typeof v === 'string').reduce((s, v) => s + +v.slice(1), 0) / W.WILD.length;
+  let out = avg;
+  for (let d = 0; d < W.WILD_DOUBLES; d++) out = (nums.length / W.WILD.length) * avg + boost * out;
+  return out;
 }
 
 export const rtp = (k) => {

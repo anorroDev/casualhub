@@ -40,7 +40,10 @@
       if (check.checked) try { localStorage.setItem(KEY, '0'); } catch (e) {}
       box.remove();
     });
-    box.append(title, list, rules, never, ok);
+    const art = el('img', 'kz-tips-art');
+    art.src = '/art/v3/casino/tips-vasyan.webp';
+    art.alt = '';
+    box.append(art, title, list, rules, never, ok);
     document.body.append(box);
     box.showModal();
   }

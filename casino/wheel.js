@@ -12,19 +12,14 @@
 
   // те же числа, что в functions/_lib/wheel.js (сверяет tests/wheel.test.mjs)
   const SPOTS = { 1: 21, 2: 13, 5: 7, 10: 4, coin: 4, yarn: 2, hunt: 2, wild: 1 };
-  const WILD = [20, 25, 'x2', 30, 20, 40, 25, 50, 'x2', 30, 20, 70, 25, 40, 30, 50];
+  const WILD = [20, 25, 'x2', 30, 20, 40, 20, 50, 'x3', 20, 20, 70, 25, 30, 25, 40];
   const KEYS = ['1', '2', '5', '10', 'coin', 'yarn', 'hunt', 'wild'];
   const SEGMENTS = KEYS.flatMap((k) => Array.from({ length: SPOTS[k] }, (_, i) => ({ k, at: (i + 0.5) / SPOTS[k] })))
     .sort((a, b) => a.at - b.at || KEYS.indexOf(a.k) - KEYS.indexOf(b.k)).map((x) => x.k);
   const NAMES = { coin: 'Миска или огурец', yarn: 'Клубок', hunt: 'Рыбный улов', wild: 'Васян-Тайм' };
   const COLORS = { 1: '#3b5bbd', 2: '#c98a12', 5: '#7d46b8', 10: '#1f8a5b', coin: '#c0392b', yarn: '#d1457f', hunt: '#0f7f96', wild: '#1b1b22' };
-  // значки бонусов на секторах (в клетке 12×12 вокруг нуля)
-  const ICONS = {
-    coin: 'M0-5a5 5 0 1 0 .01 0zM0-2.4v4.8',
-    yarn: 'M0-5a5 5 0 1 0 .01 0zM-4-3Q2-1 3 4M-5 0Q0 1 0 5M-1-5Q4-3 5 1',
-    hunt: 'M-5 0Q-1-5 3 0Q-1 5-5 0zM3 0l3-3v6z',
-    wild: 'M-5 4L-5-3L-2 0L0-5L2 0L5-3L5 4z',
-  };
+  const ART = '/art/v3/casino/';
+  const img = (cls, name) => { const n = el('img', cls); n.src = ART + name + '.webp'; n.alt = ''; n.decoding = 'async'; return n; };
   const label = (k) => (NAMES[k] ? NAMES[k] : k);
 
   let chip = 1, pick = 0, at = 0;
@@ -51,11 +46,13 @@
     s.append(svg('circle', { r: 99, fill: '#5e3b1b' }));
     ring(rot, SEGMENTS, (k) => COLORS[k], (k, g) => {
       if (!NAMES[k]) text(g, k, -81, k === '10' ? 7 : 8);
-      else g.append(svg('path', { d: ICONS[k], transform: 'translate(0 -83)', fill: 'none', stroke: '#fff', 'stroke-width': 1.1, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+      else g.append(svg('image', { href: ART + 'icon-' + k + '.webp', x: -7, y: -91, width: 14, height: 14 }));
     });
     s.append(rot, svg('circle', { r: 32, fill: '#2b1a0c', stroke: '#e8c46a', 'stroke-width': 2 }));
-    s.append(svg('image', { href: '/art/v3/casino/vasyan-calm.webp', x: -28, y: -28, width: 56, height: 56 }));
-    s.append(svg('path', { d: 'M-6-99H6L0-84Z', fill: '#f5f5f5', stroke: '#2b1a0c', 'stroke-width': 1 }));
+    // обод: дыра в картинке — ровно по краю секторов (r 94)
+    s.append(svg('image', { href: ART + 'wheel-rim.webp', x: -141.5, y: -141.5, width: 283, height: 283 }));
+    s.append(svg('image', { href: ART + 'wheel-hub.webp', x: -39, y: -39, width: 78, height: 78 }));
+    s.append(svg('image', { href: ART + 'wheel-pointer.webp', x: -18, y: -124, width: 36, height: 45 }));
   })();
 
   // крутит колесо node так, чтобы под стрелкой оказался сектор i из count
@@ -76,7 +73,8 @@
       b.type = 'button';
       b.style.setProperty('--k', COLORS[k]);
       b.append(el('b', '', label(k)), el('small', '', `${SPOTS[k]} из 54`), el('span', 'kz-chip'));
-      if (!NAMES[k]) b.firstChild.translate = false;
+      if (NAMES[k]) b.prepend(img('kzw-ico', 'icon-' + k));
+      else b.firstChild.translate = false;
       b.addEventListener('click', () => place(k));
       spots.set(k, b);
       $('kzwSpots').append(b);
@@ -121,7 +119,7 @@
     stage.className = 'kzw-bonus kzw-' + kind;
     const title = el('h3', '', NAMES[kind]), body = el('div', 'kzw-body'), out = el('p', 'kzw-out');
     out.setAttribute('role', 'status');
-    stage.replaceChildren(title, body, out);
+    stage.replaceChildren(title, img('kzw-cover', 'card-' + kind), body, out);
     stage.scrollIntoView({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' });
     snd('win');
     return { body, out };
@@ -185,24 +183,51 @@
     async wild(b) {
       const { body, out } = open('wild');
       const s = svg('svg', { viewBox: '-100 -100 200 200', class: 'kzw-wild-wheel', translate: 'no', 'aria-hidden': 'true' }), spinner = svg('g', { class: 'kzw-rot' });
-      ring(spinner, WILD, (v, i) => (v === 'x2' ? '#c0392b' : i % 2 ? '#2b2b38' : '#4a3a8c'), (v, g) => text(g, v === 'x2' ? '×2' : '×' + v, -76, 10));
+      ring(spinner, WILD, (v, i) => (v === 'x2' ? '#c0392b' : v === 'x3' ? '#d98a00' : i % 2 ? '#2b2b38' : '#4a3a8c'), (v, g) => text(g, '×' + String(v).replace('x', ''), -76, 10));
       s.append(svg('circle', { r: 99, fill: '#5e3b1b' }), spinner, svg('circle', { r: 32, fill: '#2b1a0c', stroke: '#e8c46a', 'stroke-width': 2 }), svg('path', { d: 'M-6-99H6L0-84Z', fill: '#f5f5f5' }));
-      body.append(s);
+      body.append(img('kzw-host', 'vasyan-host'), s);
       let angle = 0, boost = 1;
       for (const i of b.spins) {
         await wait(500);
         angle = spinTo(spinner, angle, i, WILD.length, 3600, 4);
         for (let k = 0; k < 6; k++) { await wait(550); snd('tick'); }
         await wait(300);
-        if (WILD[i] === 'x2') {
-          boost *= 2;
+        if (typeof WILD[i] === 'string') {
+          const by = +WILD[i].slice(1);
+          boost *= by;
           snd('coin');
-          out.replaceChildren(el('span', '', 'Все числа удвоены:'), ' ', times(boost));
+          out.replaceChildren(el('span', '', by === 3 ? 'Все числа утроены:' : 'Все числа удвоены:'), ' ', times(boost));
+          boom(by, true, by === 3 ? 'Трипл!' : 'Дабл!');
+          await wait(1600);
         }
       }
       return out;
     },
   };
+
+  // ---------- салют ----------
+  // крупный множитель поверх всего: лучи, ударные волны, искры; с ×25 экран ещё и трясёт. Клики проходят насквозь
+  function boom(m, hit, title) {
+    if (still()) return;
+    const huge = m >= 25, o = el('div', 'kzw-boom' + (huge ? ' huge' : '') + (hit ? '' : ' miss'));
+    o.setAttribute('aria-hidden', 'true');
+    const big = el('b', '', '×' + m);
+    big.translate = false;
+    o.append(el('i', 'kzw-rays'), el('i', 'kzw-ring'), el('i', 'kzw-ring late'), big);
+    if (title) o.append(el('em', 'kzw-word', title));
+    const count = hit ? (huge ? 60 : 32) : 14;
+    for (let i = 0; i < count; i++) {
+      const s = el('span', 'kzw-spark'), a = Math.random() * Math.PI * 2, far = 25 + Math.random() * 40;
+      s.style.cssText = `--x:${(Math.cos(a) * far).toFixed(1)}vmax;--y:${(Math.sin(a) * far).toFixed(1)}vmax;--h:${Math.floor(Math.random() * 60) + (i % 4 ? 30 : 200)};--d:${(Math.random() * .25).toFixed(2)}s`;
+      o.append(s);
+    }
+    document.body.append(o);
+    setTimeout(() => o.remove(), 2200);
+    if (!hit) return;
+    for (let i = 0; i < (huge ? 10 : 5); i++) setTimeout(() => snd('coin', 1 + i / 10), i * 110);
+    if (huge) $('kzWheelTab').animate([0, -12, 12, -9, 9, -5, 5, 0].map((x) => ({ transform: `translate(${x}px, ${-x / 2}px)` })), { duration: 700 });
+    C.coins($('kzwBonus').hidden ? $('kzwWheel') : $('kzwBonus'), huge ? 80 : 30);
+  }
 
   // ---------- прокрутка ----------
   const tag = $('kzwTop');
@@ -212,9 +237,11 @@
   async function show(script, win, hit) {
     tag.classList.remove('hit');
     showTop(script.top);
+    $('kzwWheel').classList.add('spinning');
     at = spinTo(rot, at, script.n, SEGMENTS.length, 6000, 4);
     for (let k = 0; k < 14; k++) { await wait(k < 8 ? 300 : 500); snd('tick', 1 - k / 40); }
     await wait(500);
+    $('kzwWheel').classList.remove('spinning');
     const k = SEGMENTS[script.n];
     spots.get(k).classList.add('hit');
     const boosted = script.top.t === k;
@@ -226,8 +253,11 @@
       if (boosted) line.push(' ', el('span', '', 'вместе с верхним'));
       out.replaceChildren(...line);
       snd(hit ? 'win' : 'skip');
-      await wait(1800);
+      boom(script.mult, hit);
+      await wait(2200);
       window.CasualSound?.theme('wheel');
+    } else if (hit && +k >= 5) {
+      boom(script.mult, true);
     }
   }
 

@@ -25,6 +25,9 @@ img{max-width:100%}
 .fx-form input { flex: 1; min-width: 160px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: inherit; font: inherit; }
 .fx-new[hidden], .fx-board[hidden], .fx-order[hidden] { display: none; }
 .fx-board, .fx-order { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+/* фон графика приглушён цветом панели — свечи читаются в обеих темах */
+#fxBoard { background: linear-gradient(color-mix(in srgb, var(--panel) 82%, transparent), color-mix(in srgb, var(--panel) 82%, transparent)), url("/art/v3/casino/exchange-bg.webp") center / cover; }
+#fxOwnT::before, #fxNewT::before { content: ""; display: inline-block; width: 28px; height: 28px; margin-right: 8px; vertical-align: -7px; background: url("/art/v3/casino/coin-default.webp") center / contain no-repeat; }
 .fx-pairs, .fx-tfs, .fx-levs { display: flex; flex-wrap: wrap; gap: 6px; }
 .fx-pairs button, .fx-tfs button, .fx-levs button { min-height: 32px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .fx-pairs [aria-pressed="true"], .fx-tfs [aria-pressed="true"], .fx-levs [aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }

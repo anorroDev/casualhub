@@ -72,6 +72,7 @@
   function render(d) {
     data = d;
     $('exBalance').textContent = d.balance;
+    document.dispatchEvent(new CustomEvent('casualhub:roflans', { detail: Number(d.balance) }));
     $('fxNew').hidden = !!d.mine;
     $('fxOwn').hidden = !d.mine;
     $('fxNone').hidden = !!d.pairs.length;
