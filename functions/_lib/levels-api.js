@@ -354,6 +354,8 @@ export function makeLevelsRoutes(h) {
       if (typeof b.fx === 'string') { if (b.fx && !u.fx.includes(b.fx)) return fail(403, 'Этот эффект ещё не открыт.'); next.fx = b.fx; }
       if (typeof b.pet === 'boolean') { if (b.pet && !u.pet) return fail(403, 'Васян откроется на 25-м уровне.'); next.pet = b.pet; }
       await env.DB.prepare('INSERT INTO user_level (user_id, updated_at, prefs) VALUES (?1, ?2, ?3) ON CONFLICT(user_id) DO UPDATE SET prefs = ?3').bind(me.id, Date.now(), JSON.stringify(next)).run();
+      // рамка на аватаре одна: выбрали эту — магазинная снимается
+      if (b.frame) { await ensureShop(env); await env.DB.prepare("DELETE FROM shop_wear WHERE user_id = ? AND slot = 'frame'").bind(me.id).run(); }
       const sxp = await seasonXpOf(env, me.id, await currentSeason(env));
       return json({ ok: true, prefs: next, look: lookOf({ ...row, prefs: JSON.stringify(next) }, sxp, bought) });
     },

@@ -197,6 +197,19 @@ test('адреса: закрыт при LEVELS = "0", при "admins" — тол
   assert.equal(site.d.totals.top[0].item, 'site.cursor.pixel');
 });
 
+test('рамка одна: магазинная снимает рамку из «Прогресса» — и при покупке, и при надевании', async () => {
+  const { env, db } = await setup();
+  setXp(db, U, 6000);
+  const pick = () => db.prepare('UPDATE user_level SET prefs = ? WHERE user_id = ?').run(JSON.stringify({ frame: 'frame2', color: 'mint' }), U);
+  const prefs = () => JSON.parse(db.prepare('SELECT prefs FROM user_level WHERE user_id = ?').get(U).prefs);
+  pick();
+  await S.buy(env, U, 'shop.frame.fire');
+  assert.deepEqual(prefs(), { frame: '', color: 'mint' });
+  pick();
+  await S.wear(env, U, 'shop.frame.fire');
+  assert.equal(prefs().frame, '');
+});
+
 test('надеть: только купленное, купленное надевается сразу, бесплатное — снять, другие видят рамку, значок и ник', async () => {
   const { env, db } = await setup();
   setXp(db, U, 6000); // 600 рофланов

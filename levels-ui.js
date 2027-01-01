@@ -85,6 +85,8 @@ html.unslop .lv-hbtn.lv-pulse { animation-duration: 2.6s; }
    аватара (::after), шире его: у колец сетка 40 клеток на аватар в 30, у «Мастера» 44, у «Легенды» 52 (отсюда inset).
    Анимированные — кадры в ряд, сдвиг ступеньками. Сам аватар должен быть position: relative (профиль, списки, предпросмотр) */
 [class*="lv-frame-"]::after { content: ''; position: absolute; inset: -16.67%; z-index: 2; pointer-events: none; background: var(--fr) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; }
+/* рамка на аватаре одна: у кого с прежних времён надеты обе, видна рамка из «Прогресса» */
+[class*="lv-frame-"][class*="sh-fr-"] { box-shadow: none !important; }
 .lv-frame-frame1 { --fr: url(/art/v2/frame/frame1.webp); } .lv-frame-frame5 { --fr: url(/art/v2/frame/frame5.webp); }
 .lv-frame-frame2 { --fr: url(/art/v2/frame/frame2.webp); } .lv-frame-frame3 { --fr: url(/art/v2/frame/frame3.webp); }
 .lv-frame-frame4 { --fr: url(/art/v2/frame/frame4.webp); } .lv-frame-frame6 { --fr: url(/art/v2/frame/frame6.webp); }

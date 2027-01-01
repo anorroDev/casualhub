@@ -353,6 +353,8 @@ export function shopView(st) {
 }
 
 // ---------- надеть ----------
+// рамка на аватаре одна: надели магазинную — рамка из «Прогресса» снимается (при выключенных уровнях таблицы нет)
+const dropLookFrame = (env, uid) => env.DB.prepare("UPDATE user_level SET prefs = json_set(prefs, '$.frame', '') WHERE user_id = ? AND json_valid(prefs)").bind(uid).run().catch(() => {});
 // надеть купленное (или бесплатное «как у всех» — тогда строка слота просто убирается)
 export async function wear(env, uid, itemId, now = Date.now()) {
   const it = itemOf(itemId);
@@ -365,6 +367,7 @@ export async function wear(env, uid, itemId, now = Date.now()) {
   const r = await env.DB.prepare('INSERT INTO shop_wear (user_id, slot, item, at) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM shop_owned WHERE user_id = ?1 AND item = ?3) '
     + 'ON CONFLICT(user_id, slot) DO UPDATE SET item = excluded.item, at = excluded.at').bind(uid, it.slot, it.id, now).run();
   if (!(r.meta && r.meta.changes)) return { err: [403, 'Сначала это нужно купить.'] };
+  if (it.slot === 'frame') await dropLookFrame(env, uid);
   return { ok: true, st: await shopState(env, uid) };
 }
 // оформление из «Прогресса», купленное 12 ноября 2026 (тогда его продавали), у людей из списка: uid → Set(id наград) — для levels.js (что открыто и что видят другие)
@@ -451,6 +454,7 @@ export async function buy(env, uid, itemId, { rid = '', now = Date.now(), seen }
   const res = await env.DB.batch(writes);
   const iLog = it.kind === 'freeze' ? 1 : 0; // где в пачке списание
   const done = !!(res[iLog] && res[iLog].meta && res[iLog].meta.changes);
+  if (done && it.slot === 'frame') await dropLookFrame(env, uid); // купленная рамка надевается сразу
   const after = await shopState(env, uid, now);
   if (done) return { ok: true, item: it, st: after };
   // не записалось: этот же запрос уже прошёл раньше, предмет купили в соседней вкладке или рофланов уже не хватает
