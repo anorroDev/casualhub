@@ -8,7 +8,7 @@
    (пока не перебросил), свободная игра — случайная.
    Управление: WASD или стрелки; мышью — зажать и вести (бежит к курсору); пальцем — вести по полю, как джойстиком.
    P или Esc — пауза; вкладку спрятали, окно потеряло фокус, нажали мышью мимо поля — тоже пауза.
-   Рисунок: мир 240×160 пикселей, на экран — целым числом точек на пиксель (CasualPix.fitter). Васян — из vasyan.js
+   Рисунок: арена 480×320 пикселей, на экране кадр 240×160 вокруг Васяна (камера, как в Brotato); на экран — целым числом точек на пиксель (CasualPix.fitter). Васян — из vasyan.js
    (у хозяев — свой окрас и наряд), враги, снаряды и вещи нарисованы здесь. Слов на холсте нет — только цифры.
    Вошёл в аккаунт — забег уходит на сервер: start в начале (номер забега), score в конце (волны, враги, боссы, победа,
    время боя без пауз и магазина); оттуда же рекорды и лучшие «Забега дня» среди друзей. Гость играет без сохранения. */
@@ -30,9 +30,11 @@
   const savePref = () => { try { localStorage.setItem(KEY, JSON.stringify({ mode: g.mode, start: g.start, diff: g.diff })); } catch (e) {} };
 
   // ---------- мир ----------
-  const W = 240, H = 160, M = 6; // мир и отступ от края арены
+  const W = 480, H = 320, M = 6; // арена и отступ от её края
+  const VW = 240, VH = 160, PAD = 10; // кадр и насколько камера заглядывает за край арены
+  const cam = { x: (W - VW) / 2, y: (H - VH) / 2 };
   const buf = document.createElement('canvas');
-  buf.width = W; buf.height = H;
+  buf.width = VW; buf.height = VH;
   const b = buf.getContext('2d');
   const clamp = (v, a, c) => Math.max(a, Math.min(c, v));
   const dist = (a, c) => Math.hypot(a.x - c.x, a.y - c.y);
@@ -60,6 +62,9 @@
     c.fillStyle = X.rgb(C.bg); c.fillRect(0, 0, W, H);
     c.fillStyle = X.rgb(X.mix(C.bg, C.ink, 0.08));
     for (let y = 5, row = 0; y < H; y += 10, row++) for (let x = 5 + (row % 2) * 5; x < W; x += 10) c.fillRect(x, y, 1, 1);
+    // коврики по углам: видно, что арена едет под Васяном
+    c.fillStyle = X.rgb(X.mix(C.bg, C.accent, 0.05));
+    for (const [x, y] of [[40, 34], [W - 130, 34], [40, H - 94], [W - 130, H - 94]]) c.fillRect(x, y, 90, 60);
     c.fillStyle = X.rgb(X.mix(C.bg, C.ink, 0.12));
     c.fillRect(2, 2, W - 4, 1); c.fillRect(2, H - 3, W - 4, 1); c.fillRect(2, 2, 1, H - 4); c.fillRect(W - 3, 2, 1, H - 4);
     c.fillStyle = X.rgb(X.mix(C.bg, C.accent, 0.1));
@@ -203,7 +208,7 @@
     const heal = n === 1 ? 1 : dif().heal;
     Object.assign(pl, { x: W / 2, y: H / 2 + 10, hp: Math.min(pl.maxHp, Math.max(0, pl.hp) + pl.maxHp * heal), inv: 1, hitT: 0, buffs: {}, regenT: 0 });
     pl.weps.forEach((w, i) => { w.cd = 0.3 + i * 0.12; });
-    if (R.BOSS_WAVES.includes(n)) g.marks.push({ x: W / 2, y: 24, type: 'boss', t: 0, life: 1.0 });
+    if (R.BOSS_WAVES.includes(n)) g.marks.push({ x: pl.x, y: Math.max(24, pl.y - 56), type: 'boss', t: 0, life: 1.0 });
     g.banner = 1.3;
   }
   const typesFor = (wave) => Object.entries(R.ENEMIES).filter(([, d]) => d.from <= wave);
@@ -216,8 +221,10 @@
   // стая: метки на полу, через 0,7 с на их месте появляются враги (сколько меток, столько врагов — как считает сервер)
   function spawnGroup() {
     const rnd = g.srng, n = R.sizeOf(g.wave);
-    let cx = M + 14 + rnd() * (W - 2 * M - 28), cy = M + 14 + rnd() * (H - 2 * M - 28);
-    if (Math.hypot(cx - pl.x, cy - pl.y) < 56) { cx = W - cx; cy = H - cy; }
+    // стая встаёт в 60–170 точках от Васяна: часть — за краем кадра, но дойти успевают все
+    const dir = rnd() * Math.PI * 2, far = 60 + rnd() * 110, at = (v, max) => clamp(v, M + 14, max - M - 14);
+    let cx = at(pl.x + Math.cos(dir) * far, W), cy = at(pl.y + Math.sin(dir) * far, H);
+    if (Math.hypot(cx - pl.x, cy - pl.y) < 56) { cx = at(pl.x - Math.cos(dir) * far, W); cy = at(pl.y - Math.sin(dir) * far, H); }
     for (let i = 0; i < n; i++) {
       const type = pickType(rnd), a = rnd() * Math.PI * 2, rr = 3 + rnd() * 11;
       g.marks.push({ x: clamp(cx + Math.cos(a) * rr, M + 4, W - M - 4), y: clamp(cy + Math.sin(a) * rr, M + 6, H - M - 4), type, t: 0, life: 0.7 });
@@ -227,7 +234,7 @@
     if (type === 'boss') {
       const D = dif(), k = R.BOSS_WAVES.indexOf(g.wave), hp = R.BOSS.hp[Math.max(0, k)] * D.hp;
       // въезжает сверху полторы секунды — пока неуязвим (сервер не верит победе раньше 3 с финальной волны)
-      return { type, boss: true, x, y: -14, ty: y, r: R.BOSS.r, hp, max: hp, spd: R.BOSS.spd * D.spd, dmg: (R.BOSS.dmg + Math.floor((g.wave - 1) / R.GROW.dmgEvery)) * D.dmg, st: 'enter', stT: 1.5,
+      return { type, boss: true, x, y: y - 84, ty: y, r: R.BOSS.r, hp, max: hp, spd: R.BOSS.spd * D.spd, dmg: (R.BOSS.dmg + Math.floor((g.wave - 1) / R.GROW.dmgEvery)) * D.dmg, st: 'enter', stT: 1.5,
         suckT: R.BOSS.suck[0] * 0.6, dashT: R.BOSS.dash[0] * 0.8, kx: 0, ky: 0, flash: 0, face: 1, t: 0, food: R.BOSS.food };
     }
     const D = dif(), d = R.ENEMIES[type], hp = d.hp * (1 + R.GROW.hpK * (g.wave - 1)) * D.hp;
@@ -316,7 +323,7 @@
   function updPlayer(dt) {
     let ix = (keys.r ? 1 : 0) - (keys.l ? 1 : 0), iy = (keys.d ? 1 : 0) - (keys.u ? 1 : 0);
     if (ptr && ptr.mode === 'stick') { const dx = ptr.cx - ptr.x0, dy = ptr.cy - ptr.y0, l = Math.hypot(dx, dy); if (l > 6) { const k = Math.min(1, (l - 6) / 22) / l; ix = dx * k; iy = dy * k; } }
-    else if (ptr && ptr.mode === 'mouse') { const dx = ptr.wx - pl.x, dy = ptr.wy - pl.y, l = Math.hypot(dx, dy); if (l > 2) { ix = dx / l; iy = dy / l; } }
+    else if (ptr && ptr.mode === 'mouse') { const dx = ptr.sx + cam.x - pl.x, dy = ptr.sy + cam.y - pl.y, l = Math.hypot(dx, dy); if (l > 2) { ix = dx / l; iy = dy / l; } }
     const l = Math.hypot(ix, iy);
     if (l > 1) { ix /= l; iy /= l; }
     const sp = R.SPEED * Math.max(0.3, 1 + stat('spd') / 100) * (pl.buffs.wet > 0 ? 0.6 : 1);
@@ -334,7 +341,7 @@
   }
   function updFoe(e, dt) {
     e.t += dt; e.flash -= dt;
-    if (e.st === 'enter') { e.y += (e.ty + 14) / 1.5 * dt; e.stT -= dt; if (e.stT <= 0) { e.st = 'walk'; e.y = e.ty; } return; }
+    if (e.st === 'enter') { e.y += 84 / 1.5 * dt; e.stT -= dt; if (e.stT <= 0) { e.st = 'walk'; e.y = e.ty; } return; }
     const dx = pl.x - e.x, dy = pl.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
     let vx = ux * e.spd, vy = uy * e.spd;
     if (e.boss) {
@@ -521,6 +528,12 @@
   const order = [], ME = { me: true, y: 0 }, byY = (a, c) => a.y - c.y;
   function draw() {
     if (!C) colors();
+    // камера: Васян в середине, у края арены — чуть видно, что за ней
+    cam.x = Math.round(clamp(pl.x - VW / 2, -PAD, W - VW + PAD));
+    cam.y = Math.round(clamp(pl.y - VH / 2, -PAD, H - VH + PAD));
+    b.fillStyle = X.rgb(X.mix(C.bg, C.ink, 0.3)); b.fillRect(0, 0, VW, VH);
+    b.save();
+    b.translate(-cam.x, -cam.y);
     b.drawImage(background(), 0, 0);
     if (S && g.state !== 'ready' && g.state !== 'load') {
       // метки будущих врагов: мигающий крестик
@@ -560,27 +573,44 @@
       for (const p of g.fx) { b.fillStyle = p.c; b.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); }
       for (const p of g.pops) {
         const t = X.text(p.s, p.c, X.rgb(C.bg)), rise = calm ? 0 : Math.min(6, Math.floor(p.t / 0.07));
-        b.drawImage(t.cv, Math.round(clamp(p.x - t.w / 2, 0, W - t.w)), Math.round(p.y - rise - t.h));
+        b.drawImage(t.cv, Math.round(clamp(p.x - t.w / 2, cam.x, cam.x + VW - t.w)), Math.round(p.y - rise - t.h));
+      }
+      // дальше — поверх кадра, в его координатах
+      b.restore(); b.save();
+      // пылесос за краем кадра: стрелка у края в его сторону
+      const far = g.boss || g.marks.find((m) => m.type === 'boss');
+      if (far) {
+        const dx = far.x - cam.x - VW / 2, dy = far.y - cam.y - VH / 2;
+        if (Math.abs(dx) > VW / 2 + 6 || Math.abs(dy) > VH / 2 + 6) {
+          const k = Math.min((VW / 2 - 7) / (Math.abs(dx) || 1), (VH / 2 - 7) / (Math.abs(dy) || 1)), a = Math.atan2(dy, dx);
+          const x = VW / 2 + dx * k, y = VH / 2 + dy * k;
+          b.fillStyle = '#E8483B'; b.beginPath();
+          b.moveTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5);
+          b.lineTo(x + Math.cos(a + 2.5) * 5, y + Math.sin(a + 2.5) * 5);
+          b.lineTo(x + Math.cos(a - 2.5) * 5, y + Math.sin(a - 2.5) * 5);
+          b.fill();
+        }
       }
       // полоса здоровья босса и номер волны в начале
       if (g.boss) {
-        const w = 120, x = (W - w) / 2, f = clamp(g.boss.hp / g.boss.max, 0, 1);
+        const w = 120, x = (VW - w) / 2, f = clamp(g.boss.hp / g.boss.max, 0, 1);
         b.fillStyle = X.rgb(C.ink, 0.5); b.fillRect(x - 1, 2, w + 2, 5);
         b.fillStyle = '#B23A27'; b.fillRect(x, 3, w, 3);
         b.fillStyle = '#E8483B'; b.fillRect(x, 3, Math.round(w * f), 3);
       }
       if (g.state === 'play' && g.banner > 0 && g.wave) {
         const t = X.text(String(g.wave), X.rgb(C.ink), X.rgb(C.bg));
-        b.drawImage(t.cv, Math.round(W / 2 - t.w * 2), 40, t.w * 4, t.h * 4);
+        b.drawImage(t.cv, Math.round(VW / 2 - t.w * 2), 40, t.w * 4, t.h * 4);
       }
       if (ptr && ptr.mode === 'stick' && g.state === 'play') {
-        const r = ptr.r, k = W / (r.width || 1); // прямоугольник поля — с начала касания: не мерить страницу в каждом кадре
+        const r = ptr.r, k = VW / (r.width || 1); // прямоугольник поля — с начала касания: не мерить страницу в каждом кадре
         const x0 = (ptr.x0 - r.left) * k, y0 = (ptr.y0 - r.top) * k, dx = (ptr.cx - ptr.x0) * k, dy = (ptr.cy - ptr.y0) * k, l = Math.hypot(dx, dy), m = Math.min(l, 10);
         b.strokeStyle = X.rgb(C.ink, 0.35); b.beginPath(); b.arc(Math.round(x0), Math.round(y0), 10, 0, Math.PI * 2); b.stroke();
         b.fillStyle = X.rgb(C.ink, 0.45);
         b.fillRect(Math.round(x0 + (l ? dx / l * m : 0)) - 2, Math.round(y0 + (l ? dy / l * m : 0)) - 2, 4, 4);
       }
     }
+    b.restore();
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.drawImage(buf, 0, 0, cv.width, cv.height);
@@ -612,7 +642,7 @@
     draw();
     hud();
   }
-  const fit = X.fitter(box, frame, cv, W, H, 0.68, () => draw());
+  const fit = X.fitter(box, frame, cv, VW, VH, 0.68, () => draw());
 
   // ---------- над полем ----------
   const hudEl = { hp: $('arHp'), fill: $('arHpFill'), wave: $('arWave'), time: $('arTime'), coins: $('arCoins'), lv: $('arLv'), xp: $('arXp'), buffs: $('arBuffs'), pause: $('arPause'), must: $('arMust') };
@@ -1033,17 +1063,17 @@
     if (g.state === 'over' && (c === 'Space' || c === 'Enter') && !onCtl && performance.now() > g.guard) { e.preventDefault(); begin(); }
   });
   addEventListener('keyup', (e) => { if (KEYS[e.code]) keys[KEYS[e.code]] = false; });
-  const toWorld = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / (r.width || 1) * W, (e.clientY - r.top) / (r.height || 1) * H]; };
+  const toView = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / (r.width || 1) * VW, (e.clientY - r.top) / (r.height || 1) * VH]; };
   cv.addEventListener('pointerdown', (e) => {
     if (g.state !== 'play' || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.preventDefault();
     try { cv.setPointerCapture(e.pointerId); } catch (x) {}
-    const [wx, wy] = toWorld(e);
-    ptr = e.pointerType === 'mouse' ? { id: e.pointerId, mode: 'mouse', wx, wy } : { id: e.pointerId, mode: 'stick', x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, r: cv.getBoundingClientRect() };
+    const [sx, sy] = toView(e);
+    ptr = e.pointerType === 'mouse' ? { id: e.pointerId, mode: 'mouse', sx, sy } : { id: e.pointerId, mode: 'stick', x0: e.clientX, y0: e.clientY, cx: e.clientX, cy: e.clientY, r: cv.getBoundingClientRect() };
   });
   cv.addEventListener('pointermove', (e) => {
     if (!ptr || e.pointerId !== ptr.id) return;
-    if (ptr.mode === 'mouse') { const [wx, wy] = toWorld(e); ptr.wx = wx; ptr.wy = wy; } else { ptr.cx = e.clientX; ptr.cy = e.clientY; }
+    if (ptr.mode === 'mouse') { const [sx, sy] = toView(e); ptr.sx = sx; ptr.sy = sy; } else { ptr.cx = e.clientX; ptr.cy = e.clientY; }
   });
   const ptrEnd = (e) => { if (ptr && e.pointerId === ptr.id) ptr = null; };
   cv.addEventListener('pointerup', ptrEnd);
