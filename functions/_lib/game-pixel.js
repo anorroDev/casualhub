@@ -5,7 +5,9 @@
 // Обложка крупными пикселями; каждая неверная попытка или «Пропустить» делает её чётче: у «Дефолтного» 6 попыток, STEPS —
 // сколько пикселей в ширину на каждой (0 — картинка целиком), у других сложностей — LEVELS. Пиксели рисует браузер на холсте, а картинку берёт только с нашего адреса
 // (GET /games/pixel/img?d=день): настоящий адрес (в нём название или код Steam) и название до конца игры на страницу не
-// уходят, метаданные файла вырезаются (stripMeta: в EXIF и XMP бывает название).
+// уходят, метаданные файла вырезаются (stripMeta: в EXIF и XMP бывает название). Пока игра не кончена, картинка — уменьшенная
+// под пиксели попытки (tinyUrl: IMDb, Википедия, MyAnimeList) или самая маленькая готовая (AniList, Kitsu, шапка Steam);
+// у вертикальной обложки Steam маленькой нет — там целая.
 // Обложку дня сервер ищет один раз помощниками поиска works.js и API (Steam, IMDb, AniList, Wikidata, Википедия) и
 // запоминает в pixel_days (день → номер тайтла в POOL и адрес картинки): весь день она у всех одна. Не нашлась — следующий
 // тайтл по тому же порядку. Ответы источников и сама картинка лежат в Cache API, своих таблиц-кэшей нет. На поиск у запроса —
@@ -208,13 +210,13 @@ function stripWebp(b) {
   return { bytes: join([head, ...parts]), w, h };
 }
 // { type, bytes, w, h } или null: не JPEG, PNG или WebP, битая или слишком маленькая (заглушка вместо обложки)
-export function stripMeta(b) {
+export function stripMeta(b, min = 100) {
   if (!b || b.length < 32) return null;
   let o = null, type = '';
   if (b[0] === 0xff && b[1] === 0xd8) { o = stripJpeg(b); type = 'image/jpeg'; }
   else if (b[0] === 0x89 && ascii(b, 1, 4) === 'PNG') { o = stripPng(b); type = 'image/png'; }
   else if (ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 12) === 'WEBP') { o = stripWebp(b); type = 'image/webp'; }
-  if (!o || (o.w && o.w < 100) || (o.h && o.h < 100)) return null;
+  if (!o || (o.w && o.w < min) || (o.h && o.h < min)) return null;
   return { type, ...o };
 }
 
@@ -311,8 +313,26 @@ async function readCapped(res, max) {
   }
   return join(parts);
 }
+// адрес уменьшенной копии шириной w точек — чтобы до конца игры целая обложка не уходила в браузер (в devtools виден
+// ответ). Википедия отдаёт только стандартные ширины; AniList, Kitsu и шапка Steam — самая маленькая готовая (100–120 точек).
+// '' — уменьшить нечем: вертикальная обложка Steam (капсулы горизонтальные, это другая картинка)
+export function tinyUrl(url, w) {
+  const u = String(url || '');
+  let m;
+  if ((m = /^(https:\/\/(?:[a-z0-9-]+\.)*media-amazon\.com\/images\/[^?#]+?)(?:\._V1_[^/?#]*)?\.(jpe?g|png|webp)$/i.exec(u))) return `${m[1]}._V1_UX${w}_.${m[2]}`;
+  if ((m = /^(https:\/\/upload\.wikimedia\.org\/wikipedia\/[a-z-]+)\/(?:thumb\/)?([0-9a-f]\/[0-9a-f]{2})\/([^/?#]+)(?:\/[^?#]*)?(?:\?[^#]*)?$/.exec(u))) {
+    const px = w <= 20 ? 20 : w <= 40 ? 40 : 60;
+    return `${m[1]}/thumb/${m[2]}/${m[3]}/${px}px-${m[3]}${/\.svg$/i.test(m[3]) ? '.png' : ''}`;
+  }
+  if ((m = /^(https:\/\/cdn\.myanimelist\.net)\/(?:r\/\d+x\d+\/)?(images\/[^?#]+)/.exec(u))) return `${m[1]}/r/${w}x${Math.round(w * 1.4)}/${m[2]}`;
+  if ((m = /^(https:\/\/[a-z0-9.]+\.anilist\.co\/file\/[^?#]*\/cover\/)(?:large|medium|small)(\/[^?#]+)$/.exec(u))) return `${m[1]}small${m[2]}`;
+  if ((m = /^(https:\/\/media\.kitsu\.(?:app|io)\/[^?#]*poster_images\/[^?#]*\/)(?:large|medium|small|tiny)(\.(?:jpe?g|png))/.exec(u))) return `${m[1]}tiny${m[2]}`;
+  // только старый путь без хеша: по нему капсула лежит рядом с шапкой
+  if ((m = /^(https:\/\/[a-z0-9.-]+\/(?:store_item_assets\/)?steam\/apps\/\d+\/)header\.jpg(?:\?[^#]*)?$/.exec(u))) return `${m[1]}capsule_sm_120.jpg`;
+  return '';
+}
 // картинка по адресу обложки: переадресации проходим сами (каждая — тоже на сайт обложек), до 4 МБ, без метаданных
-async function loadImage(url, fetcher, m) {
+async function loadImage(url, fetcher, m, min) {
   let u = String(url || '');
   for (let hop = 0; hop < 4; hop++) {
     if (!IMG_HOST.test(u)) return null;
@@ -329,13 +349,13 @@ async function loadImage(url, fetcher, m) {
     if (!res.ok || +(res.headers.get('content-length') || 0) > IMG_MAX) return null;
     let buf;
     try { buf = await readCapped(res, IMG_MAX); } catch (e) { if (m) m.errors++; return null; }
-    return buf ? stripMeta(buf) : null;
+    return buf ? stripMeta(buf, min) : null;
   }
   return null;
 }
 const NONE_KEY = (r) => new Request('https://pixel-cache.casualhub/none/' + encodeURIComponent(norm(r.a)));
-const IMG_KEY = (day, idx) => new Request(`https://pixel-cache.casualhub/img/${day}/${idx}`);
-const putImg = (cache, day, idx, img) => cache.put(IMG_KEY(day, idx), new Response(img.bytes, { headers: { 'content-type': img.type, 'cache-control': 'public, max-age=' + IMG_TTL } }));
+const IMG_KEY = (day, idx, w) => new Request(`https://pixel-cache.casualhub/img/${day}/${idx}${w ? '/' + w : ''}`);
+const putImg = (cache, day, idx, img, w) => cache.put(IMG_KEY(day, idx, w), new Response(img.bytes, { headers: { 'content-type': img.type, 'cache-control': 'public, max-age=' + IMG_TTL } }));
 
 // ---------- база ----------
 const ready = new WeakSet(); // по базе: в тестах их несколько, в Worker'е одна
@@ -532,7 +552,8 @@ export function makePixelRoutes(h) {
       return pick ? json({ ...(await userView(env, me.id, day, pick, now, {}, DIFF_DEF)), signed: true }) : json({ ...baseView(day, now, DIFF_DEF), ready: false, signed: true });
     },
     // картинка дня — байты с нашего адреса, без метаданных. Только со входом и только пока идёт попытка (или игра кончена):
-    // заранее картинку не берём. Завтрашнюю не отдаём
+    // заранее картинку не берём. Завтрашнюю не отдаём. Пока игра не кончена — копия под пиксели этой попытки (по базе, не по
+    // адресу запроса); целая — после конца, на уровне «целиком» и там, где сайт не уменьшает
     async 'GET /games/pixel/img'({ env, request }) {
       const none = (status) => new Response(null, { status, headers: { 'cache-control': 'no-store' } });
       const me = await userOf(env, request);
@@ -547,12 +568,21 @@ export function makePixelRoutes(h) {
       const row = await env.DB.prepare('SELECT idx, art, alt FROM pixel_days WHERE day = ?').bind(day).first();
       if (!row) return none(404);
       const dep = depOf();
+      const steps = LEVELS[diffOf(cur.diff)], n = +cur.n || 0;
+      const over = !!(cur.solved || cur.lost || cur.done_at != null || n >= steps.length);
+      let w = over ? 0 : steps[Math.min(n, steps.length - 1)];
+      // есть уменьшенная у основной картинки — целую не берём и запасным путём (не вышло — 502, страница предложит ещё раз);
+      // по одной запасной копию не берём: это может быть другая картинка, чем откроется в конце
+      const small = w && tinyUrl(row.art, w) ? [row.art, row.alt].map((u) => tinyUrl(u, w)).filter(Boolean) : [];
+      if (!small.length) w = 0;
       let img = null;
-      const hit = await dep.cache.match(IMG_KEY(day, row.idx));
+      const hit = await dep.cache.match(IMG_KEY(day, row.idx, w));
       const ht = hit && hit.headers.get('content-type');
       if (hit && /^image\/(jpeg|png|webp)$/.test(ht || '')) img = { type: ht, bytes: new Uint8Array(await hit.arrayBuffer()) };
-      for (const u of img ? [] : [row.art, row.alt]) {
-        if (u && (img = await loadImage(u, dep.fetch, null))) { await putImg(dep.cache, day, row.idx, img); break; }
+      for (const u of img ? [] : w ? small : [row.art, row.alt]) {
+        const got = u && await loadImage(u, dep.fetch, null, w ? 1 : undefined);
+        // сайт не уменьшил и прислал большую — не отдаём
+        if (got && !(w && got.w > 120)) { img = got; await putImg(dep.cache, day, row.idx, img, w); break; }
       }
       if (!img) return none(502);
       return new Response(img.bytes, { headers: { 'content-type': img.type, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } });

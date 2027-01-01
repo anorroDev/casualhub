@@ -2289,7 +2289,7 @@
   // ---------- лоты по ссылке: здесь ведущий только открывает сбор и видит список своих сборов ----------
   // Колесо с лотами зрителей крутится на странице сбора (/lots/<код>): там у ведущего пульт, а у зрителей — просмотр.
   // На этой странице только своё колесо, переключателя на колесо по ссылке больше нет
-  const lotsAccount = (() => { try { const u = JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null'); const t = u && (JSON.parse(localStorage.getItem('casualhub.tokens.v1') || 'null') || {})[u.id]; return u && t ? { id: u.id, token: t } : null; } catch (e) { return null; } })();
+  let lotsAccount = (() => { try { const u = JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null'); const t = u && (JSON.parse(localStorage.getItem('casualhub.tokens.v1') || 'null') || {})[u.id]; return u && t ? { id: u.id, token: t } : null; } catch (e) { return null; } })();
   // хранилище прошлого колеса по ссылке: save() по-прежнему его пишет, данные никому не мешают
   const LINK_KEY = KEY + '.link' + (lotsAccount ? ':' + lotsAccount.id : '');
   let lotsEveningNew = false, lotsEditNew = false, lotsUniqNew = true, lotsFuzzyNew = true, lotsPerNew = 3, lotsMinsNew = 10, lotsKindNew = 'game', lotsErr = '', lotsRooms = [], lotsOffset = 0;
@@ -2350,6 +2350,14 @@
   async function lotsInit() {
     const box = $('#lotsBody');
     if (!box) return;
+    // вход сменился в этой или другой вкладке: сборы прошлого аккаунта не трогаем — страница читает вход заново
+    const onAuth = () => {
+      let id = '';
+      try { id = (JSON.parse(localStorage.getItem('ocenshik.user.v1') || 'null') || {}).id || ''; } catch (e) {}
+      if (id !== (lotsAccount ? lotsAccount.id : '')) location.reload();
+    };
+    document.addEventListener('casualhub:auth', onAuth);
+    addEventListener('storage', (e) => { if (e.key === 'ocenshik.user.v1') onAuth(); });
     lotsPaint();
     const keepForm = () => { lotsMinsNew = +$('#lotsMins').value || 0; const title = $('#lotsTitle').value; lotsPaint(); $('#lotsTitle').value = title; };
     box.addEventListener('change', (e) => {

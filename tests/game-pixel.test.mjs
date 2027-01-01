@@ -7,7 +7,7 @@ import { POOL, loadPool, riddleOf, norm, isRight, SECRET_FROM } from '../functio
 import { loadOrderKey } from '../functions/_lib/answers.js';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { makePixelRoutes, candidatesOf, numberOf, replay, statsOf, stripMeta, coverFor, nextDay, namesOf, PIXEL_PUBLIC, STEPS, MAX_TRIES, LEVELS, triesOf, TRY_MS, GRACE_MS, timeOf } from '../functions/_lib/game-pixel.js';
+import { makePixelRoutes, candidatesOf, numberOf, replay, statsOf, stripMeta, tinyUrl, coverFor, nextDay, namesOf, PIXEL_PUBLIC, STEPS, MAX_TRIES, LEVELS, triesOf, TRY_MS, GRACE_MS, timeOf } from '../functions/_lib/game-pixel.js';
 import { DIFF } from '../functions/_lib/game-diff.js';
 import { ANSWERS_KEY, NO_KEY } from './answers-key.mjs';
 if (ANSWERS_KEY) await loadPool({ ANSWERS_KEY }); // тайтлы — в зашифрованных ответах (answers.js)
@@ -572,4 +572,54 @@ test('попытка, начатая до полуночи по Киеву, до
   assert.deepEqual([got.day, got.right], [day, true]);
   const left = await at(T0 + 8000, () => call('POST /games/pixel/leave', { user: { id: 'u2' } }));
   assert.deepEqual([left.day, left.lost], [day, true]);
+});
+
+test('уменьшенная копия по адресу: IMDb, Википедия (стандартные ширины), MyAnimeList; AniList, Kitsu и шапка Steam — готовая; вертикальная Steam — нет', () => {
+  const imdb = 'https://m.media-amazon.com/images/M/AbC@._V1';
+  assert.equal(tinyUrl(imdb + '_QL80_UX600_.jpg', 6), imdb + '_UX6_.jpg');
+  const wiki = 'https://upload.wikimedia.org/wikipedia/en';
+  assert.equal(tinyUrl(wiki + '/f/f9/Box.jpg', 6), wiki + '/thumb/f/f9/Box.jpg/20px-Box.jpg');
+  assert.equal(tinyUrl(wiki + '/thumb/f/f9/Box.jpg/500px-Box.jpg', 36), wiki + '/thumb/f/f9/Box.jpg/40px-Box.jpg');
+  assert.equal(tinyUrl('https://cdn.myanimelist.net/images/anime/1/2.jpg', 10), 'https://cdn.myanimelist.net/r/10x14/images/anime/1/2.jpg');
+  const al = 'https://s4.anilist.co/file/anilistcdn/media/anime/cover';
+  assert.equal(tinyUrl(al + '/large/bx1.png', 6), al + '/small/bx1.png');
+  assert.equal(tinyUrl('https://media.kitsu.app/anime/poster_images/1/large.jpg', 6), 'https://media.kitsu.app/anime/poster_images/1/tiny.jpg');
+  const st = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/620/';
+  assert.equal(tinyUrl(st + 'header.jpg?t=1', 6), st + 'capsule_sm_120.jpg');
+  for (const u of ['https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/620/library_600x900.jpg', 'https://s4.anilist.co/file/a-xl.jpg', 'https://media.kitsu.app/anime/1/large.jpg', '']) assert.equal(tinyUrl(u, 6), '', u);
+});
+
+test('картинка: пока игра не кончена — копия под пиксели попытки (ширина в ключе кэша), после — целая; где уменьшить нельзя — как было', { skip: NO_KEY }, async () => {
+  const calls = [];
+  let ignore = false; // сайт не уменьшил
+  const fetcher = async (u) => {
+    calls.push(u);
+    const w = ignore ? 600 : +((/_UX(\d+)_\.jpg$/.exec(u) || [])[1] || 600);
+    return new Response(jpeg('Secret', w, Math.round(w * 1.5)), { headers: { 'content-type': 'image/jpeg' } });
+  };
+  const { env, call, cache } = setup({ fetcher, works: {} });
+  const day = '2026-12-01', T = noon(day), u1 = { id: 'u1' };
+  const q = (sql, ...a) => env.DB.raw.prepare(sql).run(...a);
+  const art = 'https://m.media-amazon.com/images/M/x._V1_QL80_UX600_.jpg', steam = 'https://shared.akamai.steamstatic.com/a.jpg';
+  const get = () => at(T, () => call('GET /games/pixel/img', { user: u1, url: 'https://casualhub.test/api/games/pixel/img?d=' + day + '&w=0' }));
+  assert.equal((await get()).status, 404); // заводит таблицы
+  q("INSERT INTO pixel_days (day, idx, art, alt, at) VALUES (?, 0, ?, ?, 0)", day, art, steam);
+  q("INSERT INTO pixel_tries (user_id, day, tries, n, solved, at, diff, live_until) VALUES ('u1', ?, '[\"\"]', 1, 0, ?, 1, ?)", day, T, T + 9000);
+  let res = await get();
+  assert.equal(res.status, 200);
+  assert.deepEqual(calls, ['https://m.media-amazon.com/images/M/x._V1_UX' + STEPS[1] + '_.jpg']);
+  assert.ok(!has(new Uint8Array(await res.arrayBuffer()), 'Secret'), 'метаданные вырезаны');
+  assert.ok([...cache.m.keys()].some((k) => k.endsWith('/img/' + day + '/0/' + STEPS[1])));
+  ignore = true; cache.m.clear(); calls.length = 0;
+  assert.equal((await get()).status, 502, 'большую вместо копии не отдаём');
+  assert.equal(calls.length, 1, 'и запасную целую не берём');
+  ignore = false; calls.length = 0;
+  q('UPDATE pixel_tries SET solved = 1, live_until = NULL, done_at = ?', T);
+  assert.equal((await get()).status, 200);
+  assert.deepEqual(calls, [art], 'игра кончена — целая');
+  q("UPDATE pixel_days SET art = ?, alt = ''", steam);
+  q('UPDATE pixel_tries SET solved = 0, done_at = NULL, live_until = ?', T + 9000);
+  cache.m.clear(); calls.length = 0;
+  assert.equal((await get()).status, 200);
+  assert.deepEqual(calls, [steam], 'Steam не уменьшает — целая');
 });

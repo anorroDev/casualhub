@@ -1,5 +1,5 @@
 /* Казуал Хаб: страница «Казуалстоуна» (/games/duel/) — карточный бой с ботом. Правила — engine.js, сервер —
-   functions/_lib/game-duel.js: start выдаёт seed и колоду, finish получает только ходы игрока и пересчитывает партию.
+   functions/_lib/game-duel.js: партию с ботом ведёт сервер (start, move, finish), в тренировке без входа — сама страница.
    Стол — на DOM. Ход движка отдаёт state.events; они проигрываются по одному на копии состояния (view), ход бота —
    действие за действием. Картинки art/v2/duel/*.webp могут отсутствовать: тогда видна заглушка из CSS. */
 (() => {
@@ -15,7 +15,7 @@
   const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { /* без памяти */ } return null; };
 
   // gen меняется на каждую новую партию и сдачу: отложенные анимации старой партии после этого бросаются
-  const g = { gen: 0, hero: keep('casualhub.duel.hero') || E.HEROES[0].id, diff: 1, s: null, view: null, run: null, v: 0, moves: [], busy: false, sel: null, info: null, starting: false };
+  const g = { gen: 0, hero: keep('casualhub.duel.hero') || E.HEROES[0].id, diff: 1, s: null, view: null, run: null, v: 0, ver: 0, busy: false, sel: null, info: null, starting: false };
   const savedDiff = Number(keep('casualhub.duel.diff') ?? 1);
   if (E.DIFF[savedDiff]) g.diff = savedDiff;
 
@@ -55,6 +55,7 @@
   });
   const decks = (hero) => (window.CasualDuelDecks ? window.CasualDuelDecks.get(hero) : undefined);
   const BAD_START = 'Не получилось начать бой. Попробуй ещё раз.';
+  const RULES = 3; // та же версия, что V в functions/_lib/game-duel.js
   async function start() {
     if (g.starting) return;
     g.starting = true;
@@ -63,11 +64,11 @@
     $('duErr').textContent = '';
     $('duLocal').hidden = true;
     try {
-      const d = await X.api('POST', '/games/duel/start', { diff: g.diff, hero: g.hero, cards: decks(g.hero) });
+      const d = await X.api('POST', '/games/duel/start', { diff: g.diff, hero: g.hero, cards: decks(g.hero), v: RULES });
       // чужой или обрезанный ответ (старый сервер, прокси) не должен показать игроку TypeError
-      const ok = d && d.seed && Array.isArray(d.deck) && d.deck.length && d.deck.every((c) => c && Number.isFinite(c.cost) && (c.type === 'minion' || c.type === 'weapon' || (c.type === 'spell' && c.fx)));
+      const ok = d && d.run && d.state && Array.isArray(d.state.sides) && d.state.sides.length === 2;
       if (!ok) throw new Error(BAD_START);
-      if (gen === g.gen) begin(d.seed, d.hero || g.hero, d.deck, d.diff, d.run, d.v);
+      if (gen === g.gen) begin(d.state, d.run, d.v);
     } catch (e) {
       $('duErr').textContent = e instanceof TypeError ? BAD_START : e.message;
       $('duLocal').hidden = false;
@@ -77,17 +78,16 @@
   }
   function local() {
     const seed = 'local-' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
-    begin(seed, g.hero, E.buildDeck(g.hero, seed), g.diff, null, 0);
+    const foe = E.botHero(g.hero, seed);
+    begin(E.init(seed, [g.hero, foe], [E.buildDeck(g.hero, seed), E.botDeck(foe, seed)], g.diff), null, 0);
   }
-  function begin(seed, hero, deck, diff, run, v) {
+  function begin(s, run, v) {
     g.gen++;
     resetFx();
     g.handN = -1;
     g.pvp = null;
     mask = 0;
-    const foe = E.botHero(hero, seed);
-    g.s = E.init(seed, [hero, foe], [deck, E.botDeck(foe, seed)], diff);
-    Object.assign(g, { view: g.s, run: run || null, v, moves: [], busy: false, sel: null, info: null });
+    Object.assign(g, { s, view: s, run: run || null, v, ver: 0, busy: false, sel: null, info: null });
     if (window.CasualDuelDecks) window.CasualDuelDecks.close(); menu.hidden = true; over.hidden = true; table.hidden = false; $('duQuit').hidden = false;
     $('duLog').textContent = run ? 'Твой ход' : 'Тренировка без зачёта. Твой ход';
     for (const id of ['duFoeBoard', 'duMyBoard', 'duHand']) $(id).textContent = '';
@@ -334,7 +334,7 @@
       net.leave(id).catch(() => net.leave(id)).catch((e) => { $('duErr').textContent = e.message; });
     }
     // бой уже решён, а итог ещё не показан (идут анимации) — сначала отправляем результат
-    if (g.run && g.s && g.s.winner !== null && over.hidden) X.api('POST', '/games/duel/finish', { run: g.run, v: g.v, moves: g.moves }).catch(() => {});
+    if (g.run && g.s && g.s.winner !== null && over.hidden) post().catch(() => {});
     toMenu();
   } });
 
@@ -665,10 +665,10 @@
   async function act(move) {
     if (g.busy || !g.s) return;
     if (g.pvp) return actPvp(move);
+    if (g.run) return actRun(move);
     let next = E.apply(g.s, 0, move);
     if (!next) return;
     const gen = g.gen;
-    g.moves.push(move);
     g.busy = true;
     g.sel = g.info = null;
     if (move.t !== 'end') say('Твой ход'); // убрать прежнее «эту цель выбрать нельзя»
@@ -686,10 +686,52 @@
       g.s = next;
       if (!(await play(prev, next, gen))) return;
     }
+    settle(move, gen);
+  }
+  function settle(move, gen) {
     g.busy = false;
     if (move.t === 'end' && g.s.winner === null) { say('Твой ход'); snd('coin'); }
     render();
     if (g.s.winner !== null) finish(gen);
+  }
+  // бой на зачёт: ход уходит на сервер, обратно — состояния после него и после каждого действия бота
+  async function actRun(move) {
+    const gen = g.gen;
+    // брошенную карту прячет перетаскивание; ход не сделан — вернуть её в руку
+    const unhide = () => { g.fly = null; for (const n of $('duHand').children) delete n.dataset.drag; };
+    g.busy = true;
+    g.sel = g.info = null;
+    render();
+    let d;
+    try {
+      d = await X.api('POST', '/games/duel/move', { run: g.run, v: g.v, ver: g.ver, move });
+      if (!d || !(d.state || (Array.isArray(d.log) && d.log.length))) throw new TypeError('bad answer');
+    } catch (e) {
+      if (gen !== g.gen) return;
+      g.busy = false;
+      unhide();
+      say(e instanceof TypeError ? 'Не получилось отправить ход. Попробуй ещё раз.' : e.message);
+      return render();
+    }
+    if (gen !== g.gen) return;
+    g.ver = d.ver;
+    if (move.t !== 'end') say('Твой ход'); // убрать прежнее «эту цель выбрать нельзя»
+    if (d.state) { // сервер ушёл вперёд (прошлый ответ не дошёл): показать как есть
+      unhide();
+      g.s = g.view = d.state;
+    } else {
+      for (let i = 0; i < d.log.length; i++) {
+        if (i) {
+          say('Ход врага');
+          await sleep(420);
+          if (gen !== g.gen) return;
+        }
+        const prev = g.s;
+        g.s = d.log[i];
+        if (!(await play(prev, g.s, gen))) return;
+      }
+    }
+    settle(move, gen);
   }
 
   // ---------- бой с другом: партию ведёт сервер, связь — pvp.js ----------
@@ -698,7 +740,7 @@
     resetFx();
     g.handN = -1;
     mask = 0;
-    Object.assign(g, { s: d.state, view: d.state, run: null, moves: [], busy: false, sel: null, info: null, pvp: { id: d.id, ver: d.ver, net, chain: Promise.resolve() } });
+    Object.assign(g, { s: d.state, view: d.state, run: null, busy: false, sel: null, info: null, pvp: { id: d.id, ver: d.ver, net, chain: Promise.resolve() } });
     if (window.CasualDuelDecks) window.CasualDuelDecks.close(); menu.hidden = true; over.hidden = true; table.hidden = false; $('duQuit').hidden = false;
     for (const id of ['duFoeBoard', 'duMyBoard', 'duHand']) $(id).textContent = '';
     say(d.state.side === 0 ? 'Твой ход' : 'Ход врага');
@@ -812,7 +854,7 @@
       if (crack) crack.remove();
     }
   }
-  const post = () => X.api('POST', '/games/duel/finish', { run: g.run, v: g.v, moves: g.moves });
+  const post = () => X.api('POST', '/games/duel/finish', { run: g.run, v: g.v });
   let shownAt = 0;
   async function finish(gen) {
     const req = g.run ? post() : null; // сразу: пока идёт финал, вкладку могут закрыть

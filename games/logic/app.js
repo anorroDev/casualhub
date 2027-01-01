@@ -28,7 +28,9 @@
   const KEY = 'casualhub.logic.v1'; // { stars: { id: 0–3 }, day: { [день]: { at, tries, solved?, diff? } } } (solved и diff — у гостя)
   const store = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } })();
   store.stars = store.stars || {}; store.day = store.day || {};
-  const keep = () => { try { const days = Object.keys(store.day).sort().slice(-7); store.day = Object.fromEntries(days.map((d) => [d, store.day[d]])); localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
+  // другая вкладка могла решить больше: лучшие звёзды того же аккаунта не затираем
+  const mergeStars = () => { try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && o.owner === store.owner) Object.entries(o.stars || {}).forEach(([k, v]) => { store.stars[k] = Math.max(+store.stars[k] || 0, +v || 0); }); } catch (e) {} };
+  const keep = () => { try { mergeStars(); const days = Object.keys(store.day).sort().slice(-7); store.day = Object.fromEntries(days.map((d) => [d, store.day[d]])); localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
   const T = 16; // клетка — 16 пикселей
   const buf = document.createElement('canvas');
   const b = buf.getContext('2d');
@@ -579,6 +581,8 @@
       delete store.owner; g.guestTries = 0;
     }
     if (uid) store.owner = uid;
+    // время решения считается от открытия задачи — у нового аккаунта тоже
+    if (g.dayKey && !store.day[g.dayKey]) store.day[g.dayKey] = { at: Date.now(), tries: 0 };
     keep();
     // вход сменился: всё серверное — прошлого аккаунта (и закрытая первой попыткой сложность тоже)
     g.day = null; g.levels = {}; g.pend = null; g.srv = null;

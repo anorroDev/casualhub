@@ -474,6 +474,7 @@ const adminCandidate = (me, env) => {
 };
 const reservedHandle = (env, h, me) => ADMIN_HANDLES.includes(String(h || '').toLowerCase()) && !(me && adminIds(env).includes(me.id));
 const PIN_RE = /^\d{4,8}$/;
+const NEW_PIN_RE = /^\d{6,8}$/; // новый пин — не короче 6; прежние 4-значные входят как раньше
 const PIN_SET_MS = 15 * 60e3;
 const adminRow = (env, me) => (me ? env.DB.prepare('SELECT user_id, pin_hash, pin_salt, pin_until FROM admins WHERE user_id = ?').bind(me.id).first() : null);
 const isAdmin = async (env, me) => !!(await adminRow(env, me));
@@ -646,7 +647,7 @@ const USER_DROP = [
   ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear', 'casino_next', 'market_items', 'futures_pos', 'futures_coins', 'bank_deps',
     'tg_links', 'tg_codes', 'tg_sent', 'mail_prefs', 'mailout_queue', 'recs', 'ann_seen', 'activity_seen', 'guess_days', 'riddle_tries',
     // мини-игры (/games/): рекорды, попытки и начатые игры
-    'catch_days', 'catch_runs', 'pixel_tries', 'chrono_days', 'chrono_live', 'hilo_runs', 'hilo_best', 'arena_days', 'arena_runs', 'duel_days', 'duel_runs', 'tygydyk_days', 'tygydyk_runs', 'logic_days', 'logic_levels', 'night_days', 'night_runs', 'cukes_days', 'cukes_runs', 'snake_days', 'snake_runs', 'mines_days', 'mines_runs', 'mines_boards','vasyan_gone', 'vasyan_given', 'vasyan_bond', 'vasyan_look'].map((t) => [[t], `DELETE FROM ${t} WHERE user_id = ?1`]),
+    'catch_days', 'catch_runs', 'pixel_tries', 'chrono_days', 'chrono_live', 'hilo_runs', 'hilo_best', 'arena_days', 'arena_runs', 'duel_days', 'duel_runs', 'duel_live', 'tygydyk_days', 'tygydyk_runs', 'logic_days', 'logic_levels', 'night_days', 'night_runs', 'cukes_days', 'cukes_runs', 'snake_days', 'snake_runs', 'mines_days', 'mines_runs', 'mines_boards','vasyan_gone', 'vasyan_given', 'vasyan_bond', 'vasyan_look'].map((t) => [[t], `DELETE FROM ${t} WHERE user_id = ?1`]),
   [['vasyan_given'], 'DELETE FROM vasyan_given WHERE to_id = ?1'], // кому он подарил Васяна: уйдёт человек — отдавший снова может вернуть котика за рофланы
   // «Васян в гостях»: отношения и новости его Васяна и те, где он гость у чужого
   [['vasyan_guests'], 'DELETE FROM vasyan_guests WHERE owner_id = ?1 OR from_id = ?1'],
@@ -796,9 +797,11 @@ const routes = {
     if (row.pin_hash) return fail(409, 'Пин-код уже задан. Если забыл, сбрось его одноразовым паролем.');
     if (!(row.pin_until > Date.now())) return fail(403, 'Время задать пин-код вышло. Введи одноразовый пароль ещё раз.');
     const { pin } = await readBody(request);
-    if (typeof pin !== 'string' || !PIN_RE.test(pin)) return fail(400, 'Пин-код — от 4 до 8 цифр.');
+    if (typeof pin !== 'string' || !NEW_PIN_RE.test(pin)) return fail(400, 'Пин-код — от 6 до 8 цифр.');
     const salt = randHex(16);
-    await env.DB.prepare('UPDATE admins SET pin_hash = ?, pin_salt = ?, pin_until = NULL WHERE user_id = ? AND pin_hash IS NULL').bind(await hashPass(pin, salt), salt, me.id).run();
+    const set = await env.DB.prepare('UPDATE admins SET pin_hash = ?, pin_salt = ?, pin_until = NULL WHERE user_id = ? AND pin_hash IS NULL').bind(await hashPass(pin, salt), salt, me.id).run();
+    // параллельный запрос успел раньше: админку открывает только тот, чей пин записан
+    if (!(set.meta && set.meta.changes)) return fail(409, 'Пин-код уже задан. Если забыл, сбрось его одноразовым паролем.');
     await adminLog(env, request, me, 'pin:set', true);
     return json({ ok: true, until: await openAdmin(env, request, me) });
   },

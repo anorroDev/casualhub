@@ -422,6 +422,7 @@
       orders.set(key, order);
       bgm(true);
       arm();
+      coversKey = ''; // до «Начать» сервер обложки не отдавал — спрашиваем заново
       loadCovers();
     } catch (e) {
       busy = false;

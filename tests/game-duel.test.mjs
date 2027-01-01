@@ -387,9 +387,9 @@ test('боты: партии всегда кончаются, силы геро�
 });
 
 // ---------- сервер ----------
-test('сервер: колода с полки без примеров, партия переигрывается по ходам игрока и засчитывается один раз', async () => {
+test('сервер: партию ведёт сервер, скрытое не уходит, итог засчитывается один раз', async () => {
   const { DatabaseSync } = await import('node:sqlite');
-  const { makeDuelRoutes, replay, V } = await import('../functions/_lib/game-duel.js');
+  const { makeDuelRoutes, V } = await import('../functions/_lib/game-duel.js');
   const db = new DatabaseSync(':memory:');
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
@@ -401,30 +401,43 @@ test('сервер: колода с полки без примеров, парт
   const given = [];
   const routes = makeDuelRoutes({ json: (o) => o, fail: (status, error) => ({ status, error }), readBody: async (r) => r,
     lvGive: async (e, r, me, id, items) => { given.push(...items.map((x) => x.kind)); return { gained: 30 }; } });
-  const call = (path, body) => routes['POST /games/duel/' + path]({ env, request: body, me: { id: 'u1' } });
+  const call = (path, body, id = 'u1') => routes['POST /games/duel/' + path]({ env, request: body, me: { id } });
+  const clean = (s) => {
+    assert.ok(!('seed' in s) && !('rng' in s) && !('nextId' in s));
+    assert.ok(s.sides.every((p) => p.deck.every((c) => !Object.keys(c).length)));
+    assert.ok(s.sides[1].hand.every((c) => c.hidden && !c.key) && s.sides[1].secrets.every((c) => c.hidden && !c.key));
+    assert.ok(s.events.every((e) => !(e.side === 1 && (e.e === 'draw' || e.e === 'secret') && !e.card.hidden)));
+  };
 
-  const g = await call('start', { diff: 1, hero: 'ash' });
-  assert.equal(g.hero, 'ash');
-  assert.equal(g.v, V);
-  assert.equal(g.deck.length, 20);
-  // игрок играет как жадный бот: собираем только его ходы
-  const D = globalThis.CasualDuel, foe = D.botHero(g.hero, g.seed), moves = [];
-  let s = D.init(g.seed, [g.hero, foe], [g.deck, D.botDeck(foe, g.seed)], g.diff);
+  // старая страница не присылает версию
+  assert.match((await call('start', { diff: 1, hero: 'ash' })).error, /Обнови страницу/);
+  const g = await call('start', { diff: 1, hero: 'ash', v: V });
+  assert.equal(g.state.sides[0].hero, 'ash');
+  assert.ok(g.v === V && !g.seed && !g.deck);
+  clean(g.state);
+  assert.equal((await call('finish', { run: g.run, v: V })).status, 400);
+  assert.equal((await call('move', { run: g.run, v: V - 1, ver: 0, move: { t: 'end' } })).status, 409);
+  assert.equal((await call('move', { run: g.run, v: V, ver: 0, move: { t: 'play', i: 99 } })).status, 400);
+  assert.equal((await call('move', { run: g.run, v: V, ver: 0, move: { t: 'end' } }, 'u2')).status, 409);
+
+  // игрок играет как жадный бот по тому, что видит
+  let s = g.state, ver = 0, n = 0;
   while (s.winner === null) {
-    const side = s.side, m = D.bot(s, side);
-    if (side === 0) moves.push(m);
-    s = D.apply(s, side, m);
+    const d = await call('move', { run: g.run, v: V, ver, move: globalThis.CasualDuel.bot(s, 0) });
+    assert.ok(d.log && d.ver === ver + 1 && ++n < 500, JSON.stringify(d).slice(0, 200));
+    d.log.forEach(clean);
+    ver = d.ver;
+    s = d.log.at(-1);
+    assert.ok(s.side === 0 || s.winner !== null);
   }
-  assert.equal(replay(g, moves), s.winner);
-  assert.equal(replay(g, moves.slice(0, -1)), null);
-  assert.equal(replay(g, [...moves, { t: 'end' }]), null);
-  assert.equal(replay(g, [{ t: 'play', i: 99 }]), null);
+  // повтор с прежней версией ход не делает
+  const again = await call('move', { run: g.run, v: V, ver: 0, move: { t: 'end' } });
+  assert.ok(again.ver === ver && !again.log && again.state.winner === s.winner);
 
-  assert.equal((await call('finish', { run: g.run, v: V + 1, moves })).status, 409);
-  const done = await call('finish', { run: g.run, v: V, moves });
+  const done = await call('finish', { run: g.run, v: V });
   assert.deepEqual(done, { saved: true, win: s.winner === 0, diff: 1, xp: 30 });
   assert.deepEqual(given, s.winner === 0 ? ['duel_play', 'duel_win'] : ['duel_play']);
-  assert.equal((await call('finish', { run: g.run, v: V, moves })).status, 409);
+  assert.equal((await call('finish', { run: g.run, v: V })).status, 409);
   assert.equal(db.prepare('SELECT games FROM duel_days').get().games, 1);
 });
 

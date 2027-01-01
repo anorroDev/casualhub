@@ -7,7 +7,7 @@
 import '../../games/duel/engine.js';
 import { dayKey } from './levels.js';
 import { allPlayedItem } from './games-week.js';
-import { BAD_DECK, DUEL_TZ, ensure as ensureDuel } from './game-duel.js';
+import { BAD_DECK, DUEL_TZ, ensure as ensureDuel, shuffled, word } from './game-duel.js';
 
 const { HEROES, buildDeck, customDeck, init, apply } = globalThis.CasualDuel;
 
@@ -60,6 +60,12 @@ export function seatMove(move, seat) {
   const m = {};
   for (const k of ['t', 'i', 'o', 'from', 'to']) if (move && move[k] !== undefined) m[k] = seat && (k === 'to' || k === 'from') ? flip(move[k]) : move[k];
   return m;
+}
+
+// перед ходом: случайное из свежего числа crypto; партии, начатые с колодами из зерна, доигрываются — остаток тасуется один раз
+function fair(state) {
+  if (!state.fair) for (const p of state.sides) p.deck = shuffled(p.deck);
+  return Object.assign(state, { fair: true, rng: word() });
 }
 
 export function makeDuelPvpRoutes(h) {
@@ -169,10 +175,11 @@ export function makeDuelPvpRoutes(h) {
       const seed = hex(), bHero = heroId(b.hero);
       const first = crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? r.a : r.b;
       const seats = first === r.a ? [[r.a, r.a_hero], [r.b, bHero]] : [[r.b, bHero], [r.a, r.a_hero]];
-      // своя колода — та, что прислана с вызовом или с согласием; без неё — авто из зерна
+      // своя колода — та, что прислана с вызовом или с согласием; без неё — авто из случайного зерна
       const own = { [r.a]: r.a_deck ? customDeck(r.a_hero, JSON.parse(r.a_deck)) : null, [r.b]: b.cards === undefined ? null : customDeck(bHero, b.cards) };
-      const decks = seats.map(([uid, hero], i) => own[uid] || buildDeck(hero, seed + ':' + i));
-      const state = init(seed, [seats[0][1], seats[1][1]], decks, 1);
+      // порядок колод — из crypto: по 32-битному зерну движка свою тасовку можно подобрать и вычислить чужую
+      const decks = seats.map(([uid, hero]) => shuffled(own[uid] || buildDeck(hero, hex())));
+      const state = { ...init(seed, [seats[0][1], seats[1][1]], decks, 1), fair: true };
       const now = Date.now();
       const res = await env.DB.prepare("UPDATE duel_pvp SET b_hero = ?, first = ?, state = ?, log = '[]', status = 'play', ver = 1, at = ? WHERE id = ? AND status = 'wait'")
         .bind(bHero, first, JSON.stringify({ ...state, events: [] }), now, r.id).run();
@@ -202,7 +209,7 @@ export function makeDuelPvpRoutes(h) {
       // партия уже не та, что видит игрок: ход не применяется, отдаём свежую
       if (r.status !== 'play' || r.ver !== since) return json(await view(env, me, r, since));
       const seat = seatOf(r, me), state = JSON.parse(r.state);
-      const next = apply(state, seat, seatMove(b.move, seat));
+      const next = apply(fair(state), seat, seatMove(b.move, seat));
       if (!next) return fail(400, 'Ходы не сходятся.');
       const saved = await save(env, r, next, next.events);
       if (saved && saved.status === 'done') await reward(env, request, me, r, next.turn);

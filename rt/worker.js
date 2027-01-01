@@ -119,15 +119,26 @@ export class LotRoomDO {
   stateText(live, ver, admin, re) {
     return JSON.stringify({ t: 'state', live: liveView(live, admin), ver, now: Date.now(), ...(re !== undefined ? { re } : {}) });
   }
-  // разослать снимок
-  broadcast(live, ver, force) {
+  // разослать снимок. Админский вид — только пока роль подтверждается (heldRole); зрителям базу не спрашиваем
+  async broadcast(live, ver, force) {
     const sig = JSON.stringify([liveView(live, true), ver]);
     if (!force && sig === this.sent) return;
     this.sent = sig;
     const plain = this.stateText(live, ver, false), full = this.stateText(live, ver, true);
+    const admins = [];
     for (const ws of this.ctx.getWebSockets()) {
-      this.send(ws, this.ctx.getTags(ws).includes('admin') ? full : plain);
+      if (this.ctx.getTags(ws).includes('admin')) admins.push(ws);
+      else this.send(ws, plain);
     }
+    for (const ws of admins) {
+      const admin = await this.isAdmin(ws);
+      if (sig !== this.sent) return; // пока ждали базу, разослан снимок новее
+      this.send(ws, admin ? full : plain);
+    }
+  }
+  // не смогли проверить — админский вид не отдаём
+  async isAdmin(ws) {
+    try { return (await this.heldRole(ws, await this.room())) === 'admin'; } catch (e) { return false; }
   }
   // будильник на ближайшую перемену по часам сервера; если ничего не ждёт — снять
   async schedule(live) {
@@ -138,7 +149,7 @@ export class LotRoomDO {
   async sync(force) {
     const st = await this.load();
     if (!st) return this.gone();
-    this.broadcast(st.live, st.ver, force);
+    await this.broadcast(st.live, st.ver, force);
     await this.schedule(st.live);
   }
   async alarm() {
@@ -207,7 +218,8 @@ export class LotRoomDO {
       const st = await this.load();
       if (!st) return this.gone();
       // re — номер hello: по времени ответа страница сверяет свои часы с часами сервера
-      this.send(ws, this.stateText(st.live, st.ver, role === 'admin', Number.isInteger(m.id) ? m.id : undefined));
+      const admin = role === 'admin' && await this.isAdmin(ws);
+      this.send(ws, this.stateText(st.live, st.ver, admin, Number.isInteger(m.id) ? m.id : undefined));
       return;
     }
     let held = role;
@@ -233,7 +245,7 @@ export class LotRoomDO {
     if (log) {
       try { await this.env.DB.prepare('INSERT INTO admin_log (at, user_id, ip, action, ok) VALUES (?, ?, ?, ?, 1)').bind(Date.now(), uid || '', ip || '', log.slice(0, 80)).run(); } catch (e) {}
     }
-    this.broadcast(res.live, res.room.ver, false);
+    await this.broadcast(res.live, res.room.ver, false);
     await this.schedule(res.live);
   }
   async webSocketClose(ws, code) {

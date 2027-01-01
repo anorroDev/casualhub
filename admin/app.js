@@ -95,12 +95,12 @@
     gate({
       icon: LOCK(30),
       title: 'Придумай пин-код',
-      text: 'От 4 до 8 цифр. Им ты будешь входить в админку дальше, одноразовый пароль больше не понадобится.',
+      text: 'От 6 до 8 цифр. Им ты будешь входить в админку дальше, одноразовый пароль больше не понадобится.',
       fields: pinField('admPin', 'Пин-код', 'new-password') + pinField('admPin2', 'Ещё раз', 'new-password'),
       button: 'Сохранить пин-код',
       async onSubmit(form) {
         const a = form.querySelector('#admPin').value, b = form.querySelector('#admPin2').value;
-        need(/^\d{4,8}$/.test(a), 'Пин-код — от 4 до 8 цифр');
+        need(/^\d{6,8}$/.test(a), 'Пин-код — от 6 до 8 цифр');
         need(a === b, 'Пин-коды не совпадают');
         try { await call('POST', '/admin/pin/set', { pin: a }); } catch (x) {
           if (x.status === 403) { codeForm(false, x.message); return; }

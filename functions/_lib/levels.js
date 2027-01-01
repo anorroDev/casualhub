@@ -633,6 +633,12 @@ function capWrites(env, uid, rows, today) {
         .bind(...binds, uid, g.kind, ...part));
     }
   }
+  // потолок тематических строк за день: лишние (запросы пришли разом) остаются без опыта
+  if (rows.some((r) => r.peer && r.peer.startsWith(EV_PEER))) {
+    const ev = `peer LIKE '${EV_PEER}%'`;
+    out.push(env.DB.prepare(`UPDATE xp_log AS x SET xp = 0 WHERE x.user_id = ?1 AND x.day = ?2 AND x.${ev} AND (SELECT COUNT(*) FROM xp_log y WHERE y.user_id = ?1 AND y.day = ?2 AND y.${ev} AND y.rowid < x.rowid) >= ?3 RETURNING kind, ref, xp`)
+      .bind(uid, today, EV_DAY_CAP));
+  }
   return out;
 }
 const n0 = (r) => +((r && r.results || [])[0] || {}).n || 0;

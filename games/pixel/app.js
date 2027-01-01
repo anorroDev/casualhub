@@ -106,25 +106,28 @@
       im.src = URL.createObjectURL(blob);
     });
   }
+  // до конца игры сервер даёт копию под пиксели попытки — на каждую резкость своя
+  const picKey = () => S.day + ':' + target();
   async function loadPic() {
-    if (!S || !S.ready || !S.img || picDay === S.day) { draw(); return; }
-    const day = S.day;
-    picDay = day;
+    if (!S || !S.ready || !S.img || picDay === picKey()) { draw(); return; }
+    const day = S.day, key = picKey();
+    picDay = key;
     showWait('Загружаю картинку…');
     try {
       const tk = token(); // картинку сервер отдаёт только вошедшему и только пока идёт попытка
       const r = await fetch(S.img, { cache: 'no-store', headers: tk ? { authorization: 'Bearer ' + tk } : {} });
       if (!r.ok) throw new Error(String(r.status));
       const bmp = await decode(await r.blob());
-      if (!S || S.day !== day) return;
+      if (!S || picDay !== key) return;
+      if (!pic || pic.day !== day) shownN = null;
       pic = prepare(day, bmp);
-      shownN = null;
       wait.hidden = true;
       cv.classList.add('on');
       fit();
       draw();
     } catch (e) {
-      if (picDay === day) picDay = '';
+      if (picDay !== key) return; // уже грузится картинка следующей попытки
+      picDay = '';
       showWait('Картинка не загрузилась.', true);
     }
   }
@@ -137,7 +140,7 @@
     const g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = getComputedStyle(document.body).backgroundColor || '#808080';
     g.fillRect(0, 0, ww, wh);
-    g.imageSmoothingEnabled = true;
+    g.imageSmoothingEnabled = w >= ww; // маленькую копию растягиваем квадратами, без размытия
     g.imageSmoothingQuality = 'high';
     g.drawImage(bmp, 0, 0, ww, wh);
     let data = null;
@@ -237,7 +240,7 @@
   wait.addEventListener('click', (e) => {
     if (!e.target.closest('[data-px-again]')) return;
     load.tries = 0;
-    if (S && S.ready && picDay !== S.day) { loadPic(); return; }
+    if (S && S.ready && picDay !== picKey()) { loadPic(); return; }
     showWait('Загружаю…');
     load();
   });
@@ -481,7 +484,7 @@
     }
     busy = false;
     paint();
-    draw();
+    loadPic(); // игра кончилась — вместо копии под пиксели берём целую; иначе только перерисовать
     if (S.solved && S.right) celebrate();
     // на телефоне клавиатура закрыла бы картинку, которая только что стала чётче: фокус возвращаем только с мышью
     if (!done() && !matchMedia('(pointer: coarse)').matches) inp.focus({ preventScroll: true });
