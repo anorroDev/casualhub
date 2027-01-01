@@ -70,6 +70,7 @@
   const WEP_ART = ['paw', 'claws', 'yarn', 'bone', 'hiss', 'laser', 'club', 'bomb', 'sling'];
   for (const n of WEP_ART) load('w_' + n, `/art/v3/arena/w_${n}.webp`);
   for (const n of ['kibble', 'can', 'catnip']) load('i_' + n, `/art/v3/arena/i_${n}.webp`);
+  load('swipe', '/art/v3/arena/swipe.webp');
   load('floor', '/art/v3/arena/floor.webp', () => { bgCv = null; });
   // картинка по центру точки: h — высота в клетках арены
   function putArt(img, x, y, h, flip, rot) {
@@ -581,7 +582,7 @@
   }
   // оставить в массиве только подходящее — на месте, без нового массива в каждом кадре
   function keep(a, ok) { let n = 0; for (let i = 0; i < a.length; i++) if (ok(a[i])) a[n++] = a[i]; a.length = n; }
-  const fxOk = (p) => p.t < 0.45, popOk = (p) => p.t < 0.6, ringOk = (o) => o.t < 0.18, beamOk = (o) => o.t < 0.1, swipeOk = (o) => o.t < 0.12, notDead = (e) => !e.dead;
+  const fxOk = (p) => p.t < 0.45, popOk = (p) => p.t < 0.6, ringOk = (o) => o.t < 0.18, beamOk = (o) => o.t < 0.1, swipeOk = (o) => o.t < 0.18, notDead = (e) => !e.dead;
   function pop(s, c, x, y) { g.pops.push({ s, c, x, y, t: 0 }); if (g.pops.length > 24) g.pops.shift(); }
   function updFx(dt) {
     for (const p of g.fx) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9; }
@@ -665,6 +666,19 @@
       }
       for (const s of g.spits) putC(S.drop, s.x, s.y);
       for (const sw of g.swipes) {
+        if (art.swipe) {
+          // нарисованная дуга: центр круга на картинке — (290, 269), радиус 235; смотрит влево
+          const k = sw.r / 235, p = Math.min(1, sw.t / 0.18);
+          b.save();
+          b.translate(sw.x, sw.y - 2);
+          b.rotate(sw.a - Math.PI + (calm ? 0 : (p - 0.5) * 0.5));
+          b.scale(1, clamp(Math.sin(sw.arc / 2 + 0.2), 0.55, 1));
+          b.globalAlpha = 1 - p * p * 0.85;
+          b.imageSmoothingEnabled = true;
+          b.drawImage(art.swipe, -290 * k, -269 * k, 512 * k, 512 * k);
+          b.restore();
+          continue;
+        }
         b.fillStyle = sw.c;
         const n = 9;
         for (let k = 0; k < n; k++) { const a = sw.a - sw.arc / 2 + (sw.arc * k) / (n - 1), rr = sw.r * (0.75 + 0.25 * Math.sin((k / (n - 1)) * Math.PI)); b.fillRect(Math.round(sw.x + Math.cos(a) * rr), Math.round(sw.y - 2 + Math.sin(a) * rr), 1, 1); }
