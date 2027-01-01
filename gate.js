@@ -94,11 +94,13 @@ body.pop-open .gt-note { display: none; }`;
       <p>Без подтверждённой почты в профиле ничего не сохраняется. Всё, что уже есть, на месте.</p>
       <label>Почта<input name="email" type="email" autocomplete="email" placeholder="name@domain.com"></label>
       <label>Текущий пароль<input name="password" type="password" autocomplete="current-password"></label>
+      ${user.twoFactor ? '<label>Код из приложения или запасной<input name="tfa" autocomplete="one-time-code" maxlength="12"></label>' : ''}
       <div data-step2 hidden>${CODE_FIELD}${MAIL_HINT}<button type="button" data-again>Отправить код ещё раз</button></div>
       <div class="gt-err" role="alert"></div><button type="submit">Получить код</button><button type="button" data-out>Выйти из аккаунта</button>`);
     const q = (s) => blocked.querySelector(s);
     q('[name="email"]').value = user.email || '';
     let ticket = '';
+    const link = () => ({ email: q('[name="email"]').value.trim(), password: q('[name="password"]').value, tfa: q('[name="tfa"]')?.value.trim() || undefined });
     // поменял почту — код нужен новый
     q('[name="email"]').addEventListener('input', () => { ticket = ''; q('[data-step2]').hidden = true; q('[type="submit"]').textContent = 'Получить код'; });
     submit(blocked, async () => {
@@ -107,7 +109,7 @@ body.pop-open .gt-note { display: none; }`;
         location.reload();
         return;
       }
-      const r = await api('/email/link', { email: q('[name="email"]').value.trim(), password: q('[name="password"]').value });
+      const r = await api('/email/link', link());
       if (r.already) { location.reload(); return; }
       ticket = r.ticket;
       q('[data-step2]').hidden = false;
@@ -115,7 +117,7 @@ body.pop-open .gt-note { display: none; }`;
       q('[name="code"]').focus();
     });
     resendButton(blocked, async () => {
-      ticket = (await api('/email/link', { email: q('[name="email"]').value.trim(), password: q('[name="password"]').value })).ticket;
+      ticket = (await api('/email/link', link())).ticket;
     });
     q('[data-out]').addEventListener('click', async () => {
       try { await api('/logout', {}); } catch (e) {}

@@ -1103,10 +1103,6 @@ const routes = {
         return fail(403, current ? 'Текущий пароль не подходит.' : 'Чтобы сменить почту или пароль, впиши текущий пароль.');
       }
       await env.DB.prepare('DELETE FROM attempts WHERE key = ?').bind('acc:' + me.id).run();
-      // с двухфакторной защитой почту и пароль не сменить одним паролем и чужим сеансом
-      if (totpOf(me) && !(code && (await secondFactorLimited(env, me, code)))) {
-        return json({ error: code ? BAD_CODE : 'Нужен код из приложения-аутентификатора.', need2fa: true }, 403);
-      }
     }
     if (mailChange) {
       const taken = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(mail).first();
@@ -1115,6 +1111,11 @@ const routes = {
     if (handleChange) {
       const taken = await env.DB.prepare('SELECT id FROM users WHERE uname = ?').bind(h).first();
       if (taken && taken.id !== me.id) return fail(409, `Юзернейм @${h} уже занят.`);
+    }
+    // с двухфакторной защитой почту и пароль не сменить одним паролем и чужим сеансом; код — после остальных проверок,
+    // чтобы отказ по занятому имени его не тратил
+    if ((pass || mailChange) && totpOf(me) && !(code && (await secondFactorLimited(env, me, code)))) {
+      return json({ error: code ? BAD_CODE : 'Нужен код из приложения-аутентификатора.', need2fa: true }, 403);
     }
     if (hideOnline != null) {
       await env.DB.prepare('UPDATE users SET hide_online = ? WHERE id = ?').bind(hideOnline ? 1 : 0, me.id).run();
@@ -3887,7 +3888,7 @@ Object.assign(routes, makeChatRoutes({ json, fail, readBody, burst, clientIp, cu
 // вход без пароля: по QR-коду и по коду из приложения (/api/qr/new, /api/qr/poll и /api/login/code — без входа,
 // в PUBLIC) — functions/_lib/qr-login.js
 const gate = makeGate({ json, fail, readBody, bump, tooMany, clientIp, netOf, sha256, randHex, sameHex, byLang, langOf, deviceLabel, newSession, ownUser, createUser, invited, passOk, cleanEmail, NEW_MAIL_RE,
-  mailOn, sendMail, mailToken, isAdmin: isAdminAccount, NO_FREE_SQL, dropped: async (env, uid) => { await dropQr(env, uid); await pokePresence(env, { what: 'drop', ids: [uid] }); } });
+  mailOn, sendMail, mailToken, isAdmin: isAdminAccount, NO_FREE_SQL, totpOf, secondFactor: secondFactorLimited, dropped: async (env, uid) => { await dropQr(env, uid); await pokePresence(env, { what: 'drop', ids: [uid] }); } });
 Object.assign(routes, gate.routes);
 Object.assign(routes, makeQrLoginRoutes({ json, fail, readBody, burst, bump, tooMany, clientIp, sha256, randHex, newSession, ownUser, deviceLabel, findLogin, totpOf, totpStep, secondFactor: secondFactorLimited, passOk, BAD_CODE, deviceGate: gate.deviceGate, loggedIn: gate.loggedIn }));
 

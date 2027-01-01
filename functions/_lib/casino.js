@@ -35,9 +35,11 @@ export const ROCKET_MAX = 100;
 export const rocketAt = (ms) => Math.floor(Math.exp(ROCKET_K * Math.max(0, ms)) * 100) / 100;
 // u — случайное число [0, 1)
 // чем кончился полёт к этой миллисекунде: null — ещё летит. Автозабор срабатывает, если ракета дотянула до него
+// выплата целыми: 100 × 1.15 — это 115, а не 114 из-за дробей с плавающей точкой
+export const rocketPay = (stake, m) => Math.floor((stake * Math.round(m * 100)) / 100);
 export const rocketDue = (rec, ms) => {
   const cur = rocketAt(ms);
-  if (rec.auto && rec.auto <= rec.x && cur >= rec.auto) return { out: rec.auto, win: Math.floor(rec.stake * rec.auto) };
+  if (rec.auto && rec.auto <= rec.x && cur >= rec.auto) return { out: rec.auto, win: rocketPay(rec.stake, rec.auto) };
   return cur >= rec.x ? { win: 0 } : null;
 };
 export const crashFrom = (u) => Math.min(ROCKET_MAX, Math.max(1, Math.floor(97 / (1 - u)) / 100));
@@ -94,7 +96,10 @@ export function makeCasinoRoutes(h) {
     const { results } = await env.DB.prepare(`SELECT id, note, at FROM shop_log WHERE user_id = ? AND reason = 'casino' AND note LIKE '%"live":1%' AND note LIKE '%"auto":%'`).bind(uid).all();
     for (const row of results || []) {
       const due = rocketDue(note(row), now - row.at);
-      if (due) await settle(env, row, due.out ? { out: due.out } : {}, due.win);
+      if (!due) continue;
+      await settle(env, row, due.out ? { out: due.out } : {}, due.win);
+      // расчёт идёт в казну того года, когда сделан: иначе выигрыш после раздачи не списался бы ни из какого
+      await env.DB.prepare('UPDATE shop_log SET at = ? WHERE id = ?').bind(now, row.id).run();
     }
   };
   const state = async (env, uid, now) => {
@@ -187,7 +192,7 @@ export function makeCasinoRoutes(h) {
         else {
           const m = Math.min(cur, Math.floor((+b.at || 0) * 100) / 100);
           if (!(m >= 1.01)) return fail(409, 'Ещё рано забирать.');
-          round = await settle(env, row, { out: m }, Math.floor(rec.stake * m));
+          round = await settle(env, row, { out: m }, rocketPay(rec.stake, m));
         }
       }
       return json({ ...(await state(env, me.id, now)), round });

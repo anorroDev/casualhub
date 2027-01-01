@@ -136,13 +136,14 @@ export function makeGate(h) {
     async 'POST /email/link'({ env, request, me }) {
       if (!h.mailOn(env)) return fail(503, 'Письма пока не подключены.');
       if (me.email_ok) return json({ ok: true, already: true });
-      const { email, password } = await h.readBody(request);
+      const { email, password, tfa } = await h.readBody(request);
       const mail = h.cleanEmail(email);
       if (!h.NEW_MAIL_RE.test(mail) || mail.length > 120) return fail(400, 'Нужна почта, например name@mail.com.');
       const tries = await h.bump(env, 'acc:' + me.id, 'loginAcc');
       if (tries) return h.tooMany(tries);
       if (!(await h.passOk(env, me.id, password))) return fail(403, 'Текущий пароль не подходит.');
       if (await env.DB.prepare('SELECT 1 FROM users WHERE email = ? AND id <> ?').bind(mail, me.id).first()) return fail(409, 'На эту почту уже есть аккаунт.');
+      if (h.totpOf(me) && !(tfa && (await h.secondFactor(env, me, tfa)))) return fail(403, tfa ? 'Код не подходит. Возьми свежий из приложения или введи запасной.' : 'Нужен код из приложения-аутентификатора.');
       const wait = await h.bump(env, 'verify-acc:' + me.id, 'codeSend');
       if (wait) return h.tooMany(wait);
       try {

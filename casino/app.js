@@ -49,12 +49,12 @@
     if (!pretend || pretend.rid !== body.rid) refuse('Неверная ставка.');
     const f = pretend, cur = Math.floor(Math.exp(K * (now - f.at)) * 100) / 100;
     const over = (win, extra) => { pretend = null; return demoRound({ game: 'rocket', stake: f.stake, win, x: f.x, ...extra }); };
-    if (f.auto && f.auto <= f.x && cur >= f.auto) return over(Math.floor(f.stake * f.auto), { out: f.auto });
+    if (f.auto && f.auto <= f.x && cur >= f.auto) return over(Math.floor(f.stake * Math.round(f.auto * 100) / 100), { out: f.auto });
     if (cur >= f.x) return over(0);
     if (path === '/casino/rocket/check') return { flying: true };
     const m = Math.min(cur, Math.floor((+body.at || 0) * 100) / 100);
     if (!(m >= 1.01)) refuse('Ещё рано забирать.');
-    return over(Math.floor(f.stake * m), { out: m });
+    return over(Math.floor(f.stake * Math.round(m * 100) / 100), { out: m });
   }
   async function api(path, body) {
     if (path === '/casino') {
@@ -240,7 +240,7 @@
     if (!flight) return;
     const now = shownM(), m = flight.auto ? Math.min(now, flight.auto) : now;
     place2(m);
-    $('kzCashSum').textContent = Math.floor(flight.stake * m);
+    $('kzCashSum').textContent = Math.floor(flight.stake * Math.round(m * 100) / 100);
     flight.frame = requestAnimationFrame(fly);
   }
   function land(d) {
