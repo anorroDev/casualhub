@@ -206,7 +206,8 @@
   // предмет под лапами: true — забрали
   function touch(o) {
     if (o.price && p.coins < o.price) { if (bumpT <= 0) { bumpT = 1.5; toast('Не хватает монет'); } return false; }
-    if (o.kind === 'heart' && p.hp >= p.max) return false;
+    // при полных сердцах сердце остаётся лежать, а «сметану» в лавке не продаём впустую
+    if ((o.kind === 'heart' || (o.price && o.id === 'heal')) && p.hp >= p.max) { if (o.price && bumpT <= 0) { bumpT = 1.5; toast('Сердца и так целы'); } return false; }
     if (o.kind === 'hatch') { build(floorN + 1); toast('Новый этаж'); snd('win'); return false; }
     if (o.price) p.coins -= o.price;
     if (o.kind === 'heart') p.hp = min(p.max, p.hp + 2);
