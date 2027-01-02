@@ -50,3 +50,25 @@ test('игра подключена: опыт, неделя игр, API, кар�
   const foes = app.slice(app.indexOf('const POOLS'), app.indexOf('const SKIN'));
   for (const [, n] of foes.matchAll(/(?:n: |[[,] )'([a-z]+)'/g)) assert.ok(names.includes(n), n);
 });
+
+test('подвал: своя мелодия у каждого этажа и босса, такты по 8 шагов и ноты читаются', () => {
+  const body = src('games/sound.js').split('const TRACKS = {')[1].split('\n  };')[0];
+  const T = new Function('return {' + body + '\n}')();
+  const bosses = [...src('games/cellar/app.js').split('const BOSSES = [')[1].split('\n  ];')[0].matchAll(/n: '(\w+)'/g)].map((m) => m[1]);
+  assert.equal(bosses.length, 6);
+  const ids = ['cellar', 'cellar2', 'cellar3', ...bosses.map((n) => 'cellar-' + n)];
+  const tunes = new Set();
+  for (const id of ids) {
+    assert.ok(T[id], 'трек ' + id);
+    for (const v of T[id].voices) {
+      assert.equal(v.s.length % 4, 0, id);
+      for (const bar of v.s) {
+        const steps = bar.split(/\s+/);
+        assert.equal(steps.length, T[id].div * 4, `${id}: ${bar}`);
+        for (const x of steps) assert.match(x, /^([A-G][#b]?[0-7]|-|\.)$/, `${id}: ${bar}`);
+      }
+    }
+    tunes.add(T[id].voices[0].s.join('|'));
+  }
+  assert.equal(tunes.size, ids.length);
+});

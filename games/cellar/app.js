@@ -10,6 +10,12 @@
   const c = cv.getContext('2d');
   const snd = (n, p) => { if (window.CasualSound) window.CasualSound.play(n, p); };
   const bgm = (on) => { if (window.CasualSound && window.CasualSound.bgm) window.CasualSound.bgm(on); };
+  // своя мелодия у каждого этажа и каждого босса (треки — в /games/sound.js)
+  const FLOOR_MUSIC = ['cellar', 'cellar2', 'cellar3'];
+  const music = () => {
+    const boss = room.type === 'boss' && !room.cleared && foes.find((e) => e.boss);
+    if (window.CasualSound && window.CasualSound.theme) window.CasualSound.theme(boss ? 'cellar-' + boss.n : FLOOR_MUSIC[floorN]);
+  };
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const PAUSE_ICON = pauseBtn.innerHTML, PLAY_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.8v10.4L13 8z"/></svg>';
   const { sin, cos, hypot, atan2, PI, min, max, floor: fl } = Math;
@@ -152,7 +158,7 @@
     const at = dir ? ARRIVE[dir] : [480, 420];
     p.x = at[0]; p.y = at[1]; p.inv = max(p.inv, 0.8); p.dash = 0; p.ward = has('shield');
     $('Boss').hidden = true;
-    if (r.cleared) return;
+    if (r.cleared) return music();
     if (r.type === 'boss') {
       const b = BOSSES[floorN][rnd(2)];
       foes.push(foe({ ...b, r: 55, boss: true }, 480, dir === 'up' ? 220 : 300, b.hp));
@@ -171,6 +177,7 @@
       }
     }
     if (has('bell')) for (const e of foes) e.wake += 1.3;
+    music();
   }
   const has = (id) => p.got.includes(id);
   const foe = (def, x, y, hp) => ({ ...def, x, y, hp, max: hp, every: def.cd, cd: def.cd ? def.cd * (0.6 + Math.random() * 0.6) : 0, wake: 0.7, hit: 0, a: 0, rush: 0, j: rnd(6) });
@@ -225,6 +232,7 @@
     const drop = (kind, dx = 0) => room.things.push({ kind, x: 480 + dx, y: 250 });
     if (room.type === 'boss') {
       $('Boss').hidden = true;
+      music();
       if (floorN === 2) { g.won = true; endIn = 1.4; shots = []; } else {
         drop('heart', -110);
         room.things.push({ kind: 'item', id: newItem(), x: 590, y: 250, wait: 0.8 });
