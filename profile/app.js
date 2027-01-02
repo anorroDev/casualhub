@@ -791,6 +791,11 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
       <button type="button" class="wg-rh" title="Тяни, чтобы поменять высоту. Двойной щелчок — высота по содержимому" aria-label="Высота блока «${name}»"><i></i></button>
       ${html}</div>`;
   }
+  // колонка друга в таблице оценок — его аватарка (без картинки — буква на его цвете), имя — в подсказке
+  const friendHead = (p) => {
+    const img = !!p.avatar && /^(data:image\/|https?:\/\/)/.test(p.avatar);
+    return `<span class="cmp-ava" role="img" translate="no" title="${esc(p.name)}" aria-label="${esc(p.name)}" style="${img ? `background-image:url('${esc(p.avatar)}')` : `background-color:${esc(p.color || colorOf(p.name))}`}">${img ? '' : letter(p.name)}</span>`;
+  };
   // «Совпадение вкусов»: что друг посоветовал тебе и что ты ему — только то, что выбрали кнопкой «Посоветовать»
   function tasteRecs(p) {
     if (!p.advice) return '';
@@ -1796,7 +1801,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
             <div class="head"><h2 class="h2">Вкусы</h2><span class="label">ты и ${esc(p.name)}</span></div>
             ${p.common.length ? `<div class="match"><div class="ring" data-tier="${tierT(p.match / 10)}" style="--p:${p.match}"><b>${p.match}%</b></div>
               <p class="muted">${p.match >= 80 ? 'Вы смотрите на мир почти одинаково.' : p.match >= 60 ? 'Во многом сходитесь, но есть о чём поспорить.' : 'Вкусы расходятся: отличный повод для спора.'} Общих оценок: <b>${p.common.length}</b>.${p.common.length < 5 ? ' Общих оценок мало, процент пока примерный.' : ''}</p></div>
-              <div class="cmp-head"><span>Что</span><span>ты</span><span>${esc([...p.name][0] || '')}</span><span></span></div>
+              <div class="cmp-head"><span>Что</span><span>ты</span>${friendHead(p)}<span></span></div>
               <div class="cmp">${p.common.slice(0, 12).map((c) => `<div class="cmp-row"><span title="${esc(c.name)}">${esc(c.name)}</span>${badge(c.mine)}${badge(c.theirs)}<em>${c.diff ? (c.diff > 0 ? '+' : '') + fmt(c.diff) : '='}</em></div>`).join('')}</div>`
               : '<p class="muted">Общих оценок пока нет. Оцените одно и то же, и здесь появится, насколько совпадают ваши вкусы.</p>'}${tasteRecs(p)}
           </section>`;
@@ -2151,6 +2156,9 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
   const setAvaEl = (src) => {
     const a = document.querySelector('#avaWrap .ava');
     if (!a || !isImgSrc(src)) return;
+    // аватар друга приходит позже страницы — он же стоит над его колонкой во «Вкусах»
+    const c = document.querySelector('#taste .cmp-ava');
+    if (c) { c.style.backgroundImage = `url("${src}")`; c.textContent = ''; }
     a.style.backgroundImage = `url("${src}")`;
     a.textContent = '';
     const w = document.getElementById('avaWrap');
