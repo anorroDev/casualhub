@@ -857,3 +857,16 @@ test('картинки тир-листа «только я» другу не о�
   s.env.DB.raw.prepare('UPDATE users SET banned = 1 WHERE id = ?').run(b.id);
   assert.deepEqual([await many(), await many(f.token), await one(f.token)], [undefined, {}, null]);
 });
+
+test('личные сообщения и советы с другом: адреса с номером доходят через общий разбор пути', async () => {
+  const s = await site();
+  const a = await s.join('dmone'), b = await s.join('dmtwo');
+  const [x, y] = [a.id, b.id].sort();
+  s.env.DB.raw.prepare("INSERT INTO friendships (a, b, status, requested_by, created_at) VALUES (?, ?, 'accepted', ?, ?)").run(x, y, x, Date.now());
+  assert.equal((await s.call('POST', '/dm/' + b.id, { token: a.token, body: { text: 'привет' } })).status, 200);
+  assert.equal((await s.call('GET', '/friends', { token: b.token })).data.friends[0].dm, 1);
+  assert.equal((await s.call('GET', '/activity?count=1', { token: b.token })).data.unread, 1);
+  const got = await s.call('GET', '/dm/' + a.id + '?after=0', { token: b.token });
+  assert.deepEqual(got.data.items.map((m) => m.text), ['привет']);
+  assert.equal((await s.call('GET', '/advice/with/' + b.id, { token: a.token })).status, 200);
+});

@@ -29,6 +29,19 @@ const NEW_CAT_CRITERIA = [
 
 // быстрые шаблоны: встроенные «Игры» и «Фильмы и сериалы» (чтобы вернуть удалённую) и дополнительные
 function allTemplates() { return [...STARTERS, ...CAT_TEMPLATES]; }
+// базовые критерии категории — те, что сайт даёт всем: по встроенной или по шаблону с тем же id или названием,
+// а у своей категории — три критерия новой. Одноимённый критерий сохраняет id: прежние оценки остаются при нём
+function baseCriteria(cat) {
+  const name = (s) => String(s).trim().toLowerCase();
+  const t = STARTERS.find(x => x.id === cat.id) || allTemplates().find(x => tplCatId(x) === cat.id || name(x.name) === name(cat.name));
+  const used = new Set();
+  return (t ? t.criteria : NEW_CAT_CRITERIA).map((x, i) => {
+    const own = cat.criteria.find(c => name(c.name) === name(x.name));
+    const id = [own && own.id, x.id, t && `${cat.id}-${i}`].find(v => v && !used.has(v)) || newId('c');
+    used.add(id);
+    return { id, name: x.name, desc: x.desc };
+  });
+}
 // у встроенных свои постоянные id категории и критериев, как при первом запуске: старые оценки снова к ним привязываются
 function tplCatId(t) { return t.id || tplId(t.name); }
 function tplCriteria(t, catId) {
@@ -1526,7 +1539,6 @@ function critRowHTML(r) {
 }
 function editorHTML(cat) {
   const n = cat.criteria.length;
-  const starter = STARTERS.some(s => s.id === cat.id);
   const tpls = allTemplates().map((t, idx) => `<button type="button" class="tpl-btn" data-act="apply-tpl" data-tpl="${idx}">${esc(t.name)}</button>`).join('');
   const items = cat.criteria.map((c, i) => {
     return `<li class="ed-item" data-id="${esc(c.id)}">
@@ -1551,7 +1563,7 @@ function editorHTML(cat) {
 <div><p class="label">Критерии · ${n} из ${MAX_CRIT}. Вес критерия ставится в каждой оценке, кнопкой ×1 рядом с его названием</p><ul class="ed-list">${items}</ul></div>
 <div class="ed-actions">
 <button type="button" class="btn small ghost" data-act="addcrit"${n >= MAX_CRIT ? ' disabled' : ''}>${ICON.plus}Добавить критерий</button>
-${starter ? '<button type="button" class="btn small text" data-act="resetcat">Вернуть стандартные</button>' : ''}
+<button type="button" class="btn small text" data-act="resetcat">Вернуть стандартные</button>
 </div>
 ${danger}
 </div>`;
@@ -2991,7 +3003,7 @@ function repairOverwrittenCats() {
     if (r.example || !r.scores || !r.scores.length || importOnly(r) || trkOnly(r)) return false;
     const cat = byId.get(r.cat);
     if (!cat) return false;
-    const ids = new Set(cat.criteria.map(k => k.id));
+    const ids = new Set([...cat.criteria.map(k => k.id), ...(cat.past || [])]);
     return !r.scores.some(s => ids.has(s.id) || s.id === ALB_AVG);
   });
   if (!broken.length) return;
@@ -3481,7 +3493,8 @@ function parseCats(d) {
     }
     if (!crit.length) continue;
     seen.add(c.id);
-    out.push({ id: c.id, name: str(c.name).slice(0, 40) || 'Без названия', criteria: crit });
+    const past = (Array.isArray(c.past) ? c.past : []).filter(x => typeof x === 'string' && x.length <= 80).slice(-60);
+    out.push({ id: c.id, name: str(c.name).slice(0, 40) || 'Без названия', criteria: crit, ...(past.length ? { past } : {}) });
   }
   return out;
 }
@@ -3489,7 +3502,8 @@ function serializeCats() {
   return state.cats.map(c => ({
     id: c.id,
     name: c.name.trim() || 'Без названия',
-    criteria: c.criteria.map((k, i) => ({ id: k.id, name: k.name.trim() || `Критерий ${i + 1}`, desc: (k.desc || '').trim(), w: k.w || 1 }))
+    criteria: c.criteria.map((k, i) => ({ id: k.id, name: k.name.trim() || `Критерий ${i + 1}`, desc: (k.desc || '').trim(), w: k.w || 1 })),
+    ...(c.past && c.past.length ? { past: c.past } : {})
   }));
 }
 let catTimer = null, catBusy = false, catAgain = false, catPendingLocal = false;
@@ -4408,9 +4422,11 @@ el.critArea.addEventListener('click', e => {
     scheduleCatSave();
     toast(`Применён шаблон «${tpl.name}»`);
   } else if (act === 'resetcat') {
-    const s = STARTERS.find(x => x.id === cat.id);
-    if (!s) return;
-    cat.criteria = clone(s.criteria);
+    const next = baseCriteria(cat);
+    // прежние id помним: оценки с ними остаются в этой категории (иначе repairOverwrittenCats увёл бы их в другую)
+    const live = new Set(next.map(k => k.id));
+    cat.past = [...new Set([...(cat.past || []), ...cat.criteria.map(k => k.id)])].filter(x => !live.has(x)).slice(-60);
+    cat.criteria = next;
     renderCrit();
     updateTotal();
     scheduleCatSave();

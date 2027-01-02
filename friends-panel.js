@@ -319,7 +319,8 @@ a.fr-who:hover b { text-decoration: underline; }
         ${S.incoming.length ? `<div class="fr-sec"><span class="label">Заявки тебе</span><div class="fr-list">${S.incoming.map((u) => row(u, btn('accept', u.id, 'Принять', 'primary') + btn('remove', u.id, 'Отклонить'))).join('')}</div></div>` : ''}
         <div class="fr-sec"><span class="label">Друзья${S.friends.length ? ' · ' + S.friends.length : ''}</span>
           ${S.friends.length ? `<div class="fr-list">${S.friends.map((u) => row(u,
-            (S.called && S.called.to === u.id ? `<a class="fp-btn primary" href="/games/duel/?c=${encodeURIComponent(S.called.id)}">Открыть бой</a>` : btn('duel', u.id, 'Позвать на бой'))
+            btn('dm', u.id, 'Написать' + (u.dm ? ` <b class="dm-n">${+u.dm}</b>` : ''))
+            + (S.called && S.called.to === u.id ? `<a class="fp-btn primary" href="/games/duel/?c=${encodeURIComponent(S.called.id)}">Открыть бой</a>` : btn('duel', u.id, 'Позвать на бой'))
             + (hasCat() ? (S.gift === u.id ? btn('give', u.id, 'Точно отдать насовсем?', 'danger-solid') : btn('gift', u.id, '🐈 Подарить Васяна')) : '')
             + (S.armed === u.id ? btn('remove', u.id, 'Точно удалить?', 'danger-solid') : btn('arm', u.id, 'Удалить', 'danger')),
             seenOf(u) + when(u.updatedAt), profUrl(u.id, u.handle))).join('')}</div>`
@@ -358,6 +359,15 @@ a.fr-who:hover b { text-decoration: underline; }
     if (!b) return;
     const act = b.dataset.fp, id = b.dataset.id;
     if (act === 'close') return close();
+    if (act === 'dm') {
+      const u = S.friends.find((x) => x.id === id);
+      if (!u) return;
+      u.dm = 0;
+      draw();
+      const name = u.username || u.handle || '';
+      window.CasualUtil.script('/dm.js', () => !!window.CasualDM).then(() => window.CasualDM.open(id, name)).catch(() => {});
+      return;
+    }
     if (act === 'act') { const x = acts.item(+id); if (x) { close(); location.href = actURL(x.target); } return; }
     if (act === 'copy' && S.me) {
       const t = '@' + S.me.handle;

@@ -1846,7 +1846,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
           ${titlesRowHTML(p, rs)}
           <div class="hero-acts">${isMe
             ? `<a class="btn primary" href="/opinion/">Оценить что-нибудь</a><button type="button" class="btn ghost" id="layoutBtn" aria-pressed="${EDIT}" title="${EDIT ? 'Сохрани или отмени изменения внизу' : 'Аватар, обложка, блоки, витрины и звания'}">${ICON_LAYOUT}<span>Изменить профиль</span></button>`
-            : `<a class="btn ghost" href="/profile/">Мой профиль</a>${p.common && p.common.length ? '<a class="btn primary" href="#taste">Сравнить вкусы</a>' : ''}`}</div>
+            : `${token && p.uid && !p.limited ? '<button type="button" class="btn primary" id="dmBtn">Написать</button>' : ''}<a class="btn ghost" href="/profile/">Мой профиль</a>${p.common && p.common.length ? '<a class="btn primary" href="#taste">Сравнить вкусы</a>' : ''}`}</div>
         </div>
       </section>
 
@@ -1873,6 +1873,8 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
       wireProfileName(p);
     }
     wireBoard(p);
+    const dmb = $('#dmBtn');
+    if (dmb) dmb.addEventListener('click', () => { const id = p.uid, name = p.name; window.CasualUtil.script('/dm.js', () => !!window.CasualDM).then(() => window.CasualDM.open(id, name)).catch(() => {}); });
     const fb = $('#followBtn');
     if (fb) fb.addEventListener('click', () => toggleFollow(p, fb));
     wirePhotoView(p);

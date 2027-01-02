@@ -1293,7 +1293,7 @@ ${ICON.chev}
         </div>
         ${F.incoming.length ? `<div class="fr-sec"><span class="label">Заявки тебе</span><div class="fr-list">${F.incoming.map((u) => row(u, btn('accept', u.id, 'Принять', 'primary') + btn('remove', u.id, 'Отклонить'))).join('')}</div></div>` : ''}
         <div class="fr-sec"><span class="label">Друзья</span>
-          ${F.friends.length ? `<div class="fr-list">${F.friends.map((u) => row(u, F.removeArmed === u.id ? btn('remove', u.id, 'Точно удалить?', 'danger-solid') : btn('arm', u.id, 'Удалить', 'ghost danger'), seenOf(u) + when(u.updatedAt), profUrl(u.id, u.handle))).join('')}</div>`
+          ${F.friends.length ? `<div class="fr-list">${F.friends.map((u) => row(u, btn('dm', u.id, 'Написать' + (u.dm ? ` <b class="dm-n">${+u.dm}</b>` : '')) + (F.removeArmed === u.id ? btn('remove', u.id, 'Точно удалить?', 'danger-solid') : btn('arm', u.id, 'Удалить', 'ghost danger')), seenOf(u) + when(u.updatedAt), profUrl(u.id, u.handle))).join('')}</div>`
             : '<p class="fr-muted">Пока никого. Нажми «Добавить друга» и введи его @юзернейм, друг увидит заявку у себя.</p>'}
         </div>
         ${F.outgoing.length ? `<div class="fr-sec"><span class="label">Ты отправил</span><div class="fr-list">${F.outgoing.map((u) => row(u, btn('remove', u.id, 'Отменить'), 'ждёт ответа')).join('')}</div></div>` : ''}
@@ -1413,6 +1413,15 @@ ${ICON.chev}
     }
     if (act === 'auth-login' || act === 'auth-reg') { closeSheet(); return openAuthModal(act === 'auth-reg' ? 'reg' : 'login'); }
     if (act === 'arm') { F.removeArmed = id; return renderSheet(); }
+    if (act === 'dm') {
+      const u = F.friends.find((x) => x.id === id);
+      if (!u) return;
+      u.dm = 0;
+      renderSheet();
+      const name = u.username || u.handle || '';
+      window.CasualUtil.script('/dm.js', () => !!window.CasualDM).then(() => window.CasualDM.open(id, name)).catch(() => {});
+      return;
+    }
     if (act === 'add') {
       F.addOpen = !F.addOpen;
       renderSheet();

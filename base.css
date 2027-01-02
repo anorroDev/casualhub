@@ -128,3 +128,6 @@ body.pop-open .lv-spot-btn, body:has(.sheet:not([hidden]), .gt-sheet) .lv-spot-b
   :where(.btn, .theme-btn, .status-chip):where(:hover:not(:disabled)) { translate: 0 -1px; }
 }
 html.ui-still :is(.mk-card, .cg-panel) { animation-duration: 0s !important; animation-delay: 0s !important; }
+
+/* непрочитанные сообщения на кнопке «Написать» */
+.dm-n { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #e4553f; color: #fff; font-size: 11px; line-height: 18px; text-align: center; vertical-align: 1px; }

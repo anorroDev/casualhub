@@ -41,6 +41,7 @@ import { makeVasyanVisitRoutes } from '../_lib/vasyan-visit.js';
 import { makeTreeRoutes, unfriended as treeUnfriended } from '../_lib/tree.js';
 import { makeGuessRoutes } from '../_lib/guess.js';
 import { ADVICE_SCHEMA, adviceRatings, makeAdviceRoutes } from '../_lib/advice.js';
+import { DM_SCHEMA, dmUnread, makeDmRoutes } from '../_lib/dm.js';
 import { makeChronoRoutes } from '../_lib/game-chrono.js';
 import { makeTgRoutes, tgNotify, tgDrop } from '../_lib/tg.js';
 import { cleanTwitchLots, twitchCounts } from '../_lib/lots-twitch.js';
@@ -163,6 +164,7 @@ const SCHEMA_COLUMNS = {
 // то, что ставится после колонок
 const SCHEMA_LATE = [
   ...ADVICE_SCHEMA,
+  ...DM_SCHEMA,
   'CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email)',
   // одноразовые ссылки из писем: сброс пароля и подтверждение почты (хранится только хеш)
   'CREATE TABLE IF NOT EXISTS mail_tokens (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, email TEXT, expires_at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)',
@@ -649,6 +651,8 @@ const USER_DROP = [
   [['reactions'], 'DELETE FROM reactions WHERE owner_id = ?1 OR from_id = ?1'],
   [['comments'], 'DELETE FROM comments WHERE owner_id = ?1 OR from_id = ?1'],
   [['advice'], 'DELETE FROM advice WHERE from_id = ?1 OR to_id = ?1'],
+  [['dm'], 'DELETE FROM dm WHERE from_id = ?1 OR to_id = ?1'],
+  [['dm_seen'], 'DELETE FROM dm_seen WHERE user_id = ?1 OR peer_id = ?1'],
   // сборы лотов: его прогнозы, вето и карточки бинго везде, а в его сборах — всё
   [['lot_predicts'], `DELETE FROM lot_predicts WHERE user_id = ?1 OR room_id IN (${OWN_LOTS})`],
   [['lot_vetoes'], `DELETE FROM lot_vetoes WHERE user_id = ?1 OR room_id IN (${OWN_LOTS})`],
@@ -1490,8 +1494,9 @@ const routes = {
     ).bind(me.id).all();
     // когда менялись оценки и когда заходил — только друзьям: по заявке (своей или чужой) не следить за чужими правками
     const pick = (r) => ({ ...pubUser(r), updatedAt: r.status === 'accepted' ? r.updated_at || null : null, lastSeen: r.status === 'accepted' && !r.hide_online ? r.last_seen || null : null });
+    const letters = await dmUnread(env, me.id); // непрочитанные сообщения — цифра на «Написать»
     return json({
-      friends: results.filter((r) => r.status === 'accepted').map(pick),
+      friends: results.filter((r) => r.status === 'accepted').map((r) => ({ ...pick(r), dm: letters[r.id] || 0 })),
       incoming: results.filter((r) => r.status === 'pending' && r.requested_by !== me.id).map(pick),
       outgoing: results.filter((r) => r.status === 'pending' && r.requested_by === me.id).map(pick),
     });
@@ -2744,9 +2749,11 @@ const routes = {
          UNION ALL SELECT 'advice', 'a.' || rid, from_id, NULL, NULL, at FROM advice WHERE to_id = ?1
        ) x JOIN users u ON u.id = x.from_id AND COALESCE(u.banned, 0) = 0
        JOIN friendships f ON f.status = 'accepted' AND ((f.a = ?1 AND f.b = x.from_id) OR (f.a = x.from_id AND f.b = ?1))`;
+    // личные сообщения читаются в своём окне (/dm.js), но цифра на кнопке «Друзья» — общая
+    const letters = Object.values(await dmUnread(env, me.id)).reduce((s, n) => s + n, 0);
     if (new URL(request.url).searchParams.get('count')) {
       const c = await env.DB.prepare(`SELECT COUNT(*) AS n ${from} WHERE x.at > ?2`).bind(me.id, seen).first();
-      return json({ unread: c.n });
+      return json({ unread: c.n + letters });
     }
     const { results } = await env.DB.prepare(`SELECT x.kind, x.target, x.emoji, x.text, x.at, x.from_id, u.username, u.uname ${from} ORDER BY x.at DESC LIMIT 200`).bind(me.id).all();
     const names = new Map([['wall', '']]);
@@ -2769,7 +2776,7 @@ const routes = {
         kind: x.kind, from: { id: x.from_id, username: x.username, handle: x.uname || '' },
         target: x.kind === 'advice' ? 'a.' + x.from_id : x.target, name: x.kind === 'advice' ? adviceOf(x).name : names.get(x.target), emoji: x.emoji || '', text: x.text || '', at: x.at, new: x.at > seen,
       })),
-      unread: live.filter((x) => x.at > seen).length,
+      unread: live.filter((x) => x.at > seen).length + letters,
       // до какого времени отметить прочитанным: вместе с удалёнными целями, иначе счётчик COUNT не обнулится
       upto: results.length && results[0].at > seen ? results[0].at : 0,
     });
@@ -3948,6 +3955,7 @@ Object.assign(routes, makeTreeRoutes({ json, fail, readBody, burst, adminCandida
 // «Угадай оценку друга» (/api/guess) — functions/_lib/guess.js
 Object.assign(routes, makeGuessRoutes({ json, fail, readBody, burst, lvGive }));
 Object.assign(routes, makeAdviceRoutes({ json, fail, readBody, burst, poke: pokePresence }));
+Object.assign(routes, makeDmRoutes({ json, fail, readBody, burst, poke: pokePresence }));
 // уведомления в Telegram (/api/tg…, вебхук /api/tg/hook — в PUBLIC) — functions/_lib/tg.js
 Object.assign(routes, makeDustRoutes({ json, fail, readBody, burst, tooMany }));
 Object.assign(routes, makeTgRoutes({ json, fail, readBody, adminActive, passOk, bump, tooMany }));
@@ -4036,6 +4044,8 @@ export async function onRequest({ request, env, params, waitUntil }) {
   let arg = null;
   if (!routes[key] && segs.length === 2 && segs[0] === 'shelf') { key = `${request.method} /shelf/:id`; arg = segs[1]; }
   if (!routes[key] && segs.length === 3 && segs[0] === 'friends' && segs[1] === 'of') { key = `${request.method} /friends/of/:id`; arg = segs[2]; }
+  if (!routes[key] && segs.length === 2 && segs[0] === 'dm') { key = `${request.method} /dm/:id`; arg = segs[1]; }
+  if (!routes[key] && segs.length === 3 && segs[0] === 'advice' && segs[1] === 'with') { key = `${request.method} /advice/with/:id`; arg = segs[2]; }
   if (!routes[key] && segs.length === 2 && segs[0] === 'photo' && RID_RE.test(segs[1])) { key = `${request.method} /photo/:rid`; arg = segs[1]; }
   if (!routes[key] && segs.length === 3 && segs[0] === 'photo' && RID_RE.test(segs[2])) { key = `${request.method} /photo/:uid/:rid`; arg = [segs[1], segs[2]]; }
   if (!routes[key] && segs.length === 3 && segs[0] === 'react' && RID_RE.test(segs[2])) { key = `${request.method} /react/:uid/:rid`; arg = [segs[1], segs[2]]; }
