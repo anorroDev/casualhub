@@ -12,7 +12,7 @@
     return d;
   }
   const css = `
-  .ad-ov { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, #000 55%, transparent); }
+  .ad-ov { position: fixed; inset: 0; z-index: 300; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 16px; background: color-mix(in srgb, #000 55%, transparent); }
   .ad-card { box-sizing: border-box; width: min(380px, 100%); max-height: calc(100 * var(--dvh, 1vh) - 32px); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; gap: 10px; padding: 18px; border: 1px solid var(--line, #333); border-radius: 16px; background: var(--panel, #1b1e27); color: var(--ink, #f2f3f5); }
   .ad-card h2 { margin: 0; font-size: 18px; line-height: 1.25; }
   .ad-what { margin: 0; color: var(--ink-2, #b6bac4); font-size: 14px; overflow-wrap: anywhere; }
