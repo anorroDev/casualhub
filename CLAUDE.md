@@ -153,6 +153,8 @@
 - Ответы на комментарии — `comments.parent`, один уровень. Описание профиля — `users.bio` (`BIO_MAX`).
 - Оценки с других сайтов (`public-ratings.js`, `rate-extras.js`): фильмы и сериалы — OMDb (`OMDB_KEY`), аниме и манга — AniList, MyAnimeList (Jikan), Shikimori (здесь он разрешён не только для 18+), игры — Steam и Metacritic, книги — Open Library и Google Books. Музыки нет. Не ответил источник — балл по остальным.
 
+- «Посоветовать другу» (`/advise.js`, `functions/_lib/advice.js`, `/api/advice…`): советы только ручные — своя оценка и выбранные друзья; в таблице `advice` лежит id оценки, название читается из полки советчика (скрытое, удалённое и «только я» пропадает). Друг видит их в разделе реакций окна друзей и в «Совпадении вкусов» профиля.
+
 ## Режимы
 
 - Каждый режим — свой модуль в `functions/_lib/` с `make…Routes(h)`, подключённый в API одной строкой: `king.js` («Царь Горы», `/api/king…`, страница `/king/`), `riddle.js` («Загадка дня», `/api/riddle…`, `opinion/riddle.js`), `guess.js` («Угадай оценку друга», `/api/guess`, `opinion/guess.js` — кнопка и окно на классах «Загадки дня»), `lots-predict.js`, `lots-evening.js`, `bingo.js` (прогнозы, вечер с друзьями и бинго — `/api/lots/:code/predict|veto|evening|bingo`, файлы `lots/*.js`), `tiercoop.js` («Тир-лист вместе», `/api/tiercoop…`, `tierlist/coop.js`).

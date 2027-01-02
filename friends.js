@@ -1351,6 +1351,7 @@ ${ICON.chev}
   // ведёт к тому, что комментировали. false — это не своя оценка на этой странице
   function openActivity(target) {
     if (target === 'wall') location.href = '/profile/#wallSec';
+    else if (target.startsWith('a.')) location.href = '/profile/?id=' + encodeURIComponent(target.slice(2));
     else if (target.startsWith('t.')) location.href = '/tierlist/#l=' + encodeURIComponent(target.slice(2));
     else {
       const rid = target.slice(2);

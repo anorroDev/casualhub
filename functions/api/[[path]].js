@@ -40,6 +40,7 @@ import { makeGamesWeekRoutes } from '../_lib/games-week.js';
 import { makeVasyanVisitRoutes } from '../_lib/vasyan-visit.js';
 import { makeTreeRoutes, unfriended as treeUnfriended } from '../_lib/tree.js';
 import { makeGuessRoutes } from '../_lib/guess.js';
+import { ADVICE_SCHEMA, adviceRatings, makeAdviceRoutes } from '../_lib/advice.js';
 import { makeChronoRoutes } from '../_lib/game-chrono.js';
 import { makeTgRoutes, tgNotify, tgDrop } from '../_lib/tg.js';
 import { cleanTwitchLots, twitchCounts } from '../_lib/lots-twitch.js';
@@ -161,6 +162,7 @@ const SCHEMA_COLUMNS = {
 };
 // то, что ставится после колонок
 const SCHEMA_LATE = [
+  ...ADVICE_SCHEMA,
   'CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(email)',
   // одноразовые ссылки из писем: сброс пароля и подтверждение почты (хранится только хеш)
   'CREATE TABLE IF NOT EXISTS mail_tokens (hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, email TEXT, expires_at INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0)',
@@ -646,6 +648,7 @@ const USER_DROP = [
   [['duel_pvp'], 'DELETE FROM duel_pvp WHERE a = ?1 OR b = ?1'],
   [['reactions'], 'DELETE FROM reactions WHERE owner_id = ?1 OR from_id = ?1'],
   [['comments'], 'DELETE FROM comments WHERE owner_id = ?1 OR from_id = ?1'],
+  [['advice'], 'DELETE FROM advice WHERE from_id = ?1 OR to_id = ?1'],
   // сборы лотов: его прогнозы, вето и карточки бинго везде, а в его сборах — всё
   [['lot_predicts'], `DELETE FROM lot_predicts WHERE user_id = ?1 OR room_id IN (${OWN_LOTS})`],
   [['lot_vetoes'], `DELETE FROM lot_vetoes WHERE user_id = ?1 OR room_id IN (${OWN_LOTS})`],
@@ -2738,6 +2741,7 @@ const routes = {
     const from = `FROM (
          SELECT 'react' AS kind, CASE WHEN substr(rid, 1, 2) = 't.' THEN rid ELSE 'r.' || rid END AS target, from_id, emoji, text, at FROM reactions WHERE owner_id = ?1 AND from_id <> ?1
          UNION ALL SELECT 'comment', target, from_id, NULL, text, at FROM comments WHERE owner_id = ?1 AND from_id <> ?1
+         UNION ALL SELECT 'advice', 'a.' || rid, from_id, NULL, NULL, at FROM advice WHERE to_id = ?1
        ) x JOIN users u ON u.id = x.from_id AND COALESCE(u.banned, 0) = 0
        JOIN friendships f ON f.status = 'accepted' AND ((f.a = ?1 AND f.b = x.from_id) OR (f.a = x.from_id AND f.b = ?1))`;
     if (new URL(request.url).searchParams.get('count')) {
@@ -2756,11 +2760,14 @@ const routes = {
         names.set('t.' + t.id, title);
       }
     }
-    const live = results.filter((x) => names.has(x.target));
+    // совет — это оценка друга, а не моя: название берём из его полки
+    const advised = await adviceRatings(env, results.filter((x) => x.kind === 'advice').map((x) => x.from_id));
+    const adviceOf = (x) => advised.get(x.from_id + '.' + x.target.slice(2));
+    const live = results.filter((x) => (x.kind === 'advice' ? adviceOf(x) : names.has(x.target)));
     return json({
       items: live.slice(0, 30).map((x) => ({
         kind: x.kind, from: { id: x.from_id, username: x.username, handle: x.uname || '' },
-        target: x.target, name: names.get(x.target), emoji: x.emoji || '', text: x.text || '', at: x.at, new: x.at > seen,
+        target: x.kind === 'advice' ? 'a.' + x.from_id : x.target, name: x.kind === 'advice' ? adviceOf(x).name : names.get(x.target), emoji: x.emoji || '', text: x.text || '', at: x.at, new: x.at > seen,
       })),
       unread: live.filter((x) => x.at > seen).length,
       // до какого времени отметить прочитанным: вместе с удалёнными целями, иначе счётчик COUNT не обнулится
@@ -3940,6 +3947,7 @@ Object.assign(routes, makeVasyanVisitRoutes({ json, fail, readBody, burst, admin
 Object.assign(routes, makeTreeRoutes({ json, fail, readBody, burst, adminCandidate, isAdmin }));
 // «Угадай оценку друга» (/api/guess) — functions/_lib/guess.js
 Object.assign(routes, makeGuessRoutes({ json, fail, readBody, burst, lvGive }));
+Object.assign(routes, makeAdviceRoutes({ json, fail, readBody, burst, poke: pokePresence }));
 // уведомления в Telegram (/api/tg…, вебхук /api/tg/hook — в PUBLIC) — functions/_lib/tg.js
 Object.assign(routes, makeDustRoutes({ json, fail, readBody, burst, tooMany }));
 Object.assign(routes, makeTgRoutes({ json, fail, readBody, adminActive, passOk, bump, tooMany }));

@@ -791,11 +791,11 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
       <button type="button" class="wg-rh" title="Тяни, чтобы поменять высоту. Двойной щелчок — высота по содержимому" aria-label="Высота блока «${name}»"><i></i></button>
       ${html}</div>`;
   }
-  // «Совпадение вкусов»: что друг советует тебе (его 8.5+ без твоей оценки) и что ты можешь посоветовать ему
+  // «Совпадение вкусов»: что друг посоветовал тебе и что ты ему — только то, что выбрали кнопкой «Посоветовать»
   function tasteRecs(p) {
-    if (!p.forMe && !p.forThem) return '';
-    const list = (a, empty) => (a && a.length ? `<ul class="tst-list">${a.map((r) => `<li><span translate="no" title="${esc(r.name)}">${esc(r.name)}</span>${badge(r.sealed ? r : r.total)}</li>`).join('')}</ul>` : `<p class="muted tst-empty">${empty}</p>`);
-    return `<div class="tst-recs"><div><h3 class="tst-h"><span>Тебе советует</span> ${window.CasualUtil.userText(p.name)}</h3>${list(p.forMe, 'Всё любимое друга у тебя уже оценено.')}</div><div><h3 class="tst-h"><span>Посоветуй другу</span></h3>${list(p.forThem, 'Твоё любимое уже есть у друга в оценках.')}</div></div>`;
+    if (!p.advice) return '';
+    const list = (a, empty) => (a.length ? `<ul class="tst-list">${a.map((r) => `<li><span translate="no" title="${esc(r.name)}">${esc(r.name)}</span><small class="muted" translate="no">${esc(r.cat)}</small></li>`).join('')}</ul>` : `<p class="muted">${empty}</p>`);
+    return `<div class="tst-recs"><div><h3 class="tst-h"><span>Тебе советует</span> ${window.CasualUtil.userText(p.name)}</h3>${list(p.advice.toMe, 'Пока советов нет.')}</div><div><h3 class="tst-h"><span>Ты советуешь</span></h3>${list(p.advice.fromMe, 'Открой свою оценку и нажми «Посоветовать другу».')}</div></div>`;
   }
   const editBarHTML = (p) => `<div class="ed-bar" id="edBar" role="toolbar" aria-label="Редактирование профиля">
     <span class="ed-tx"><b>Редактирование профиля</b><small id="edHint"${lyDirty ? ' class="dirty"' : ''}>${lyDirty ? 'Есть несохранённые изменения' : 'Тащи блоки за ✥, размер — за правый и нижний край, глаз скрывает'}</small></span>
@@ -1561,6 +1561,11 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
         const b = e.target.closest('button[data-rd]');
         if (!b || !rdCur) return;
         const act = b.dataset.rd;
+        if (act === 'advise') {
+          const { id, name } = rdCur.r;
+          window.CasualUtil.script('/advise.js', () => !!window.CasualAdvise).then(() => window.CasualAdvise.open(id, name)).catch(() => {});
+          return;
+        }
         if (act === 'edit') {
           const doc = ownDoc(rdCur.p, rdCur.r.id);
           if (!doc) return;
@@ -1601,6 +1606,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
         ? `<a class="btn primary rd-edit" href="/opinion/#r=${encodeURIComponent(r.id)}&amp;rate=1" title="Откроется оценка в Мнении">${RD_IC.star}Оценить</a>`
         : `<button type="button" class="btn primary rd-edit" data-rd="edit">${RD_IC.edit}Изменить</button>`}<span class="rd-ib">
         <button type="button" class="rd-i fav${r.fav ? ' on' : ''}" data-rd="fav" aria-pressed="${r.fav}" title="${r.fav ? 'Убрать из избранного' : 'В избранное'}" aria-label="${r.fav ? 'Убрать из избранного' : 'В избранное'}">${RD_IC.star}</button>
+        ${token && p.uid && r.vis !== 'private' ? `<button type="button" class="rd-i" data-rd="advise" title="Посоветовать другу" aria-label="Посоветовать другу"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></svg></button>` : ''}
         ${token && p.uid ? `<button type="button" class="rd-i" data-rd="link" title="Поделиться ссылкой: отзыв увидит кто угодно, даже без аккаунта" aria-label="Поделиться ссылкой">${RD_IC.link}</button>` : ''}
         <a class="rd-i" href="/opinion/#r=${encodeURIComponent(r.id)}&amp;share=1" title="Картинка или текст: откроется в Мнении" aria-label="Картинка или текст">${RD_IC.share}</a></span></div>`;
     rdBox.innerHTML = `<article class="rd-card${ed ? ' editing' : ''}" data-tier="${tierT(total)}">
@@ -2653,7 +2659,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
     app.innerHTML = '<section class="card state"><p class="muted">Загружаю профиль…</p></section>';
     try {
       // друзья друга видны, если он не скрыл блок «Друзья»
-      const [s, fol, fr] = await Promise.all([api(`/shelf/${encodeURIComponent(id)}`), api('/follow').catch(() => ({ ids: [] })), api(`/friends/of/${encodeURIComponent(id)}`).catch(() => null)]);
+      const [s, fol, fr, advice] = await Promise.all([api(`/shelf/${encodeURIComponent(id)}`), api('/follow').catch(() => ({ ids: [] })), api(`/friends/of/${encodeURIComponent(id)}`).catch(() => null), api(`/advice/with/${encodeURIComponent(id)}`).catch(() => null)]);
       const ratings = visibleOf((s.ratings || []).filter((r) => r && !r.example).map(norm), s.profile && s.profile.hide);
       const mine = new Map(myRatings().filter((r) => r.total != null).map((r) => [keyOf(r.name), r]));
       const common = ratings.filter((r) => r.total != null && mine.has(keyOf(r.name))).map((r) => {
@@ -2661,15 +2667,10 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
         return { name: r.name, mine: m.total, theirs: r.total, diff: Math.round((r.total - m.total) * 10) / 10 };
       }).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
       const match = common.length ? Math.max(0, Math.min(100, Math.round(100 - (common.reduce((a, c) => a + Math.abs(c.diff), 0) / common.length) * 10))) : 0;
-      // советы друг другу: любимое (8.5+) одного, чего нет в оценках другого
-      const theirs = new Set(ratings.map((r) => keyOf(r.name)));
-      const pickTop = (list) => list.sort((a, b) => b.total - a.total).slice(0, 6).map((r) => ({ name: r.name, total: r.total }));
-      const forMe = pickTop(ratings.filter((r) => r.total != null && r.total >= 8.5 && !mine.has(keyOf(r.name))));
-      const forThem = pickTop([...mine.values()].filter((r) => r.total >= 8.5 && !theirs.has(keyOf(r.name))));
       // баннер и аватар приходят отдельно и пишутся и в профиль: иначе перерисовка (категория, «шедевры», сортировка) их теряла
       const fp = {
         kind: 'friend', limited: !!s.limited, name: s.user.username, bio: s.user.bio || '', sub: [s.user.handle ? '@' + s.user.handle : '', s.limited ? 'видны оценки, открытые всем' : s.updatedAt ? 'оценки обновлены ' + ago(s.updatedAt) : 'оценок пока нет'].filter(Boolean).join(' · '),
-        ratings, uid: s.user.id, handle: s.user.handle || '', common, match, forMe, forThem, layout: s.layout || null, followed: (fol.ids || []).includes(s.user.id), isAdmin: !!s.user.admin,
+        ratings, uid: s.user.id, handle: s.user.handle || '', common, match, advice, layout: s.layout || null, followed: (fol.ids || []).includes(s.user.id), isAdmin: !!s.user.admin,
         friends: fr && !fr.hidden ? fr.friends || [] : null, createdAt: s.user.createdAt, lastSeen: s.user.lastSeen, sticker: s.sticker && s.sticker.src, friendCount: s.user.friends != null ? s.user.friends : null,
       };
       render(fp);

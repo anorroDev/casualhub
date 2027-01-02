@@ -140,6 +140,7 @@ const ICON = {
   share: svg('<path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/>', 16),
   shareLg: svg('<path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13"/>', 18),
   star: svg('<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z"/>', 18),
+  advise: svg('<path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/>', 18),
   link: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', 18),
   unlink: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/><path d="M4 4l16 16"/>', 18),
   scale: svg('<path d="M12 4v16M8 20h8M5 7h14"/><path d="M5 7l-2.5 6a2.5 2.5 0 0 0 5 0z"/><path d="M19 7l-2.5 6a2.5 2.5 0 0 0 5 0z"/>', 18),
@@ -2606,7 +2607,7 @@ function entryHTML(r, rank, showCat) {
       + ib('cmp', ICON.scale, inCmp ? 'Выбрано для сравнения' : 'Сравнить', inCmp)
       + (shareOk ? (shared
         ? ib('link', ICON.link, 'Скопировать ссылку на отзыв', true) + ib('unlink', ICON.unlink, 'Закрыть ссылку: по ней отзыв больше не откроется')
-        : ib('link', ICON.link, 'Поделиться ссылкой: отзыв увидит кто угодно, даже без аккаунта')) : '')
+        : ib('link', ICON.link, 'Поделиться ссылкой: отзыв увидит кто угодно, даже без аккаунта')) : '') + (shareOk && r.vis !== 'private' ? ib('advise', ICON.advise, 'Посоветовать другу') : '')
       + ib('share', ICON.shareLg, 'Картинка или текст')
       + '</span>';
   const pUrl = resolvePhotoUrl(r.photo);
@@ -4480,6 +4481,7 @@ el.board.addEventListener('click', e => {
     case 'cmp': toggleCompare(r.id); break;
     case 'share': openShare(Object.assign(exportFromRating(r), { id: r.id }), b); break;
     case 'link': shareLink(r, b); break;
+    case 'advise': window.CasualUtil.script('/advise.js', () => !!window.CasualAdvise).then(() => window.CasualAdvise.open(r.id, r.name)).catch(() => toast('Не получилось. Попробуй ещё раз.')); break;
     case 'unlink':
       b.disabled = true;
       window.CasualShare.revoke(r.id).then(() => { renderBoard(); toast('Ссылка закрыта: по ней отзыв больше не откроется'); }, (err) => { b.disabled = false; toast(err.message || 'Не получилось закрыть ссылку'); });

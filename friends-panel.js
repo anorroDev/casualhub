@@ -193,10 +193,11 @@ a.fr-who:hover b { text-decoration: underline; }
     });
   }
   // ---------- реакции и комментарии друзей на моё: один раздел для этого окна и окна Мнения ----------
-  const actWhat = (x) => x.target === 'wall' ? 'написал на твоей стене'
+  const actWhat = (x) => x.kind === 'advice' ? 'советует тебе' : x.target === 'wall' ? 'написал на твоей стене'
     : x.target.startsWith('t.') ? (x.kind === 'react' ? 'реакция на твой тир-лист' : 'комментарий к твоему тир-листу')
     : x.kind === 'react' ? 'реакция на твою оценку' : 'комментарий к твоей оценке';
   const actURL = (target) => target === 'wall' ? '/profile/#wallSec'
+    : target.startsWith('a.') ? '/profile/?id=' + encodeURIComponent(target.slice(2))
     : (target.startsWith('t.') ? '/tierlist/#l=' : '/opinion/#r=') + encodeURIComponent(target.slice(2));
   // attr — атрибут клика окна (data-fp или data-fr); root() — карточка открытого окна или null
   function activity(attr, root) {
@@ -207,7 +208,7 @@ a.fr-who:hover b { text-decoration: underline; }
       const el = root();
       if (!el) return;
       const icon = (k) => (k && window.CasualOnline.rxIcon(k)) || '';
-      const html = tok !== token() || !items.length ? '' : `<div class="fr-sec" data-act-sec><span class="label">Реакции и комментарии</span><div class="fr-act">${items.map((x, i) => `<button type="button" class="${x.new ? 'new' : ''}" ${attr}="act" data-id="${i}">
+      const html = tok !== token() || !items.length ? '' : `<div class="fr-sec" data-act-sec><span class="label">Реакции, комментарии и советы</span><div class="fr-act">${items.map((x, i) => `<button type="button" class="${x.new ? 'new' : ''}" ${attr}="act" data-id="${i}">
         <span><b translate="no">${esc(x.from.username)}</b> ${icon(x.emoji)} <span>${actWhat(x)}</span></span>
         ${x.name ? `<span translate="no">«${esc(x.name)}»</span>` : ''}${x.text ? `<span translate="no">${esc(x.text)}</span>` : ''}
         <small>${when(x.at)}</small></button>`).join('')}</div></div>`;
