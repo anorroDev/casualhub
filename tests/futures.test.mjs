@@ -88,7 +88,7 @@ test('открыть и закрыть: списание, повтор, лими
   const start = (await w.call('GET', '/futures', w.t)).data.balance;
   assert.equal((await w.post('/futures/coin', { name: 'a' })).status, 400);
   const coin = (await w.post('/futures/coin', { name: 'Рыбкоин' })).data;
-  assert.equal(coin.mine, 'c:' + w.uid);
+  assert.ok(coin.mine.startsWith('c:' + w.uid + ':'), coin.mine);
   assert.equal((await w.post('/futures/coin', { name: 'Ещё одна' })).status, 409);
   const body = { sym: coin.mine, side: 1, margin: 100, lev: 1, rid: rid(), tf: 1 };
   let d = (await w.post('/futures/open', body)).data;
@@ -142,4 +142,28 @@ test('акций больше нет: потраченное на них воз�
   assert.equal(d.balance, start - 200 + 200);
   assert.equal((await w.call('GET', '/futures', w.t)).data.refund, 0);
   assert.equal((await w.post('/exchange/trade', { k: 'x', side: 'buy', qty: 1, rid: 'abcdef0123456789', price: 1 })).status, 409);
+});
+
+test('выпуск — не чаще раза в неделю, и новая валюта не повторяет цену удалённой', async () => {
+  const w = await world();
+  const first = (await w.post('/futures/coin', { name: 'Первая' })).data;
+  let d = (await w.post('/futures/coin/delete', {})).data;
+  assert.equal(d.mine, '');
+  assert.equal(d.wait, 7);
+  const early = await w.post('/futures/coin', { name: 'Вторая' });
+  assert.equal(early.status, 409);
+  assert.match(early.data.error, /через 7 дн/);
+  w.env.DB.raw.prepare('UPDATE futures_issued SET at = at - ?').run(7 * 86400e3 + 1000);
+  d = (await w.post('/futures/coin', { name: 'Вторая' })).data;
+  assert.ok(d.mine && d.mine !== first.mine, `${first.mine} -> ${d.mine}`);
+});
+
+test('валюта, выпущенная до правила о неделе, держит прежний sym и цену, а после удаления ждёт по времени выпуска', async () => {
+  const w = await world();
+  await w.post('/futures/coin', { name: 'Давняя' });
+  w.env.DB.raw.prepare('DELETE FROM futures_issued').run();
+  let d = await w.call('GET', '/futures', w.t);
+  assert.equal(d.data.mine, 'c:' + w.uid);
+  d = (await w.post('/futures/coin/delete', {})).data;
+  assert.equal(d.wait, 7);
 });

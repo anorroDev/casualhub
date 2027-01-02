@@ -672,7 +672,7 @@ const USER_DROP = [
   // уровни, магазин, Telegram, письма, советы и режимы
   // траты и проигрыши удалённого остаются в «казне» без имени: иначе удаление аккаунта их стирало бы
   [['shop_log'], "UPDATE shop_log SET id = 'gone:' || lower(hex(randomblob(12))), user_id = '', note = NULL, by_id = NULL WHERE user_id = ?1 AND reason IN ('casino', 'trade', 'buy', 'interest')"],
-  ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear', 'casino_next', 'market_items', 'futures_pos', 'futures_coins', 'bank_deps',
+  ...['xp_log', 'user_level', 'achievements', 'season_results', 'advent', 'gift_box', 'invites', 'invited', 'shop_log', 'shop_owned', 'shop_wear', 'casino_next', 'market_items', 'futures_pos', 'futures_coins', 'futures_issued', 'bank_deps',
     'tg_links', 'tg_codes', 'tg_sent', 'mail_prefs', 'mailout_queue', 'recs', 'ann_seen', 'activity_seen', 'guess_days', 'riddle_tries',
     // мини-игры (/games/): рекорды, попытки и начатые игры
     'catch_days', 'catch_runs', 'pixel_tries', 'chrono_days', 'chrono_live', 'hilo_runs', 'hilo_best', 'arena_days', 'arena_runs', 'duel_days', 'duel_runs', 'duel_live', 'tygydyk_days', 'tygydyk_runs', 'logic_days', 'logic_levels', 'night_days', 'night_runs', 'cukes_days', 'cukes_runs', 'snake_days', 'cellar_days', 'cellar_runs', 'snake_runs', 'mines_days', 'mines_runs', 'mines_boards','vasyan_gone', 'vasyan_given', 'vasyan_bond', 'vasyan_look'].map((t) => [[t], `DELETE FROM ${t} WHERE user_id = ?1`]),
@@ -1221,13 +1221,13 @@ const routes = {
       const salt = randHex(16);
       // вместе с паролем выключается вход по коду без пароля (NO_FREE_SQL): включить снова — в Настройках
       await env.DB.prepare(`UPDATE users SET pass_hash = ?, salt = ?, ${NO_FREE_SQL} WHERE id = ?`).bind(await hashPass(pass, salt), salt, me.id).run();
-    await tgDrop(env, me.id);
       out.totp = withoutFree(me.totp);
       // все остальные устройства выходят из аккаунта: если пароль утёк, старые сессии больше не работают
       const m = (request.headers.get('authorization') || '').match(/^Bearer ([0-9a-f]{64})$/);
       await env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').bind(me.id, m ? await sha256(m[1]) : '').run();
       await env.DB.prepare('DELETE FROM admin_sessions WHERE user_id = ?').bind(me.id).run();
       await dropQr(env, me.id);
+      await tgDrop(env, me.id);
     }
     if (pass) await pokePresence(env, { what: 'drop', ids: [me.id] });
     else if (hideOnline != null) await pokePresence(env, { what: 'users', ids: [me.id] });
@@ -1398,10 +1398,11 @@ const routes = {
     if (!row || row.used || row.expires_at < Date.now()) return fail(400, 'Ссылка устарела или уже использована. Отправь письмо заново из настроек.');
     const u = await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(row.user_id).first();
     if (!u || u.email !== row.email) return fail(400, 'Почта в аккаунте уже другая: отправь письмо заново из настроек.');
-    await env.DB.batch([
+    const [marked] = await env.DB.batch([
       env.DB.prepare('UPDATE users SET email_ok = 1 WHERE id = ? AND email = ?').bind(row.user_id, row.email),
       env.DB.prepare("UPDATE mail_tokens SET used = 1 WHERE user_id = ? AND kind = 'verify'").bind(row.user_id),
     ]);
+    if (!marked.meta.changes) return fail(400, 'Почта в аккаунте уже другая: отправь письмо заново из настроек.');
     return json({ ok: true, email: row.email });
   },
 

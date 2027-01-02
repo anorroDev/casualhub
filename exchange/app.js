@@ -76,6 +76,9 @@
     document.dispatchEvent(new CustomEvent('casualhub:roflans', { detail: Number(d.balance) }));
     $('fxNew').hidden = !!d.mine;
     $('fxOwn').hidden = !d.mine;
+    $('fxForm').hidden = !!d.wait;
+    $('fxWait').hidden = !d.wait;
+    $('fxWait').textContent = d.wait ? `Новую валюту можно выпустить через ${d.wait} дн.` : '';
     $('fxNone').hidden = !!d.pairs.length;
     $('fxBoard').hidden = $('fxOrder').hidden = !d.pairs.length;
     const pair = d.pairs.find((p) => p.sym === d.sym);
@@ -167,7 +170,7 @@
     act('/futures/coin/rename', { name }, 'Название изменено.').then(() => { if (mineName() === name) $('fxNewName').value = ''; });
   });
   $('fxDelete').addEventListener('click', () => {
-    const text = 'Удалить валюту? Все открытые позиции на неё закроются по нынешней цене. Вернуть нельзя.';
+    const text = 'Удалить валюту? Все открытые позиции на неё закроются по нынешней цене. Вернуть нельзя, а новую можно выпустить не раньше чем через неделю после выпуска этой.';
     if (confirm(window.CasualLang?.t?.(text) || text)) act('/futures/coin/delete', {}, 'Валюта удалена.');
   });
   $('fxLong').addEventListener('click', () => open(1));

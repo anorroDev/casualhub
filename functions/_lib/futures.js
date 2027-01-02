@@ -92,9 +92,12 @@ async function ensure(env) {
     env.DB.prepare('CREATE TABLE IF NOT EXISTS futures_pos (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, sym TEXT NOT NULL, day TEXT NOT NULL, side INTEGER NOT NULL, margin INTEGER NOT NULL, lev INTEGER NOT NULL, entry REAL NOT NULL, sec INTEGER NOT NULL)'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS futures_pos_user ON futures_pos(user_id)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS futures_coins (user_id TEXT PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE, at INTEGER NOT NULL)'),
+    // когда человек выпускал валюту в последний раз: переживает удаление — новую не чаще раза в неделю
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS futures_issued (user_id TEXT PRIMARY KEY, at INTEGER NOT NULL)'),
   ]);
   ready.add(env.DB);
 }
+const ISSUE_GAP = 7 * DAY * 1000;
 const clock = (now) => ({ day: new Date(now).toISOString().slice(0, 10), sec: Math.floor(now / 1000) % DAY });
 async function walkOf(env, day, sym) {
   let days = seeds.get(env.DB);
@@ -132,9 +135,17 @@ async function refundStocks(env, uid, now) {
 
 export function makeFuturesRoutes(h) {
   const { json, fail, readBody, burst, clean } = h;
+  // цена считается по sym, поэтому у каждого выпуска он свой: новая валюта не повторяет цену удалённой.
+  // У выпущенных до этого правила записи в futures_issued нет — их sym и цена прежние
+  const symOf = (uid, issued) => 'c:' + uid + (issued ? ':' + Number(issued).toString(36) : '');
+  // через сколько дней можно выпустить снова (0 — можно сейчас)
+  const waitDays = async (env, uid, now) => {
+    const last = await env.DB.prepare('SELECT at FROM futures_issued WHERE user_id = ?').bind(uid).first();
+    return Math.max(0, Math.ceil(((last ? last.at + ISSUE_GAP : 0) - now) / (DAY * 1000)));
+  };
   const coins = async (env) => {
-    const { results } = await env.DB.prepare('SELECT c.user_id, c.name, u.uname FROM futures_coins c LEFT JOIN users u ON u.id = c.user_id ORDER BY c.at DESC LIMIT 300').all();
-    return (results || []).map((r) => ({ ...COIN, sym: 'c:' + r.user_id, name: r.name, by: r.uname, owner: r.user_id }));
+    const { results } = await env.DB.prepare('SELECT c.user_id, c.name, u.uname, i.at AS issued FROM futures_coins c LEFT JOIN users u ON u.id = c.user_id LEFT JOIN futures_issued i ON i.user_id = c.user_id AND i.at = c.at ORDER BY c.at DESC LIMIT 300').all();
+    return (results || []).map((r) => ({ ...COIN, sym: symOf(r.user_id, r.issued), name: r.name, by: r.uname, owner: r.user_id }));
   };
 
   // закрыть позицию за pay: запись в журнал и удаление — одной пачкой, дважды не заплатит
@@ -175,7 +186,7 @@ export function makeFuturesRoutes(h) {
       pairs.push(item);
     }
     const series = pair ? candles(pair, await walkOf(env, day, pair.sym), step, sec) : [];
-    return { day, sec, sym: pair ? pair.sym : '', tf: step, candles: series, pairs, mine: mine ? mine.sym : '', positions, closed, balance: (await fundsOf(env, uid)).balance, max: MAX_MARGIN, leverage: LEVERAGE, maxLev: MAX_LEV };
+    return { day, sec, sym: pair ? pair.sym : '', tf: step, candles: series, pairs, mine: mine ? mine.sym : '', wait: mine ? 0 : await waitDays(env, uid, now), positions, closed, balance: (await fundsOf(env, uid)).balance, max: MAX_MARGIN, leverage: LEVERAGE, maxLev: MAX_LEV };
   }
 
   return {
@@ -195,12 +206,20 @@ export function makeFuturesRoutes(h) {
       const name = clean(b.name).trim();
       if (name.length < 2 || name.length > NAME_MAX) return fail(400, 'Название — от 2 до 20 знаков.');
       await ensure(env);
-      const done = await env.DB.prepare('INSERT OR IGNORE INTO futures_coins (user_id, name, key, at) VALUES (?, ?, ?, ?)').bind(me.id, name, name.toLowerCase(), Date.now()).run();
+      // срок проверяется в самой записи, отметка выпуска — той же пачкой
+      const now = Date.now();
+      const [done] = await env.DB.batch([
+        env.DB.prepare(`INSERT OR IGNORE INTO futures_coins (user_id, name, key, at) SELECT ?1, ?2, ?3, ?4
+          WHERE NOT EXISTS (SELECT 1 FROM futures_issued WHERE user_id = ?1 AND at > ?5)`).bind(me.id, name, name.toLowerCase(), now, now - ISSUE_GAP),
+        env.DB.prepare(`INSERT OR REPLACE INTO futures_issued (user_id, at) SELECT user_id, at FROM futures_coins WHERE user_id = ?1 AND at = ?2`).bind(me.id, now),
+      ]);
       if (!done.meta.changes) {
         const own = await env.DB.prepare('SELECT 1 FROM futures_coins WHERE user_id = ?').bind(me.id).first();
-        return fail(409, own ? 'Своя валюта у тебя уже есть.' : 'Такое название уже занято.');
+        if (own) return fail(409, 'Своя валюта у тебя уже есть.');
+        const days = await waitDays(env, me.id, now);
+        return fail(409, days ? `Новую валюту можно выпустить через ${days} дн.` : 'Такое название уже занято.');
       }
-      return json(await state(env, me.id, 'c:' + me.id, +b.tf));
+      return json(await state(env, me.id, '', +b.tf));
     },
 
     // переименовать свою: цена считается по хозяину, а не по названию, поэтому график и позиции остаются
@@ -221,11 +240,15 @@ export function makeFuturesRoutes(h) {
       if (burst('futures-act:' + me.id, 30, 60e3)) return fail(429, 'Слишком много запросов, подожди немного.');
       const b = (await readBody(request)) || {};
       await ensure(env);
-      const now = Date.now(), { day, sec } = clock(now), sym = 'c:' + me.id;
-      const its = (await coins(env)).find((c) => c.sym === sym) || { ...COIN, sym };
+      const now = Date.now(), { day, sec } = clock(now);
+      const its = (await coins(env)).find((c) => c.owner === me.id) || { ...COIN, sym: 'c:' + me.id }, sym = its.sym;
       const { results } = await env.DB.prepare('SELECT id, user_id, sym, day, side, margin, lev, entry, sec FROM futures_pos WHERE sym = ?').bind(sym).all();
       for (const p of results) await settle(env, p.user_id, p, valueOf(its, await walkOf(env, p.day, p.sym), p, p.day === day ? sec : DAY - 1).pay, now);
-      await env.DB.prepare('DELETE FROM futures_coins WHERE user_id = ?').bind(me.id).run();
+      // у выпущенной до правила о неделе отметки ещё нет — ставим по времени выпуска
+      await env.DB.batch([
+        env.DB.prepare('INSERT OR IGNORE INTO futures_issued (user_id, at) SELECT user_id, at FROM futures_coins WHERE user_id = ?').bind(me.id),
+        env.DB.prepare('DELETE FROM futures_coins WHERE user_id = ?').bind(me.id),
+      ]);
       return json(await state(env, me.id, b.sym, +b.tf));
     },
 
