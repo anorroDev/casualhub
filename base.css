@@ -131,3 +131,7 @@ html.ui-still :is(.mk-card, .cg-panel) { animation-duration: 0s !important; anim
 
 /* непрочитанные сообщения на кнопке «Написать» */
 .dm-n { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #e4553f; color: #fff; font-size: 11px; line-height: 18px; text-align: center; vertical-align: 1px; }
+
+/* картинка по ссылке в чатах */
+.chat-pic { display: block; margin-top: 4px; }
+.chat-pic img { display: block; max-width: 100%; max-height: 220px; min-width: 96px; min-height: 64px; border-radius: 8px; object-fit: contain; }

@@ -157,7 +157,7 @@ html.unslop .ch-m.ch-fresh { animation: u-in var(--mo-in, .22s) var(--mo-ease, e
       const meta = cont ? '' : `<div class="ch-meta">${mine ? '' : `<a class="ch-who" href="${esc(profUrl(m.u))}">${esc(name)}</a>`}<time datetime="${new Date(m.at).toISOString()}">${esc(timeOf(m.at))}</time></div>`;
       const del = canDel(m) ? '<button type="button" class="ch-del" data-del aria-label="Удалить" title="Удалить">×</button>' : '';
       const bare = !m.text && cont;
-      return `<li class="ch-m${mine ? ' ch-mine' : ''}${cont ? ' ch-cont' : ''}${fresh ? ' ch-fresh' : ''}" data-id="${m.id}">${ava}<div class="ch-bub${bare ? ' ch-bare' : ''}" title="${esc(timeOf(m.at))}">${meta}${m.text ? `<p class="ch-txt">${esc(m.text)}</p>` : ''}${m.sticker ? stickerHTML(m.sticker) : ''}${del}</div></li>`;
+      return `<li class="ch-m${mine ? ' ch-mine' : ''}${cont ? ' ch-cont' : ''}${fresh ? ' ch-fresh' : ''}" data-id="${m.id}">${ava}<div class="ch-bub${bare ? ' ch-bare' : ''}" title="${esc(timeOf(m.at))}">${meta}${m.text ? `<p class="ch-txt">${window.CasualUtil.chatHTML(m.text)}</p>` : ''}${m.sticker ? stickerHTML(m.sticker) : ''}${del}</div></li>`;
     }
     const emptyHTML = () => `<li class="ch-empty">${S.gone ? 'Чат закрыт: комнаты больше нет.' : 'Пока тихо. Напиши первым или кинь стикер.'}</li>`;
     function paintAll() {

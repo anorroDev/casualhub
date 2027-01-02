@@ -62,7 +62,7 @@
 
   // несохранённые правки: сравниваем с тем, что загрузили; черновик из прошлого визита в новой форме — тоже правка
   let base = null;
-  const snap = () => JSON.stringify([form.editingId || '', form.name, form.artist, form.note, !!form.fav, form.status, form.vis, form.meta, form.link, form.pros, form.cons, form.scores, form.notes, form.weights, form.extra, form.photo ? [form.photo.kind, form.photo.id] : 0]);
+  const snap = () => JSON.stringify([form.editingId || '', form.name, form.artist, form.note, !!form.fav, form.status, form.vis, form.meta, form.link, form.pros, form.cons, form.scores, form.notes, form.weights, form.extra, form.photo ? [form.photo.kind, form.photo.id] : 0, window.CasualPics ? window.CasualPics.pending() : 0]);
   const filled = () => !!(form.name.trim() || form.note.trim() || (form.pros || '').trim() || (form.cons || '').trim() || Object.keys(form.scores).length || form.photo);
   // черновик правки из прошлого визита: исходного снимка нет — сравниваем с самой сохранённой оценкой
   function differs() {

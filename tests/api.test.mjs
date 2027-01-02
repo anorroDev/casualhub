@@ -870,3 +870,21 @@ test('личные сообщения и советы с другом: адре�
   assert.deepEqual(got.data.items.map((m) => m.text), ['привет']);
   assert.equal((await s.call('GET', '/advice/with/' + b.id, { token: a.token })).status, 200);
 });
+
+test('дополнительные фото оценки: друг видит, чужой и «только я» — нет, с удалением оценки уходят', async () => {
+  const s = await site();
+  const a = await s.join('picone'), b = await s.join('pictwo'), c = await s.join('picthree');
+  const [x, y] = [a.id, b.id].sort();
+  s.env.DB.raw.prepare("INSERT INTO friendships (a, b, status, requested_by, created_at) VALUES (?, ?, 'accepted', ?, ?)").run(x, y, x, Date.now());
+  const data = 'data:image/jpeg;base64,AAAA';
+  const at = new Date(Date.now() - 9000).toISOString(), rate = (vis) => ({ id: 'r_pic1', name: 'Игра', total: 8, scores: [], pics: ['abcdef12'], updatedAt: at, createdAt: at, ...(vis ? { vis } : {}) });
+  assert.equal((await s.call('PUT', '/shelf', { token: a.token, body: { ratings: [rate()], deleted: [] } })).status, 200);
+  assert.equal((await s.call('PUT', '/photo/r_pic1.xabcdef12', { token: a.token, body: { data } })).status, 200);
+  const get = async (who) => (await s.call('GET', `/photo/${a.id}/r_pic1.xabcdef12`, { token: who.token })).data.data || null;
+  assert.equal(await get(b), data);
+  assert.equal(await get(c), null);
+  assert.equal((await s.call('PUT', '/shelf', { token: a.token, body: { ratings: [{ ...rate('private'), updatedAt: new Date(Date.now() - 5000).toISOString() }], deleted: [] } })).status, 200);
+  assert.equal(await get(b), null, '«только я» — без дополнительных фото');
+  assert.equal((await s.call('PUT', '/shelf', { token: a.token, body: { ratings: [], deleted: [{ id: 'r_pic1', at: Date.now() - 1000 }] } })).status, 200);
+  assert.equal(s.one("SELECT COUNT(*) AS n FROM photos WHERE key LIKE '%r_pic1%'").n, 0);
+});

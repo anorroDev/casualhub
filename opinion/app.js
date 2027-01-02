@@ -1348,7 +1348,7 @@ const el = {
   name: $('itemName'), nameMsg: $('nameMsg'), note: $('itemNote'), nameLabel: $('nameLabel'),
   artistBox: $('artistBox'), artist: $('itemArtist'), artistAva: $('artistAva'), artistList: $('artistList'),
   artistEdit: $('artistEdit'), artistEditBox: $('artistEditBox'), artistFile: $('artistFile'),
-  photoField: $('photoField'), photoBox: $('photoBox'), photoInput: $('photoInput'),
+  photoField: $('photoField'), photoBox: $('photoBox'), picsBox: $('picsBox'), photoInput: $('photoInput'),
   editCrit: $('editCrit'), critTip: $('critTip'), critArea: $('critArea'),
   total: $('total'), totalNum: $('totalNum'), verdict: $('verdict'), totalSub: $('totalSub'),
   exportForm: $('exportForm'), save: $('saveBtn'),
@@ -2635,6 +2635,7 @@ ${ICON.chev}
 </span></summary>
 <div class="e-body">
 ${window.CasualAlbum ? window.CasualAlbum.cardHTML(r) : ''}
+${window.CasualPics ? window.CasualPics.html(r, foreignRating(r) ? r.author.id : '') : ''}
 ${pUrl ? `<img class="e-photo" data-photo="body"${adultAttr(r)} src="${esc(pUrl)}" alt="Фото: ${esc(r.name)}" loading="lazy" decoding="async"${r.photo.w && r.photo.h ? ` width="${r.photo.w}" height="${r.photo.h}"` : ''}>` : ''}
 <ul class="bd">${bd}</ul>
 ${listenHTML(r)}
@@ -3269,6 +3270,10 @@ async function save(opts) {
       photo = target.photo;
     }
     if (photo) doc.photo = photo;
+    // дополнительные фото: выбранные в этой форме отправляются сейчас; у «такой же» оценки прежние не теряются
+    const had = picList(target && target.pics);
+    const mine = picsEd && picsFor === form ? await picsEd.save(id, had) : had;
+    if (mine.length) doc.pics = mine;
     state.flashId = id;
     await putRating(id, doc);
     logRatingSave(target, id, doc, rows.length);
@@ -3287,7 +3292,8 @@ async function save(opts) {
   } catch (e) {
     state.flashId = null;
     if (uploaded) dropAsset(uploaded.id);
-    if (e && e.code === 'photo_off') toast('Фото здесь сейчас недоступны. Убери фото или обнови страницу');
+    if (e && e.code === 'pics') toast(e.message);
+    else if (e && e.code === 'photo_off') toast('Фото здесь сейчас недоступны. Убери фото или обнови страницу');
     else handleWriteError(e);
   } finally {
     state.saving = false;
@@ -3431,6 +3437,7 @@ function handleWriteError(e) {
     toast('Не получилось сохранить. Проверь соединение и попробуй ещё раз');
   }
 }
+const picList = (v) => (window.CasualPics ? window.CasualPics.list(v) : []);
 function normalizeRating(id, d) {
   if (!d || typeof d.name !== 'string' || !d.name.trim()) return null;
   const scores = (Array.isArray(d.scores) ? d.scores : [])
@@ -3456,6 +3463,7 @@ function normalizeRating(id, d) {
     ...(d.sealed && +d.sealed.until ? { sealed: { until: +d.sealed.until } } : {}), // чужая запечатанная оценка
     photo: normPhoto(d.photo),
     ...(IMPORT_SRC.includes(d.src) ? { src: d.src } : {}), // откуда перенесена: опыт за неё — как за импорт
+    ...(picList(d.pics).length ? { pics: picList(d.pics) } : {}), // дополнительные фото (/pics.js)
     ...(str(d.lbName).trim() ? { lbName: str(d.lbName).slice(0, 140) } : {}), // название в Letterboxd, если оценку переименовали
     ...(str(d.artist).trim() ? { artist: str(d.artist).slice(0, 80), title: str(d.title).slice(0, 140), artistAva: str(d.artistAva).slice(0, 40) } : {}),
     ...(/^[\w.-]{1,80}$/.test(str(d.albumOf)) && +d.trackNo >= 1 ? { albumOf: d.albumOf, trackNo: clampInt(d.trackNo, 1, 99) } : {}),
@@ -4515,7 +4523,7 @@ el.board.addEventListener('click', e => {
           dropAsset(r.photo.id);
           if (form.photo && form.photo.kind === 'saved' && form.photo.id === r.photo.id) { form.photo = null; renderPhoto(); }
         }
-        if (form.editingId === id) { form.editingId = null; renderCats(); updateNameState(); saveDraft(); }
+        if (form.editingId === id) { form.editingId = null; renderCats(); updateNameState(); renderPhoto(); saveDraft(); }
         toast(`Удалено: ${r.name}`);
       }, err => { handleWriteError(err); renderBoard(); });
       break;
@@ -4634,7 +4642,21 @@ async function cropNow() {
   p.url = blob === p.orig ? p.origUrl : URL.createObjectURL(blob);
 }
 let photoUrlOpen = false; // поле «ссылка на картинку» открыто кнопкой «Вставить ссылку на картинку»
+// «Ещё фото» под обложкой: одно поле на форму, живёт, пока правят ту же оценку
+let picsEd = null, picsFor = null, picsKey = '';
+function renderPics() {
+  const box = el.picsBox;
+  if (!box || !window.CasualPics) return;
+  const key = `${form.editingId || ''}:${window.CasualPics.signedIn()}`;
+  if (picsFor === form && picsKey === key) return;
+  picsFor = form;
+  picsKey = key;
+  const r = form.editingId && state.ratings.find(x => x.id === form.editingId);
+  picsEd = window.CasualPics.signedIn() ? window.CasualPics.editor(box, { owner: '', rid: form.editingId || '', pics: r ? r.pics : [], say: toast }) : null;
+  if (!picsEd) box.innerHTML = '';
+}
 function renderPhoto() {
+  renderPics();
   scheduleCovers();
   const p = form.photo;
   const can = canPhoto();

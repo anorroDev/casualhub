@@ -385,7 +385,7 @@
       copy.author = { ...(rr.author || {}), id: state.user.id, name: state.user.name, avatar: state.user.avatar, color: state.user.color };
       let loc = byId.get(rr.id);
       if (!loc) { delete copy.example; state.ratings.push(copy); byId.set(copy.id, copy); loc = copy; added++; }
-      else if (stampOf(rr) > stampOf(loc) || ahead(loc)) { const photo = loc.photo; Object.assign(loc, copy); if (photo) loc.photo = photo; updated++; }
+      else if (stampOf(rr) > stampOf(loc) || ahead(loc)) { const photo = loc.photo; delete loc.pics; Object.assign(loc, copy); if (photo) loc.photo = photo; updated++; }
       if (linkPhoto && !loc.photo) { loc.photo = { id: linkPhoto.url, url: linkPhoto.url, w: linkPhoto.w || 0, h: linkPhoto.h || 0 }; photos++; }
       // фото: качаем, если здесь его нет или на сервере другое и оценка там свежее
       if (remotePhoto) {
@@ -1035,7 +1035,7 @@
 ${r.sealed ? window.CasualSeals.chip(r.sealed.until) : `<span class="badge" data-tier="${tierT(t)}">${t != null ? fmt(t) : '—'}</span>`}
 ${ICON.chev}
 </span></summary>
-<div class="e-body">${friendPhoto(r, 'body', uid)}${window.CasualRatingCard && typeof applyTake === 'function' && uid !== (F.me && F.me.id) ? `<div class="e-take">${window.CasualRatingCard.takeHTML(r)}</div>` : ''}<ul class="bd">${bd}</ul>${window.CasualListen ? window.CasualListen(r) : ''}${pc}${r.note ? `<div class="e-note"><span class="label">Заметки</span><p translate="no">${esc(r.note)}</p></div>` : ''}<div class="rx" data-rx="${esc(r.id || '')}">${rxBlock(uid, r.id)}</div><div class="cm-slot" data-cm-uid="${esc(uid)}" data-cm-rid="${esc(r.id || '')}"></div></div>
+<div class="e-body">${friendPhoto(r, 'body', uid)}${window.CasualPics ? window.CasualPics.html(r, uid) : ''}${window.CasualRatingCard && typeof applyTake === 'function' && uid !== (F.me && F.me.id) ? `<div class="e-take">${window.CasualRatingCard.takeHTML(r)}</div>` : ''}<ul class="bd">${bd}</ul>${window.CasualListen ? window.CasualListen(r) : ''}${pc}${r.note ? `<div class="e-note"><span class="label">Заметки</span><p translate="no">${esc(r.note)}</p></div>` : ''}<div class="rx" data-rx="${esc(r.id || '')}">${rxBlock(uid, r.id)}</div><div class="cm-slot" data-cm-uid="${esc(uid)}" data-cm-rid="${esc(r.id || '')}"></div></div>
 </details></li>`;
   }
 

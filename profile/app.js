@@ -58,7 +58,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
   const norm = (r) => ({
     id: r.id, name: String(r.name || 'Без названия'), cat: r.catName || r.catLabel || r.cat || 'Без категории',
     total: typeof r.total === 'number' ? r.total : null, sealed: r.sealed || null, scores: Array.isArray(r.scores) ? r.scores : [],
-    status: r.status || '', fav: !!r.fav, meta: r.meta || '', photo: r.photo || null, note: !!String(r.note || '').trim(),
+    status: r.status || '', fav: !!r.fav, meta: r.meta || '', photo: r.photo || null, pics: r.pics, note: !!String(r.note || '').trim(),
     link: /^https:\/\/(open\.spotify\.com|(www\.|music\.)?youtube\.com|youtu\.be|soundcloud\.com|music\.apple\.com|(www\.)?deezer\.com)\/[^\s"'<>()\\]{1,300}$/.test(String(r.link || '')) ? r.link : '',
     genres: genresOf(r.meta),
     lb: r.src === 'letterboxd' || (Array.isArray(r.scores) && r.scores.some((s) => s && s.id === 'lb-score')),
@@ -1639,6 +1639,7 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
         <label><span class="label">Заметка</span><textarea data-f="note" rows="3" maxlength="4000" placeholder="Что думаешь в целом">${esc(rdEd.note)}</textarea></label></div>`
       : `${pros.length || cons.length ? `<div class="fr-pc">${pros.length ? `<div><span class="label">Плюсы</span><ul>${pros.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}${cons.length ? `<div><span class="label">Минусы</span><ul>${cons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}</div>` : ''}
       ${r.text ? `<p class="fr-note">${esc(r.text)}</p>` : ''}`}
+      ${!ed && window.CasualPics ? window.CasualPics.html(r, p.kind === 'me' ? '' : p.uid) : ''}
       <div class="rd-foot"><span>${when ? dayFmt(when) : ''}</span>${p.kind !== 'me' && window.CasualRatingCard ? window.CasualRatingCard.takeHTML(r) : ''}<a class="btn ghost" href="${rateLink(p, r)}">Открыть в Мнении</a></div>
       ${p.uid && token && !ed && !p.limited ? '<div class="rd-cm" id="rdComments"></div>' : ''}
     </article>`;

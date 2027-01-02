@@ -55,7 +55,7 @@
   function bubble(m) {
     const p = document.createElement('p');
     p.className = 'dm-m' + (m.mine ? ' mine' : '');
-    p.innerHTML = `<span translate="no">${esc(m.text)}</span><small translate="no">${esc(time(m.at))}</small>`;
+    p.innerHTML = `<span translate="no">${window.CasualUtil.chatHTML(m.text)}</span><small translate="no">${esc(time(m.at))}</small>`;
     return p;
   }
   // кнопка над перепиской: подгрузить то, что было раньше
@@ -133,6 +133,7 @@
       <p class="dm-msg" role="status"></p>
       <form class="dm-form"><textarea rows="1" maxlength="1000" placeholder="Сообщение" aria-label="Сообщение"></textarea><button type="submit" class="dm-send">Отправить</button></form></div>`;
     document.body.appendChild(ov);
+    ov.querySelector('.dm-list').addEventListener('load', (e) => { const l = e.currentTarget; if (l.scrollHeight - l.scrollTop - l.clientHeight < e.target.height + 80) l.scrollTop = l.scrollHeight; }, true);
     const c = { ov, id, owner: uid(), back: document.activeElement, last: 0, list: ov.querySelector('.dm-list'), msg: ov.querySelector('.dm-msg'), timer: 0 };
     cur = c;
     const form = ov.querySelector('form'), input = form.querySelector('textarea'), send = form.querySelector('.dm-send');

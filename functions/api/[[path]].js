@@ -1708,6 +1708,8 @@ const routes = {
         env.DB.prepare("SELECT id, from_id FROM comments WHERE owner_id = ?1 AND target IN (SELECT 'r.' || value FROM json_each(?2))").bind(me.id, ids),
         // вместе с фото уходит и его превью «<id>.t»
         env.DB.prepare("DELETE FROM photos WHERE key IN (SELECT ?1 || ':' || value FROM json_each(?2) UNION ALL SELECT ?1 || ':' || value || '.t' FROM json_each(?2))").bind(me.id, ids),
+        // и дополнительные фото «<id>.x…»
+        env.DB.prepare("DELETE FROM photos WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM json_each(?2) WHERE substr(photos.key, 1, length(?1) + length(value) + 3) = ?1 || ':' || value || '.x')").bind(me.id, ids),
         env.DB.prepare('DELETE FROM shares WHERE owner_id = ?1 AND rid IN (SELECT value FROM json_each(?2))').bind(me.id, ids), // и ссылка на отзыв закрывается
         env.DB.prepare('DELETE FROM reactions WHERE owner_id = ?1 AND rid IN (SELECT value FROM json_each(?2))').bind(me.id, ids), // и реакции
         env.DB.prepare("DELETE FROM comments WHERE owner_id = ?1 AND target IN (SELECT 'r.' || value FROM json_each(?2))").bind(me.id, ids), // и ветка комментариев под ней
@@ -2864,7 +2866,7 @@ const routes = {
   async 'GET /photo/:uid/:rid'({ env, request, me, arg }) {
     const [uid, rid] = arg;
     if (HIST_RE.test(rid) && !(me && uid === me.id)) return json({ data: null }); // историю аватарок и баннеров видит только хозяин
-    const q = new URL(request.url).searchParams, base = rid.replace(/\.t$/, '');
+    const q = new URL(request.url).searchParams, base = rid.replace(/\.t$/, '').replace(PIC_RE, ''); // доп. фото оценки («<id>.x…») — с теми же правами, что и она
     const seen = await canSee(env, me, uid), adm = !seen && (await adminActiveCached(env, request, me));
     if (!seen && !adm) {
       // не другу: аватарка, баннер и фото оценок, открытых всем
@@ -2920,6 +2922,7 @@ async function toHistory(env, uid, kind, next) {
   const { results } = await env.DB.prepare('SELECT key FROM photos WHERE user_id = ? AND key LIKE ? ORDER BY key DESC LIMIT -1 OFFSET ?').bind(uid, `${uid}:${kind}.h.%`, HIST_MAX).all();
   if (results.length) await env.DB.batch(results.map((r) => env.DB.prepare('DELETE FROM photos WHERE key = ?').bind(r.key)));
 }
+const PIC_RE = /\.x[a-z0-9]{6,16}$/;
 const MAX_PHOTOS = 1200; // фото, превью, аватар и баннер вместе
 const MAX_PHOTO = 1900000; // символов в data URL, предел строки в D1 около 2 МБ
 const PHOTO_DAY_USER = 60e6, PHOTO_DAY_IP = 100e6; // сколько символов фото можно залить за сутки

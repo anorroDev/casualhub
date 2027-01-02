@@ -680,6 +680,17 @@ html.sh-cur ::file-selector-button { cursor: var(--sh-a); }`;
   };
   const plaque = Object.freeze({ drag: plqDrag });
 
+  /* Сообщение чата в разметку: ссылка на картинку (https, .jpg/.png/.gif/.webp) показывается картинкой.
+     Остальное — просто текст. Картинка не открылась — остаётся ссылка. */
+  const PIC_URL = /(https:\/\/[^\s<>"'`\\]+?\.(?:png|jpe?g|gif|webp)(?:\?[^\s<>"'`\\]*)?)(?=$|\s)/gi;
+  const chatHTML = (text) => String(text == null ? '' : text).split(PIC_URL).map((part, i) => (i % 2
+    ? `<a class="chat-pic" href="${esc(part)}" target="_blank" rel="noopener noreferrer"><img src="${esc(part)}" alt="Картинка" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>`
+    : esc(part))).join('');
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('error', (e) => {
+    const a = e.target && e.target.tagName === 'IMG' && e.target.parentElement;
+    if (a && a.classList.contains('chat-pic')) { a.textContent = a.href; a.classList.remove('chat-pic'); }
+  }, true);
+
   // Васян, его вещи и снег меняют DOM по нескольку раз в секунду. Наблюдателям «на всю страницу» это неинтересно:
   // без этой отсечки каждый кадр котика заново запускал обходы всей страницы (уровни, появление блоков, пыль)
   const DECOR = '[class^="vy-"], .cs-snow';
@@ -687,7 +698,7 @@ html.sh-cur ::file-selector-button { cursor: var(--sh-a); }`;
   const quiet = (records) => records.every((r) => !!(r.target.closest && r.target.closest(DECOR))
     || ([...r.addedNodes].every(isDecor) && [...r.removedNodes].every(isDecor)));
 
-  window.CasualUtil = Object.freeze({ quiet, esc, userText, nameHTML, noTr, read, plural, script, emptyArt, art, loop, confetti, size, cursor, nsfw, snow, status, release, plaque });
+  window.CasualUtil = Object.freeze({ quiet, esc, chatHTML, userText, nameHTML, noTr, read, plural, script, emptyArt, art, loop, confetti, size, cursor, nsfw, snow, status, release, plaque });
   snowRun();
   // котик Васян внизу экрана (vasyan.js сам проверяет, не выключен ли он в Настройках; в админке и на /r/ его нет)
   // vasyan.js (~150 КБ) грузится только у хозяев кота: флаг casualhub.vasyan.own ставит levels-ui.js по ответу
