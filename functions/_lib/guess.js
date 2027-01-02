@@ -95,15 +95,17 @@ async function setOf(env, uid, day, now, friends) {
 }
 
 // какие из оценок набора всё ещё видны: друг остался другом, оценка на месте, не «только я» и категория не скрыта
-async function stillSeen(env, items, friends) {
+async function stillSeen(env, uid, items, friends, now) {
   const ids = [...new Set(items.map((x) => x.owner))].filter((id) => friends.some((f) => f.id === id));
   const out = new Set();
   if (!ids.length) return out;
   const { results } = await env.DB.prepare(`SELECT user_id, data FROM shelves WHERE user_id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all();
+  // запечатали после того, как набор дня собрали, — балла тоже не показываем
+  const unsealed = await sealReader(env, uid, ids, now);
   for (const row of results || []) {
     try {
       const s = readShelf(row), hid = new Set(((s.profile && s.profile.hide) || []).map(catKey));
-      for (const r of s.ratings || []) if (fits(r) && !hid.has(catOf(r))) out.add(row.user_id + ':' + clip(r.id, 120));
+      for (const r of unsealed(row.user_id, s.ratings || [])) if (r && !r.sealed && fits(r) && !hid.has(catOf(r))) out.add(row.user_id + ':' + clip(r.id, 120));
     } catch (e) {}
   }
   return out;
@@ -114,7 +116,7 @@ async function stateOf(env, uid, now) {
   const friends = await friendsOf(env, uid);
   const st = await setOf(env, uid, day, now, friends);
   const done = Array.isArray(st.answers);
-  const seen = await stillSeen(env, st.items, friends);
+  const seen = await stillSeen(env, uid, st.items, friends, now);
   const items = st.items.map((x, k) => {
     const open = seen.has(x.owner + ':' + x.rid);
     const v = { k, rid: x.rid, name: open ? x.name : 'Оценка скрыта', cat: open ? x.cat : '', photo: open ? x.photo || '' : '', adult: !!x.adult, friend: { id: x.owner, username: x.fu || '', handle: x.fh || '' } };
