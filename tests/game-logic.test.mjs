@@ -188,7 +188,9 @@ test('подсказка к задаче дня: от сервера, тольк
   assert.equal((await at(NOW, () => R['GET /games/logic/day']({ env, me: { id: 'u1' } }))).hint, null, 'до попыток — нет');
   for (let k = 1; k < HINT_AFTER; k++) assert.equal((await tryIt([])).hint, null, `после ${k}-й неудачи — ещё нет`);
   const third = await tryIt([]);
-  assert.deepEqual(third.hint, sol, 'после третьей неудачи — решение');
+  assert.deepEqual([third.hint, third.hintReady], [null, true], 'после третьей неудачи — можно взять');
+  const taken = await at(NOW + 1000, () => R['POST /games/logic/hint']({ env, request: { body: { day: '2026-12-02' } }, me: { id: 'u1' } }));
+  assert.deepEqual(taken.hint, sol, 'взял — решение');
   assert.deepEqual((await at(NOW + 2000, () => R['GET /games/logic/day']({ env, me: { id: 'u1' } }))).hint, sol, 'и при новом заходе');
   const won = await tryIt(sol);
   assert.deepEqual([won.ok, won.hint], [true, null], 'решена — подсказки больше нет');
@@ -282,9 +284,12 @@ test('подсказка по сложности: «Казуальный» — �
   const { env, routes: R } = setup();
   const sol = DAILY_SOL[LV.DAILY[0].id];
   const fails = async (uid, diff, n) => { let r; for (let k = 0; k < n; k++) r = await at(NOW + 1000, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', place: [], diff } }, me: { id: uid } })); return r; };
-  assert.deepEqual((await fails('c0', 0, 1)).hint, sol, '«Казуальный»: после первой неудачи — всё решение');
+  const take = (uid) => at(NOW + 1000, () => R['POST /games/logic/hint']({ env, request: { body: { day: '2026-12-02' } }, me: { id: uid } }));
+  await fails('c0', 0, 1);
+  assert.deepEqual((await take('c0')).hint, sol, '«Казуальный»: после первой неудачи — всё решение');
   assert.equal((await fails('h2', 2, 4)).hint, null, '«Сложный»: после четырёх — ещё нет');
-  assert.deepEqual((await fails('h2', 2, 1)).hint, sol.slice(0, 1), '«Сложный»: после пятой — одна вещь');
+  await fails('h2', 2, 1);
+  assert.deepEqual((await take('h2')).hint, sol.slice(0, 1), '«Сложный»: после пятой — одна вещь');
   assert.equal((await fails('x3', 3, 12)).hint, null, '«Жестокий» — без подсказки');
   assert.equal((await fails('z4', 4, 3)).hint, null, '«Хардкорщик» — без подсказки');
   const won = await at(NOW + 1000, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', place: sol } }, me: { id: 'c0' } }));
@@ -353,4 +358,15 @@ test('таблицы, созданные до сложности: колонки
   assert.deepEqual([lv.xp, given.length], [0, 0], 'опыт за пройденный раньше уровень уже был');
   const tr = await at(NOW, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', place: [], diff: 4 } }, me: { id: 'u1' } }));
   assert.deepEqual([tr.mine.tries, tr.mine.diff], [3, 1], 'сложность дня — прежняя');
+});
+
+test('с подсказкой опыт вдвое меньше: задача дня помечает это в начислении', { skip: NO_KEY }, async () => {
+  const { env, routes: R, given } = setup();
+  const me = { id: 'u1' };
+  const tryIt = (place) => at(NOW + 1000, () => R['POST /games/logic/try']({ env, request: { body: { day: '2026-12-02', place } }, me }));
+  for (let k = 0; k < HINT_AFTER; k++) await tryIt([]);
+  await at(NOW + 1000, () => R['POST /games/logic/hint']({ env, request: { body: { day: '2026-12-02' } }, me }));
+  await tryIt(DAILY_SOL[LV.DAILY[0].id]);
+  assert.ok(given.flat().some((x) => x.kind === 'logic_day' && x.half), JSON.stringify(given));
+  assert.match(src('functions/_lib/levels.js'), /if \(it\.half\) xp = Math\.round\(xp \/ 2\)/);
 });

@@ -734,6 +734,7 @@ async function doAward(env, uid, items, opts) {
     if (opts.past || rule.given) xp = Math.max(0, Math.floor(+it.xp || 0));
     else {
       xp = free ? rule.xp : priceOf(rule, { day: dayN[dk] || 0, pair: it.peer ? (pairN[dk] || {})[it.peer] || 0 : 0, ever: everN[it.kind] || 0 });
+      if (it.half) xp = Math.round(xp / 2); // решил с подсказкой
       if (xp && eventHits(event, it)) xp = Math.round(xp * Math.min(3, Math.max(1, +event.mult || 2)));
     }
     // cap — опыт строки под лимитом: её перепроверит capWrites (значение — опыт «сверх дневного», tail)

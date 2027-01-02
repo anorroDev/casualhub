@@ -28,6 +28,7 @@
   const KEY = 'casualhub.logic.v1'; // { stars: { id: 0–3 }, day: { [день]: { at, tries, solved?, diff? } } } (solved и diff — у гостя)
   const store = (() => { try { return JSON.parse(localStorage.getItem(KEY) || 'null') || {}; } catch (e) { return {}; } })();
   store.stars = store.stars || {}; store.day = store.day || {};
+  store.hinted = store.hinted || {}; // на каких уровнях брали подсказку: опыт за них вдвое меньше
   // другая вкладка могла решить больше: лучшие звёзды того же аккаунта не затираем
   const mergeStars = () => { try { const o = JSON.parse(localStorage.getItem(KEY) || 'null'); if (o && o.owner === store.owner) Object.entries(o.stars || {}).forEach(([k, v]) => { store.stars[k] = Math.max(+store.stars[k] || 0, +v || 0); }); } catch (e) {} };
   const keep = () => { try { mergeStars(); const days = Object.keys(store.day).sort().slice(-7); store.day = Object.fromEntries(days.map((d) => [d, store.day[d]])); localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} };
@@ -183,8 +184,11 @@
     // у уровня кампании — после стольких неудач здесь, сколько велит сложность (на «Жестоком» и «Хардкорщике» — никогда);
     // у задачи дня подсказку присылает сервер, когда неудач уже достаточно
     const D = rules(), fails = g.fails[g.level.id] || 0;
-    hintBtn.hidden = !(hintSol().length && (g.tab === 'day' || (D.hint > 0 && fails >= D.hint)));
+    hintBtn.hidden = !(g.tab === 'day' ? (dayState() || {}).hintReady || hintSol().length : hintSol().length && D.hint > 0 && fails >= D.hint);
     hintBtn.disabled = busy;
+    // цена видна до нажатия; уже взятую второй раз не «берут»
+    const taken = g.tab === 'day' ? !!(dayState() || {}).hint : !!store.hinted[g.level.id];
+    hintBtn.textContent = taken ? 'Подсказка' : 'Подсказка за половину опыта';
     speedBtn.textContent = g.speed + '×';
     paintDiffLock();
   }
@@ -283,7 +287,16 @@
   inv.addEventListener('click', (e) => { const x = e.target.closest('[data-k]'); if (!x || g.run) return; g.sel = x.dataset.k; snd('tap'); paintInv(); });
   clearBtn.addEventListener('click', () => { if (g.run) return; g.place = []; g.trail = []; g.after = null; msg(''); paintInv(); draw(); });
   speedBtn.addEventListener('click', () => { g.speed = g.speed === 1 ? 2 : g.speed === 2 ? 4 : 1; paintInv(); });
-  hintBtn.addEventListener('click', () => {
+  hintBtn.addEventListener('click', async () => {
+    if (g.tab === 'day' && !(dayState() || {}).hint) {
+      // подсказку к задаче дня сервер отдаёт только по этой просьбе
+      const t = X.token();
+      hintBtn.disabled = true;
+      try { const d = await X.api('POST', '/games/logic/hint', { day: g.dayKey }); if (X.token() !== t) return; gotDay(d); }
+      catch (e) { msg(e.message || 'Не получилось. Попробуй ещё раз.'); return; }
+      finally { hintBtn.disabled = false; }
+      paintSide();
+    } else if (g.tab !== 'day') { store.hinted[g.level.id] = 1; keep(); paintSide(); }
     const s = hintSol();
     const next = s.find((q) => !g.place.some((p) => p.i === q.i && p.k === q.k));
     if (!next) { msg('Подсказка уже на поле'); return; }
@@ -416,7 +429,7 @@
     const t = X.token();
     if (!t) return;
     try {
-      const d = await X.api('POST', '/games/logic/level', { id: L.id, place: g.place.slice(), diff });
+      const d = await X.api('POST', '/games/logic/level', { id: L.id, place: g.place.slice(), diff, hinted: !!store.hinted[L.id] });
       if (X.token() !== t) return;
       gotDay(d);
       if (d.xp && cur()) msg(`Уровень пройден · +${d.xp} опыта`, 'good');

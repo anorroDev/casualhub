@@ -83,7 +83,7 @@ export const WEEK_GAMES = [
 // Сложность остальных игр (functions/_lib/game-diff.js): у строк, записанных до неё, — «Дефолтный» (DEFAULT 1).
 const COLS = { pixel_tries: [['guest', 'INTEGER NOT NULL DEFAULT 0'], ['diff', 'INTEGER NOT NULL DEFAULT 1'], ['lost', 'INTEGER NOT NULL DEFAULT 0']], chrono_days: [['diff', 'INTEGER NOT NULL DEFAULT 1'], ['lost', 'INTEGER NOT NULL DEFAULT 0']], hilo_best: [['wk', 'TEXT'], ['wk_best', 'INTEGER NOT NULL DEFAULT 0'], ['pwk', 'TEXT'], ['pwk_best', 'INTEGER NOT NULL DEFAULT 0'], ['best_diff', 'INTEGER NOT NULL DEFAULT 1']],
   hilo_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
-  logic_days: [['diff', 'INTEGER NOT NULL DEFAULT 1']],
+  logic_days: [['diff', 'INTEGER NOT NULL DEFAULT 1'], ['hinted', 'INTEGER NOT NULL DEFAULT 0']],
   logic_levels: [['rated', 'INTEGER NOT NULL DEFAULT 1']],
   // best_diff — раньше rated_best: на него опирается заполнение (казуальный рекорд, записанный в миг добавления, не в зачёт)
   catch_runs: [['diff', 'INTEGER NOT NULL DEFAULT 1']],

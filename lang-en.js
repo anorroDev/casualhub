@@ -5863,6 +5863,8 @@ window.CasualLangPack = {
 "Открой свою оценку и нажми «Посоветовать другу":"Open your rating and press “Recommend to a friend",
 "Отметь хотя бы одного друга":"Pick at least one friend",
 "Эту оценку посоветовать нельзя: она «только я», скрыта или ещё не сохранилась":"This rating can’t be recommended: it is private, hidden or not saved yet",
+"Подсказка за половину опыта":"Hint for half the XP",
+"Подсказки пока нет":"No hint yet",
 "Удалить валюту? Все открытые позиции на неё закроются по нынешней цене. Вернуть нельзя, а новую можно выпустить не раньше чем через неделю после выпуска этой":"Delete the currency? All open positions on it will close at the current price. This can’t be undone. You can’t issue a new one until a week after this one was issued",
 "Новую валюту можно выпустить через {} дн":"You can issue a new currency in {} days",
 "Валюта удалена":"Currency deleted",

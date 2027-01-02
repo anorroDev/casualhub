@@ -46,7 +46,7 @@ async function ensure(env) {
     // задача дня: попытки (прогонов с ошибкой и победный), решил ли, сколько вещей в решении, время со страницы, сложность
     // (с первой попытки дня)
     env.DB.prepare('CREATE TABLE IF NOT EXISTS logic_days (user_id TEXT NOT NULL, day TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, solved INTEGER NOT NULL DEFAULT 0, '
-      + 'items INTEGER NOT NULL DEFAULT 0, ms INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, diff INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (user_id, day))'),
+      + 'items INTEGER NOT NULL DEFAULT 0, ms INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, diff INTEGER NOT NULL DEFAULT 1, hinted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, day))'),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS logic_days_day ON logic_days(day, solved)'),
     // уровни кампании: лучшие звёзды; rated — проходил не на «Казуальном» (опыт logic_level уже дан)
     env.DB.prepare('CREATE TABLE IF NOT EXISTS logic_levels (user_id TEXT NOT NULL, level TEXT NOT NULL, stars INTEGER NOT NULL, at INTEGER NOT NULL, rated INTEGER NOT NULL DEFAULT 1, PRIMARY KEY (user_id, level))'),
@@ -62,7 +62,7 @@ async function stateOf(env, uid, now) {
   await ensure(env);
   const day = dayKey(now, LOGIC_TZ), { n, level } = puzzleOf(day);
   const [mine, board, fr, lv] = await env.DB.batch([
-    env.DB.prepare('SELECT tries, solved, items, ms, diff FROM logic_days WHERE user_id = ? AND day = ?').bind(uid, day),
+    env.DB.prepare('SELECT tries, solved, items, ms, diff, hinted FROM logic_days WHERE user_id = ? AND day = ?').bind(uid, day),
     // друзья — без «Казуального» (тренировка); при равных попытках выше та, что решена на более трудной сложности
     env.DB.prepare(`SELECT d.user_id AS id, d.tries, d.solved, d.items, d.ms, d.diff, u.username, u.uname FROM logic_days d JOIN users u ON u.id = d.user_id AND COALESCE(u.banned, 0) = 0
       WHERE d.day = ?2 AND d.tries > 0 AND d.diff > 0 AND (d.user_id = ?1 OR d.user_id IN (SELECT CASE WHEN f.a = ?1 THEN f.b ELSE f.a END FROM friendships f WHERE (f.a = ?1 OR f.b = ?1) AND f.status = 'accepted'))
@@ -74,8 +74,10 @@ async function stateOf(env, uid, now) {
   const tries = n0(m.tries), solved = !!m.solved;
   // сложность задачи дня — с первой попытки; до неё её нет (страница даёт выбрать)
   const diff = tries > 0 ? diffOf(m.diff) : null, D = diff == null ? null : LV.DIFF[diff];
+  // подсказка — только по просьбе (POST /games/logic/hint): взял — опыт за задачу дня вдвое меньше
   let hint = null;
-  if (!solved && D && D.hint && tries >= D.hint) {
+  const hintReady = !solved && !!(D && D.hint && tries >= D.hint);
+  if (hintReady && m.hinted) {
     try { const sol = (await answers(env)).logic[level.id] || []; hint = D.items ? sol.slice(0, D.items) : sol; } catch (e) { console.error('logic hint', e && e.message); }
   }
   return {
@@ -84,7 +86,7 @@ async function stateOf(env, uid, now) {
     mine: { tries, solved, items: n0(m.items), ms: n0(m.ms), diff, out: !!(D && D.tries && !solved && tries >= D.tries) },
     // подсказка: решение задачи дня (на «Сложном» — одна его вещь) — после стольких неудачных попыток, сколько велит
     // сложность (пока не решена; победная попытка — последняя). На «Жестоком» и «Хардкорщике» её нет
-    hint,
+    hint, hintReady,
     board: (board.results || []).map((x) => ({ id: x.id, username: x.username || '', handle: x.uname || '', tries: n0(x.tries), solved: !!x.solved, items: n0(x.items), ms: n0(x.ms), diff: diffOf(x.diff), me: x.id === uid })),
     friends: n0(((fr.results || [])[0] || {}).n),
     levels: Object.fromEntries((lv.results || []).map((r) => [r.level, n0(r.stars)])),
@@ -119,7 +121,7 @@ export function makeLogicRoutes(h) {
       const { level } = puzzleOf(day);
       const r = E.simulate(level, place, { frames: false });
       if (r.why === 'bad') return fail(400, r.error);
-      const prev = await env.DB.prepare('SELECT solved, tries, diff FROM logic_days WHERE user_id = ? AND day = ?').bind(me.id, day).first();
+      const prev = await env.DB.prepare('SELECT solved, tries, diff, hinted FROM logic_days WHERE user_id = ? AND day = ?').bind(me.id, day).first();
       if (prev && prev.solved) return json({ ...(await stateOf(env, me.id, now)), ok: r.ok, why: r.why, already: true });
       const first = !(prev && n0(prev.tries) > 0);
       const diff = first ? diffOf(b.diff) : diffOf(prev.diff), cap = LV.DIFF[diff].tries;
@@ -140,11 +142,24 @@ export function makeLogicRoutes(h) {
       const saved = diffOf(w.diff);
       // опыт за решение — не на «Казуальном»; «Игромана» проверяет первая попытка дня (с ней задача дня уже сыграна, даже
       // неудачная) и решение
-      const items = r.ok && isRated(saved) ? [{ kind: 'logic_day', ref: day }] : [];
+      const items = r.ok && isRated(saved) ? [{ kind: 'logic_day', ref: day, ...(prev && prev.hinted ? { half: true } : {}) }] : [];
       const xp = items.length || +w.tries === 1 ? await give(env, request, me, items, now) : 0;
       return json({ ...(await stateOf(env, me.id, now)), ok: r.ok, why: r.why, stars: r.ok ? starsOf(place.length, level.par) : 0, xp, diff: saved });
     },
-    // уровень кампании пройден: { id, place, diff } — проверка тем же движком, звёзды — лучшие (с любой сложности: это
+    // взять подсказку к задаче дня: { day } — только когда неудач уже столько, сколько велит сложность
+    async 'POST /games/logic/hint'({ env, request, me }) {
+      if (h.burst && h.burst('logic:' + me.id, 60, 60e3)) return fail(429, 'Слишком часто. Подожди немного.');
+      const b = await h.readBody(request);
+      const now = Date.now(), day = dayKey(now, LOGIC_TZ);
+      if (b.day !== day) return fail(409, 'Задача дня уже сменилась. Обнови страницу.');
+      await ensure(env);
+      const row = await env.DB.prepare('SELECT tries, solved, diff FROM logic_days WHERE user_id = ? AND day = ?').bind(me.id, day).first();
+      const D = row && LV.DIFF[diffOf(row.diff)];
+      if (!row || row.solved || !D.hint || row.tries < D.hint) return fail(409, 'Подсказки пока нет.');
+      await env.DB.prepare('UPDATE logic_days SET hinted = 1 WHERE user_id = ? AND day = ?').bind(me.id, day).run();
+      return json(await stateOf(env, me.id, now));
+    },
+    // уровень кампании пройден: { id, place, diff, hinted } — проверка тем же движком, звёзды — лучшие (с любой сложности: это
     // прогресс), опыт logic_level — за первое прохождение не на «Казуальном»
     async 'POST /games/logic/level'({ env, request, me }) {
       if (h.burst && h.burst('logic:' + me.id, 60, 60e3)) return fail(429, 'Слишком часто. Подожди немного.');
@@ -161,7 +176,7 @@ export function makeLogicRoutes(h) {
       const was = await env.DB.prepare('SELECT stars, rated FROM logic_levels WHERE user_id = ? AND level = ?').bind(me.id, level.id).first();
       await env.DB.prepare('INSERT INTO logic_levels (user_id, level, stars, at, rated) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(user_id, level) DO UPDATE SET stars = MAX(stars, ?3), at = ?4, rated = MAX(rated, ?5)')
         .bind(me.id, level.id, stars, now, rated).run();
-      const xp = rated && !(was && was.rated) ? await give(env, request, me, [{ kind: 'logic_level', ref: level.id }], now) : 0;
+      const xp = rated && !(was && was.rated) ? await give(env, request, me, [{ kind: 'logic_level', ref: level.id, ...(b.hinted === true ? { half: true } : {}) }], now) : 0;
       return json({ ...(await stateOf(env, me.id, now)), ok: true, stars, xp, diff });
     },
   };
